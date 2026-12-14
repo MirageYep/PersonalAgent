@@ -51,6 +51,16 @@ class ModelMergeTest {
     }
 
     @Test
+    fun `a list that only tells the input types changes only what it tells`() {
+        val catalog =
+            CatalogModel("p", "x", "X", capabilities = ModelCapabilities(tools = true, reasoning = true))
+        val sees = CapabilityResolver.resolve("x", catalog = catalog, remote = remote("x").copy(vision = true))
+        assertThat(sees.capabilities).isEqualTo(catalog.capabilities.copy(vision = true))
+        val blind = CapabilityResolver.resolve("qwen-vl", remote = remote("qwen-vl").copy(vision = false))
+        assertThat(blind.capabilities.vision).isFalse() // the provider knows better than the name
+    }
+
+    @Test
     fun `fetched list - new ids unselected, saved rows keep user edits, missing ids flagged not deleted`() {
         val stale = savedSonnet.copy(id = "m2", modelId = "old-model", displayName = "Old")
         val items =

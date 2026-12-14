@@ -291,6 +291,16 @@ class OpenAiChatAdapterTest {
     }
 
     @Test
+    fun `deepseek lists say which models read images and leave the rest open`() = runTest {
+        val rec = LlmTestSupport.Recorder { respond(fixture("deepseek_models.json"), HttpStatusCode.OK) }
+        val p = provider(ApiFormat.OPENAI_CHAT, baseUrl = "https://api.deepseek.com")
+        val (flash, pro) = OpenAiChatAdapter(rec.client).listModels(ResolvedProvider(p, FAKE_KEY))
+        assertThat(listOf(flash.vision, pro.vision)).containsExactly(true, false).inOrder()
+        assertThat(flash.capabilities).isNull() // nothing about tools, so the bundled data still counts
+        assertThat(flash.contextWindow to flash.maxOutput).isEqualTo(1_048_576 to 393_216)
+    }
+
+    @Test
     fun `extra body merges last`() = runTest {
         val rec = LlmTestSupport.Recorder(sseResponder(fixture("openai_text_usage.sse")))
         val p =

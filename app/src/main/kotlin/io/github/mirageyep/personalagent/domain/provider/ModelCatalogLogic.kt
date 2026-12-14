@@ -33,7 +33,8 @@ object CapabilityResolver {
         catalog: CatalogModel? = null,
         remote: RemoteModel? = null
     ): ModelInfo {
-        val caps = remote?.capabilities ?: catalog?.capabilities ?: preset?.capabilities ?: heuristic(modelId)
+        val known = remote?.capabilities ?: catalog?.capabilities ?: preset?.capabilities ?: heuristic(modelId)
+        val caps = remote?.vision?.let { known.copy(vision = it) } ?: known
         return ModelInfo(
             modelId = modelId,
             displayName =

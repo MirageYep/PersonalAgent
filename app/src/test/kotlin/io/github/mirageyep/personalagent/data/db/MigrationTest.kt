@@ -1,0 +1,125 @@
+package io.github.mirageyep.personalagent.data.db
+
+import android.app.Application
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Opens databases as older versions left them. They are built from the exported schemas in `app/schemas`. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class MigrationTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val file = context.getDatabasePath("old.db")
+
+    private fun create(version: Int, fill: SQLiteDatabase.() -> Unit) {
+        val schema = File("schemas/${AppDatabase::class.java.canonicalName}/$version.json").readText()
+        val database = Json.parseToJsonElement(schema).jsonObject.getValue("database").jsonObject
+        file.parentFile!!.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            database.getValue("entities").jsonArray.map { it.jsonObject }.forEach { entity ->
+                val table = entity.getValue("tableName").jsonPrimitive.content
+
+                fun run(sql: String) = db.execSQL(sql.replace("\${TABLE_NAME}", table))
+                run(entity.getValue("createSql").jsonPrimitive.content)
+                entity["indices"]?.jsonArray.orEmpty().forEach {
+                    run(it.jsonObject.getValue("createSql").jsonPrimitive.content)
+                }
+            }
+            database.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
+            db.fill()
+            db.version = version
+        }
+    }
+
+    private fun SQLiteDatabase.add(table: String, vararg values: Pair<String, Any?>) {
+        val row = ContentValues()
+        values.forEach { (column, value) ->
+            when (value) {
+                null -> row.putNull(column)
+                is Number -> row.put(column, value.toLong())
+                else -> row.put(column, value.toString())
+            }
+        }
+        insertOrThrow(table, null, row)
+    }
+
+    private fun SQLiteDatabase.addProvider(id: String, presetId: String?, baseUrl: String) = add(
+        "providers",
+        "id" to id,
+        "name" to id,
+        "preset_id" to presetId,
+        "api_format" to "OPENAI_CHAT",
+        "base_url" to baseUrl,
+        "auth_scheme" to "BEARER",
+        "headers_json" to "[]",
+        "options_json" to "{}",
+        "enabled" to 1,
+        "sort_order" to 0,
+        "created_at" to 1,
+        "updated_at" to 1
+    )
+
+    private fun SQLiteDatabase.addTextModel(providerId: String, modelId: String) = add(
+        "models",
+        "id" to "$providerId/$modelId",
+        "provider_id" to providerId,
+        "model_id" to modelId,
+        "display_name" to "My $modelId",
+        "cap_vision" to 0,
+        "cap_pdf" to 0,
+        "cap_tools" to 1,
+        "cap_reasoning" to 1,
+        "reasoning_efforts" to "LOW,HIGH",
+        "cap_disable_reasoning" to 1,
+        "cap_temperature" to 1,
+        "cap_structured" to 0,
+        "def_show_thinking" to 1,
+        "favorite" to 1,
+        "enabled" to 1,
+        "source" to "PRESET",
+        "sort_order" to 0,
+        "created_at" to 1,
+        "updated_at" to 1
+    )
+
+    @Test
+    fun `1 to 2 lets saved DeepSeek Flash models read images and changes nothing else`() = runTest {
+        create(version = 1) {
+            addProvider("preset", "deepseek", "https://proxy.example/deepseek")
+            addProvider("custom", null, "https://api.deepseek.com/anthropic")
+            addProvider("other", null, "https://llm.example/v1")
+            addTextModel("preset", "deepseek-flash")
+            addTextModel("preset", "deepseek-v4-pro")
+            addTextModel("custom", "deepseek-flash")
+            addTextModel("other", "deepseek-flash")
+        }
+        val db =
+            Room.databaseBuilder(context, AppDatabase::class.java, file.path)
+                .addMigrations(MIGRATION_1_2)
+                .allowMainThreadQueries()
+                .build()
+        val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
+        db.close()
+        assertThat(models.filterValues { it.capabilities.vision }.keys)
+            .containsExactly("preset/deepseek-flash", "custom/deepseek-flash")
+        val flash = models.getValue("preset/deepseek-flash")
+        assertThat(flash.displayName).isEqualTo("My deepseek-flash")
+        assertThat(flash.favorite && flash.capabilities.tools && flash.capabilities.reasoning).isTrue()
+    }
+}
