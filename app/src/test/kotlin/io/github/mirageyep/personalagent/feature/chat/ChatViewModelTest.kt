@@ -1,0 +1,200 @@
+package io.github.mirageyep.personalagent.feature.chat
+
+import app.cash.turbine.ReceiveTurbine
+import app.cash.turbine.test
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.TargetResolver
+import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.StreamEvent
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
+import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.MemCatalog
+import io.github.mirageyep.personalagent.testing.MemConversations
+import io.github.mirageyep.personalagent.testing.MemModels
+import io.github.mirageyep.personalagent.testing.MemPersonas
+import io.github.mirageyep.personalagent.testing.MemProfile
+import io.github.mirageyep.personalagent.testing.MemProviders
+import io.github.mirageyep.personalagent.testing.MemSettings
+import io.github.mirageyep.personalagent.testing.MemUsage
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val conversations = MemConversations()
+    private val settings = MemSettings(AppSettings(activeModelRef = "sonnet"))
+    private val providers = MemProviders(testProvider())
+    private val efforts =
+        ModelCapabilities(reasoning = true, reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH))
+    private val models =
+        MemModels(
+            testModel("sonnet", displayName = "Sonnet"),
+            testModel("opus", modelId = "claude-opus-5-5", displayName = "Opus", capabilities = efforts)
+        )
+    private val personas = MemPersonas(BuiltinPersonas.all(0))
+    private val gateway = FakeLlmGateway()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.coordinator(): GenerationCoordinator {
+        var next = 0
+        return GenerationCoordinator(
+            conversations,
+            settings,
+            MemProfile(),
+            MemUsage(),
+            TargetResolver(providers, models, personas, settings),
+            gateway,
+            TitleGenerator(gateway, conversations, providers, models, settings, MemCatalog()),
+            Clock { currentTime },
+            IdGenerator { "id${next++}" },
+            this
+        )
+    }
+
+    private fun chat(id: String, c: GenerationCoordinator) =
+        ChatViewModel(id, conversations, providers, models, personas, settings, c, dispatcher)
+
+    private fun switcher(id: String?) = ModelSwitcherViewModel(id, providers, models, personas, conversations, settings)
+
+    private suspend fun <T> ReceiveTurbine<T>.awaitUntil(predicate: (T) -> Boolean): T {
+        while (true) {
+            val item = awaitItem()
+            if (predicate(item)) return item
+        }
+    }
+
+    @Test
+    fun `idle, streaming, complete`() = runTest(dispatcher) {
+        gateway.reply = {
+            delay(200)
+            emit(StreamEvent.TextDelta("Hel"))
+            delay(200)
+            emit(StreamEvent.TextDelta("lo"))
+            emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(inputTokens = 10, outputTokens = 2)))
+        }
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+        vm.state.test {
+            assertThat(awaitItem().loading).isTrue()
+            val waiting = awaitUntil { it.generating }
+            assertThat(waiting.messages.map { it.text }).containsExactly("Hi", "").inOrder()
+            assertThat(waiting.modelName).isEqualTo("Sonnet")
+            val partial = awaitUntil { it.messages.last().text.isNotEmpty() }
+            assertThat(partial.messages.last().text).isEqualTo("Hel")
+            assertThat(partial.generating).isTrue()
+            val done = awaitUntil { !it.generating }
+            assertThat(done.messages.last().text).isEqualTo("Hello")
+            assertThat(done.messages.last().status).isEqualTo(MessageStatus.COMPLETE)
+            assertThat(done.messages.last().modelName).isEqualTo("Sonnet")
+            assertThat(awaitUntil { it.title == "A short title" }.generating).isFalse()
+
+            vm.send("Again")
+            val second = awaitUntil { it.messages.size == 4 && !it.generating && it.messages.last().text == "Hello" }
+            assertThat(second.messages[2].text).isEqualTo("Again")
+
+            conversations.deleteConversation(id)
+            assertThat(awaitUntil { it.missing }.messages).isEmpty()
+        }
+    }
+
+    @Test
+    fun `stop then retry`() = runTest(dispatcher) {
+        gateway.reply = {
+            delay(60_000)
+        }
+        val c = coordinator()
+        val vm = chat(c.startConversation("Hi"), c)
+        vm.state.test {
+            awaitUntil { it.generating }
+            vm.stop()
+            val stopped = awaitUntil { !it.generating && it.messages.last().status == MessageStatus.CANCELLED }
+            gateway.reply = {
+                emit(StreamEvent.TextDelta("ok"))
+                emit(StreamEvent.Completed(StopReason.END_TURN, null))
+            }
+            vm.retry(stopped.messages.last().id)
+            val retried = awaitUntil {
+                it.messages.lastOrNull()?.status == MessageStatus.COMPLETE &&
+                    it.messages.size == 2
+            }
+            assertThat(retried.messages.last().text).isEqualTo("ok")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a thread override changes this thread only, choosing a default clears it`() = runTest(dispatcher) {
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+        val sheet = switcher(id)
+        vm.state.test {
+            awaitUntil { !it.loading && !it.generating }
+            sheet.select("opus", forThread = true)
+            awaitUntil { it.modelName == "Opus" }
+            assertThat(settings.settings.value.activeModelRef).isEqualTo("sonnet")
+            assertThat(settings.settings.value.recentModelRefs).containsExactly("opus")
+            sheet.setEffort(ReasoningEffort.HIGH, forThread = true)
+
+            vm.send("Again")
+            awaitUntil { it.messages.size == 4 && !it.generating }
+            val (target, request) = gateway.streamed.last()
+            assertThat(target.model.id).isEqualTo("opus")
+            assertThat(request.reasoningEffort).isEqualTo(ReasoningEffort.HIGH)
+            assertThat(settings.settings.value.defaultEffort).isNull()
+
+            sheet.select("sonnet", forThread = false)
+            awaitUntil { it.modelName == "Sonnet" }
+            assertThat(conversations.getConversation(id)!!.modelOverrideRef).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `switcher shows thread and default choices apart`() = runTest(dispatcher) {
+        val id = coordinator().startConversation("Hi")
+        conversations.updateConversation(id) { it.copy(modelOverrideRef = "opus") }
+        switcher(id).state.test {
+            val s: SwitcherUiState = awaitUntil { it.thread != null }
+            assertThat(s.thread!!.ref).isEqualTo("opus")
+            assertThat(s.thread.efforts).hasSize(2)
+            assertThat(s.default.ref).isEqualTo("sonnet")
+            assertThat(s.default.efforts).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+        switcher(null).state.test {
+            assertThat(awaitUntil { !it.loading }.thread).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+}

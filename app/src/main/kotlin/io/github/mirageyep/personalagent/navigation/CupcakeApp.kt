@@ -24,6 +24,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.mirageyep.personalagent.BuildConfig
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.feature.chat.ChatRoute
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
@@ -33,7 +34,7 @@ import io.github.mirageyep.personalagent.feature.providers.ModelsRoute
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ProvidersRoute
 import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
-import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
+import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
 
 private data class Tab(
     val key: NavKey,
@@ -93,10 +94,19 @@ fun CupcakeApp(modifier: Modifier = Modifier, pendingImport: String? = null, onI
                     entry<TodayKey> {
                         TodayRoute(
                             onOpenSettings = { navigator.navigate(SettingsKey) },
-                            onOpenProviders = { navigator.navigate(ProvidersKey) }
+                            onOpenProviders = { navigator.navigate(ProvidersKey) },
+                            onOpenChat = { navigator.navigate(ChatKey(it)) }
                         )
                     }
-                    entry<ThreadsKey> { ThreadsScreen() }
+                    entry<ThreadsKey> { ThreadsRoute(onOpenChat = { navigator.navigate(ChatKey(it)) }) }
+                    entry<ChatKey> { key ->
+                        ChatRoute(
+                            conversationId = key.conversationId,
+                            onBack = { navigator.back() },
+                            onOpenProviders = { navigator.navigate(ProvidersKey) },
+                            onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) }
+                        )
+                    }
                     entry<MemoryKey> { MemoryScreen() }
                     entry<SettingsKey> {
                         SettingsRoute(

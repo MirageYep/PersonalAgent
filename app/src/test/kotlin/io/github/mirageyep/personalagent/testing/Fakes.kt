@@ -6,15 +6,21 @@ import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.CompletionResult
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
+import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
+import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -47,14 +53,31 @@ class FakeLlmGateway : LlmGateway {
     val tested = mutableListOf<ResolvedProvider>()
     val listed = mutableListOf<ResolvedProvider>()
 
-    override fun stream(target: ResolvedTarget, request: ChatRequest, purpose: UsagePurpose): Flow<StreamEvent> =
-        emptyFlow()
+    /** What [stream] emits; throw an LlmError to fail. */
+    var reply: suspend FlowCollector<StreamEvent>.(ChatRequest) -> Unit = {
+        emit(StreamEvent.TextDelta("Hello there."))
+        emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(inputTokens = 1_200, outputTokens = 340)))
+    }
+
+    /** Text returned by [complete], or null to fail. */
+    var completion: String? = "A short title"
+    val streamed = CopyOnWriteArrayList<Pair<ResolvedTarget, ChatRequest>>()
+    val completed = CopyOnWriteArrayList<Pair<ResolvedTarget, ChatRequest>>()
+
+    override fun stream(target: ResolvedTarget, request: ChatRequest, purpose: UsagePurpose): Flow<StreamEvent> = flow {
+        streamed += target to request
+        reply(request)
+    }
 
     override suspend fun complete(
         target: ResolvedTarget,
         request: ChatRequest,
         purpose: UsagePurpose
-    ): CompletionResult = error("not used")
+    ): CompletionResult {
+        completed += target to request
+        val text = completion ?: throw LlmError.ServerError(ErrorDetails(500))
+        return CompletionResult(text, "", emptyList(), StopReason.END_TURN, null, null, null, 10, null)
+    }
 
     override suspend fun listModels(provider: ResolvedProvider): List<RemoteModel> {
         listed += provider

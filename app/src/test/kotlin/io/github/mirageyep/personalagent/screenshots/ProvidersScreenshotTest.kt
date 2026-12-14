@@ -49,6 +49,7 @@ import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
 import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherContent
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherGroup
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
@@ -313,31 +314,38 @@ class ProvidersScreenshotTest {
             val qwen = sm("q", "qwen3-30b", "Home Ollama", ModelCapabilities(tools = true), 32_768, null)
             SwitcherUiState(
                 loading = false,
-                activeRef = "s",
                 favorites = listOf(sonnet, opus),
                 recents = listOf(qwen),
                 groups = listOf(
                     SwitcherGroup("a", "Anthropic", listOf(opus, sonnet, haiku)),
                     SwitcherGroup("b", "Home Ollama", listOf(qwen))
                 ),
-                efforts = vrt.reasoningEfforts,
-                effort = ReasoningEffort.HIGH
+                default = SwitcherChoice("s", vrt.reasoningEfforts, ReasoningEffort.HIGH)
             )
         }
 
     @Test
     @Config(qualifiers = "w411dp-h1000dp-xhdpi")
-    fun switcher_light() = snap("switcher_light", sheet = true) { ModelSwitcherContent(switcher, {}, {}, {}) }
+    fun switcher_light() = snap("switcher_light", sheet = true) {
+        ModelSwitcherContent(switcher, { _, _ -> }, { _, _ -> }, {})
+    }
 
     @Test
     @Config(qualifiers = "w411dp-h1000dp-night-xhdpi")
     fun switcher_dark() = snap("switcher_dark", darkTheme = true, sheet = true) {
-        ModelSwitcherContent(switcher, {}, {}, {})
+        ModelSwitcherContent(switcher, { _, _ -> }, { _, _ -> }, {})
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
+    fun switcher_thread() = snap("switcher_thread", sheet = true) {
+        val inThread = switcher.copy(thread = SwitcherChoice("o", vrt.reasoningEfforts, null))
+        ModelSwitcherContent(inThread, { _, _ -> }, { _, _ -> }, {})
     }
 
     @Test
     fun switcher_empty() = snap("switcher_empty", sheet = true) {
-        ModelSwitcherContent(SwitcherUiState(loading = false), {}, {}, {})
+        ModelSwitcherContent(SwitcherUiState(loading = false), { _, _ -> }, { _, _ -> }, {})
     }
 
     @Test

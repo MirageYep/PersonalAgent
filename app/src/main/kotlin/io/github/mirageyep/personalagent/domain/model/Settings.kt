@@ -30,8 +30,10 @@ data class AppSettings(
     val recentModelRefs: List<String> = emptyList()
 ) {
     /** Makes [ref] the default model and moves it to the front of the recents. */
-    fun withActiveModel(ref: String): AppSettings = copy(
-        activeModelRef = ref,
+    fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
+
+    /** Moves [ref] to the front of the recents without changing the default. */
+    fun withRecentModel(ref: String): AppSettings = copy(
         recentModelRefs = (
             listOf(ref) + recentModelRefs.filter {
                 it != ref

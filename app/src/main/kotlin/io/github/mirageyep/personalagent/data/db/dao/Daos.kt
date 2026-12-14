@@ -160,8 +160,8 @@ interface MessageDao {
     @Query("SELECT COALESCE(MAX(seq), -1) + 1 FROM messages WHERE conversation_id = :conversationId")
     suspend fun nextSeq(conversationId: String): Int
 
-    @Query("UPDATE messages SET status = :to WHERE status IN (:from)")
-    suspend fun updateStatuses(from: List<MessageStatus>, to: MessageStatus): Int
+    @Query("UPDATE messages SET status = :to WHERE status IN (:from) AND created_at < :createdBefore")
+    suspend fun updateStatuses(from: List<MessageStatus>, to: MessageStatus, createdBefore: Long): Int
 }
 
 @Dao

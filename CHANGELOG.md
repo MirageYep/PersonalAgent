@@ -5,6 +5,21 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 5 chat:
+  - Sending from Today starts a thread and opens it. Replies stream in as Markdown, with tables, highlighted code
+    (copy button) and links.
+  - Collapsible thinking ("Thought for 6 seconds"), and token counts and cost under each reply.
+  - Stop, Retry, and error cards with the fix that fits: edit the provider, switch model, or allow local network
+    access. Partial text is always kept.
+  - A reply cut off by a killed process is marked "Interrupted" and can be retried.
+  - Following the newest text stops when you scroll up; "Jump to latest" resumes it.
+  - The model switcher in a chat applies to that thread or to the default, including effort.
+  - Generated titles, oldest messages left out when a thread outgrows the model's context (with a divider), usage
+    records, and Enter or Shift+Enter on hardware keyboards.
+  - Recent threads on Today and a simple Threads list. Grouping, search and row actions come in Phase 6.
+  - `tools/fake-llm-server`: a local test server with slow, failing, dropped and empty replies.
+- Tests: coordinator in virtual time, golden prompt, context planning, `ChatViewModel` with Turbine, chat screen
+  behavior, an end-to-end chat flow, and 9 new goldens.
 - Phase 4 providers UI ("Models & providers", from Settings and from Today): provider cards showing the format,
   host, active badge, model count and the last test result (status, latency, age), with Use, Test, Models, Edit,
   Duplicate, Export, Move up/down and Delete.

@@ -30,6 +30,11 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
         override val code = "missing_key"
     }
 
+    /** No usable model is configured for the conversation. */
+    class NoModel : LlmError(ErrorDetails(providerMessage = "No model")) {
+        override val code = "no_model"
+    }
+
     /** 404: wrong model id or path (OpenAI-compatible base URLs usually end in /v1). */
     class NotFound(d: ErrorDetails) : LlmError(d) {
         override val code = "not_found"
@@ -71,8 +76,13 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
     }
 
     class Network(val kind: NetKind, cause: Throwable? = null) :
-        LlmError(ErrorDetails(providerMessage = cause?.message ?: kind.name), cause) {
-        override val code = if (kind == NetKind.LAN_BLOCKED) "lan_blocked" else "network"
+        LlmError(ErrorDetails(providerMessage = cause?.message), cause) {
+        override val code =
+            when (kind) {
+                NetKind.LAN_BLOCKED -> "lan_blocked"
+                NetKind.RESET, NetKind.INTERRUPTED -> "connection_lost"
+                else -> "network"
+            }
     }
 
     class Timeout(val lanHost: Boolean, cause: Throwable? = null) :

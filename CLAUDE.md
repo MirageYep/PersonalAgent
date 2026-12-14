@@ -12,6 +12,7 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Secret scan: `./scripts/check-secrets.sh`
 - Optional live API test (never in CI): `PA_LIVE_ANTHROPIC_KEY=... ./gradlew testDebugUnitTest --tests "*AnthropicLiveTest"`
 - SDK descriptor workaround (if lint can't parse the SDK): `./scripts/fix-sdk-platform-xml.sh`
+- Fake LLM for manual tests: `python3 tools/fake-llm-server/server.py` (emulator base URL `http://10.0.2.2:8787/v1`)
 - Emulator: reuse the existing `api36` AVD (disk is tight; do not create new AVDs):
   `emulator -avd api36 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -partition-size 4096`
 
@@ -38,6 +39,11 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   `testing/TestModules.kt` swaps in an in-memory DB, temp DataStores, `FakeSecretStore` and `FakeLlmGateway`.
 - ViewModels with arguments use Hilt assisted injection (`@HiltViewModel(assistedFactory = …)`), with stateless
   screens taking plain lambdas. A model ref is the `ModelConfig` row id.
-- If KSP fails with "Number of loaded files in snapshots differs", run `./gradlew clean`.
+- `ksp.incremental=false` is deliberate (DEC-008). If KSP still reports "Number of loaded files in snapshots differs",
+  run `./gradlew clean`.
+- Chat: `GenerationCoordinator` owns every generation (app scope, one per thread); UI state is Room plus its `live`
+  overlay. Keep the system prompt stable within a thread; per-turn data goes into the user turn.
+- Compose tests that depend on line wrapping need `@GraphicsMode(NATIVE)`. `waitUntil` does not deliver state written
+  by the test; call `waitForIdle()` first.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.
 - Never commit real API keys; test fixtures use `sk-test-...`.

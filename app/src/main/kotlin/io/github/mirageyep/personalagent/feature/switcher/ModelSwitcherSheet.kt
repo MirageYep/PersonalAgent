@@ -54,13 +54,17 @@ private const val GROUP_PREVIEW = 8
 fun ModelSwitcherRoute(
     onDone: () -> Unit,
     onManageProviders: () -> Unit,
-    viewModel: ModelSwitcherViewModel = hiltViewModel()
+    conversationId: String? = null,
+    viewModel: ModelSwitcherViewModel =
+        hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:$conversationId") {
+            it.create(conversationId)
+        }
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ModelSwitcherContent(
         state = state,
-        onSelect = {
-            viewModel.select(it)
+        onSelect = { ref, forThread ->
+            viewModel.select(ref, forThread)
             onDone()
         },
         onEffort = viewModel::setEffort,
@@ -72,13 +76,15 @@ fun ModelSwitcherRoute(
 @Composable
 fun ModelSwitcherContent(
     state: SwitcherUiState,
-    onSelect: (String) -> Unit,
-    onEffort: (ReasoningEffort?) -> Unit,
+    onSelect: (ref: String, forThread: Boolean) -> Unit,
+    onEffort: (effort: ReasoningEffort?, forThread: Boolean) -> Unit,
     onManageProviders: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var applyToThread by rememberSaveable { mutableStateOf(state.canApplyToThread) }
+    var threadTab by rememberSaveable { mutableStateOf(true) }
+    val applyToThread = threadTab && state.thread != null
+    val choice = (if (applyToThread) state.thread else null) ?: state.default
     val expanded = remember { mutableStateOf(setOf<String>()) }
     val q = query.trim()
     fun matches(m: SwitcherModel) =
@@ -113,30 +119,30 @@ fun ModelSwitcherContent(
                 placeholder = { Text(stringResource(R.string.switcher_search)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
             )
-            if (state.canApplyToThread) {
+            if (state.thread != null) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-                    SegmentedButton(applyToThread, { applyToThread = true }, SegmentedButtonDefaults.itemShape(0, 2)) {
+                    SegmentedButton(applyToThread, { threadTab = true }, SegmentedButtonDefaults.itemShape(0, 2)) {
                         Text(stringResource(R.string.switcher_apply_thread))
                     }
                     SegmentedButton(!applyToThread, {
-                        applyToThread = false
+                        threadTab = false
                     }, SegmentedButtonDefaults.itemShape(1, 2)) {
                         Text(stringResource(R.string.switcher_apply_default))
                     }
                 }
             }
-            if (state.efforts.isNotEmpty()) {
+            if (choice.efforts.isNotEmpty()) {
                 SectionHeader(stringResource(R.string.switcher_effort), Modifier.padding(horizontal = Spacing.l))
                 FlowRow(
                     Modifier.padding(horizontal = Spacing.l),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                 ) {
-                    FilterChip(selected = state.effort == null, onClick = {
-                        onEffort(null)
+                    FilterChip(selected = choice.effort == null, onClick = {
+                        onEffort(null, applyToThread)
                     }, label = { Text(stringResource(R.string.effort_default)) })
-                    state.efforts.forEach { e ->
-                        FilterChip(selected = state.effort == e, onClick = {
-                            onEffort(e)
+                    choice.efforts.forEach { e ->
+                        FilterChip(selected = choice.effort == e, onClick = {
+                            onEffort(e, applyToThread)
                         }, label = { Text(stringResource(e.labelRes())) })
                     }
                 }
@@ -151,8 +157,8 @@ fun ModelSwitcherContent(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                 ) {
                     favorites.forEach { m ->
-                        FilterChip(selected = m.ref == state.activeRef, onClick = {
-                            onSelect(m.ref)
+                        FilterChip(selected = m.ref == choice.ref, onClick = {
+                            onSelect(m.ref, applyToThread)
                         }, label = { Text(m.name) })
                     }
                 }
@@ -163,7 +169,7 @@ fun ModelSwitcherContent(
             item { SectionHeader(stringResource(R.string.switcher_recent), Modifier.padding(horizontal = Spacing.l)) }
             items(recents, key = {
                 "recent:" + it.ref
-            }) { m -> ModelOption(m, m.ref == state.activeRef, showProvider = true) { onSelect(m.ref) } }
+            }) { m -> ModelOption(m, m.ref == choice.ref, showProvider = true) { onSelect(m.ref, applyToThread) } }
         }
         state.groups.forEach { g ->
             val models = g.models.filter(::matches)
@@ -173,7 +179,7 @@ fun ModelSwitcherContent(
                 SectionHeader("${g.providerName} (${models.size})", Modifier.padding(horizontal = Spacing.l))
             }
             items(if (open) models else models.take(GROUP_PREVIEW), key = { "model:" + it.ref }) { m ->
-                ModelOption(m, m.ref == state.activeRef, showProvider = false) { onSelect(m.ref) }
+                ModelOption(m, m.ref == choice.ref, showProvider = false) { onSelect(m.ref, applyToThread) }
             }
             if (!open && models.size > GROUP_PREVIEW) {
                 item(key = "more:" + g.providerId) {

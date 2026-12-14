@@ -25,7 +25,6 @@
     <string name="model_chip_none">选择模型</string>
     <string name="model_chip_cd">模型：%1$s</string>
     <string name="model_chip_action">切换模型</string>
-    <string name="persona_default">伙伴</string>
     <string name="persona_chip_cd">角色：%1$s</string>
     <string name="persona_chip_action">更换角色</string>
 
@@ -275,4 +274,52 @@
     <string name="import_error_too_large">导入内容不能超过 64 KB。</string>
     <string name="import_error_bad_link">此导入链接已损坏或不完整。</string>
     <string name="import_error_no_providers">导出中没有服务商。</string>
+
+    <!-- Chat -->
+    <string name="composer_stop">停止</string>
+    <string name="chat_composer_hint">输入消息…</string>
+    <string name="chat_thinking">正在思考…</string>
+    <plurals name="chat_thought_for">
+        <item quantity="other">思考了 %1$d 秒</item>
+    </plurals>
+    <string name="state_expanded">已展开</string>
+    <string name="state_collapsed">已收起</string>
+    <string name="chat_interrupted">已中断</string>
+    <string name="chat_stopped">已停止</string>
+    <string name="chat_retry">重试</string>
+    <string name="chat_allow_lan">允许访问本地网络</string>
+    <string name="chat_jump_to_latest">跳到最新消息</string>
+    <string name="chat_response_complete">回复完成</string>
+    <string name="chat_window_divider">更早的消息未发送给模型</string>
+    <string name="chat_usage">输入 %1$s，输出 %2$s</string>
+    <string name="chat_usage_cd">输入 %1$d 个 token，输出 %2$d 个 token</string>
+    <string name="chat_note_max_tokens">回复已达到输出上限，内容可能不完整。</string>
+    <string name="chat_note_refusal">模型拒绝回答此内容。</string>
+    <string name="chat_note_empty">模型返回了空回复。</string>
+    <string name="code_block_label">代码</string>
+    <string name="code_block_copy">复制代码</string>
+    <string name="today_recent">最近</string>
+    <string name="thread_untitled">新对话</string>
+
+    <!-- Chat errors -->
+    <string name="chat_error_unauthorized">服务商拒绝了你的 API 密钥。</string>
+    <string name="chat_error_missing_key">此服务商需要 API 密钥。</string>
+    <string name="chat_error_no_model">没有可用的模型。请选择一个模型以继续。</string>
+    <string name="chat_error_not_found">服务商找不到此模型或地址。</string>
+    <string name="chat_error_invalid_request">服务商没有接受这个请求。</string>
+    <string name="chat_error_context">对话太长，超出了模型的上下文长度。</string>
+    <string name="chat_error_too_large">请求过大，服务商无法处理。</string>
+    <string name="chat_error_rate_limited">请求过于频繁，请稍后再试。</string>
+    <string name="chat_error_quota">你在此服务商的余额或配额已用完。</string>
+    <string name="chat_error_overloaded">服务商当前负载过高。</string>
+    <string name="chat_error_server">服务商处理请求时出错。</string>
+    <string name="chat_error_lan">Cupcake 需要权限才能访问本地网络中的设备。</string>
+    <string name="chat_error_network">无法连接到服务商，请检查网络。</string>
+    <string name="chat_error_connection_lost">回复完成前连接已断开。</string>
+    <string name="chat_error_timeout">服务商响应超时。</string>
+    <string name="chat_error_tls">无法建立安全连接。</string>
+    <string name="chat_error_blocked_url">不允许使用此服务商地址。请使用 https://，或在其设置中允许明文 http。</string>
+    <string name="chat_error_filtered">内容被服务商的过滤器拦截。</string>
+    <string name="chat_error_parse">Cupcake 无法读取服务商返回的内容。</string>
+    <string name="chat_error_unknown">出了点问题。</string>
 </resources>

@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.feature.home.TodayUiState
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
+import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +58,12 @@ class ScreenshotTest {
     }
 
     private val today = TodayUiState(dateText = "Sat, Dec 13", greeting = Greeting.Evening)
+    private val threads =
+        listOf(
+            ThreadRowUi("1", "Half-marathon plan", "21:40"),
+            ThreadRowUi("2", "Gift ideas for Mom, who likes ceramics and long walks by the sea", "Dec 11"),
+            ThreadRowUi("3", "周末计划", "Dec 9")
+        )
     private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
 
     @Test
@@ -74,7 +81,15 @@ class ScreenshotTest {
     fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { TodayScreen(today, onOpenSettings = {}) }
 
     @Test
-    fun threads_light() = snap("threads_light") { ThreadsScreen() }
+    fun today_recent() = snap("today_recent") {
+        TodayScreen(today.copy(modelName = "Claude Sonnet 5.5", recent = threads), onOpenSettings = {})
+    }
+
+    @Test
+    fun threads_light() = snap("threads_light") { ThreadsScreen(emptyList(), {}) }
+
+    @Test
+    fun threads_list() = snap("threads_list") { ThreadsScreen(threads, {}) }
 
     @Test
     fun memory_light() = snap("memory_light") { MemoryScreen() }

@@ -182,6 +182,18 @@ class ErrorMapperTest {
     }
 
     @Test
+    fun `a dropped connection is told apart from one that never opened`() {
+        fun code(kind: NetKind) = LlmError.Network(kind).code
+        assertThat(
+            listOf(NetKind.INTERRUPTED, NetKind.RESET).map(::code)
+        ).containsExactly("connection_lost", "connection_lost")
+        assertThat(listOf(NetKind.DNS, NetKind.REFUSED).map(::code)).containsExactly("network", "network")
+        assertThat(code(NetKind.LAN_BLOCKED)).isEqualTo("lan_blocked")
+        // The enum name is internal and must not reach the error card.
+        assertThat(LlmError.Network(NetKind.INTERRUPTED).details.providerMessage).isNull()
+    }
+
+    @Test
     fun `retry policy`() {
         val d = io.github.mirageyep.personalagent.domain.llm.ErrorDetails()
         assertThat(RetryPolicy.delayBeforeRetry(LlmError.ServerError(d), 1)).isEqualTo(1_000)

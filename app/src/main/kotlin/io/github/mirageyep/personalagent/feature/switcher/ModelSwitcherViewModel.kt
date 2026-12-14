@@ -2,17 +2,23 @@ package io.github.mirageyep.personalagent.feature.switcher
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
+import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
-import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,36 +35,57 @@ data class SwitcherModel(
 
 data class SwitcherGroup(val providerId: String, val providerName: String, val models: List<SwitcherModel>)
 
+/** The current choice in one scope (this thread, or the global default). */
+data class SwitcherChoice(
+    val ref: String? = null,
+    /** Efforts the chosen model accepts; empty hides the selector. */
+    val efforts: List<ReasoningEffort> = emptyList(),
+    /** Null means "not set here". */
+    val effort: ReasoningEffort? = null
+)
+
 data class SwitcherUiState(
     val loading: Boolean = true,
-    val activeRef: String? = null,
     val favorites: List<SwitcherModel> = emptyList(),
     val recents: List<SwitcherModel> = emptyList(),
     val groups: List<SwitcherGroup> = emptyList(),
-    /** Efforts the active model accepts; empty hides the selector. */
-    val efforts: List<ReasoningEffort> = emptyList(),
-    /** Null means "model default". */
-    val effort: ReasoningEffort? = null,
-    /** Threads arrive in Phase 5; until then only the global default can change. */
-    val canApplyToThread: Boolean = false
+    val default: SwitcherChoice = SwitcherChoice(),
+    /** Set when opened from a conversation. */
+    val thread: SwitcherChoice? = null
 ) {
     val isEmpty: Boolean get() = !loading && groups.isEmpty()
 }
 
-@HiltViewModel
+/** [conversationId] is null when opened from Today, where only the global default can change. */
+@HiltViewModel(assistedFactory = ModelSwitcherViewModel.Factory::class)
 class ModelSwitcherViewModel
-@Inject
+@AssistedInject
 constructor(
+    @Assisted private val conversationId: String?,
     providers: ProviderRepository,
     models: ModelRepository,
+    personas: PersonaRepository,
+    private val conversations: ConversationRepository,
     private val settings: SettingsRepository
 ) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(conversationId: String?): ModelSwitcherViewModel
+    }
+
+    private val conversation = conversationId?.let { conversations.observeConversation(it) } ?: flowOf(null)
+
     val state: StateFlow<SwitcherUiState> =
-        combine(providers.observeProviders(), models.observeModels(), settings.settings) { ps, ms, s ->
-            val enabledProviders = ps.filter { it.enabled }.sortedBy { it.sortOrder }
+        combine(
+            providers.observeProviders(),
+            models.observeModels(),
+            settings.settings,
+            conversation,
+            personas.observePersonas()
+        ) { ps, ms, s, c, people ->
             val byRef = LinkedHashMap<String, SwitcherModel>()
             val groups =
-                enabledProviders.mapNotNull { p ->
+                ps.filter { it.enabled }.sortedBy { it.sortOrder }.mapNotNull { p ->
                     val list =
                         ms.filter { it.providerId == p.id && it.enabled }.sortedBy { it.sortOrder }.map { m ->
                             SwitcherModel(
@@ -69,31 +96,47 @@ constructor(
                                 m.capabilities,
                                 m.contextWindow,
                                 m.pricing
-                            ).also {
-                                byRef[m.id] =
-                                    it
-                            }
+                            ).also { byRef[m.id] = it }
                         }
                     list.takeIf { it.isNotEmpty() }?.let { SwitcherGroup(p.id, p.name, it) }
                 }
-            val favorites = ms.filter {
-                it.favorite && it.id in byRef
-            }.sortedBy { it.displayName.lowercase() }.mapNotNull { byRef[it.id] }
-            val active = ms.firstOrNull { it.id == s.activeModelRef && it.id in byRef }
+
+            fun choice(ref: String?, effort: ReasoningEffort?) =
+                SwitcherChoice(ref, ref?.let { byRef[it] }?.capabilities?.reasoningEfforts.orEmpty(), effort)
             SwitcherUiState(
                 loading = false,
-                activeRef = active?.id,
-                favorites = favorites,
+                favorites =
+                    ms.filter { it.favorite }.sortedBy { it.displayName.lowercase() }.mapNotNull { byRef[it.id] },
                 recents = s.recentModelRefs.mapNotNull { byRef[it] },
                 groups = groups,
-                efforts = active?.capabilities?.reasoningEfforts.orEmpty(),
-                effort = s.defaultEffort
+                default = choice(s.activeModelRef?.takeIf { it in byRef }, s.defaultEffort),
+                thread =
+                    c?.let {
+                        val persona = people.firstOrNull { it.id == c.personaId }
+                        choice(TargetSelection.pickModel(c, persona, s, ms, ps)?.id, c.effortOverride)
+                    }
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwitcherUiState())
 
-    fun select(ref: String) = viewModelScope.launch { settings.update { it.withActiveModel(ref) } }
+    /** Choosing a default from inside a thread also clears that thread's override, so the choice shows there too. */
+    fun select(ref: String, forThread: Boolean) = viewModelScope.launch {
+        val inThread = forThread && conversationId != null
+        settings.update { if (inThread) it.withRecentModel(ref) else it.withActiveModel(ref) }
+        if (conversationId != null) {
+            conversations.updateConversation(conversationId) {
+                it.copy(modelOverrideRef = ref.takeIf { inThread })
+            }
+        }
+    }
 
-    fun setEffort(effort: ReasoningEffort?) = viewModelScope.launch {
-        settings.update { it.copy(defaultEffort = effort) }
+    fun setEffort(effort: ReasoningEffort?, forThread: Boolean) = viewModelScope.launch {
+        if (forThread && conversationId != null) {
+            conversations.updateConversation(conversationId) { it.copy(effortOverride = effort) }
+        } else {
+            settings.update { it.copy(defaultEffort = effort) }
+            if (conversationId != null) {
+                conversations.updateConversation(conversationId) { it.copy(effortOverride = null) }
+            }
+        }
     }
 }

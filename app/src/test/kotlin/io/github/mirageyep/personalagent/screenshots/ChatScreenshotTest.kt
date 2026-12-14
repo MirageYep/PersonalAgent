@@ -1,0 +1,235 @@
+package io.github.mirageyep.personalagent.screenshots
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.feature.chat.ChatMessageUi
+import io.github.mirageyep.personalagent.feature.chat.ChatScreen
+import io.github.mirageyep.personalagent.feature.chat.ChatUiState
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val TALL = "w411dp-h1400dp-xhdpi"
+private const val TALL_NIGHT = "w411dp-h1400dp-night-xhdpi"
+
+/** Chat goldens. Inspection mode makes syntax highlighting synchronous. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = TALL)
+class ChatScreenshotTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun show(darkTheme: Boolean = false, fontScale: Float = 1f, content: @Composable () -> Unit) {
+        composeRule.setContent {
+            CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
+                CompositionLocalProvider(
+                    LocalInspectionMode provides true,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                    content = content
+                )
+            }
+        }
+    }
+
+    private fun capture(name: String) = composeRule.onRoot().captureRoboImage(
+        "src/test/screenshots/$name.png",
+        roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
+    )
+
+    @Composable
+    private fun Chat(state: ChatUiState) = ChatScreen(state, {}, {}, {}, {}, { _, _ -> })
+
+    private val answer =
+        """
+        ## Revised week 3
+
+        Sure. This keeps your **rest day on Monday** and moves the long run:
+
+        1. **Mon** rest
+        2. **Wed** 6 km easy, then `4 × 100 m` strides
+        3. **Sun** 14 km long run
+
+        | Day | Distance | Pace |
+        |-----|----------|------|
+        | Wed | 6 km     | 5:50 |
+        | Sun | 14 km    | 6:10 |
+
+        > Slow is fine on the long run.
+
+        A small helper for the pace:
+
+        ~~~kotlin
+        // Minutes per kilometre
+        fun pace(minutes: Double, km: Double): String {
+            val p = minutes / km
+            return "%d:%02d".format(p.toInt(), ((p % 1) * 60).toInt())
+        }
+        ~~~
+
+        More in the [training guide](https://example.com).
+        """.trimIndent().replace("~~~", "```")
+
+    private val conversation =
+        ChatUiState(
+            loading = false,
+            title = "Half-marathon plan",
+            modelName = "Claude Sonnet 5.5",
+            messages =
+                listOf(
+                    ChatMessageUi("1", fromUser = true, text = "Move my long run to Sunday?"),
+                    ChatMessageUi(
+                        "2",
+                        fromUser = false,
+                        text = answer,
+                        thinking = "The user wants the long run on **Sunday**. Keep Monday as a rest day.",
+                        thinkingMs = 6_200,
+                        modelName = "Claude Sonnet 5.5",
+                        providerId = "p",
+                        inputTokens = 1_234,
+                        outputTokens = 340,
+                        costUsd = 0.0059,
+                        stopReason = StopReason.END_TURN
+                    )
+                )
+        )
+
+    @Test
+    fun chat_light() {
+        show { Chat(conversation) }
+        composeRule.onNodeWithText("Thought for 6 seconds").performClick()
+        capture("chat_light")
+    }
+
+    @Test
+    @Config(qualifiers = TALL_NIGHT)
+    fun chat_dark() {
+        show(darkTheme = true) { Chat(conversation) }
+        composeRule.onNodeWithText("Thought for 6 seconds").performClick()
+        capture("chat_dark")
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun chat_zh() {
+        show {
+            Chat(
+                conversation.copy(
+                    title = "周末计划",
+                    windowStartId = "1",
+                    messages =
+                        listOf(
+                            ChatMessageUi("1", fromUser = true, text = "周日适合跑步吗？"),
+                            ChatMessageUi(
+                                "2",
+                                fromUser = false,
+                                text = "适合。周日**多云**，气温 8–12°C：\n\n- 上午风小\n- 记得热身",
+                                thinking = "…",
+                                thinkingMs = 2_000,
+                                modelName = "qwen3-30b",
+                                inputTokens = 512,
+                                outputTokens = 64
+                            ),
+                            ChatMessageUi("3", fromUser = true, text = "那下午呢？"),
+                            ChatMessageUi(
+                                "4",
+                                fromUser = false,
+                                text = "下午可能",
+                                status = MessageStatus.INTERRUPTED,
+                                modelName = "qwen3-30b"
+                            )
+                        )
+                )
+            )
+        }
+        capture("chat_zh")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chat_states() {
+        show {
+            Chat(
+                conversation.copy(
+                    messages =
+                        listOf(
+                            ChatMessageUi("1", fromUser = true, text = "Summarize this"),
+                            ChatMessageUi(
+                                "2",
+                                fromUser = false,
+                                text = "Here is the start of",
+                                status = MessageStatus.CANCELLED,
+                                modelName = "Claude Sonnet 5.5"
+                            ),
+                            ChatMessageUi("3", fromUser = true, text = "Try again"),
+                            ChatMessageUi(
+                                "4",
+                                fromUser = false,
+                                text = "",
+                                status = MessageStatus.ERROR,
+                                modelName = "Claude Sonnet 5.5",
+                                providerId = "p",
+                                errorCode = "unauthorized",
+                                errorMessage = "invalid x-api-key"
+                            )
+                        )
+                )
+            )
+        }
+        capture("chat_states")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chat_streaming() {
+        show {
+            Chat(
+                conversation.copy(
+                    generating = true,
+                    messages =
+                        conversation.messages.take(1) +
+                            ChatMessageUi(
+                                "2",
+                                fromUser = false,
+                                text = "Sure. Here is the **plan** so",
+                                status = MessageStatus.STREAMING,
+                                modelName = "Claude Sonnet 5.5"
+                            )
+                )
+            )
+        }
+        capture("chat_streaming")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chat_font2x() {
+        show(fontScale = 2f) {
+            Chat(
+                conversation.copy(
+                    messages =
+                        listOf(
+                            conversation.messages.first(),
+                            conversation.messages.last().copy(text = "Done: **Sunday**, 14 km.", thinking = "")
+                        )
+                )
+            )
+        }
+        capture("chat_font2x")
+    }
+}

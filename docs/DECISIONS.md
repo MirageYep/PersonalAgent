@@ -147,3 +147,35 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   `./gradlew clean` fixes it.
 - **Still unverified from DEC-006:** OpenRouter's `reasoning` toggles and the non-Anthropic model ids. Both need a
   live key, which this phase did not use (the fake gateway covers the UI flow).
+
+## DEC-008: Phase 5 chat choices (2026-12-14)
+
+- **No clock in the system prompt** (PLAN §4.11 has a "Now: …" line). The system prompt stays the same for a whole
+  thread, and each user turn carries `<sent_at>…</sent_at>` from its `createdAt`. A changing system prompt would
+  defeat provider prompt caches. Phase 7 memories should follow the same rule.
+- **Thinking is not replayed** in plain chat; signatures are still stored. Revisit for tool loops (Phase 10), where
+  providers need it back.
+- **Failures become replies.** A missing key, no model or a network error is stored on the assistant message and
+  shown as an error card. Retry replaces a failed reply that has no text; one with partial text is kept next to the
+  new one. Retry is offered on the last message only until variants arrive in Phase 6.
+- **New error code `connection_lost`** for a connection that drops during a reply; `network` means it never connected.
+- **Titles** are generated in the app scope, not WorkManager. The model is the utility model from settings, then the
+  same provider's small model, then the chat model. The plan's "cheapest favorite" could have sent the text to another
+  provider without the user choosing that.
+- **Token estimate:** 3.5 characters per token, CJK characters one token each. Unknown context is taken as 32,768.
+  The "not sent" divider is in memory only and is lost when the app restarts.
+- **Markdown:** the library's incremental streaming parser replaces the plan's plain-text fallback above 8k
+  characters.
+  - Its default size animation is off: it clipped the newest line while streaming (`MarkdownMessageTest`).
+  - Remote images are never loaded, since a reply could leak chat content through an image URL. Links open only for
+    http, https and mailto.
+- **Follow scrolling** reacts to list layout, not to state, because parsing finishes after the state changes.
+- **Interrupted replies:** only messages created before this process started are marked, so a reply sent during launch
+  is safe.
+- **Persona chip** hidden on Today until personas can be chosen (Phase 7).
+- **`ksp.incremental=false`:** replaces the `clean` workaround from DEC-007. The snapshot error came back several times
+  a day.
+- **Emulator check** (`api36`, fake server): streaming, Stop, Retry, HTTP 529, a dropped connection, a killed process
+  and the per-thread model all worked. Frame times while streaming (median about 70 ms) match scrolling finished text
+  (65 ms) on this software-rendered debug setup, so smoothness still has to be judged on a real phone.
+- **Not verified:** any real provider. That needs a live key.

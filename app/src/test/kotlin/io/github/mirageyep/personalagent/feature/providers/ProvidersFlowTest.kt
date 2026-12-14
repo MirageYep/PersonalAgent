@@ -75,6 +75,7 @@ class ProvidersFlowTest {
     @Test
     fun `add, test, fetch, set default and switch`() {
         // Today → Providers (empty) → add sheet → Anthropic preset.
+        awaitText("Add a provider")
         text("Add a provider").performScrollTo().performClick()
         awaitText("No providers yet")
         text("Add a provider").performClick()

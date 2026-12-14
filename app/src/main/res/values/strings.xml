@@ -27,7 +27,6 @@
     <string name="model_chip_none">Choose a model</string>
     <string name="model_chip_cd">Model: %1$s</string>
     <string name="model_chip_action">Switch model</string>
-    <string name="persona_default">Companion</string>
     <string name="persona_chip_cd">Persona: %1$s</string>
     <string name="persona_chip_action">Change persona</string>
 
@@ -282,4 +281,53 @@
     <string name="import_error_too_large">Imports are limited to 64 KB.</string>
     <string name="import_error_bad_link">This import link is damaged or incomplete.</string>
     <string name="import_error_no_providers">The export contains no providers.</string>
+
+    <!-- Chat -->
+    <string name="composer_stop">Stop</string>
+    <string name="chat_composer_hint">Message…</string>
+    <string name="chat_thinking">Thinking…</string>
+    <plurals name="chat_thought_for">
+        <item quantity="one">Thought for %1$d second</item>
+        <item quantity="other">Thought for %1$d seconds</item>
+    </plurals>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="chat_interrupted">Interrupted</string>
+    <string name="chat_stopped">Stopped</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_allow_lan">Allow local network access</string>
+    <string name="chat_jump_to_latest">Jump to latest</string>
+    <string name="chat_response_complete">Response complete</string>
+    <string name="chat_window_divider">Earlier messages not sent to the model</string>
+    <string name="chat_usage">%1$s in, %2$s out</string>
+    <string name="chat_usage_cd">Tokens in: %1$d, tokens out: %2$d</string>
+    <string name="chat_note_max_tokens">The reply reached the output limit and may be cut off.</string>
+    <string name="chat_note_refusal">The model declined to answer this.</string>
+    <string name="chat_note_empty">The model returned an empty reply.</string>
+    <string name="code_block_label">Code</string>
+    <string name="code_block_copy">Copy code</string>
+    <string name="today_recent">Recent</string>
+    <string name="thread_untitled">New chat</string>
+
+    <!-- Chat errors -->
+    <string name="chat_error_unauthorized">The provider rejected your API key.</string>
+    <string name="chat_error_missing_key">This provider needs an API key.</string>
+    <string name="chat_error_no_model">No model is available. Choose one to continue.</string>
+    <string name="chat_error_not_found">The provider does not know this model or address.</string>
+    <string name="chat_error_invalid_request">The provider did not accept the request.</string>
+    <string name="chat_error_context">This conversation is too long for the model.</string>
+    <string name="chat_error_too_large">The request is too large for the provider.</string>
+    <string name="chat_error_rate_limited">Too many requests. Wait a moment, then try again.</string>
+    <string name="chat_error_quota">Your account with this provider is out of credit or quota.</string>
+    <string name="chat_error_overloaded">The provider is overloaded right now.</string>
+    <string name="chat_error_server">The provider had a problem answering.</string>
+    <string name="chat_error_lan">Cupcake needs permission to reach devices on your local network.</string>
+    <string name="chat_error_network">Could not reach the provider. Check your connection.</string>
+    <string name="chat_error_connection_lost">The connection was lost before the reply finished.</string>
+    <string name="chat_error_timeout">The provider took too long to answer.</string>
+    <string name="chat_error_tls">A secure connection could not be established.</string>
+    <string name="chat_error_blocked_url">The provider\'s address is not allowed. Use https://, or allow plain http in its settings.</string>
+    <string name="chat_error_filtered">The provider\'s content filter blocked this.</string>
+    <string name="chat_error_parse">The provider sent a reply Cupcake could not read.</string>
+    <string name="chat_error_unknown">Something went wrong.</string>
 </resources>

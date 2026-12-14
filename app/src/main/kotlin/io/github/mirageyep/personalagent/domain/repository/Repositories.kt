@@ -79,6 +79,9 @@ interface ConversationRepository {
 
     suspend fun saveConversation(conversation: Conversation)
 
+    /** Atomic read-modify-write, safe against concurrent updates. Returns null when the conversation is gone. */
+    suspend fun updateConversation(id: String, transform: (Conversation) -> Conversation): Conversation?
+
     suspend fun deleteConversation(id: String)
 
     /** All messages of a conversation (every branch), with parts, in insertion order. */
@@ -94,8 +97,11 @@ interface ConversationRepository {
     /** Case-insensitive search over titles and message text. */
     suspend fun search(query: String): List<Conversation>
 
-    /** Marks messages left PENDING/STREAMING by a killed process as INTERRUPTED. Returns how many. */
-    suspend fun markInterrupted(status: MessageStatus = MessageStatus.INTERRUPTED): Int
+    /**
+     * Marks messages left PENDING/STREAMING by a killed process as INTERRUPTED. Returns how many. Only messages
+     * created before [createdBefore] count, so a reply started while the app launches is left alone.
+     */
+    suspend fun markInterrupted(createdBefore: Long): Int
 }
 
 interface MemoryRepository {

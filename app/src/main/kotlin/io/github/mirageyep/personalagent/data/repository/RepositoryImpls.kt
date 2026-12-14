@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class ProviderRepositoryImpl
 @Inject
@@ -151,7 +153,15 @@ constructor(
 
     override suspend fun getConversation(id: String) = conversations.get(id)?.toDomain()
 
-    override suspend fun saveConversation(conversation: Conversation) {
+    /** Serializes conversation writes: the reply, the title job and the user may all update a row at once. */
+    private val writes = Mutex()
+
+    override suspend fun saveConversation(conversation: Conversation) = writes.withLock { write(conversation) }
+
+    override suspend fun updateConversation(id: String, transform: (Conversation) -> Conversation): Conversation? =
+        writes.withLock { getConversation(id)?.let(transform)?.also { write(it) } }
+
+    private suspend fun write(conversation: Conversation) {
         val existing = conversations.get(conversation.id)
         conversations.upsert(conversation.toEntity(existing?.summary, existing?.summaryThroughId))
     }
@@ -173,8 +183,11 @@ constructor(
         return conversations.search(likeContains(query.trim())).map { it.toDomain() }
     }
 
-    override suspend fun markInterrupted(status: MessageStatus): Int =
-        messages.updateStatuses(listOf(MessageStatus.PENDING, MessageStatus.STREAMING), status)
+    override suspend fun markInterrupted(createdBefore: Long): Int = messages.updateStatuses(
+        listOf(MessageStatus.PENDING, MessageStatus.STREAMING),
+        MessageStatus.INTERRUPTED,
+        createdBefore
+    )
 }
 
 class MemoryRepositoryImpl

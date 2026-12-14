@@ -1,0 +1,176 @@
+package io.github.mirageyep.personalagent.feature.chat
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.core.ui.markdown.SafeUriHandler
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
+class ChatScreenTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val question = ChatMessageUi("q", fromUser = true, text = "Hi")
+    private fun reply(status: MessageStatus, text: String = "", code: String? = null) =
+        ChatMessageUi("a", false, text, status, modelName = "Sonnet", providerId = "p", errorCode = code)
+
+    private var state by mutableStateOf(ChatUiState(loading = false, title = "T", modelName = "Sonnet"))
+    private val sent = mutableListOf<String>()
+    private var stops = 0
+    private val actions = mutableListOf<ErrorAction>()
+
+    private fun launch() = rule.setContent {
+        CupcakeTheme(reduceMotion = true) {
+            ChatScreen(state, {}, { sent += it }, { stops++ }, {}, { _, a -> actions += a })
+        }
+    }
+
+    private val field get() = rule.onNode(hasSetTextAction())
+    private val send get() = rule.onNodeWithContentDescription("Send")
+
+    @Test
+    fun `send needs text and a model, and clears the field`() {
+        launch()
+        send.assertIsNotEnabled()
+        field.performTextInput("  ")
+        send.assertIsNotEnabled()
+        field.performTextInput("Hello")
+        send.assertIsEnabled().performClick()
+        assertThat(sent).containsExactly("  Hello")
+        send.assertIsNotEnabled()
+        field.performTextInput("more")
+        state = state.copy(modelName = null)
+        send.assertIsNotEnabled()
+    }
+
+    @Test
+    fun `hardware enter sends and shift enter adds a line`() {
+        launch()
+        field.performClick()
+        field.performTextInput("one")
+        field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
+        assertThat(sent).isEmpty()
+        field.performTextInput("two")
+        field.performKeyInput { pressKey(Key.Enter) }
+        assertThat(sent).containsExactly("one\ntwo")
+    }
+
+    @Test
+    fun `stop replaces send while streaming and completion is announced`() {
+        state = state.copy(generating = true, messages = listOf(question, reply(MessageStatus.STREAMING)))
+        launch()
+        rule.onNodeWithText("Thinking…").assertIsDisplayed()
+        send.assertDoesNotExist()
+        rule.onNodeWithContentDescription("Stop").performClick()
+        assertThat(stops).isEqualTo(1)
+        state = state.copy(generating = false, messages = listOf(question, reply(MessageStatus.COMPLETE, "Done")))
+        rule.onNodeWithText("Done").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Response complete").assertExists()
+        send.assertIsDisplayed()
+    }
+
+    @Test
+    fun `streamed text is appended and survives completion`() {
+        state = state.copy(generating = true, messages = listOf(question, reply(MessageStatus.STREAMING, "One")))
+        launch()
+        rule.onNodeWithText("One").assertIsDisplayed()
+        state = state.copy(messages = listOf(question, reply(MessageStatus.STREAMING, "One two")))
+        rule.onNodeWithText("One two").assertIsDisplayed()
+        state =
+            state.copy(generating = false, messages = listOf(question, reply(MessageStatus.COMPLETE, "One two three")))
+        rule.onNodeWithText("One two three").assertIsDisplayed()
+    }
+
+    @Test
+    fun `error card offers the actions that fit the problem`() {
+        state = state.copy(messages = listOf(question, reply(MessageStatus.ERROR, "Half", "unauthorized")))
+        launch()
+        rule.onNodeWithText("Half").assertIsDisplayed() // partial text stays
+        rule.onNodeWithText("The provider rejected your API key.").assertIsDisplayed()
+        listOf("Edit provider", "Retry", "Switch model").forEach { rule.onNodeWithText(it).performClick() }
+        assertThat(actions)
+            .containsExactly(ErrorAction.EDIT_PROVIDER, ErrorAction.RETRY, ErrorAction.SWITCH_MODEL).inOrder()
+        state = state.copy(messages = listOf(question, reply(MessageStatus.ERROR, code = "lan_blocked")))
+        rule.onNodeWithText("Allow local network access").assertIsDisplayed()
+        rule.onNodeWithText("Edit provider").assertDoesNotExist()
+    }
+
+    @Test
+    fun `interrupted replies offer retry only at the end of the thread`() {
+        state = state.copy(messages = listOf(question, reply(MessageStatus.INTERRUPTED, "Par")))
+        launch()
+        rule.onNodeWithText("Interrupted").assertIsDisplayed()
+        rule.onNodeWithText("Retry").performClick()
+        assertThat(actions).containsExactly(ErrorAction.RETRY)
+        state = state.copy(messages = state.messages + question.copy(id = "q2", text = "Next"))
+        rule.onNodeWithText("Retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun `thinking is collapsed, expands, and can be hidden`() {
+        val thought = reply(MessageStatus.COMPLETE, "Answer").copy(thinking = "Hmm", thinkingMs = 1_400)
+        state = state.copy(messages = listOf(question, thought))
+        launch()
+        rule.onNodeWithText("Hmm").assertDoesNotExist()
+        rule.onNodeWithText("Thought for 1 second").performClick()
+        rule.onNodeWithText("Hmm").assertIsDisplayed()
+        state = state.copy(showThinking = false)
+        rule.onNodeWithText("Thought for 1 second").assertDoesNotExist()
+    }
+
+    @Test
+    fun `links open only web and mail addresses`() {
+        val opened = mutableListOf<String>()
+        val handler =
+            SafeUriHandler(
+                object : UriHandler {
+                    override fun openUri(uri: String) {
+                        opened += uri
+                    }
+                }
+            )
+        listOf(
+            "https://a.example",
+            "personalagent://import?v=1",
+            "intent://x",
+            "file:///x",
+            "javascript:1",
+            "MAILTO:a@b.c"
+        )
+            .forEach(handler::openUri)
+        assertThat(opened).containsExactly("https://a.example", "MAILTO:a@b.c")
+    }
+
+    @Test
+    fun `token counts are compact`() {
+        assertThat(listOf(340, 1_000, 1_234, 1_200_000, null).map(::compactTokens))
+            .containsExactly("340", "1K", "1.2K", "1.2M", "?").inOrder()
+    }
+}

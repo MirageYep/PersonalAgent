@@ -242,7 +242,8 @@ class DatabaseTest {
         repo.saveConversation(conversation())
         repo.saveMessage(message("u1", null, "q", 0))
         repo.saveMessage(message("a1", "u1", "partial", 1, status = MessageStatus.STREAMING))
-        assertThat(repo.markInterrupted()).isEqualTo(1)
+        assertThat(repo.markInterrupted(createdBefore = 0)).isEqualTo(0) // started by this process
+        assertThat(repo.markInterrupted(createdBefore = Long.MAX_VALUE)).isEqualTo(1)
         assertThat(repo.observeMessages("c1").first().map { it.status })
             .containsExactly(MessageStatus.COMPLETE, MessageStatus.INTERRUPTED)
             .inOrder()

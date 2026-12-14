@@ -18,6 +18,10 @@ data object MemoryKey : NavKey
 @Serializable
 data object SettingsKey : NavKey
 
+/** One conversation. */
+@Serializable
+data class ChatKey(val conversationId: String) : NavKey
+
 /** Models & providers list. */
 @Serializable
 data object ProvidersKey : NavKey
