@@ -43,6 +43,10 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   run `./gradlew clean`.
 - Chat: `GenerationCoordinator` owns every generation (app scope, one per thread); UI state is Room plus its `live`
   overlay. Keep the system prompt stable within a thread; per-turn data goes into the user turn.
+- Memory: `ChatMemory` picks what a chat is sent, `MemoryExtractor` learns (run by `MemoryExtractionWorker`),
+  `MemoryManager` makes every change and logs it. Everything stored or sent for extraction passes
+  `SensitiveContentFilter`. `testing/ChatWorld` wires chat and memory on in-memory storage for tests.
+- A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.
 - Compose tests that depend on line wrapping need `@GraphicsMode(NATIVE)`. `waitUntil` does not deliver state written
   by the test; call `waitForIdle()` first.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.

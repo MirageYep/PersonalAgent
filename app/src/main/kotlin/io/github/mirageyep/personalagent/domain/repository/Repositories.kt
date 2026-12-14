@@ -111,6 +111,9 @@ interface ConversationRepository {
      * created before [createdBefore] count, so a reply started while the app launches is left alone.
      */
     suspend fun markInterrupted(createdBefore: Long): Int
+
+    /** Moves the memory cursor of every conversation to its newest message. */
+    suspend fun markAllLearned()
 }
 
 data class MessageHit(
@@ -134,6 +137,12 @@ interface MemoryRepository {
     suspend fun addEvent(event: MemoryEvent)
 
     suspend fun eventsFor(memoryId: String): List<MemoryEvent>
+
+    /** Memory changes that came from one conversation, oldest first. */
+    fun observeEvents(conversationId: String): Flow<List<MemoryEvent>>
+
+    /** Counts a use without changing the date of the memory. */
+    suspend fun markUsed(ids: List<String>, at: Long)
 
     suspend fun search(query: String): List<Memory>
 

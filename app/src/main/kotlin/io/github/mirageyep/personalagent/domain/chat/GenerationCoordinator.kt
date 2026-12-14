@@ -14,7 +14,9 @@ import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageRole
@@ -65,6 +67,7 @@ constructor(
     private val gateway: LlmGateway,
     private val titles: TitleGenerator,
     private val attachments: AttachmentStore,
+    private val memory: ChatMemory,
     private val clock: Clock,
     private val ids: IdGenerator,
     @param:ApplicationScope private val scope: CoroutineScope
@@ -87,32 +90,39 @@ constructor(
 
     private data class Turn(val parentId: String, val discardId: String? = null)
 
-    /** Creates a conversation from its first message and starts the reply. Returns the conversation id. */
-    suspend fun startConversation(text: String, images: List<Attachment> = emptyList()): String =
-        withContext(NonCancellable) {
-            val s = settings.settings.first()
-            val now = clock.now()
-            val conversation =
-                Conversation(
-                    id = ids.newId(),
-                    title = TitleGenerator.fallback(text).ifEmpty { null },
-                    titleSource = TitleSource.AUTO,
-                    personaId = resolver.defaultPersona(s)?.id,
-                    modelOverrideRef = null,
-                    effortOverride = null,
-                    activeLeafId = null,
-                    pinned = false,
-                    archived = false,
-                    incognito = s.incognitoDefault,
-                    memoryCursorMessageId = null,
-                    createdAt = now,
-                    updatedAt = now,
-                    lastMessageAt = now
-                )
-            conversations.saveConversation(conversation)
-            send(conversation.id, text, images)
-            conversation.id
-        }
+    /**
+     * Creates a conversation from its first message and starts the reply. Returns the conversation id. Without
+     * [personaId] or [incognito] the defaults from the settings apply.
+     */
+    suspend fun startConversation(
+        text: String,
+        images: List<Attachment> = emptyList(),
+        personaId: String? = null,
+        incognito: Boolean? = null
+    ): String = withContext(NonCancellable) {
+        val s = settings.settings.first()
+        val now = clock.now()
+        val conversation =
+            Conversation(
+                id = ids.newId(),
+                title = TitleGenerator.fallback(text).ifEmpty { null },
+                titleSource = TitleSource.AUTO,
+                personaId = personaId ?: resolver.defaultPersona(s)?.id,
+                modelOverrideRef = null,
+                effortOverride = null,
+                activeLeafId = null,
+                pinned = false,
+                archived = false,
+                incognito = incognito ?: s.incognitoDefault,
+                memoryCursorMessageId = null,
+                createdAt = now,
+                updatedAt = now,
+                lastMessageAt = now
+            )
+        conversations.saveConversation(conversation)
+        send(conversation.id, text, images)
+        conversation.id
+    }
 
     /** Adds a user message to the active branch and starts the reply. False when a reply is already running. */
     suspend fun send(conversationId: String, text: String, images: List<Attachment> = emptyList()): Boolean {
@@ -209,12 +219,22 @@ constructor(
                     }
                 }
             val before = conversations.attachmentPaths(conversationId)
-            conversations.updateConversation(conversationId) { it.copy(activeLeafId = leaf) }
+            val gone = ThreadPath.descendants(all, messageId)
+            conversations.updateConversation(conversationId) {
+                it.copy(activeLeafId = leaf, memoryCursorMessageId = cursorWithout(gone, all, it.memoryCursorMessageId))
+            }
             conversations.deleteMessage(messageId)
             // An edited question shares its images with the original, so only delete what nobody uses now.
             attachments.delete(before - conversations.attachmentPaths(conversationId))
             true
         }
+
+    /** Keeps the place up to which the app has learned when that message is deleted. */
+    private fun cursorWithout(gone: Set<String>, all: List<Message>, cursor: String?): String? {
+        if (cursor == null || cursor !in gone) return cursor
+        val seq = all.firstOrNull { it.id == cursor }?.seq ?: return null
+        return all.filter { it.id !in gone && it.seq < seq }.maxByOrNull { it.seq }?.id
+    }
 
     private suspend fun whenIdle(conversationId: String, block: suspend (Conversation, List<Message>) -> Boolean) =
         withContext(NonCancellable) {
@@ -301,8 +321,12 @@ constructor(
             val resolved = resolver.resolve(conversation)
             chat = resolved
             val model = resolved.target.model
+            val path =
+                ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
+            val known = memory.plan(conversation, resolved.persona, path)
             base =
                 placeholder.copy(
+                    memoryIdsUsed = known.all.map { it.id },
                     providerId = model.providerId,
                     modelRef = model.id,
                     modelIdSnapshot = model.modelId,
@@ -311,41 +335,54 @@ constructor(
                 )
             _live.update { it + (conversationId to base) }
 
-            val path =
-                ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
+            memory.markUsed(known.added)
+
             userText = path.lastOrNull()?.text().orEmpty()
             firstExchange = path.size == 1
 
             val about = profile.profile.first()
             val zone = PromptBuilder.zone(about)
-            val system =
-                PromptBuilder.system(
-                    PromptContext(
-                        resolved.persona,
-                        about,
-                        zone,
-                        Locale.getDefault().toLanguageTag(),
-                        conversation.incognito
-                    )
+            val locale = Locale.getDefault().toLanguageTag()
+
+            fun system(memories: List<Memory>) = PromptBuilder.system(
+                PromptContext(
+                    resolved.persona,
+                    about,
+                    zone,
+                    locale,
+                    conversation.incognito,
+                    memories,
+                    known.learning
                 )
+            )
             val history =
                 path.filter { it.text().isNotBlank() || it.images().isNotEmpty() }.map { m ->
                     m to
                         if (m.role == MessageRole.USER) {
-                            userMessage(m, PromptBuilder.userTurn(m.text(), m.createdAt, zone), model)
+                            userMessage(
+                                m,
+                                PromptBuilder.userTurn(m.text(), m.createdAt, zone, known.turns[m.id].orEmpty()),
+                                model
+                            )
                         } else {
                             LlmMessage.assistant(m.text())
                         }
                 }
             val maxOutput = ContextWindowPlanner.maxOutputTokens(model)
             val first =
-                ContextWindowPlanner.firstIncluded(history.map { it.second }, system, model.contextWindow, maxOutput)
+                ContextWindowPlanner.firstIncluded(
+                    history.map { it.second },
+                    system(known.all), // an upper bound: memories of turns that are cut move to the system prompt
+                    model.contextWindow,
+                    maxOutput
+                )
+            val cut = history.take(first).flatMap { known.turns[it.first.id].orEmpty() }
             _windowStart.update {
                 if (first > 0) it + (conversationId to history[first].first.id) else it - conversationId
             }
             return ChatRequest(
                 modelId = model.modelId,
-                system = system,
+                system = system(known.system + cut),
                 messages = mergeSameRole(loadImages(history.drop(first))),
                 maxOutputTokens = maxOutput,
                 temperature = model.defaults.temperature.takeIf { model.capabilities.temperature },
@@ -449,6 +486,7 @@ constructor(
                     totalCostUsd = it.totalCostUsd + (cost ?: 0.0)
                 )
             }
+            memory.afterReply(conversationId, message.id)
             val reply = message.text()
             if (status == MessageStatus.COMPLETE && firstExchange && target != null && reply.isNotBlank()) {
                 scope.launch { titles.generate(conversationId, target, userText, reply) }

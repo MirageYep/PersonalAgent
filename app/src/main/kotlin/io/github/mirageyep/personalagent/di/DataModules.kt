@@ -27,7 +27,9 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
@@ -146,4 +148,11 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun usage(impl: UsageRepositoryImpl): UsageRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class WorkModule {
+    @Binds @Singleton
+    abstract fun memoryScheduler(impl: WorkMemoryScheduler): MemoryScheduler
 }

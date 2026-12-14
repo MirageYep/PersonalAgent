@@ -10,6 +10,11 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryEvent
+import io.github.mirageyep.personalagent.domain.model.MemorySource
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
@@ -26,6 +31,7 @@ import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
@@ -96,6 +102,16 @@ class MemConversations : ConversationRepository {
     override suspend fun attachmentPaths(conversationId: String?): Set<String> =
         messages.value.values.filter { conversationId == null || it.conversationId == conversationId }
             .flatMap { m -> m.parts.mapNotNull { it.localPath } }.toSet()
+
+    override suspend fun markAllLearned() = conversations.update { all ->
+        all.mapValues { (id, c) ->
+            c.copy(
+                memoryCursorMessageId = messages.value.values.filter {
+                    it.conversationId == id
+                }.maxByOrNull { it.seq }?.id
+            )
+        }
+    }
 
     override suspend fun markInterrupted(createdBefore: Long): Int = 0
 }
@@ -282,4 +298,62 @@ fun testConversation(id: String, at: Long, title: String? = id) = Conversation(
     createdAt = at,
     updatedAt = at,
     lastMessageAt = at
+)
+
+class MemMemories(vararg initial: Memory) : MemoryRepository {
+    val rows = MutableStateFlow(initial.associateBy { it.id })
+    val events = MutableStateFlow<List<MemoryEvent>>(emptyList())
+    val active get() = rows.value.values.filter { it.status == MemoryStatus.ACTIVE }
+
+    override fun observeMemories(statuses: Set<MemoryStatus>) = rows.map { r ->
+        r.values.filter { it.status in statuses }
+            .sortedWith(compareByDescending<Memory> { it.pinned }.thenByDescending { it.updatedAt })
+    }
+
+    override suspend fun getMemory(id: String) = rows.value[id]
+
+    override suspend fun saveMemory(memory: Memory) = rows.update { it + (memory.id to memory) }
+
+    override suspend fun deleteMemory(id: String) {
+        rows.update { it - id }
+        events.update { e -> e.filter { it.memoryId != id } }
+    }
+
+    override suspend fun addEvent(event: MemoryEvent) = events.update { it + event }
+
+    override suspend fun eventsFor(memoryId: String) = events.value.filter { it.memoryId == memoryId }
+
+    override fun observeEvents(conversationId: String) =
+        events.map { e -> e.filter { it.conversationId == conversationId } }
+
+    override suspend fun markUsed(ids: List<String>, at: Long) = rows.update { r ->
+        r.mapValues { (id, m) -> if (id in ids) m.copy(useCount = m.useCount + 1, lastUsedAt = at) else m }
+    }
+
+    override suspend fun search(query: String) = rows.value.values.filter { it.content.contains(query, true) }
+
+    override suspend fun deleteAll() {
+        rows.value = emptyMap()
+        events.value = emptyList()
+    }
+}
+
+fun testMemory(
+    id: String,
+    content: String,
+    type: MemoryType = MemoryType.FACT,
+    importance: Int = 3,
+    status: MemoryStatus = MemoryStatus.ACTIVE,
+    pinned: Boolean = false,
+    at: Long = 0
+) = Memory(
+    id = id,
+    content = content,
+    type = type,
+    importance = importance,
+    status = status,
+    pinned = pinned,
+    source = MemorySource.EXTRACTED,
+    createdAt = at,
+    updatedAt = at
 )

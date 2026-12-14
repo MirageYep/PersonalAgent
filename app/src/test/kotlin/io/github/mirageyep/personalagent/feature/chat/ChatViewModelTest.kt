@@ -8,27 +8,37 @@ import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
+import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.memory.MemoryOp
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
+import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
+import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemModels
 import io.github.mirageyep.personalagent.testing.MemPersonas
 import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemProviders
 import io.github.mirageyep.personalagent.testing.MemSettings
 import io.github.mirageyep.personalagent.testing.MemUsage
+import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +77,8 @@ class ChatViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private val store = FakeAttachmentStore()
+    private val memories = MemMemories()
+    private val scheduler = FakeMemoryScheduler()
 
     private fun TestScope.coordinator(): GenerationCoordinator {
         var next = 0
@@ -77,8 +89,9 @@ class ChatViewModelTest {
             MemUsage(),
             TargetResolver(providers, models, personas, settings),
             gateway,
-            TitleGenerator(gateway, conversations, providers, models, settings, MemCatalog()),
+            TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, MemCatalog())),
             store,
+            ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             Clock { currentTime },
             IdGenerator { "id${next++}" },
             this
@@ -96,6 +109,8 @@ class ChatViewModelTest {
         c,
         ThreadActions(conversations, c, store, this),
         store,
+        memories,
+        MemoryManager(memories, conversations, scheduler, { currentTime }, { "e${memories.events.value.size}" }),
         dispatcher
     )
 
@@ -251,6 +266,65 @@ class ChatViewModelTest {
             assertThat(sent.draftImages.images).isEmpty()
             assertThat(sent.messages[2].images.map { it.path }).containsExactly("2.jpg")
             assertThat(store.deleted).containsExactly("1.jpg")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `what was learned and used shows on the reply, until it changes again`() = runTest(dispatcher) {
+        memories.saveMemory(testMemory("k", "User likes tea"))
+        val c = coordinator()
+        val id = c.startConversation("Tea in Berlin?")
+        val vm = chat(id, c)
+        val manager =
+            MemoryManager(memories, conversations, scheduler, {
+                currentTime
+            }, { "x${memories.events.value.size}${memories.rows.value.size}" })
+        vm.state.test {
+            val done = awaitUntil { !it.loading && !it.generating && it.messages.size == 2 }
+            assertThat(done.messages[1].usedMemories.map { it.content }).containsExactly("User likes tea")
+            assertThat(done.messages[0].usedMemories).isEmpty()
+            val question = done.messages[0].id
+            manager.apply(
+                listOf(
+                    MemoryOp.Add(MemoryType.FACT, "User lives in Berlin", 3, evidence = question),
+                    MemoryOp.Delete("k")
+                ),
+                MemoryReviewMode.AUTO,
+                id
+            )
+            val learned = awaitUntil { it.messages.last().remembered.size == 2 }.messages.last()
+            assertThat(learned.remembered.map { it.kind to it.content })
+                .containsExactly(
+                    RememberedKind.NEW to "User lives in Berlin",
+                    RememberedKind.FORGOTTEN to "User likes tea"
+                )
+            vm.undoMemory(learned.remembered.first { it.kind == RememberedKind.FORGOTTEN }.eventId)
+            awaitUntil { it.messages.last().remembered.size == 1 }
+            vm.undoMemory(learned.remembered.first { it.kind == RememberedKind.NEW }.eventId)
+            awaitUntil { it.messages.last().remembered.isEmpty() }
+            assertThat(memories.active.map { it.id }).containsExactly("k")
+
+            vm.remember(question, "User visits Berlin", MemoryType.EVENT)
+            awaitUntil { s -> s.messages.last().remembered.any { it.content == "User visits Berlin" } }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `persona and incognito can be changed inside a thread`() = runTest(dispatcher) {
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+        vm.state.test {
+            val start = awaitUntil { !it.loading && !it.generating }
+            assertThat(start.persona?.id).isEqualTo(BuiltinPersonas.COMPANION_ID)
+            vm.setPersona(BuiltinPersonas.COACH_ID)
+            vm.setIncognito(true)
+            awaitUntil { it.incognito && it.persona?.id == BuiltinPersonas.COACH_ID }
+            c.send(id, "Again")
+            awaitUntil { !it.generating && it.messages.size == 4 }
+            assertThat(gateway.streamed.last().second.system).contains("You are Coach")
             cancelAndIgnoreRemainingEvents()
         }
     }

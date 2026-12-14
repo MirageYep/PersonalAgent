@@ -395,4 +395,137 @@
     <string name="image_open">打开</string>
     <string name="image_failed">有一张图片无法读取。</string>
     <string name="image_no_vision">%1$s 无法识别图片。请切换到支持图片的模型。</string>
+
+    <!-- Memory -->
+    <string name="memory_add">添加记忆</string>
+    <string name="memory_edit">编辑记忆</string>
+    <string name="memory_text_label">要记住的内容</string>
+    <string name="memory_text_hint">一条简短的事实，例如“喜欢早上跑步”。</string>
+    <string name="memory_length">%1$d / %2$d 个字符</string>
+    <string name="memory_instruction_hint">规则会随每次对话发送，模型会遵守。</string>
+    <string name="memory_type_fact">事实</string>
+    <string name="memory_type_preference">偏好</string>
+    <string name="memory_type_person">人物</string>
+    <string name="memory_type_goal">目标</string>
+    <string name="memory_type_event">事件</string>
+    <string name="memory_type_instruction">规则</string>
+    <string name="memory_sensitive">敏感</string>
+    <string name="memory_review">待确认</string>
+    <string name="memory_replaces">将替换：%1$s</string>
+    <string name="memory_keep">保留</string>
+    <string name="memory_discard">丢弃</string>
+    <string name="memory_others">其他</string>
+    <string name="memory_search">搜索记忆</string>
+    <string name="memory_filter_all">全部</string>
+    <string name="memory_none_match">没有匹配的记忆。</string>
+    <string name="memory_paused">已暂停学习</string>
+    <string name="memory_resume">恢复</string>
+    <string name="memory_why">为什么知道这个？</string>
+    <string name="memory_by_you">由你添加，或来源对话已删除。</string>
+    <string name="memory_pin">置顶（始终发送）</string>
+    <string name="memory_archive">归档（不再使用）</string>
+    <string name="memory_unarchive">重新使用</string>
+    <string name="memory_deleted">记忆已删除</string>
+    <string name="memory_archived">记忆已归档</string>
+    <string name="message_remember">记住这个</string>
+    <string name="remembered_new">已记住：%1$s</string>
+    <string name="remembered_changed">已更新：%1$s</string>
+    <string name="remembered_forgotten">已忘记：%1$s</string>
+    <string name="remembered_review">要记住吗？%1$s</string>
+    <plurals name="remembered_several">
+        <item quantity="other">记住了 %1$d 件事</item>
+    </plurals>
+    <plurals name="memories_used">
+        <item quantity="other">使用了 %1$d 条记忆</item>
+    </plurals>
+    <plurals name="today_remembered">
+        <item quantity="other">今天记住了 %1$d 件事</item>
+    </plurals>
+    <string name="memories_used_title">使用的记忆</string>
+    <string name="memories_used_body">这些内容随你的消息一起发送给了模型。</string>
+    <string name="memories_manage">打开记忆</string>
+
+    <!-- Memory settings -->
+    <string name="memory_settings_title">记忆设置</string>
+    <string name="memory_learning">从对话中学习</string>
+    <string name="memory_learning_summary">对话安静下来后，你的消息会发送给辅助模型，以找出值得记住的内容。密码、卡号和密钥会先被移除。关闭后，已有的记忆仍会使用。</string>
+    <string name="memory_ask">记住前先询问</string>
+    <string name="memory_ask_summary">新增和更改的记忆会等待你确认。</string>
+    <string name="memory_incognito_default">默认以无痕模式开始对话</string>
+    <string name="memory_incognito_default_summary">无痕对话不使用也不添加记忆，并且不包含“关于你”。对话仍保存在此设备上。</string>
+    <string name="memory_budget">每次对话的记忆量</string>
+    <string name="memory_budget_summary">最多约 %1$d 个 token。内容越多，费用越高。</string>
+    <string name="memory_export">导出记忆</string>
+    <string name="memory_export_summary">保存为可读的 JSON 文件。</string>
+    <string name="memory_exported">记忆已导出</string>
+    <string name="memory_forget">忘记一切</string>
+    <string name="memory_forget_summary">删除所有记忆。对话和“关于你”会保留。</string>
+    <string name="memory_forget_title">忘记一切？</string>
+    <string name="memory_forget_body">所有记忆都会从此设备删除，且无法撤销。之前的消息不会再次被学习。</string>
+    <string name="memory_forget_word">忘记</string>
+    <string name="memory_forget_type">输入“%1$s”以确认</string>
+    <string name="memory_forgotten">已忘记一切</string>
+
+    <!-- About you -->
+    <string name="profile_title">关于你</string>
+    <string name="profile_empty">告诉 Cupcake 你是谁</string>
+    <string name="profile_body">除无痕对话外，会随每次对话发送给模型。只填写有帮助的内容；输入时会自动保存。</string>
+    <string name="profile_name">怎么称呼你</string>
+    <string name="profile_pronouns">人称代词</string>
+    <string name="profile_location">所在地</string>
+    <string name="profile_zone">时区</string>
+    <string name="profile_zone_hint">留空则使用此设备的时区：%1$s</string>
+    <string name="profile_zone_unknown">未知的时区。将使用 %1$s。</string>
+    <string name="profile_occupation">职业</string>
+    <string name="profile_interests">兴趣</string>
+    <string name="profile_style">希望怎样的回复风格？</string>
+    <string name="profile_style_hint">例如：简短、不用表情符号、公制单位</string>
+    <string name="profile_else">其他</string>
+
+    <!-- Incognito -->
+    <string name="incognito">无痕</string>
+    <string name="incognito_on">无痕已开启</string>
+    <string name="incognito_hint">此对话不会使用或添加记忆，但仍保存在此设备上。</string>
+    <string name="incognito_turn_on">开启无痕</string>
+    <string name="incognito_turn_off">关闭无痕</string>
+
+    <!-- Personas -->
+    <string name="personas_title">角色</string>
+    <string name="personas_body">角色决定对话的语气。可以为每个对话选择，也可以设为默认。</string>
+    <string name="persona_default">默认</string>
+    <string name="persona_make_default">设为默认</string>
+    <string name="persona_duplicate">创建副本</string>
+    <string name="persona_copy_name">%1$s 副本</string>
+    <string name="persona_options">%1$s 的更多选项</string>
+    <string name="persona_new">新建角色</string>
+    <string name="persona_edit">编辑角色</string>
+    <string name="persona_reset">重置</string>
+    <string name="persona_reset_title">重置“%1$s”？</string>
+    <string name="persona_reset_body">你对此角色的更改将会丢失。</string>
+    <string name="persona_delete_title">删除“%1$s”？</string>
+    <string name="persona_delete_body">使用它的对话将改用默认角色。</string>
+    <string name="persona_discard_title">放弃更改？</string>
+    <string name="persona_discard_body">此角色有尚未保存的更改。</string>
+    <string name="persona_discard">放弃</string>
+    <string name="persona_pick">由谁来回答？</string>
+    <string name="persona_manage">管理角色</string>
+    <string name="persona_glyph">图标</string>
+    <string name="persona_name">名称</string>
+    <string name="persona_prompt">指令</string>
+    <string name="persona_prompt_hint">用你自己的话描述它该怎么做。</string>
+    <string name="persona_greeting">“今天”页的问候语</string>
+    <string name="persona_greeting_hint">可选。代替“在想些什么？”显示</string>
+    <string name="persona_model">模型</string>
+    <string name="persona_effort">思考强度</string>
+    <string name="persona_same_as_app">与应用相同</string>
+    <string name="persona_memory">使用记忆</string>
+    <string name="persona_memory_summary">关闭后，使用此角色的对话不会使用也不会添加记忆。</string>
+
+    <!-- Settings: you, helper model -->
+    <string name="settings_section_you">你和你的伙伴</string>
+    <string name="settings_personas_summary">语气、指令和首选模型</string>
+    <string name="settings_memory_summary">学习、确认、导出、忘记一切</string>
+    <string name="helper_title">辅助模型</string>
+    <string name="helper_automatic">自动</string>
+    <string name="helper_summary">为对话命名并找出要记住的内容。“自动”使用对话所用的服务商；在此选择的模型会收到所有对话的文字。</string>
 </resources>

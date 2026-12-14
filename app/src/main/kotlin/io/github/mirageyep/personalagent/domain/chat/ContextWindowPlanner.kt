@@ -66,7 +66,7 @@ object ContextWindowPlanner {
     }
 
     /** Kana, CJK ideographs (with extension A), Hangul syllables and compatibility ideographs. */
-    private fun isCjk(c: Char): Boolean = when (c.code) {
+    fun isCjk(c: Char): Boolean = when (c.code) {
         in 0x3040..0x30FF, in 0x3400..0x9FFF, in 0xAC00..0xD7AF, in 0xF900..0xFAFF -> true
         else -> false
     }

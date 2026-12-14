@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -10,13 +11,29 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.memory.MemoryActions
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
+import io.github.mirageyep.personalagent.feature.memory.MemorySettingsActions
+import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
+import io.github.mirageyep.personalagent.feature.memory.MemoryUi
+import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
+import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.personas.PersonaEditorScreen
+import io.github.mirageyep.personalagent.feature.personas.PersonaEditorState
+import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
+import io.github.mirageyep.personalagent.feature.personas.PersonasActions
+import io.github.mirageyep.personalagent.feature.personas.PersonasData
+import io.github.mirageyep.personalagent.feature.personas.PersonasScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
 import io.github.mirageyep.personalagent.feature.threads.HitUi
@@ -24,6 +41,7 @@ import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
+import java.time.ZoneId
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,6 +100,30 @@ class ScreenshotTest {
                         )
                 )
         )
+    private val memories =
+        MemoryUiState(
+            aboutYou = "Alex · they/them · Berlin",
+            review =
+                listOf(
+                    MemoryUi("r", "User moved to Lyon", MemoryType.FACT, "Dec 13", replaces = "User lives in Berlin")
+                ),
+            shown =
+                listOf(
+                    MemoryUi("1", "Answer in short sentences", MemoryType.INSTRUCTION, "Dec 1", pinned = true),
+                    MemoryUi(
+                        "2",
+                        "User trains for a half marathon in April, with long runs on Sunday",
+                        MemoryType.GOAL,
+                        "Dec 12",
+                        sourceConversationId = "c"
+                    ),
+                    MemoryUi("3", "User is allergic to peanuts", MemoryType.FACT, "Dec 9", sensitive = true),
+                    MemoryUi("4", "妹妹 Mia 住在里昂", MemoryType.PERSON, "Dec 2")
+                ),
+            types = listOf(MemoryType.FACT, MemoryType.PERSON, MemoryType.GOAL, MemoryType.INSTRUCTION),
+            total = 4,
+            archivedCount = 2
+        )
     private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
 
     @Test
@@ -100,7 +142,17 @@ class ScreenshotTest {
 
     @Test
     fun today_recent() = snap("today_recent") {
-        TodayScreen(today.copy(modelName = "Claude Sonnet 5.5", recent = threads), onOpenSettings = {})
+        TodayScreen(
+            today.copy(
+                modelName = "Claude Sonnet 5.5",
+                personaName = "Companion",
+                personaGreeting = "How did the run go?",
+                incognito = true,
+                rememberedToday = 2,
+                recent = threads
+            ),
+            onOpenSettings = {}
+        )
     }
 
     @Test
@@ -139,11 +191,48 @@ class ScreenshotTest {
     }
 
     @Test
-    fun memory_light() = snap("memory_light") { MemoryScreen() }
+    fun memory_light() = snap("memory_light") { MemoryScreen(memories, MemoryActions()) }
 
     @Test
     @Config(qualifiers = PHONE_NIGHT)
-    fun memory_dark() = snap("memory_dark", darkTheme = true) { MemoryScreen() }
+    fun memory_dark() = snap("memory_dark", darkTheme = true) { MemoryScreen(memories, MemoryActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun memory_empty_zh() = snap("memory_empty_zh") { MemoryScreen(MemoryUiState(), MemoryActions()) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun memory_settings() = snap("memory_settings") { MemorySettingsScreen(AppSettings(), MemorySettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun profile() = snap("profile") {
+        ProfileScreen(
+            UserProfile(preferredName = "Alex", pronouns = "they/them", location = "Berlin"),
+            onChange = {},
+            onBack = {},
+            deviceZone = ZoneId.of("Europe/Berlin")
+        )
+    }
+
+    private val personas = BuiltinPersonas.all(0)
+
+    @Test
+    fun personas_light() = snap("personas_light") {
+        PersonasScreen(PersonasData(personas, personas.first().id), PersonasActions())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun persona_editor() = snap("persona_editor") {
+        PersonaEditorScreen(PersonaEditorState(false, false, personas.last(), true), {}, {}, {})
+    }
+
+    @Test
+    fun persona_picker() = snap("persona_picker") {
+        Surface { PersonaPickerContent(personas, personas.first().id, {}, {}) }
+    }
 
     @Test
     fun settings_light() = snap("settings_light") {

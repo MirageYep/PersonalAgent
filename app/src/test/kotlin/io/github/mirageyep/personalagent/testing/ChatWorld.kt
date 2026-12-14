@@ -1,0 +1,81 @@
+package io.github.mirageyep.personalagent.testing
+
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.TargetResolver
+import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
+import io.github.mirageyep.personalagent.domain.chat.UtilityModel
+import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
+import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import kotlinx.coroutines.CoroutineScope
+
+/** Remembers what was asked for; tests run the extractor themselves. */
+class FakeMemoryScheduler : MemoryScheduler {
+    val scheduled = mutableListOf<String>()
+    var cancelled = 0
+
+    override fun schedule(conversationId: String) {
+        scheduled += conversationId
+    }
+
+    override fun cancelAll() {
+        cancelled++
+        scheduled.clear()
+    }
+}
+
+/** The whole chat and memory core on in-memory storage, with a fake gateway. */
+class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activeModelRef = "m1"), now: () -> Long) {
+    val conversations = MemConversations()
+    val memories = MemMemories()
+    val settings = MemSettings(settings)
+    val profile = MemProfile(UserProfile(timeZoneId = "UTC"))
+    val usage = MemUsage()
+    val providers = MemProviders(testProvider())
+    val models = MemModels(testModel())
+    val personas = MemPersonas(BuiltinPersonas.all(0))
+    val gateway = FakeLlmGateway()
+    val store = FakeAttachmentStore()
+    val scheduler = FakeMemoryScheduler()
+    private var next = 0
+    private val ids = IdGenerator { "id${next++}" }
+    private val clock = Clock { now() }
+    private val resolver = TargetResolver(providers, models, personas, this.settings)
+    private val utility = UtilityModel(providers, models, this.settings, MemCatalog())
+    val manager = MemoryManager(memories, conversations, scheduler, clock, ids)
+    val extractor =
+        MemoryExtractor(
+            conversations,
+            memories,
+            personas,
+            this.settings,
+            resolver,
+            utility,
+            gateway,
+            manager,
+            clock
+        )
+    val coordinator =
+        GenerationCoordinator(
+            conversations,
+            this.settings,
+            profile,
+            usage,
+            resolver,
+            gateway,
+            TitleGenerator(gateway, conversations, utility),
+            store,
+            ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
+            clock,
+            ids,
+            scope
+        )
+    val threads = ThreadActions(conversations, coordinator, store, scope)
+}

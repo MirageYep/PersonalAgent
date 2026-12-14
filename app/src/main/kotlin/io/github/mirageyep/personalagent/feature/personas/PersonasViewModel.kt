@@ -1,0 +1,169 @@
+package io.github.mirageyep.personalagent.feature.personas
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.repository.ModelRepository
+import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
+import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** The persona new threads use: the one from the settings, otherwise the built-in default. */
+fun List<Persona>.defaultFor(settings: AppSettings): Persona? =
+    firstOrNull { it.id == settings.defaultPersonaId } ?: firstOrNull { it.isDefault }
+
+/** A model that can be chosen somewhere, with its provider's name to tell equal names apart. */
+data class ModelChoice(val ref: String, val name: String, val providerName: String)
+
+fun modelChoices(models: ModelRepository, providers: ProviderRepository): Flow<List<ModelChoice>> =
+    combine(models.observeModels(), providers.observeProviders()) { ms, ps ->
+        val names = ps.filter { it.enabled }.associate { it.id to it.name }
+        ms.filter { it.enabled }.mapNotNull { m -> names[m.providerId]?.let { ModelChoice(m.id, m.displayName, it) } }
+    }
+
+data class PersonasData(val personas: List<Persona> = emptyList(), val defaultId: String? = null)
+
+@HiltViewModel
+class PersonasViewModel
+@Inject
+constructor(
+    private val personas: PersonaRepository,
+    private val settings: SettingsRepository,
+    private val clock: Clock,
+    private val ids: IdGenerator
+) : ViewModel() {
+    val data: StateFlow<PersonasData> =
+        combine(personas.observePersonas(), settings.settings) { p, s -> PersonasData(p, p.defaultFor(s)?.id) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PersonasData())
+
+    fun setDefault(id: String) = viewModelScope.launch { settings.update { it.copy(defaultPersonaId = id) } }
+
+    fun reset(id: String) = viewModelScope.launch { personas.resetBuiltin(id) }
+
+    /** Threads that used it fall back to the default persona. */
+    fun delete(id: String) = viewModelScope.launch {
+        settings.update { if (it.defaultPersonaId == id) it.copy(defaultPersonaId = null) else it }
+        personas.deletePersona(id)
+    }
+
+    fun duplicate(id: String, name: (String) -> String, onCreated: (String) -> Unit) = viewModelScope.launch {
+        val all = personas.observePersonas().first()
+        val original = all.firstOrNull { it.id == id } ?: return@launch
+        val now = clock.now()
+        val copy =
+            original.copy(
+                id = ids.newId(),
+                name = name(original.name),
+                isBuiltin = false,
+                isDefault = false,
+                sortOrder = (all.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+                createdAt = now,
+                updatedAt = now
+            )
+        personas.savePersona(copy)
+        onCreated(copy.id)
+    }
+}
+
+data class PersonaEditorState(
+    val loading: Boolean = true,
+    val isNew: Boolean = true,
+    val draft: Persona? = null,
+    val changed: Boolean = false,
+    val models: List<ModelChoice> = emptyList()
+) {
+    val canSave: Boolean get() = draft != null && draft.name.isNotBlank()
+}
+
+@HiltViewModel(assistedFactory = PersonaEditorViewModel.Factory::class)
+class PersonaEditorViewModel
+@AssistedInject
+constructor(
+    /** Null for a new persona. */
+    @Assisted private val personaId: String?,
+    private val personas: PersonaRepository,
+    models: ModelRepository,
+    providers: ProviderRepository,
+    private val clock: Clock,
+    private val ids: IdGenerator
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(personaId: String?): PersonaEditorViewModel
+    }
+
+    private var original: Persona? = null
+    private val draft = MutableStateFlow<Persona?>(null)
+
+    private val _state = MutableStateFlow(PersonaEditorState(isNew = personaId == null))
+    val state: StateFlow<PersonaEditorState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val start = personaId?.let { personas.getPersona(it) } ?: blank()
+            original = start
+            draft.value = start
+            combine(draft, modelChoices(models, providers)) { d, m ->
+                PersonaEditorState(false, personaId == null, d, d != original, m)
+            }.collect { _state.value = it }
+        }
+    }
+
+    private suspend fun blank(): Persona {
+        val now = clock.now()
+        return Persona(
+            id = ids.newId(),
+            name = "",
+            glyph = "🙂",
+            accentArgb = null,
+            systemPrompt = "",
+            preferredModelRef = null,
+            defaultEffort = null,
+            usesMemory = true,
+            greeting = null,
+            isBuiltin = false,
+            isDefault = false,
+            sortOrder = (personas.observePersonas().first().maxOfOrNull { it.sortOrder } ?: 0) + 1,
+            createdAt = now,
+            updatedAt = now
+        )
+    }
+
+    fun change(transform: (Persona) -> Persona) {
+        draft.value = draft.value?.let(transform)
+    }
+
+    fun save(onSaved: () -> Unit) {
+        val d = draft.value?.takeIf { it.name.isNotBlank() } ?: return
+        viewModelScope.launch {
+            val name = d.name.trim()
+            personas.savePersona(
+                d.copy(
+                    name = name,
+                    glyph = d.glyph.trim().ifEmpty { name.substring(0, name.offsetByCodePoints(0, 1)).uppercase() },
+                    systemPrompt = d.systemPrompt.trim(),
+                    greeting = d.greeting?.trim()?.ifEmpty { null },
+                    updatedAt = clock.now()
+                )
+            )
+            onSaved()
+        }
+    }
+}

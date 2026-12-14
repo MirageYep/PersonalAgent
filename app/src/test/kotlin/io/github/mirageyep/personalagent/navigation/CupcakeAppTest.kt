@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -53,7 +54,9 @@ class CupcakeAppTest {
             composeRule.onAllNodesWithText("No conversations yet").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Memory").performClick()
-        composeRule.onNodeWithText("Nothing remembered yet").assertIsDisplayed()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(hasText("Nothing remembered yet")).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Today").performClick()
         composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
     }
@@ -62,8 +65,8 @@ class CupcakeAppTest {
     fun `settings opens from Today and back returns`() {
         launch()
         composeRule.onNodeWithContentDescription("Settings").performClick()
-        composeRule.onNodeWithText("Language").assertIsDisplayed()
-        composeRule.onNodeWithText("Models & providers").assertIsDisplayed()
+        composeRule.onNodeWithText("Language").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Models & providers").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Component gallery").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()

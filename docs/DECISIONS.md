@@ -200,3 +200,32 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   the dialog draws no frames at rest, so this is the test environment and not the app.
 - **Emulator check** (`api36`, fake server): picker, sending an image, regenerate, edit, versions, delete, details,
   rename, swipe with Undo, archive, pin, search and export. No crashes. Real providers are still unverified.
+
+## DEC-010: Phase 7 memory and persona choices (2026-12-14)
+
+- **Where memories go in the prompt:** the first question of a thread picks the memories for the system prompt, and they
+  stay there, so the prompt remains a stable prefix (DEC-008). Later turns add only newly relevant ones inside that
+  user turn (at most a quarter of the budget per turn, twice the budget in total). Everything is rebuilt from the
+  memory ids stored on each reply. Edited memories are sent in their current form; deleted ones disappear.
+- **Dates** next to memories are absolute, because relative ones would change the prompt from day to day.
+- **The prompt says whether the app learns from this chat**, so the model does not promise to remember when it will not.
+- **"Learn from chats" off** stops learning only. Existing memories are still used. Incognito, or a persona with memory
+  off, does neither; incognito also leaves out the profile.
+- **What may be learned** is tracked per thread by message position. Messages sent while learning was not allowed are
+  marked as read, so turning incognito off never exposes them.
+- **A request to forget** archives the memory (it can be undone), also in review mode, because the user asked for it.
+  Discarded, undone and archived statements are not learned again.
+- **A change in review mode** waits as a proposal next to the old statement. Approving it archives the old one.
+- **Background work** has no network constraint: WorkManager counts only validated internet access, which a phone using
+  a model on the local network may not have. Failures retry with growing delays, at most 4 times.
+- **The helper model** defaults to the chat's provider, so text never reaches another provider unless the user picks
+  one. The setting says so.
+- **Kept small:** at most 40 known memories, 30 messages and 10 changes per run. No embeddings. No schema change.
+- **Not done:** persona accent colors (stored, not used). Built-in persona names and instructions are English only.
+- **No UI test for dialogs and sheets with a text field** (DEC-009); their contents and the logic are tested instead.
+- **Emulator check** (`api36`, fake server): learning through WorkManager, also after the emulator was restarted; undo,
+  update, forget, review, source link, pin, delete with Undo, adding, profile, incognito, personas, helper model list
+  and "Forget everything". No crashes. The emulator froze once while memory on the computer was low; after a restart the
+  same steps worked. What a real model extracts is still unverified.
+- **Known noise:** a full test run prints one empty "Exception in thread" line. Phase 6 prints it too, no test fails,
+  and the cause is not found.

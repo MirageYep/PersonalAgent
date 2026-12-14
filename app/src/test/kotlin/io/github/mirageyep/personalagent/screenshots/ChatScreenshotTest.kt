@@ -16,6 +16,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
@@ -26,6 +27,9 @@ import io.github.mirageyep.personalagent.feature.chat.ChatUiState
 import io.github.mirageyep.personalagent.feature.chat.MessageDetails
 import io.github.mirageyep.personalagent.feature.chat.MessageDetailsContent
 import io.github.mirageyep.personalagent.feature.chat.Variants
+import io.github.mirageyep.personalagent.feature.memory.MemoryUi
+import io.github.mirageyep.personalagent.feature.memory.RememberedKind
+import io.github.mirageyep.personalagent.feature.memory.RememberedUi
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -99,6 +103,7 @@ class ChatScreenshotTest {
             loading = false,
             title = "Half-marathon plan",
             modelName = "Claude Sonnet 5.5",
+            persona = BuiltinPersonas.all(0).first(),
             messages =
                 listOf(
                     ChatMessageUi("1", fromUser = true, text = "Move my long run to Sunday?"),
@@ -300,5 +305,43 @@ class ChatScreenshotTest {
             )
         }
         capture("chat_font2x")
+    }
+
+    @Test
+    fun chat_memory() {
+        show {
+            Chat(
+                conversation.copy(
+                    incognito = true,
+                    messages =
+                        listOf(
+                            conversation.messages[0],
+                            conversation.messages[1].copy(
+                                text = "Done: long runs are on **Sunday** now.",
+                                thinking = "",
+                                usedMemories = listOf(MemoryUi("a", "User trains for a half marathon")),
+                                remembered =
+                                    listOf(
+                                        RememberedUi(
+                                            "e1",
+                                            "b",
+                                            "User prefers long runs on Sunday",
+                                            RememberedKind.TO_REVIEW
+                                        )
+                                    )
+                            ),
+                            ChatMessageUi("3", fromUser = true, text = "I also moved to Lyon"),
+                            conversation.messages[1].copy(
+                                id = "4",
+                                text = "Nice! The path along the Saône is flat.",
+                                thinking = "",
+                                remembered =
+                                    listOf(RememberedUi("e2", "c", "User lives in Lyon", RememberedKind.CHANGED))
+                            )
+                        )
+                )
+            )
+        }
+        capture("chat_memory")
     }
 }

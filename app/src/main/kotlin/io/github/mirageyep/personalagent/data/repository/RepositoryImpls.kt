@@ -204,6 +204,8 @@ constructor(
         MessageStatus.INTERRUPTED,
         createdBefore
     )
+
+    override suspend fun markAllLearned() = conversations.markAllLearned()
 }
 
 class MemoryRepositoryImpl
@@ -219,6 +221,11 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
     override suspend fun deleteMemory(id: String) = dao.delete(id)
 
     override suspend fun addEvent(event: MemoryEvent) = dao.insertEvent(event.toEntity())
+
+    override fun observeEvents(conversationId: String) =
+        dao.observeEvents(conversationId).map { rows -> rows.map { it.toDomain() } }
+
+    override suspend fun markUsed(ids: List<String>, at: Long) = dao.markUsed(ids, at)
 
     override suspend fun eventsFor(memoryId: String) = dao.events(memoryId).map { it.toDomain() }
 

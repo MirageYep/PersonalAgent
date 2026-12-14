@@ -1,8 +1,11 @@
 package io.github.mirageyep.personalagent.feature.home
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +41,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,12 +51,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.IncognitoChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
+import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
+import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadRow
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
@@ -78,6 +88,11 @@ data class TodayUiState(
     val enterToSend: Boolean = false,
     val vision: Boolean = false,
     val draftImages: DraftImages = DraftImages(),
+    /** Null while loading. */
+    val personaName: String? = null,
+    val personaGreeting: String? = null,
+    val incognito: Boolean = false,
+    val rememberedToday: Int = 0,
     /** Newest first. */
     val recent: List<ThreadRowUi> = emptyList()
 )
@@ -88,6 +103,8 @@ fun TodayRoute(
     onOpenSettings: () -> Unit,
     onOpenProviders: () -> Unit,
     onOpenChat: (String) -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenMemory: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel()
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -99,6 +116,7 @@ fun TodayRoute(
     val currentOpenChat by rememberUpdatedState(onOpenChat)
     LaunchedEffect(viewModel) { viewModel.startedFlow.collect { currentOpenChat(it) } }
     var switching by rememberSaveable { mutableStateOf(false) }
+    var choosingPersona by rememberSaveable { mutableStateOf(false) }
     val base =
         remember(locale) {
             val now = LocalDateTime.now()
@@ -116,6 +134,10 @@ fun TodayRoute(
                 enterToSend = data.enterToSend,
                 vision = data.vision,
                 draftImages = images,
+                personaName = data.persona?.name,
+                personaGreeting = data.persona?.greeting,
+                incognito = data.incognito,
+                rememberedToday = data.rememberedToday,
                 recent = remember(recent, context) { recent.map { it.toRow(context) } }
             ),
         onOpenSettings = onOpenSettings,
@@ -124,8 +146,27 @@ fun TodayRoute(
         onSend = viewModel::start,
         onPickImages = pickImages,
         onRemoveImage = viewModel::removeImage,
-        onOpenChat = onOpenChat
+        onOpenChat = onOpenChat,
+        onPersonaClick = { choosingPersona = true },
+        onIncognito = viewModel::setIncognito,
+        onOpenMemory = onOpenMemory
     )
+    if (choosingPersona) {
+        ModalBottomSheet(onDismissRequest = { choosingPersona = false }, sheetState = rememberFullSheetState()) {
+            PersonaPickerContent(
+                personas = data.personas,
+                selectedId = data.persona?.id,
+                onSelect = {
+                    viewModel.setPersona(it)
+                    choosingPersona = false
+                },
+                onManage = {
+                    choosingPersona = false
+                    onOpenPersonas()
+                }
+            )
+        }
+    }
     if (switching) {
         ModalBottomSheet(onDismissRequest = { switching = false }) {
             ModelSwitcherRoute(
@@ -150,7 +191,10 @@ fun TodayScreen(
     onSend: (String) -> Unit = {},
     onPickImages: () -> Unit = {},
     onRemoveImage: (String) -> Unit = {},
-    onOpenChat: (String) -> Unit = {}
+    onOpenChat: (String) -> Unit = {},
+    onPersonaClick: () -> Unit = {},
+    onIncognito: (Boolean) -> Unit = {},
+    onOpenMemory: () -> Unit = {}
 ) {
     val focus = LocalFocusManager.current
     val pictures = state.draftImages
@@ -189,7 +233,7 @@ fun TodayScreen(
                     modifier = Modifier.semantics { heading() }
                 )
                 Text(
-                    text = stringResource(R.string.today_prompt),
+                    text = state.personaGreeting ?: stringResource(R.string.today_prompt),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -221,11 +265,21 @@ fun TodayScreen(
                     enterToSend = state.enterToSend,
                     modifier = Modifier.fillMaxWidth()
                 )
-                ModelChip(
-                    modelName = state.modelName,
-                    onClick = onModelClick,
-                    modifier = Modifier.padding(top = Spacing.xs)
-                )
+                FlowRow(
+                    Modifier.padding(top = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s)
+                ) {
+                    ModelChip(modelName = state.modelName, onClick = onModelClick)
+                    if (state.personaName != null) PersonaChip(state.personaName, onPersonaClick)
+                    IncognitoChip(state.incognito, onIncognito)
+                }
+                if (state.incognito) {
+                    Text(
+                        stringResource(R.string.incognito_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (state.needsProvider) {
                     EmptyState(
                         icon = R.drawable.ic_key,
@@ -238,6 +292,21 @@ fun TodayScreen(
                 if (state.recent.isNotEmpty()) {
                     SectionHeader(stringResource(R.string.today_recent), Modifier.padding(top = Spacing.l))
                     state.recent.forEach { row -> ThreadRow(row, { onOpenChat(row.id) }, inset = 0.dp) }
+                }
+                if (state.rememberedToday > 0) {
+                    TextButton(onClick = onOpenMemory, contentPadding = PaddingValues(0.dp)) {
+                        MemoryIcon()
+                        Text(
+                            pluralStringResource(
+                                R.plurals.today_remembered,
+                                state.rememberedToday,
+                                state.rememberedToday
+                            ),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = Spacing.s)
+                        )
+                    }
                 }
             }
         }

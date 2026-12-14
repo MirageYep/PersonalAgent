@@ -61,6 +61,9 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.Thumbnail
+import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
+import io.github.mirageyep.personalagent.feature.memory.RememberedActions
+import io.github.mirageyep.personalagent.feature.memory.RememberedItems
 import java.util.Locale
 import kotlin.math.max
 
@@ -96,12 +99,13 @@ internal fun UserMessage(
     message: ChatMessageUi,
     textScale: Float,
     generating: Boolean,
+    canRemember: Boolean,
     onImage: (ImageUi) -> Unit,
     onVariant: (String) -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
     val style = MaterialTheme.typography.bodyLarge
-    val actions = message.availableActions(generating)
+    val actions = message.availableActions(generating, canRemember)
     var menu by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val maxBubble = maxWidth * 0.85f
@@ -185,12 +189,15 @@ internal fun AssistantMessage(
     textScale: Float,
     latest: Boolean,
     generating: Boolean,
+    canRemember: Boolean,
+    remembered: RememberedActions,
+    onUsedMemories: () -> Unit,
     onError: (ErrorAction) -> Unit,
     onVariant: (String) -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
-    val actions = message.availableActions(generating)
+    val actions = message.availableActions(generating, canRemember)
     val actionsEnabled = latest && !generating
     val longPress =
         if (message.streaming) Modifier else Modifier.messageActions(actions, { menu = true }, onAction)
@@ -252,15 +259,39 @@ internal fun AssistantMessage(
             else -> Unit
         }
         if (showUsage && !message.streaming) UsageLine(message)
+        if (message.usedMemories.isNotEmpty() && !message.streaming) {
+            UsedMemoriesLink(message.usedMemories.size, onUsedMemories)
+        }
         if (!message.streaming) {
             ReplyActions(
                 message = message,
                 generating = generating,
                 quickActions = latest && message.status == MessageStatus.COMPLETE,
+                canRemember = canRemember,
                 onVariant = onVariant,
                 onAction = onAction
             )
+            RememberedItems(message.remembered, remembered)
         }
+    }
+}
+
+@Composable
+private fun UsedMemoriesLink(count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 32.dp)
+            .padding(end = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MemoryIcon()
+        Text(
+            pluralStringResource(R.plurals.memories_used, count, count),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.padding(start = Spacing.xs)
+        )
     }
 }
 

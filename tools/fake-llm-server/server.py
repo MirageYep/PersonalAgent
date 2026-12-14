@@ -11,6 +11,9 @@ logs no message content. The last user message picks the behavior:
     error N   fail with HTTP status N (401, 429, 500, 529, ...)
     drop      close the connection in the middle of the reply
     empty     reply with no text
+    prompt    reply with the system prompt and the last message, as received
+
+Memory: "I like X", "I live in X" / "I moved to X" and "forget X" are learned when the app asks for memory operations.
 """
 
 import argparse
@@ -62,9 +65,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": {"message": "not found"}})
         messages = body.get("messages", [])
         system = next((text_of(m) for m in messages if m.get("role") in ("system", "developer")), "")
-        prompt = next((text_of(m) for m in reversed(messages) if m.get("role") == "user"), "")
-        # The app puts the send time first; only the user's own words choose the behavior.
-        prompt = prompt.split("</sent_at>")[-1].strip().lower()
+        last_user = next((text_of(m) for m in reversed(messages) if m.get("role") == "user"), "")
+        # The app puts the send time and memories first; only the user's own words choose the behavior.
+        prompt = re.split("</sent_at>|</memories>", last_user)[-1].strip().lower()
 
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
@@ -74,6 +77,10 @@ class Handler(BaseHTTPRequestHandler):
         reasoning = ""
         if "title for this conversation" in system:
             reply, delay = "Fake server chat", 0.01
+        elif system.startswith("You maintain long-term memory"):
+            reply, delay = memory_operations(last_user), 0.01
+        elif prompt.startswith("prompt"):
+            reply, delay = f"```\n{system}\n---\n{last_user}\n```", 0.01
         elif prompt.startswith("slow"):
             reply, delay = SLOW, 0.05
         elif prompt.startswith("empty"):
@@ -123,6 +130,35 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+
+def memory_operations(request):
+    """A tiny stand-in for the model: a few fixed sentence patterns."""
+    data = json.loads(request)
+    operations = []
+
+    def known(word):
+        return next((m["id"] for m in data["existing"] if word.lower() in m["content"].lower()), None)
+
+    for message in data["new_messages"]:
+        if message["role"] != "user":
+            continue
+        for verb, rest in re.findall(r"\b(I like|I live in|I moved to|forget) ([^.!?\n]+)", message["text"]):
+            evidence = {"evidence": message["id"]}
+            if verb == "forget":
+                if known(rest):
+                    operations.append({"op": "DELETE", "id": known(rest)})
+            elif verb == "I like":
+                operations.append(
+                    {"op": "ADD", "type": "PREFERENCE", "content": f"User likes {rest}", "importance": 3, **evidence}
+                )
+            elif known("lives in"):
+                operations.append({"op": "UPDATE", "id": known("lives in"), "content": f"User lives in {rest}", **evidence})
+            else:
+                operations.append(
+                    {"op": "ADD", "type": "FACT", "content": f"User lives in {rest}", "importance": 4, **evidence}
+                )
+    return json.dumps({"operations": operations})
 
 
 def text_of(message):

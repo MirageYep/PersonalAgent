@@ -27,7 +27,11 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.feature.chat.ChatRoute
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
-import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
+import io.github.mirageyep.personalagent.feature.memory.MemoryRoute
+import io.github.mirageyep.personalagent.feature.memory.MemorySettingsRoute
+import io.github.mirageyep.personalagent.feature.memory.ProfileRoute
+import io.github.mirageyep.personalagent.feature.personas.PersonaEditorRoute
+import io.github.mirageyep.personalagent.feature.personas.PersonasRoute
 import io.github.mirageyep.personalagent.feature.providers.EditorTarget
 import io.github.mirageyep.personalagent.feature.providers.ImportRoute
 import io.github.mirageyep.personalagent.feature.providers.ModelsRoute
@@ -95,7 +99,9 @@ fun CupcakeApp(modifier: Modifier = Modifier, pendingImport: String? = null, onI
                         TodayRoute(
                             onOpenSettings = { navigator.navigate(SettingsKey) },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
-                            onOpenChat = { navigator.navigate(ChatKey(it)) }
+                            onOpenChat = { navigator.navigate(ChatKey(it)) },
+                            onOpenPersonas = { navigator.navigate(PersonasKey) },
+                            onOpenMemory = { navigator.selectTab(MemoryKey) }
                         )
                     }
                     entry<ThreadsKey> {
@@ -107,14 +113,35 @@ fun CupcakeApp(modifier: Modifier = Modifier, pendingImport: String? = null, onI
                             focusMessageId = key.messageId,
                             onBack = { navigator.back() },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
-                            onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) }
+                            onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
+                            onOpenPersonas = { navigator.navigate(PersonasKey) },
+                            onOpenMemory = { navigator.selectTab(MemoryKey) }
                         )
                     }
-                    entry<MemoryKey> { MemoryScreen() }
+                    entry<MemoryKey> {
+                        MemoryRoute(
+                            onOpenProfile = { navigator.navigate(ProfileKey) },
+                            onOpenSettings = { navigator.navigate(MemorySettingsKey) },
+                            onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) }
+                        )
+                    }
+                    entry<ProfileKey> { ProfileRoute(onBack = { navigator.back() }) }
+                    entry<MemorySettingsKey> { MemorySettingsRoute(onBack = { navigator.back() }) }
+                    entry<PersonasKey> {
+                        PersonasRoute(
+                            onBack = { navigator.back() },
+                            onEdit = { navigator.navigate(PersonaEditorKey(it)) }
+                        )
+                    }
+                    entry<PersonaEditorKey> { key ->
+                        PersonaEditorRoute(personaId = key.personaId, onClose = { navigator.back() })
+                    }
                     entry<SettingsKey> {
                         SettingsRoute(
                             onBack = { navigator.back() },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
+                            onOpenPersonas = { navigator.navigate(PersonasKey) },
+                            onOpenMemory = { navigator.navigate(MemorySettingsKey) },
                             onOpenGallery = if (BuildConfig.DEBUG) ({ navigator.navigate(GalleryKey) }) else null
                         )
                     }

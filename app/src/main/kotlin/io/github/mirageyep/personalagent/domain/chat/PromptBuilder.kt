@@ -1,5 +1,7 @@
 package io.github.mirageyep.personalagent.domain.chat
 
+import io.github.mirageyep.personalagent.domain.memory.DateText
+import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import java.time.DateTimeException
@@ -15,7 +17,11 @@ data class PromptContext(
     val zone: ZoneId,
     val localeTag: String,
     /** Incognito threads get no personal data. */
-    val incognito: Boolean
+    val incognito: Boolean,
+    /** Chosen by the first question of the thread. */
+    val memories: List<Memory> = emptyList(),
+    /** The app learns from this thread after it goes quiet. */
+    val learning: Boolean = false
 )
 
 /**
@@ -44,14 +50,46 @@ object PromptBuilder {
             about.forEach(::appendLine)
             appendLine("</about_user>")
         }
+        if (context.memories.isNotEmpty()) {
+            appendLine("<memories>")
+            appendLine(
+                "Things learned about the user earlier. Use them naturally and only when relevant; do not list them " +
+                    "unprompted. They may be outdated; if something seems to have changed, ask. Follow the ones " +
+                    "marked instruction."
+            )
+            context.memories.forEach { appendLine(memoryLine(it, context.zone)) }
+            appendLine("</memories>")
+        }
+        appendLine(
+            if (context.learning) {
+                "The app saves lasting facts about the user by itself after a conversation; you cannot save anything " +
+                    "directly."
+            } else {
+                "Nothing from this conversation is saved to memory. If the user asks you to remember something, say so."
+            }
+        )
         append(
             "Format: concise, warm, plain language; Markdown only when it helps (lists, tables, code). " +
                 "Reply in the language the user writes in."
         )
     }
 
-    fun userTurn(text: String, sentAt: Long, zone: ZoneId): String =
-        "<sent_at>${sentAtFormat.format(Instant.ofEpochMilli(sentAt).atZone(zone))}</sent_at>\n$text"
+    /** [memories] became relevant with this message and were not in the conversation before. */
+    fun userTurn(text: String, sentAt: Long, zone: ZoneId, memories: List<Memory> = emptyList()): String {
+        val known =
+            if (memories.isEmpty()) {
+                ""
+            } else {
+                memories.joinToString("\n", "<memories>\n", "\n</memories>\n") { memoryLine(it, zone) }
+            }
+        return "<sent_at>${sentAtFormat.format(Instant.ofEpochMilli(sentAt).atZone(zone))}</sent_at>\n$known$text"
+    }
+
+    private fun memoryLine(m: Memory, zone: ZoneId): String {
+        // A statement must not be able to close the block it is in.
+        val content = m.content.replace('<', '‹').replace('>', '›')
+        return "- $content [${m.type.name.lowercase()}, ${DateText.day(m.updatedAt, zone)}]"
+    }
 
     /** Tells a model without vision (or with too many images) that something is missing, so it does not guess. */
     fun imagesOmitted(count: Int): String =

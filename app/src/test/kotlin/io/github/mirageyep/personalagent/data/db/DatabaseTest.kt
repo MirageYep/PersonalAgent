@@ -20,6 +20,8 @@ import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
 import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryAction
+import io.github.mirageyep.personalagent.domain.model.MemoryEvent
 import io.github.mirageyep.personalagent.domain.model.MemorySource
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
@@ -36,6 +38,7 @@ import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.testing.testMemory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -337,10 +340,10 @@ class DatabaseTest {
         assertThat(repo.search("5%").map { it.id }).containsExactly("b")
 
         repo.addEvent(
-            io.github.mirageyep.personalagent.domain.model.MemoryEvent(
+            MemoryEvent(
                 "e1",
                 "a",
-                io.github.mirageyep.personalagent.domain.model.MemoryAction.CREATED,
+                MemoryAction.CREATED,
                 null,
                 "Prefers tea over coffee",
                 null,
@@ -350,5 +353,36 @@ class DatabaseTest {
         assertThat(repo.eventsFor("a")).hasSize(1)
         repo.deleteMemory("a")
         assertThat(repo.eventsFor("a")).isEmpty()
+    }
+
+    @Test
+    fun `memory events follow the conversation, uses are counted, and cursors move to the newest message`() = runTest {
+        val repo = MemoryRepositoryImpl(db.memoryDao())
+        val conversations = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        conversations.saveConversation(conversation("c1"))
+        conversations.saveConversation(conversation("c2"))
+        conversations.saveMessage(message("m1", null, "Hi", 0))
+        conversations.saveMessage(message("m2", "m1", "Hello", 1))
+        listOf("a", "b").forEach { repo.saveMemory(testMemory(it, "Memory $it")) }
+        fun event(id: String, memory: String, conversation: String?, at: Long) =
+            MemoryEvent(id, memory, MemoryAction.CREATED, null, "Memory $memory", conversation, at)
+        repo.addEvent(event("e2", "b", "c1", 5))
+        repo.addEvent(event("e1", "a", "c1", 5)) // same moment: insertion order counts
+        repo.addEvent(event("e3", "a", "c2", 1))
+        repo.addEvent(event("e4", "a", null, 1))
+        assertThat(repo.observeEvents("c1").first().map { it.id }).containsExactly("e2", "e1").inOrder()
+
+        repo.markUsed(listOf("a"), 9)
+        assertThat(repo.getMemory("a")!!.let { it.useCount to it.lastUsedAt }).isEqualTo(1 to 9L)
+        assertThat(repo.getMemory("b")!!.useCount).isEqualTo(0)
+
+        conversations.markAllLearned()
+        assertThat(conversations.getConversation("c1")!!.memoryCursorMessageId).isEqualTo("m2")
+        assertThat(conversations.getConversation("c2")!!.memoryCursorMessageId).isNull()
+
+        // Forgetting the thread keeps the memory, without its source.
+        repo.saveMemory(testMemory("a", "Memory a").copy(sourceConversationId = "c1", sourceMessageId = "m1"))
+        conversations.deleteConversation("c1")
+        assertThat(repo.getMemory("a")!!.let { it.sourceConversationId to it.sourceMessageId }).isEqualTo(null to null)
     }
 }

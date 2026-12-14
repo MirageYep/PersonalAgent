@@ -59,6 +59,21 @@ constructor(
         conversations.updateConversation(id) { it.copy(archived = archived) }
     }
 
+    /** Takes effect with the next message. */
+    suspend fun setPersona(id: String, personaId: String) =
+        conversations.updateConversation(id) { it.copy(personaId = personaId) }
+
+    /** An incognito thread neither uses nor adds memories. What was said in it stays unlearned when it is turned off. */
+    suspend fun setIncognito(id: String, incognito: Boolean) {
+        val newest = conversations.observeMessages(id).first().maxByOrNull { it.seq }?.id
+        conversations.updateConversation(id) {
+            it.copy(
+                incognito = incognito,
+                memoryCursorMessageId = if (incognito) it.memoryCursorMessageId else newest
+            )
+        }
+    }
+
     /**
      * Hides the thread at once and deletes it after [undoMs], unless [undoDelete] is called. [undoMs] has to outlast
      * the offer to undo. If the app dies first, the thread comes back rather than being lost.

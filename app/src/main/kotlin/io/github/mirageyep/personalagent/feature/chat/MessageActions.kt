@@ -38,12 +38,14 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import java.util.Locale
 
 /** What can be done with one message. */
-enum class MessageAction { COPY, COPY_MARKDOWN, SHARE, EDIT, REGENERATE, DETAILS, DELETE }
+enum class MessageAction { COPY, COPY_MARKDOWN, SHARE, REMEMBER, EDIT, REGENERATE, DETAILS, DELETE }
 
-fun ChatMessageUi.availableActions(generating: Boolean): List<MessageAction> = buildList {
+/** [canRemember] is off in incognito threads. */
+fun ChatMessageUi.availableActions(generating: Boolean, canRemember: Boolean = true): List<MessageAction> = buildList {
     if (text.isNotBlank()) add(MessageAction.COPY)
     if (text.isNotBlank() && !fromUser) add(MessageAction.COPY_MARKDOWN)
     if (text.isNotBlank()) add(MessageAction.SHARE)
+    if (text.isNotBlank() && canRemember) add(MessageAction.REMEMBER)
     if (!generating) add(if (fromUser) MessageAction.EDIT else MessageAction.REGENERATE)
     if (!fromUser) add(MessageAction.DETAILS)
     if (!generating) add(MessageAction.DELETE)
@@ -53,6 +55,7 @@ internal fun MessageAction.labelRes(): Int = when (this) {
     MessageAction.COPY -> R.string.message_copy
     MessageAction.COPY_MARKDOWN -> R.string.message_copy_markdown
     MessageAction.SHARE -> R.string.message_share
+    MessageAction.REMEMBER -> R.string.message_remember
     MessageAction.EDIT -> R.string.action_edit
     MessageAction.REGENERATE -> R.string.message_regenerate
     MessageAction.DETAILS -> R.string.message_details
@@ -62,6 +65,7 @@ internal fun MessageAction.labelRes(): Int = when (this) {
 private fun MessageAction.iconRes(): Int = when (this) {
     MessageAction.COPY, MessageAction.COPY_MARKDOWN -> R.drawable.ic_content_copy
     MessageAction.SHARE -> R.drawable.ic_share
+    MessageAction.REMEMBER -> R.drawable.ic_neurology
     MessageAction.EDIT -> R.drawable.ic_edit
     MessageAction.REGENERATE -> R.drawable.ic_refresh
     MessageAction.DETAILS -> R.drawable.ic_info
@@ -103,11 +107,12 @@ internal fun ReplyActions(
     message: ChatMessageUi,
     generating: Boolean,
     quickActions: Boolean,
+    canRemember: Boolean,
     onVariant: (String) -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
-    val actions = message.availableActions(generating)
+    val actions = message.availableActions(generating, canRemember)
     // Lines the first icon up with the text; its touch target reaches into the margin.
     Row(Modifier.offset(x = (-15).dp), verticalAlignment = Alignment.CenterVertically) {
         VariantSwitcher(message.variants, enabled = !generating, onVariant = onVariant)

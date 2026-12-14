@@ -19,7 +19,9 @@ import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
+import io.github.mirageyep.personalagent.di.WorkModule
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
+import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -94,4 +96,16 @@ object TestLlmModule {
     @Provides
     @Singleton
     fun gateway(fake: FakeLlmGateway): LlmGateway = fake
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [WorkModule::class])
+object TestWorkModule {
+    @Provides
+    @Singleton
+    fun fakeScheduler(): FakeMemoryScheduler = FakeMemoryScheduler()
+
+    @Provides
+    @Singleton
+    fun scheduler(fake: FakeMemoryScheduler): MemoryScheduler = fake
 }

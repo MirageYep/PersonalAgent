@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +65,19 @@ fun PersonaChip(personaName: String, onClick: () -> Unit, modifier: Modifier = M
                     true
                 }
             }
+    )
+}
+
+/** Turns incognito on or off for the next thread. The label says "on" so color is not the only signal. */
+@Composable
+fun IncognitoChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = on,
+        onClick = { onChange(!on) },
+        label = { Text(stringResource(if (on) R.string.incognito_on else R.string.incognito)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_visibility_off), null, Modifier.size(18.dp)) },
+        shape = PillShape,
+        modifier = modifier
     )
 }
 

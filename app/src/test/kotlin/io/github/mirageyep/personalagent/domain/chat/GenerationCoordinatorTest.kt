@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.domain.chat
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
@@ -12,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.media.Attachment
+import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -28,8 +30,10 @@ import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
+import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemModels
 import io.github.mirageyep.personalagent.testing.MemPersonas
 import io.github.mirageyep.personalagent.testing.MemProfile
@@ -62,6 +66,8 @@ class GenerationCoordinatorTest {
     private var catalog = MemCatalog()
 
     private val store = FakeAttachmentStore()
+    private val memories = MemMemories()
+    private val scheduler = FakeMemoryScheduler()
 
     private fun TestScope.coordinator(): GenerationCoordinator {
         val clock = Clock { currentTime }
@@ -75,8 +81,9 @@ class GenerationCoordinatorTest {
             usage,
             TargetResolver(providers, models, personas, settings),
             gateway,
-            TitleGenerator(gateway, conversations, providers, models, settings, catalog),
+            TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, catalog)),
             store,
+            ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             clock,
             ids,
             this

@@ -42,6 +42,19 @@ data class ModelsKey(val providerId: String) : NavKey
 @Serializable
 data class ImportKey(val payload: String) : NavKey
 
+@Serializable
+data object ProfileKey : NavKey
+
+@Serializable
+data object MemorySettingsKey : NavKey
+
+@Serializable
+data object PersonasKey : NavKey
+
+/** Persona editor; null creates a new one. */
+@Serializable
+data class PersonaEditorKey(val personaId: String? = null) : NavKey
+
 /** Debug-only design-system gallery. */
 @Serializable
 data object GalleryKey : NavKey

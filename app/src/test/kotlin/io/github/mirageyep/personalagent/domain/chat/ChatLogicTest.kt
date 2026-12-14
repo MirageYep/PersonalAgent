@@ -7,11 +7,13 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
 import java.time.ZoneId
@@ -28,7 +30,26 @@ class ChatLogicTest {
         val profile =
             UserProfile(preferredName = "Alex", pronouns = "they/them", occupation = " ", interests = "running, Kotlin")
         assertThat(
-            PromptBuilder.system(PromptContext(companion, profile, berlin, "en-US", incognito = false))
+            PromptBuilder.system(
+                PromptContext(
+                    companion,
+                    profile,
+                    berlin,
+                    "en-US",
+                    incognito = false,
+                    memories =
+                        listOf(
+                            testMemory(
+                                "a",
+                                "Answer in short sentences",
+                                MemoryType.INSTRUCTION,
+                                at = 1_797_200_000_000
+                            ),
+                            testMemory("b", "Alex runs on <Sunday>", at = 0)
+                        ),
+                    learning = true
+                )
+            )
         ).isEqualTo(
             """
             You are Companion, Alex's personal AI companion in the Cupcake app.
@@ -39,6 +60,12 @@ class ChatLogicTest {
             Pronouns: they/them
             Interests: running, Kotlin
             </about_user>
+            <memories>
+            Things learned about the user earlier. Use them naturally and only when relevant; do not list them unprompted. They may be outdated; if something seems to have changed, ask. Follow the ones marked instruction.
+            - Answer in short sentences [instruction, 2026-12-13]
+            - Alex runs on ‹Sunday› [fact, 1970-01-01]
+            </memories>
+            The app saves lasting facts about the user by itself after a conversation; you cannot save anything directly.
             Format: concise, warm, plain language; Markdown only when it helps (lists, tables, code). Reply in the language the user writes in.
             """.trimIndent()
         )
@@ -54,6 +81,8 @@ class ChatLogicTest {
         val empty = PromptBuilder.system(PromptContext(null, UserProfile(), berlin, "en", incognito = false))
         assertThat(empty).startsWith("You are Cupcake, the user's")
         assertThat(empty).doesNotContain("<about_user>")
+        assertThat(empty).doesNotContain("<memories>")
+        assertThat(empty).contains("Nothing from this conversation is saved to memory.")
     }
 
     @Test

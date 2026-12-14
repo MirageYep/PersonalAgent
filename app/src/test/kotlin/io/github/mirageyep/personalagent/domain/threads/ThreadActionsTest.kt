@@ -1,27 +1,12 @@
 package io.github.mirageyep.personalagent.domain.threads
 
 import com.google.common.truth.Truth.assertThat
-import io.github.mirageyep.personalagent.core.common.Clock
-import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
-import io.github.mirageyep.personalagent.domain.chat.TargetResolver
-import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
+import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.media.Attachment
-import io.github.mirageyep.personalagent.domain.model.AppSettings
-import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.model.TitleSource
-import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
-import io.github.mirageyep.personalagent.testing.FakeLlmGateway
-import io.github.mirageyep.personalagent.testing.MemCatalog
-import io.github.mirageyep.personalagent.testing.MemConversations
-import io.github.mirageyep.personalagent.testing.MemModels
-import io.github.mirageyep.personalagent.testing.MemPersonas
-import io.github.mirageyep.personalagent.testing.MemProfile
-import io.github.mirageyep.personalagent.testing.MemProviders
-import io.github.mirageyep.personalagent.testing.MemSettings
-import io.github.mirageyep.personalagent.testing.MemUsage
-import io.github.mirageyep.personalagent.testing.testModel
-import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.ChatWorld
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -35,30 +20,13 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ThreadActionsTest {
-    private val conversations = MemConversations()
-    private val store = FakeAttachmentStore()
+    private lateinit var world: ChatWorld
+    private val conversations get() = world.conversations
+    private val store get() = world.store
 
     private fun TestScope.setUp(): Pair<GenerationCoordinator, ThreadActions> {
-        var next = 0
-        val gateway = FakeLlmGateway()
-        val settings = MemSettings(AppSettings(activeModelRef = "m1"))
-        val providers = MemProviders(testProvider())
-        val models = MemModels(testModel())
-        val coordinator =
-            GenerationCoordinator(
-                conversations,
-                settings,
-                MemProfile(),
-                MemUsage(),
-                TargetResolver(providers, models, MemPersonas(BuiltinPersonas.all(0)), settings),
-                gateway,
-                TitleGenerator(gateway, conversations, providers, models, settings, MemCatalog()),
-                store,
-                Clock { currentTime },
-                IdGenerator { "id${next++}" },
-                this
-            )
-        return coordinator to ThreadActions(conversations, coordinator, store, this)
+        world = ChatWorld(this) { currentTime }
+        return world.coordinator to world.threads
     }
 
     @Test
@@ -126,5 +94,24 @@ class ThreadActionsTest {
         assertThat(text).contains("Hello there.")
         assertThat(text).doesNotContain("First try")
         assertThat(actions.exportMarkdown("nope")).isNull()
+    }
+
+    @Test
+    fun `what was said in incognito is never learned, even after turning it off`() = runTest {
+        val (coordinator, actions) = setUp()
+        val id = coordinator.startConversation("My secret is safe", incognito = true)
+        advanceUntilIdle()
+        assertThat(world.scheduler.scheduled).isEmpty()
+        coordinator.send(id, "And another secret")
+        advanceTimeBy(1) // the reply has not finished
+        actions.setIncognito(id, false)
+        advanceUntilIdle()
+        assertThat(world.extractor.run(id)).isEqualTo(MemoryExtractor.Outcome.SKIPPED)
+        coordinator.send(id, "I run on Sundays")
+        advanceUntilIdle()
+        world.extractor.run(id)
+        val sent = (world.gateway.completed.last().second.messages.single().parts.single() as LlmPart.Text).text
+        assertThat(sent).contains("I run on Sundays")
+        assertThat(sent).doesNotContain("secret")
     }
 }

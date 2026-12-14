@@ -153,6 +153,12 @@ interface ConversationDao {
            WHERE p.local_path IS NOT NULL AND (:conversationId IS NULL OR m.conversation_id = :conversationId)"""
     )
     suspend fun attachmentPaths(conversationId: String?): List<String>
+
+    @Query(
+        """UPDATE conversations SET memory_cursor_message_id =
+               (SELECT m.id FROM messages m WHERE m.conversation_id = conversations.id ORDER BY m.seq DESC LIMIT 1)"""
+    )
+    suspend fun markAllLearned()
 }
 
 data class MessageHitRow(
@@ -223,7 +229,13 @@ interface MemoryDao {
     @Insert
     suspend fun insertEvent(event: MemoryEventEntity)
 
-    @Query("SELECT * FROM memory_events WHERE memory_id = :memoryId ORDER BY at")
+    @Query("SELECT * FROM memory_events WHERE conversation_id = :conversationId ORDER BY at, rowid")
+    fun observeEvents(conversationId: String): Flow<List<MemoryEventEntity>>
+
+    @Query("UPDATE memories SET use_count = use_count + 1, last_used_at = :at WHERE id IN (:ids)")
+    suspend fun markUsed(ids: List<String>, at: Long)
+
+    @Query("SELECT * FROM memory_events WHERE memory_id = :memoryId ORDER BY at, rowid")
     suspend fun events(memoryId: String): List<MemoryEventEntity>
 
     @Query("""SELECT * FROM memories WHERE content LIKE :pattern ESCAPE '\' ORDER BY updated_at DESC""")

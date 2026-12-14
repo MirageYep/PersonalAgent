@@ -403,4 +403,140 @@
     <string name="image_open">Open</string>
     <string name="image_failed">An image could not be read.</string>
     <string name="image_no_vision">%1$s cannot read images. Switch to a model that can.</string>
+
+    <!-- Memory -->
+    <string name="memory_add">Add a memory</string>
+    <string name="memory_edit">Edit memory</string>
+    <string name="memory_text_label">What should be remembered</string>
+    <string name="memory_text_hint">One short fact, for example “Prefers morning runs”.</string>
+    <string name="memory_length">Characters: %1$d / %2$d</string>
+    <string name="memory_instruction_hint">Rules are sent with every chat and followed by the model.</string>
+    <string name="memory_type_fact">Fact</string>
+    <string name="memory_type_preference">Preference</string>
+    <string name="memory_type_person">Person</string>
+    <string name="memory_type_goal">Goal</string>
+    <string name="memory_type_event">Event</string>
+    <string name="memory_type_instruction">Rule</string>
+    <string name="memory_sensitive">Sensitive</string>
+    <string name="memory_review">New for review</string>
+    <string name="memory_replaces">Replaces: %1$s</string>
+    <string name="memory_keep">Keep</string>
+    <string name="memory_discard">Discard</string>
+    <string name="memory_others">Everything else</string>
+    <string name="memory_search">Search memories</string>
+    <string name="memory_filter_all">All</string>
+    <string name="memory_none_match">No memory matches.</string>
+    <string name="memory_paused">Learning is paused</string>
+    <string name="memory_resume">Resume</string>
+    <string name="memory_why">Why do you know this?</string>
+    <string name="memory_by_you">Added by you, or its chat was deleted.</string>
+    <string name="memory_pin">Pin (always sent)</string>
+    <string name="memory_archive">Archive (no longer used)</string>
+    <string name="memory_unarchive">Use again</string>
+    <string name="memory_deleted">Memory deleted</string>
+    <string name="memory_archived">Memory archived</string>
+    <string name="message_remember">Remember this</string>
+    <string name="remembered_new">Remembered: %1$s</string>
+    <string name="remembered_changed">Updated: %1$s</string>
+    <string name="remembered_forgotten">Forgotten: %1$s</string>
+    <string name="remembered_review">Remember this? %1$s</string>
+    <plurals name="remembered_several">
+        <item quantity="one">Remembered %1$d thing</item>
+        <item quantity="other">Remembered %1$d things</item>
+    </plurals>
+    <plurals name="memories_used">
+        <item quantity="one">Used %1$d memory</item>
+        <item quantity="other">Used %1$d memories</item>
+    </plurals>
+    <plurals name="today_remembered">
+        <item quantity="one">Remembered %1$d thing today</item>
+        <item quantity="other">Remembered %1$d things today</item>
+    </plurals>
+    <string name="memories_used_title">Memories used</string>
+    <string name="memories_used_body">These were sent to the model along with your message.</string>
+    <string name="memories_manage">Open Memory</string>
+
+    <!-- Memory settings -->
+    <string name="memory_settings_title">Memory settings</string>
+    <string name="memory_learning">Learn from chats</string>
+    <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
+    <string name="memory_ask">Ask before remembering</string>
+    <string name="memory_ask_summary">New and changed memories wait for your review.</string>
+    <string name="memory_incognito_default">Start chats in incognito</string>
+    <string name="memory_incognito_default_summary">Incognito chats neither use nor add memories, and leave out “About you”. They are still saved on this device.</string>
+    <string name="memory_budget">Memories per chat</string>
+    <string name="memory_budget_summary">Token limit: about %1$d. More context, higher cost.</string>
+    <string name="memory_export">Export memories</string>
+    <string name="memory_export_summary">Saves a readable JSON file.</string>
+    <string name="memory_exported">Memories exported</string>
+    <string name="memory_forget">Forget everything</string>
+    <string name="memory_forget_summary">Deletes every memory. Chats and “About you” stay.</string>
+    <string name="memory_forget_title">Forget everything?</string>
+    <string name="memory_forget_body">Every memory is deleted from this device. This cannot be undone. Earlier messages will not be learned from again.</string>
+    <string name="memory_forget_word">FORGET</string>
+    <string name="memory_forget_type">Type %1$s to confirm</string>
+    <string name="memory_forgotten">Everything was forgotten</string>
+
+    <!-- About you -->
+    <string name="profile_title">About you</string>
+    <string name="profile_empty">Tell Cupcake who you are</string>
+    <string name="profile_body">Sent to the model with every chat that is not incognito. Fill in only what helps; changes are saved as you type.</string>
+    <string name="profile_name">What to call you</string>
+    <string name="profile_pronouns">Pronouns</string>
+    <string name="profile_location">Location</string>
+    <string name="profile_zone">Time zone</string>
+    <string name="profile_zone_hint">Leave empty to use this device\'s: %1$s</string>
+    <string name="profile_zone_unknown">Not a known time zone. Using %1$s.</string>
+    <string name="profile_occupation">Occupation</string>
+    <string name="profile_interests">Interests</string>
+    <string name="profile_style">How should replies sound?</string>
+    <string name="profile_style_hint">For example: short, no emoji, metric units</string>
+    <string name="profile_else">Anything else</string>
+
+    <!-- Incognito -->
+    <string name="incognito">Incognito</string>
+    <string name="incognito_on">Incognito on</string>
+    <string name="incognito_hint">This chat will not use or add memories. It is still saved on this device.</string>
+    <string name="incognito_turn_on">Turn on incognito</string>
+    <string name="incognito_turn_off">Turn off incognito</string>
+
+    <!-- Personas -->
+    <string name="personas_title">Personas</string>
+    <string name="personas_body">A persona sets the tone of a chat. Choose one per chat, or make one the default.</string>
+    <string name="persona_default">Default</string>
+    <string name="persona_make_default">Make default</string>
+    <string name="persona_duplicate">Duplicate</string>
+    <string name="persona_copy_name">%1$s copy</string>
+    <string name="persona_options">More options for %1$s</string>
+    <string name="persona_new">New persona</string>
+    <string name="persona_edit">Edit persona</string>
+    <string name="persona_reset">Reset</string>
+    <string name="persona_reset_title">Reset %1$s?</string>
+    <string name="persona_reset_body">Your changes to this persona are lost.</string>
+    <string name="persona_delete_title">Delete %1$s?</string>
+    <string name="persona_delete_body">Chats that use it continue with the default persona.</string>
+    <string name="persona_discard_title">Discard changes?</string>
+    <string name="persona_discard_body">This persona has changes that are not saved.</string>
+    <string name="persona_discard">Discard</string>
+    <string name="persona_pick">Who should answer?</string>
+    <string name="persona_manage">Manage personas</string>
+    <string name="persona_glyph">Icon</string>
+    <string name="persona_name">Name</string>
+    <string name="persona_prompt">Instructions</string>
+    <string name="persona_prompt_hint">How it should behave, in your own words.</string>
+    <string name="persona_greeting">Greeting on Today</string>
+    <string name="persona_greeting_hint">Optional. Shown instead of “What\'s on your mind?”</string>
+    <string name="persona_model">Model</string>
+    <string name="persona_effort">Effort</string>
+    <string name="persona_same_as_app">Same as the app</string>
+    <string name="persona_memory">Uses memory</string>
+    <string name="persona_memory_summary">When off, chats with this persona neither use nor add memories.</string>
+
+    <!-- Settings: you, helper model -->
+    <string name="settings_section_you">You and your companion</string>
+    <string name="settings_personas_summary">Tone, instructions and preferred model</string>
+    <string name="settings_memory_summary">Learning, review, export, forget everything</string>
+    <string name="helper_title">Helper model</string>
+    <string name="helper_automatic">Automatic</string>
+    <string name="helper_summary">Names threads and finds things to remember. Automatic stays with the chat\'s provider; a model you choose here receives text from all chats.</string>
 </resources>

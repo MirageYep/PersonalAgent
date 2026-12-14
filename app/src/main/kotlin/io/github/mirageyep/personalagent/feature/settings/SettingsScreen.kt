@@ -14,28 +14,41 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.BuildConfig
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.feature.personas.ChoiceRow
 
 data class SettingsUiState(
     /** Display name of the per-app language, or null when following the system. */
     val appLanguage: String?,
     /** Per-app language settings exist from Android 13. */
     val canChangeLanguage: Boolean,
-    val versionName: String
+    val versionName: String,
+    val helper: HelperModelState = HelperModelState()
 )
 
 @Composable
-fun SettingsRoute(onBack: () -> Unit, onOpenProviders: () -> Unit, onOpenGallery: (() -> Unit)?) {
+fun SettingsRoute(
+    onBack: () -> Unit,
+    onOpenProviders: () -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenMemory: () -> Unit,
+    onOpenGallery: (() -> Unit)?,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val helper by viewModel.helper.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val state =
         remember(context) {
@@ -46,9 +59,12 @@ fun SettingsRoute(onBack: () -> Unit, onOpenProviders: () -> Unit, onOpenGallery
             )
         }
     SettingsScreen(
-        state = state,
+        state = state.copy(helper = helper),
         onBack = onBack,
         onProvidersClick = onOpenProviders,
+        onHelperModel = { viewModel.setHelper(it) },
+        onPersonasClick = onOpenPersonas,
+        onMemoryClick = onOpenMemory,
         onLanguageClick = { context.openAppLanguageSettings() },
         onOpenGallery = onOpenGallery
     )
@@ -61,7 +77,10 @@ fun SettingsScreen(
     onProvidersClick: () -> Unit,
     onLanguageClick: () -> Unit,
     onOpenGallery: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onHelperModel: (String?) -> Unit = {},
+    onPersonasClick: () -> Unit = {},
+    onMemoryClick: () -> Unit = {}
 ) {
     Scaffold(modifier = modifier, topBar = {
         PaTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
@@ -74,6 +93,31 @@ fun SettingsScreen(
                 leadingIcon = R.drawable.ic_key,
                 trailing = { Chevron() },
                 onClick = onProvidersClick
+            )
+            val automatic = stringResource(R.string.helper_automatic)
+            ChoiceRow(
+                title = stringResource(R.string.helper_title),
+                value = state.helper.models.firstOrNull { it.ref == state.helper.selectedRef }?.name ?: automatic,
+                supporting = stringResource(R.string.helper_summary),
+                leadingIcon = R.drawable.ic_tune,
+                options =
+                    listOf(null to automatic) + state.helper.models.map { it.ref to "${it.name} · ${it.providerName}" },
+                onSelect = onHelperModel
+            )
+            SectionHeader(stringResource(R.string.settings_section_you), Modifier.padding(horizontal = Spacing.l))
+            ListRow(
+                title = stringResource(R.string.personas_title),
+                supporting = stringResource(R.string.settings_personas_summary),
+                leadingIcon = R.drawable.ic_person,
+                trailing = { Chevron() },
+                onClick = onPersonasClick
+            )
+            ListRow(
+                title = stringResource(R.string.memory_settings_title),
+                supporting = stringResource(R.string.settings_memory_summary),
+                leadingIcon = R.drawable.ic_neurology,
+                trailing = { Chevron() },
+                onClick = onMemoryClick
             )
             SectionHeader(stringResource(R.string.settings_section_general), Modifier.padding(horizontal = Spacing.l))
             ListRow(

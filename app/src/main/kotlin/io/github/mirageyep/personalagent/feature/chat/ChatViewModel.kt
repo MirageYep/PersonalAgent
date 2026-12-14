@@ -14,7 +14,13 @@ import io.github.mirageyep.personalagent.domain.chat.images
 import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryAction
+import io.github.mirageyep.personalagent.domain.model.MemoryEvent
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
@@ -23,6 +29,7 @@ import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -33,7 +40,12 @@ import io.github.mirageyep.personalagent.feature.attachments.AttachmentDraft
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.toUi
+import io.github.mirageyep.personalagent.feature.memory.MemoryUi
+import io.github.mirageyep.personalagent.feature.memory.RememberedKind
+import io.github.mirageyep.personalagent.feature.memory.RememberedUi
+import io.github.mirageyep.personalagent.feature.personas.defaultFor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -61,7 +73,11 @@ data class ChatMessageUi(
     val images: List<ImageUi> = emptyList(),
     val variants: Variants = Variants(),
     /** Replies only. */
-    val details: MessageDetails? = null
+    val details: MessageDetails? = null,
+    /** Memories that were sent along and still exist. */
+    val usedMemories: List<MemoryUi> = emptyList(),
+    /** What the app learned because of this exchange. */
+    val remembered: List<RememberedUi> = emptyList()
 ) {
     val streaming: Boolean get() = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
 }
@@ -86,6 +102,9 @@ data class ChatUiState(
     val missing: Boolean = false,
     val title: String = "",
     val pinned: Boolean = false,
+    val incognito: Boolean = false,
+    val persona: Persona? = null,
+    val personas: List<Persona> = emptyList(),
     /** The model that will answer next; null when none is usable. */
     val modelName: String? = null,
     /** Whether that model accepts images. */
@@ -116,6 +135,8 @@ constructor(
     private val coordinator: GenerationCoordinator,
     private val threads: ThreadActions,
     private val attachments: AttachmentStore,
+    memories: MemoryRepository,
+    private val memory: MemoryManager,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -129,7 +150,10 @@ constructor(
     private data class Thread(
         val conversation: Conversation?,
         val path: List<Message> = emptyList(),
-        val variants: Map<String, Variants> = emptyMap()
+        val variants: Map<String, Variants> = emptyMap(),
+        val memories: Map<String, Memory> = emptyMap(),
+        /** Message id → what was learned there. */
+        val remembered: Map<String, List<RememberedUi>> = emptyMap()
     )
 
     private data class Catalog(
@@ -138,14 +162,20 @@ constructor(
         val personas: List<Persona>
     )
 
+    private val events = MutableStateFlow<List<MemoryEvent>>(emptyList())
+
     private val thread =
         combine(
             conversations.observeConversation(conversationId),
-            conversations.observeMessages(conversationId)
-        ) { c, all ->
+            conversations.observeMessages(conversationId),
+            memories.observeMemories(MemoryStatus.entries.toSet()),
+            memories.observeEvents(conversationId)
+        ) { c, all, known, e ->
             if (c == null || threads.isPending(c.id)) return@combine Thread(null)
             val path = ThreadPath.compute(all, c.activeLeafId)
-            Thread(c, path, variantsOf(all, path))
+            val byId = known.associateBy { it.id }
+            events.value = e
+            Thread(c, path, variantsOf(all, path), byId, rememberedIn(path, byId, e))
         }
 
     private val catalog =
@@ -164,20 +194,30 @@ constructor(
             val conversation = t.conversation ?: return@combine ChatUiState(loading = false, missing = true)
             val reply = live[conversationId]
             val names = c.models.associate { it.id to it.displayName }
-            val persona = c.personas.firstOrNull { it.id == conversation.personaId }
+            val persona = c.personas.firstOrNull { it.id == conversation.personaId } ?: c.personas.defaultFor(s)
             val model = TargetSelection.pickModel(conversation, persona, s, c.models, c.providers)
             ChatUiState(
                 loading = false,
                 title = conversation.title.orEmpty(),
                 pinned = conversation.pinned,
+                incognito = conversation.incognito,
+                persona = persona,
+                personas = c.personas,
                 modelName = model?.displayName,
                 vision = model?.capabilities?.vision == true,
                 messages =
                     t.path.map { saved ->
                         // The database lags behind the stream; once it has the final version, it wins.
                         val stale = saved.status == MessageStatus.STREAMING || saved.status == MessageStatus.PENDING
-                        (if (stale && reply?.id == saved.id) reply else saved)
-                            .toUi(names, t.variants[saved.id] ?: Variants())
+                        val shown = if (stale && reply?.id == saved.id) reply else saved
+                        shown.toUi(names, t.variants[saved.id] ?: Variants()).copy(
+                            usedMemories =
+                                shown.memoryIdsUsed.mapNotNull { id ->
+                                    t.memories[id]?.takeIf { it.status != MemoryStatus.REJECTED }
+                                        ?.let { MemoryUi(id, it.content, it.type) }
+                                },
+                            remembered = t.remembered[saved.id].orEmpty()
+                        )
                     },
                 windowStartId = window[conversationId],
                 generating = reply?.status == MessageStatus.STREAMING,
@@ -224,6 +264,22 @@ constructor(
 
     fun rename(title: String) = viewModelScope.launch { threads.rename(conversationId, title) }
 
+    /** Takes effect with the next message. */
+    fun setPersona(id: String) = viewModelScope.launch { threads.setPersona(conversationId, id) }
+
+    fun setIncognito(on: Boolean) = viewModelScope.launch { threads.setIncognito(conversationId, on) }
+
+    fun remember(messageId: String, text: String, type: MemoryType) =
+        viewModelScope.launch { memory.add(text, type, conversationId, messageId) }
+
+    fun undoMemory(eventId: String) = viewModelScope.launch {
+        events.value.firstOrNull { it.id == eventId }?.let { memory.undo(it) }
+    }
+
+    fun keepMemory(id: String) = viewModelScope.launch { memory.approve(id) }
+
+    fun discardMemory(id: String) = viewModelScope.launch { memory.reject(id) }
+
     fun setPinned(pinned: Boolean) = viewModelScope.launch { threads.setPinned(conversationId, pinned) }
 
     /** Confirmed by the user, so there is nothing to undo. */
@@ -237,6 +293,39 @@ constructor(
     fun stop() = viewModelScope.launch { coordinator.stop(conversationId) }
 
     fun retry(messageId: String) = viewModelScope.launch { coordinator.retry(conversationId, messageId) }
+
+    /**
+     * The newest change of each memory that came from this thread, placed at the reply to the message it came from.
+     * Changes that were undone or overtaken by later ones are left out.
+     */
+    private fun rememberedIn(
+        path: List<Message>,
+        memories: Map<String, Memory>,
+        events: List<MemoryEvent>
+    ): Map<String, List<RememberedUi>> {
+        val out = LinkedHashMap<String, MutableList<RememberedUi>>()
+        for (e in events.groupBy { it.memoryId }.values.map { it.last() }) {
+            val m = memories[e.memoryId] ?: continue
+            val kind =
+                when {
+                    e.action == MemoryAction.DELETED && m.status == MemoryStatus.ARCHIVED -> RememberedKind.FORGOTTEN
+                    m.content != e.newContent -> continue
+                    m.status == MemoryStatus.PENDING -> RememberedKind.TO_REVIEW
+                    m.status != MemoryStatus.ACTIVE -> continue
+                    e.action == MemoryAction.CREATED -> RememberedKind.NEW
+                    e.action == MemoryAction.UPDATED -> RememberedKind.CHANGED
+                    else -> continue
+                }
+            val source =
+                path.indexOfFirst { it.id == m.sourceMessageId }.takeIf { it >= 0 && kind != RememberedKind.FORGOTTEN }
+                    ?: path.indexOfLast { it.role == MessageRole.USER && it.createdAt <= e.at }
+            val at = path.getOrNull(source) ?: continue
+            val reply = path.getOrNull(source + 1)?.takeIf { it.role == MessageRole.ASSISTANT }
+            val place = if (at.role == MessageRole.USER && reply != null) reply else at
+            out.getOrPut(place.id) { ArrayList() } += RememberedUi(e.id, m.id, m.content, kind)
+        }
+        return out
+    }
 
     private fun variantsOf(all: List<Message>, path: List<Message>): Map<String, Variants> {
         val byParent = all.groupBy { it.parentId }

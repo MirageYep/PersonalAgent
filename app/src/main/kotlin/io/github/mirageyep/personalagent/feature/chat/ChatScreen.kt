@@ -80,16 +80,24 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
+import io.github.mirageyep.personalagent.domain.memory.MemoryText
+import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.memory.MemoryEditorSheet
+import io.github.mirageyep.personalagent.feature.memory.MemoryUi
+import io.github.mirageyep.personalagent.feature.memory.RememberedActions
+import io.github.mirageyep.personalagent.feature.memory.UsedMemoriesContent
+import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
 import io.github.mirageyep.personalagent.feature.threads.RenameThreadDialog
 import kotlinx.coroutines.CancellationException
@@ -114,7 +122,12 @@ class ChatActions(
     val onRename: (String) -> Unit = {},
     val onPin: (Boolean) -> Unit = {},
     val onExport: () -> Unit = {},
-    val onDeleteThread: () -> Unit = {}
+    val onDeleteThread: () -> Unit = {},
+    val onPersonaClick: () -> Unit = {},
+    val onIncognito: (Boolean) -> Unit = {},
+    val onRemember: (messageId: String, text: String, type: MemoryType) -> Unit = { _, _, _ -> },
+    val remembered: RememberedActions = RememberedActions(),
+    val onOpenMemory: () -> Unit = {}
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,6 +137,8 @@ fun ChatRoute(
     onBack: () -> Unit,
     onOpenProviders: () -> Unit,
     onEditProvider: (String) -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenMemory: () -> Unit,
     focusMessageId: String? = null,
     viewModel: ChatViewModel =
         hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
@@ -132,6 +147,7 @@ fun ChatRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var switching by rememberSaveable { mutableStateOf(false) }
+    var choosingPersona by rememberSaveable { mutableStateOf(false) }
     var retryAfterPermission by rememberSaveable { mutableStateOf<String?>(null) }
     val requestLan =
         rememberLanPermissionRequest { granted ->
@@ -202,9 +218,35 @@ fun ChatRoute(
                 onRename = { viewModel.rename(it) },
                 onPin = { viewModel.setPinned(it) },
                 onExport = { viewModel.export(export) },
-                onDeleteThread = viewModel::deleteThread
+                onDeleteThread = viewModel::deleteThread,
+                onPersonaClick = { choosingPersona = true },
+                onIncognito = { viewModel.setIncognito(it) },
+                onRemember = { id, text, type -> viewModel.remember(id, text, type) },
+                remembered =
+                    RememberedActions(
+                        onUndo = { viewModel.undoMemory(it) },
+                        onKeep = { viewModel.keepMemory(it) },
+                        onDiscard = { viewModel.discardMemory(it) }
+                    ),
+                onOpenMemory = onOpenMemory
             )
     )
+    if (choosingPersona) {
+        ModalBottomSheet(onDismissRequest = { choosingPersona = false }, sheetState = rememberFullSheetState()) {
+            PersonaPickerContent(
+                personas = state.personas,
+                selectedId = state.persona?.id,
+                onSelect = {
+                    viewModel.setPersona(it)
+                    choosingPersona = false
+                },
+                onManage = {
+                    choosingPersona = false
+                    onOpenPersonas()
+                }
+            )
+        }
+    }
     if (switching) {
         ModalBottomSheet(onDismissRequest = { switching = false }, sheetState = rememberFullSheetState()) {
             ModelSwitcherRoute(
@@ -235,6 +277,8 @@ fun ChatScreen(
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<ChatMessageUi?>(null) }
     var viewing by remember { mutableStateOf<ImageUi?>(null) }
+    var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
+    var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
 
     // What was being written before "Edit" took over the field.
@@ -259,11 +303,24 @@ fun ChatScreen(
                     onBack = actions.onBack,
                     actions = { ThreadMenu(state, actions) }
                 )
-                ModelChip(
-                    modelName = state.modelName,
-                    onClick = actions.onModelClick,
-                    modifier = Modifier.padding(start = Spacing.screenCompact)
-                )
+                Row(
+                    Modifier.padding(horizontal = Spacing.screenCompact),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ModelChip(state.modelName, actions.onModelClick, Modifier.weight(1f, fill = false))
+                    state.persona?.let {
+                        PersonaChip(it.name, actions.onPersonaClick, Modifier.widthIn(max = 160.dp))
+                    }
+                    if (state.incognito) {
+                        Icon(
+                            painterResource(R.drawable.ic_visibility_off),
+                            contentDescription = stringResource(R.string.incognito_on),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         },
         bottomBar = {
@@ -331,6 +388,7 @@ fun ChatScreen(
                 actions = actions,
                 focusMessageId = focusMessageId,
                 onImage = { viewing = it },
+                onUsedMemories = { usedMemories = it },
                 onMessage = { message, action ->
                     when (action) {
                         MessageAction.EDIT -> {
@@ -340,6 +398,8 @@ fun ChatScreen(
                         }
 
                         MessageAction.DETAILS -> details = message
+
+                        MessageAction.REMEMBER -> remembering = message
 
                         MessageAction.DELETE -> deleting = message.id
 
@@ -355,6 +415,25 @@ fun ChatScreen(
     details?.let { message ->
         ModalBottomSheet(onDismissRequest = { details = null }, sheetState = rememberFullSheetState()) {
             MessageDetailsContent(message)
+        }
+    }
+    remembering?.let { message ->
+        MemoryEditorSheet(
+            memory = null,
+            initialText = MemoryText.clean(MarkdownText.strip(message.text)),
+            onSave = { text, type -> actions.onRemember(message.id, text, type) },
+            onDismiss = { remembering = null }
+        )
+    }
+    usedMemories?.let { memories ->
+        ModalBottomSheet(onDismissRequest = { usedMemories = null }, sheetState = rememberFullSheetState()) {
+            UsedMemoriesContent(
+                memories,
+                onOpenMemory = {
+                    usedMemories = null
+                    actions.onOpenMemory()
+                }
+            )
         }
     }
     deleting?.let { id ->
@@ -423,6 +502,10 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
             } else {
                 item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
             }
+            item(
+                if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
+                R.drawable.ic_visibility_off
+            ) { actions.onIncognito(!state.incognito) }
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
             item(R.string.action_delete, R.drawable.ic_delete) { deleting = true }
         }
@@ -449,6 +532,7 @@ private fun MessageList(
     actions: ChatActions,
     focusMessageId: String?,
     onImage: (ImageUi) -> Unit,
+    onUsedMemories: (List<MemoryUi>) -> Unit,
     onMessage: (ChatMessageUi, MessageAction) -> Unit
 ) {
     val list = rememberLazyListState()
@@ -514,6 +598,7 @@ private fun MessageList(
                             message = message,
                             textScale = state.textScale,
                             generating = state.generating,
+                            canRemember = !state.incognito,
                             onImage = onImage,
                             onVariant = actions.onVariant,
                             onAction = { onMessage(message, it) }
@@ -526,6 +611,9 @@ private fun MessageList(
                             textScale = state.textScale,
                             latest = message.id == last?.id,
                             generating = state.generating,
+                            canRemember = !state.incognito,
+                            remembered = actions.remembered,
+                            onUsedMemories = { onUsedMemories(message.usedMemories) },
                             onError = { actions.onError(message, it) },
                             onVariant = actions.onVariant,
                             onAction = { onMessage(message, it) }

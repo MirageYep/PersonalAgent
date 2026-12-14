@@ -5,6 +5,23 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 7 memory and personas:
+  - Cupcake learns lasting facts from chats. About 90 seconds after a chat goes quiet, the helper model looks for things
+    worth remembering. Passwords, keys, card numbers and IBANs are removed before anything is sent or stored.
+  - Chats use the memories that matter for the question. "Used N memories" under a reply shows which.
+  - "Remembered: ..." under the reply, with Undo. With "Ask before remembering" on, changes wait for Keep or Discard.
+  - Memory tab: review, search, filter by kind, add, edit, pin, archive, delete with Undo, and "Why do you know this?",
+    which opens the message a memory came from.
+  - "About you" profile, sent with every chat that is not incognito.
+  - Incognito chats neither use nor add memories. Learning can be paused without losing existing memories.
+  - Memory settings: size limit per chat, JSON export, and "Forget everything".
+  - Personas: choose one per chat, set the default, edit, duplicate, create and delete them, with their own greeting,
+    model, effort and memory switch.
+  - "Helper model" setting for titles and memory. Automatic stays with the chat's provider.
+  - "Remember this" in the message menu, and "Remembered N things today" on Today.
+  - `tools/fake-llm-server` answers memory requests and can show the prompt it received.
+- Tests: operation parser, secret filter, ranking and budget, learning and review flows, worker, memory queries, view
+  models, an end-to-end memory flow, and 8 new goldens.
 - Phase 6 threads and images:
   - Threads screen grouped by date, with pinned threads first, a preview line, and an archive.
   - Search over titles and message text. A result opens the thread at that message, on the right version.
