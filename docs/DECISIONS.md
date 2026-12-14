@@ -68,3 +68,38 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - Tests: Robolectric DAO tests use `@Config(application = Application::class)` so the Hilt app's startup work does
   not run; secret store tests use an in-memory Tink keyset (`KeysetProvider`).
 
+## DEC-006: Phase 3 LLM core choices (2026-12-13)
+
+- **Raw HTTP via Ktor, not an SDK.** One gateway serves several wire formats with shared retry, error, URL and
+  LAN policies; the official SDKs are per-vendor and JVM-heavy. Anthropic request details were checked against the
+  Claude API reference (2026-11-03 snapshot).
+- **Anthropic thinking:**
+  - adaptive models get `thinking: {type: "adaptive", display: "summarized"}`, because `display` defaults to
+    `"omitted"` on current models and would stream empty thinking; `"omitted"` is sent when the user hides
+    thinking;
+  - models before Opus 4.7 (`claude-*-4-[0-6]`) get no `display`;
+  - effort goes in `output_config.effort`, only when listed in the model's capabilities.
+- **Turning thinking off:** `{type: "disabled"}` is sent only when `canDisableReasoning` (Haiku 5.5). Elsewhere
+  effort NONE becomes the lowest supported effort with thinking left on: Opus 5.5 and Fable reject `disabled`.
+  Sonnet 5.5's `between_tools` mode is not used in the MVP.
+- **Sampling parameters:** `temperature` is sent to Anthropic only with an `anthropic-version` older than
+  `2026-10-21`, a model that allows it, and thinking off.
+- **Usage normalization:** `TokenUsage.inputTokens` is the total prompt, including cached tokens. Anthropic's
+  `input_tokens` excludes cache reads and writes, so the adapter adds them back.
+- **Haiku 5.5 tiered pricing** (higher above 100K-token prompts) is not modeled; costs use the base tier and
+  under-report very long prompts.
+- **Replayed history:**
+  - OpenAI-compatible requests never resend thinking: Chat Completions has no field for it, and DeepSeek rejects
+    `reasoning_content`.
+  - Tool calls from another format or model are flattened to text, together with their results.
+  - A 400 mentioning a thinking signature triggers one resend with `replayThinking = false`.
+- **OpenRouter:** `reasoning: {enabled: false}` for effort NONE and `reasoning: {exclude: true}` to hide thinking
+  are **unverified** (their docs were unreachable during planning); check them with a live key in Phase 4.
+- **LAN checks:** the gateway checks the LAN permission before connecting, instead of waiting for a timeout.
+  `ACCESS_LOCAL_NETWORK` was confirmed in the API 37 SDK; the runtime request UI comes in Phase 4.
+- **Timeouts:** Ktor wraps engine timeouts in its own exception type, so `ErrorMapper` checks the cause chain.
+  This was found by the real-socket integration test.
+- **Lint:** `NewApi` caught `ByteArrayOutputStream.toString(Charset)` (API 33) in the SSE parser; it now uses
+  `String(bytes, UTF_8)`.
+- **Connection test probe:** 64 max tokens, not 16, so models that think before answering can still reply.
+

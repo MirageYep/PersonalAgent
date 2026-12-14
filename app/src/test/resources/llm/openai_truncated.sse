@@ -1,0 +1,2 @@
+data: {"id":"o-2","model":"llama4","choices":[{"index":0,"delta":{"role":"assistant","content":"Hal"},"finish_reason":null}]}
+

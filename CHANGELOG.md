@@ -5,6 +5,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 3 LLM core (no UI): unified request/stream types, an SSE parser, Anthropic Messages and
+  OpenAI-compatible Chat Completions adapters (OpenAI, Gemini, OpenRouter, DeepSeek, Ollama, LM Studio, custom),
+  and an `LlmGateway` with streaming, one-shot completion, model listing and connection tests.
+- Error normalization (HTTP status, provider error bodies, in-band stream errors, network/TLS/timeouts) with
+  redacted details; retries with backoff and `Retry-After` only before any content arrives; one automatic retry
+  without replayed thinking when a thinking signature is rejected.
+- URL policy (HTTPS required for public hosts, LAN/loopback allowed), Android 17 local-network permission check
+  (`ACCESS_LOCAL_NETWORK`), network security config, cost calculation and formatting, usage recording for
+  background calls.
+- Tests: SSE edge cases, request-body goldens per adapter and dialect, stream mapping from hand-written fixtures,
+  error and retry matrices, URL policy, cost math, model-list parsing, cancellation, and a real-socket OkHttp
+  integration test. An optional live Anthropic test runs only with `PA_LIVE_ANTHROPIC_KEY`.
 - Phase 2 persistence: Room schema v1 (providers, models, personas, conversations, messages, message parts, memories,
   memory events, usage events) with exported schema, foreign-key cascades and literal (escaped) search.
 - DataStores for settings and the "About you" profile; API keys and secret headers encrypted with Tink AES-256-GCM

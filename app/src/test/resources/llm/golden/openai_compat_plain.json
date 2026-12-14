@@ -1,0 +1,24 @@
+{
+  "model": "llama4",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Hi"
+    },
+    {
+      "role": "assistant",
+      "content": "Hello!"
+    },
+    {
+      "role": "user",
+      "content": "Tell me a joke"
+    }
+  ],
+  "stream": true,
+  "max_tokens": 4096,
+  "temperature": 0.5
+}

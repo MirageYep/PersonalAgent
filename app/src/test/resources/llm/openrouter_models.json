@@ -1,0 +1,21 @@
+{
+  "data": [
+    {
+      "id": "anthropic/claude-sonnet-5-5",
+      "name": "Anthropic: Claude Sonnet 5.5",
+      "context_length": 1000000,
+      "architecture": {"input_modalities": ["text", "image", "file"], "output_modalities": ["text"]},
+      "pricing": {"prompt": "0.000002", "completion": "0.00001", "input_cache_read": "0.0000001", "input_cache_write": "0.0000025"},
+      "top_provider": {"context_length": 1000000, "max_completion_tokens": 128000},
+      "supported_parameters": ["max_tokens", "reasoning", "include_reasoning", "tools", "stop", "structured_outputs"]
+    },
+    {
+      "id": "meta-llama/llama-4-scout:free",
+      "name": "Meta: Llama 4 Scout (free)",
+      "context_length": 131072,
+      "architecture": {"input_modalities": ["text"]},
+      "pricing": {"prompt": "0", "completion": "0"},
+      "supported_parameters": ["max_tokens", "temperature", "stop"]
+    }
+  ]
+}

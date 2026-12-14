@@ -10,6 +10,7 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Screenshots: `./gradlew recordRoborazziDebug` (then look at `app/src/test/screenshots/*.png`),
   `./gradlew verifyRoborazziDebug` (also runs in CI)
 - Secret scan: `./scripts/check-secrets.sh`
+- Optional live API test (never in CI): `PA_LIVE_ANTHROPIC_KEY=... ./gradlew testDebugUnitTest --tests "*AnthropicLiveTest"`
 - SDK descriptor workaround (if lint can't parse the SDK): `./scripts/fix-sdk-platform-xml.sh`
 - Emulator: reuse the existing `api36` AVD (disk is tight; do not create new AVDs):
   `emulator -avd api36 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -partition-size 4096`
@@ -28,6 +29,9 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Persistence: Room schema JSON in `app/schemas` is committed; once a version ships, every entity change needs a
   migration and a test. `LIKE` queries use raw strings with `ESCAPE '\'` and `likeContains()`. Secrets only via
   `SecretStore` (never Room, logs or exports). Robolectric data tests use `@Config(application = Application::class)`.
+- LLM: adapters in `data/llm/<format>/` build bodies with pure `buildBody()` functions covered by JSON goldens in
+  `app/src/test/resources/llm/golden/` (a missing golden is written and the test fails, so review it). Stream
+  fixtures are hand-written from the docs. Respect the replay rule (`ProviderReplay.matches`).
 - Compose tests: `androidx.compose.ui.test.junit4.v2.createComposeRule`; Robolectric default SDK 36.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.
 - Never commit real API keys; test fixtures use `sk-test-...`.

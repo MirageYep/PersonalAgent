@@ -1,0 +1,300 @@
+package io.github.mirageyep.personalagent.data.llm
+
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.FAKE_KEY
+import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.provider
+import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.target
+import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
+import io.github.mirageyep.personalagent.domain.llm.LlmError
+import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.RemoteModel
+import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
+import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.StreamEvent
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.UrlProblem
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import java.net.ConnectException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+class LlmGatewayImplTest {
+    private val d = ErrorDetails()
+    private val usage = TokenUsage(inputTokens = 1_000, outputTokens = 500)
+    private val okEvents =
+        listOf(
+            StreamEvent.Started("r1", "claude-sonnet-5-5"),
+            StreamEvent.ThinkingDelta("hm"),
+            StreamEvent.TextDelta("Hi"),
+            StreamEvent.TextDelta(" there"),
+            StreamEvent.ToolCallComplete(0, "t1", "noop", "{}"),
+            StreamEvent.Completed(StopReason.END_TURN, usage)
+        )
+
+    /** Each stream call consumes the next script; requests are recorded. */
+    private class FakeAdapter(
+        override val format: ApiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+        scripts: List<Flow<StreamEvent>> = emptyList(),
+        private val models: () -> List<RemoteModel> = { emptyList() }
+    ) : ChatAdapter {
+        private val queue = ArrayDeque(scripts)
+        val requests = ArrayList<ChatRequest>()
+
+        override fun stream(target: ResolvedTarget, request: ChatRequest): Flow<StreamEvent> {
+            requests += request
+            return queue.removeFirst()
+        }
+
+        override suspend fun listModels(provider: ResolvedProvider) = models()
+    }
+
+    private class FakeUsage : UsageRepository {
+        val events = ArrayList<UsageEvent>()
+
+        override suspend fun record(event: UsageEvent) {
+            events += event
+        }
+
+        override fun observeCostSince(sinceMillis: Long) = flowOf(0.0)
+    }
+
+    private var now = 0L
+    private val sleeps = ArrayList<Long>()
+    private val usageRepo = FakeUsage()
+
+    private fun gateway(adapter: FakeAdapter, lanBlocked: Boolean = false) = LlmGatewayImpl(
+        adapters = listOf(adapter),
+        lanAccess = { lanBlocked },
+        usage = usageRepo,
+        clock = Clock { now },
+        ids = { "id-${usageRepo.events.size}" },
+        sleep = { sleeps += it }
+    )
+
+    private fun failing(error: Throwable, vararg before: StreamEvent): Flow<StreamEvent> = flow {
+        before.forEach { emit(it) }
+        throw error
+    }
+
+    private val request = ChatRequest("claude-sonnet-5-5", null, listOf(LlmMessage.user("Hi")), 1_000)
+
+    @Test
+    fun `transient errors before content are retried with backoff`() = runTest {
+        val adapter =
+            FakeAdapter(
+                scripts =
+                    listOf(
+                        failing(LlmError.Overloaded(d, null), StreamEvent.Started("r0", null)),
+                        failing(ConnectException("refused")),
+                        flowOf(*okEvents.toTypedArray())
+                    )
+            )
+        val events = gateway(adapter).stream(target(), request, UsagePurpose.CHAT).toList()
+        assertThat(events.last()).isInstanceOf(StreamEvent.Completed::class.java)
+        assertThat(sleeps).containsExactly(1_000L, 3_000L).inOrder()
+        assertThat(adapter.requests).hasSize(3)
+    }
+
+    @Test
+    fun `retry-after is honoured and capped`() = runTest {
+        val adapter =
+            FakeAdapter(
+                scripts = listOf(failing(LlmError.RateLimited(d, 90_000)), flowOf(*okEvents.toTypedArray()))
+            )
+        gateway(adapter).stream(target(), request, UsagePurpose.CHAT).toList()
+        assertThat(sleeps).containsExactly(20_000L)
+    }
+
+    @Test
+    fun `gives up after three attempts`() = runTest {
+        val adapter = FakeAdapter(scripts = List(3) { failing(LlmError.ServerError(d)) })
+        val e = runCatching {
+            gateway(adapter).stream(target(), request, UsagePurpose.CHAT).toList()
+        }.exceptionOrNull()
+        assertThat(e).isInstanceOf(LlmError.ServerError::class.java)
+        assertThat(adapter.requests).hasSize(3)
+    }
+
+    @Test
+    fun `no retry after content, for non-retryable errors, or for connection tests`() = runTest {
+        val afterText =
+            FakeAdapter(scripts = listOf(failing(LlmError.ServerError(d), StreamEvent.TextDelta("partial"))))
+        val emitted = ArrayList<StreamEvent>()
+        val e = runCatching {
+            gateway(afterText).stream(target(), request, UsagePurpose.CHAT).collect {
+                emitted +=
+                    it
+            }
+        }.exceptionOrNull()
+        assertThat(e).isInstanceOf(LlmError.ServerError::class.java)
+        assertThat(emitted).containsExactly(StreamEvent.TextDelta("partial"))
+        assertThat(afterText.requests).hasSize(1)
+
+        val auth = FakeAdapter(scripts = listOf(failing(LlmError.Unauthorized(d))))
+        assertThat(
+            runCatching {
+                gateway(auth).stream(target(), request, UsagePurpose.CHAT).toList()
+            }.exceptionOrNull()
+        )
+            .isInstanceOf(LlmError.Unauthorized::class.java)
+
+        val test = FakeAdapter(scripts = listOf(failing(LlmError.Overloaded(d, null))))
+        assertThat(
+            runCatching {
+                gateway(test).stream(target(), request, UsagePurpose.TEST).toList()
+            }.exceptionOrNull()
+        )
+            .isInstanceOf(LlmError.Overloaded::class.java)
+        assertThat(sleeps).isEmpty()
+    }
+
+    @Test
+    fun `rejected thinking signature is retried once without replayed thinking`() = runTest {
+        val sig = LlmError.InvalidRequest(
+            ErrorDetails(
+                400,
+                "invalid_request_error",
+                "Invalid signature in thinking block at messages.1.content.0"
+            )
+        )
+        val adapter = FakeAdapter(scripts = listOf(failing(sig), flowOf(*okEvents.toTypedArray())))
+        gateway(adapter).stream(target(), request, UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.replayThinking }).containsExactly(true, false).inOrder()
+        assertThat(sleeps).isEmpty()
+    }
+
+    @Test
+    fun `url policy and lan access are enforced before calling the adapter`() = runTest {
+        val adapter = FakeAdapter(scripts = listOf(flowOf(*okEvents.toTypedArray())))
+        val insecure = target(provider(ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "http://api.example.com"))
+        val e1 = runCatching {
+            gateway(adapter).stream(insecure, request, UsagePurpose.CHAT).toList()
+        }.exceptionOrNull()
+        assertThat((e1 as LlmError.BlockedUrl).reason).isEqualTo(UrlProblem.INSECURE_HTTP)
+
+        val lan = target(provider(ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "http://192.168.1.2:11434"))
+        val e2 = runCatching {
+            gateway(adapter, lanBlocked = true).stream(lan, request, UsagePurpose.CHAT).toList()
+        }.exceptionOrNull()
+        assertThat((e2 as LlmError.Network).kind).isEqualTo(NetKind.LAN_BLOCKED)
+
+        val loopback = target(provider(ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "http://127.0.0.1:8787"))
+        assertThat(
+            gateway(adapter, lanBlocked = true).stream(loopback, request, UsagePurpose.CHAT).toList()
+        ).isNotEmpty()
+    }
+
+    @Test
+    fun `usage is recorded for background purposes only, with cost`() = runTest {
+        val adapter = FakeAdapter(scripts = List(2) { flowOf(*okEvents.toTypedArray()) })
+        val gw = gateway(adapter)
+        gw.stream(target(), request, UsagePurpose.CHAT).toList()
+        assertThat(usageRepo.events).isEmpty()
+        gw.stream(target(), request, UsagePurpose.TITLE).toList()
+        val event = usageRepo.events.single()
+        assertThat(event.purpose).isEqualTo(UsagePurpose.TITLE)
+        assertThat(event.modelIdSnapshot).isEqualTo("claude-sonnet-5-5")
+        // 1000 in at $2/MTok + 500 out at $10/MTok
+        assertThat(event.costUsd).isWithin(1e-12).of(0.007)
+    }
+
+    @Test
+    fun `complete aggregates text, thinking, tool calls, usage and timing`() = runTest {
+        val timed =
+            flow {
+                now = 100
+                emit(okEvents[0])
+                now = 350
+                okEvents.drop(1).forEach { emit(it) }
+                now = 900
+            }
+        val result = gateway(FakeAdapter(scripts = listOf(timed))).complete(target(), request, UsagePurpose.MEMORY)
+        assertThat(result.text).isEqualTo("Hi there")
+        assertThat(result.thinking).isEqualTo("hm")
+        assertThat(result.toolCalls.single().name).isEqualTo("noop")
+        assertThat(result.stopReason).isEqualTo(StopReason.END_TURN)
+        assertThat(result.usage).isEqualTo(usage)
+        assertThat(result.costUsd).isWithin(1e-12).of(0.007)
+        assertThat(result.ttftMs).isEqualTo(350)
+        assertThat(result.durationMs).isEqualTo(900)
+        assertThat(result.responseModel).isEqualTo("claude-sonnet-5-5")
+    }
+
+    @Test
+    fun `unsupported api formats fail clearly`() = runTest {
+        val t =
+            target(provider(ApiFormat.GEMINI_INTERACTIONS, baseUrl = "https://generativelanguage.googleapis.com"))
+        val e = runCatching {
+            gateway(FakeAdapter()).stream(t, request, UsagePurpose.CHAT).toList()
+        }.exceptionOrNull()
+        assertThat(e).isInstanceOf(LlmError.InvalidRequest::class.java)
+    }
+
+    @Test
+    fun `connection test statuses`() = runTest {
+        val p = ResolvedProvider(provider(), FAKE_KEY)
+        val listed = gateway(
+            FakeAdapter(models = {
+                List(3) { RemoteModel("m$it", null, null, null, null, null) }
+            })
+        ).testConnection(p, null)
+        assertThat(listed.status).isEqualTo(ConnectionStatus.OK)
+        assertThat(listed.modelsFound).isEqualTo(3)
+
+        val badKey = gateway(
+            FakeAdapter(models = {
+                throw LlmError.Unauthorized(ErrorDetails(401))
+            })
+        ).testConnection(p, null)
+        assertThat(badKey.status).isEqualTo(ConnectionStatus.AUTH_FAILED)
+
+        val noKey = gateway(FakeAdapter()).testConnection(ResolvedProvider(provider(), null), null)
+        assertThat(noKey.status).isEqualTo(ConnectionStatus.AUTH_FAILED)
+
+        val down = gateway(FakeAdapter(models = { throw ConnectException("refused") })).testConnection(p, null)
+        assertThat(down.status).isEqualTo(ConnectionStatus.UNREACHABLE)
+
+        val insecure = gateway(
+            FakeAdapter()
+        ).testConnection(ResolvedProvider(provider(baseUrl = "http://example.com"), FAKE_KEY), null)
+        assertThat(insecure.status).isEqualTo(ConnectionStatus.INSECURE_URL)
+
+        val lan =
+            ResolvedProvider(
+                provider(ApiFormat.OPENAI_CHAT, baseUrl = "http://10.0.0.5:1234/v1", auth = AuthScheme.NONE),
+                null
+            )
+        val blocked = gateway(FakeAdapter(ApiFormat.OPENAI_CHAT), lanBlocked = true).testConnection(lan, null)
+        assertThat(blocked.status).isEqualTo(ConnectionStatus.LAN_PERMISSION_NEEDED)
+    }
+
+    @Test
+    fun `connection test with a probe prompt reports time to first token, even without a models endpoint`() = runTest {
+        val probe =
+            flow {
+                now += 40
+                emit(StreamEvent.TextDelta("OK"))
+                emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(10, 2)))
+            }
+        val adapter = FakeAdapter(scripts = listOf(probe), models = { throw LlmError.NotFound(ErrorDetails(404)) })
+        val r = gateway(adapter).testConnection(ResolvedProvider(provider(), FAKE_KEY), "claude-haiku-5-5")
+        assertThat(r.status).isEqualTo(ConnectionStatus.OK)
+        assertThat(r.ttftMs).isEqualTo(40)
+        assertThat(r.probeModel).isEqualTo("claude-haiku-5-5")
+        assertThat(adapter.requests.single().maxOutputTokens).isEqualTo(LlmGatewayImpl.PROBE_MAX_TOKENS)
+        assertThat(usageRepo.events.single().purpose).isEqualTo(UsagePurpose.TEST)
+    }
+}
