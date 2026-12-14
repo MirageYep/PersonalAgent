@@ -33,6 +33,22 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
         if (key in TopLevelKeys) selectTab(key) else backStack.add(key)
     }
 
+    /** Replaces the current pushed screen with [key] (for example a new provider's editor with its models). */
+    fun replace(key: NavKey) {
+        if (backStack.size > 1 && backStack.last() !in TopLevelKeys) backStack.removeAt(backStack.lastIndex)
+        navigate(key)
+    }
+
+    /** Pops back to the nearest [key], or replaces the current screen with it when it is not on the stack. */
+    fun popToOrReplace(key: NavKey) {
+        val i = backStack.lastIndexOf(key)
+        if (i < 0) {
+            replace(key)
+        } else {
+            while (backStack.size > i + 1) backStack.removeAt(backStack.lastIndex)
+        }
+    }
+
     /** Pops one screen. Returns false when already at the root, meaning the app should exit. */
     fun back(): Boolean {
         if (backStack.size <= 1) return false

@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.data.repository
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.security.SecretNames
 import io.github.mirageyep.personalagent.core.security.SecretStore
+import io.github.mirageyep.personalagent.core.security.SecretValue
 import io.github.mirageyep.personalagent.data.db.dao.ConversationDao
 import io.github.mirageyep.personalagent.data.db.dao.MemoryDao
 import io.github.mirageyep.personalagent.data.db.dao.MessageDao
@@ -14,6 +15,7 @@ import io.github.mirageyep.personalagent.data.db.dao.likeContains
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
@@ -76,6 +78,42 @@ constructor(
 
     override suspend fun recordTestResult(providerId: String, result: ConnectionTestResult) =
         dao.updateTest(providerId, result.status, result.latencyMs, result.at, result.message, result.modelsFound)
+
+    override suspend fun resolve(providerId: String): ResolvedProvider? {
+        val provider = getProvider(providerId) ?: return null
+        val key = secrets.get(SecretNames.providerKey(providerId))
+        val headers =
+            provider.headers.filter { it.secret }.mapNotNull { h ->
+                (secrets.get(SecretNames.header(providerId, h.name)) as? SecretValue.Present)?.let {
+                    h.name to it.value
+                }
+            }.toMap()
+        return ResolvedProvider(
+            provider = provider,
+            apiKey = (key as? SecretValue.Present)?.value,
+            secretHeaders = headers,
+            keyUnavailable = key == SecretValue.Unavailable
+        )
+    }
+
+    override suspend fun apiKeyLast4(providerId: String): String? =
+        (secrets.get(SecretNames.providerKey(providerId)) as? SecretValue.Present)?.value?.takeLast(4)
+
+    override suspend fun storedSecretHeaders(providerId: String): Set<String> {
+        val prefix = SecretNames.header(providerId, "")
+        return secrets.observeNames().first().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
+    }
+
+    override suspend fun copySecrets(fromProviderId: String, toProviderId: String) {
+        (secrets.get(SecretNames.providerKey(fromProviderId)) as? SecretValue.Present)?.let {
+            secrets.put(SecretNames.providerKey(toProviderId), it.value)
+        }
+        for (name in storedSecretHeaders(fromProviderId)) {
+            (secrets.get(SecretNames.header(fromProviderId, name)) as? SecretValue.Present)?.let {
+                secrets.put(SecretNames.header(toProviderId, name), it.value)
+            }
+        }
+    }
 }
 
 class ModelRepositoryImpl

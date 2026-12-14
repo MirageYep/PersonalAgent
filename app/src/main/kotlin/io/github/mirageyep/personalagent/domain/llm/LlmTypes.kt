@@ -125,7 +125,9 @@ data class RemoteModel(
 data class ResolvedProvider(
     val provider: Provider,
     val apiKey: String?,
-    val secretHeaders: Map<String, String> = emptyMap()
+    val secretHeaders: Map<String, String> = emptyMap(),
+    /** A key is stored but cannot be decrypted (Keystore reset): ask the user to enter it again. */
+    val keyUnavailable: Boolean = false
 ) {
     override fun toString() = "ResolvedProvider(${provider.id}, key=${if (apiKey.isNullOrEmpty()) "none" else "***"})"
 }

@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.navigation
 
 import androidx.navigation3.runtime.NavKey
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import kotlinx.serialization.Serializable
 
 /** Top-level tabs, in bottom-bar order. */
@@ -16,6 +17,26 @@ data object MemoryKey : NavKey
 /** Pushed screens. */
 @Serializable
 data object SettingsKey : NavKey
+
+/** Models & providers list. */
+@Serializable
+data object ProvidersKey : NavKey
+
+/** Provider editor: an existing provider, a new one from a preset, or a blank custom endpoint. */
+@Serializable
+data class ProviderEditorKey(
+    val providerId: String? = null,
+    val presetId: String? = null,
+    val customFormat: ApiFormat? = null
+) : NavKey
+
+/** One provider's saved models. */
+@Serializable
+data class ModelsKey(val providerId: String) : NavKey
+
+/** Import confirmation for pasted JSON, a file's contents or a `personalagent://import` link (at most 64 KB). */
+@Serializable
+data class ImportKey(val payload: String) : NavKey
 
 /** Debug-only design-system gallery. */
 @Serializable

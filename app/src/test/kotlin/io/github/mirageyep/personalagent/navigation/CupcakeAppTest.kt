@@ -2,24 +2,37 @@ package io.github.mirageyep.personalagent.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
+@Config(application = HiltTestApplication::class)
 class CupcakeAppTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule(order = 0)
+    val hilt = HiltAndroidRule(this)
 
-    private fun launch() = composeRule.setContent {
-        CupcakeTheme(reduceMotion = true) { CupcakeApp() }
+    @get:Rule(order = 1)
+    val composeRule = createAndroidComposeRule<HiltTestActivity>()
+
+    private fun launch() {
+        hilt.inject()
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp() }
+        }
     }
 
     @Test
@@ -46,7 +59,8 @@ class CupcakeAppTest {
         launch()
         composeRule.onNodeWithContentDescription("Settings").performClick()
         composeRule.onNodeWithText("Language").assertIsDisplayed()
-        composeRule.onNodeWithText("Component gallery").assertIsDisplayed()
+        composeRule.onNodeWithText("Models & providers").assertIsDisplayed()
+        composeRule.onNodeWithText("Component gallery").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
     }

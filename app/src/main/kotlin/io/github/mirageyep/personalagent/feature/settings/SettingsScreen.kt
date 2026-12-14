@@ -35,7 +35,7 @@ data class SettingsUiState(
 )
 
 @Composable
-fun SettingsRoute(onBack: () -> Unit, onOpenGallery: (() -> Unit)?) {
+fun SettingsRoute(onBack: () -> Unit, onOpenProviders: () -> Unit, onOpenGallery: (() -> Unit)?) {
     val context = LocalContext.current
     val state =
         remember(context) {
@@ -48,6 +48,7 @@ fun SettingsRoute(onBack: () -> Unit, onOpenGallery: (() -> Unit)?) {
     SettingsScreen(
         state = state,
         onBack = onBack,
+        onProvidersClick = onOpenProviders,
         onLanguageClick = { context.openAppLanguageSettings() },
         onOpenGallery = onOpenGallery
     )
@@ -57,6 +58,7 @@ fun SettingsRoute(onBack: () -> Unit, onOpenGallery: (() -> Unit)?) {
 fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
+    onProvidersClick: () -> Unit,
     onLanguageClick: () -> Unit,
     onOpenGallery: (() -> Unit)?,
     modifier: Modifier = Modifier
@@ -65,6 +67,14 @@ fun SettingsScreen(
         PaTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+            SectionHeader(stringResource(R.string.settings_section_models), Modifier.padding(horizontal = Spacing.l))
+            ListRow(
+                title = stringResource(R.string.providers_title),
+                supporting = stringResource(R.string.settings_providers_summary),
+                leadingIcon = R.drawable.ic_key,
+                trailing = { Chevron() },
+                onClick = onProvidersClick
+            )
             SectionHeader(stringResource(R.string.settings_section_general), Modifier.padding(horizontal = Spacing.l))
             ListRow(
                 title = stringResource(R.string.settings_language),

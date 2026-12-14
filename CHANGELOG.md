@@ -5,6 +5,38 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 4 providers UI ("Models & providers", from Settings and from Today): provider cards showing the format,
+  host, active badge, model count and the last test result (status, latency, age), with Use, Test, Models, Edit,
+  Duplicate, Export, Move up/down and Delete.
+- Add-provider sheet: searchable presets, custom OpenAI- and Anthropic-compatible endpoints, import from a file or
+  the clipboard.
+- Provider editor:
+  - fields: name, format, base URL, authentication, API key (masked to its last four characters, with paste and
+    show/hide), extra headers with encrypted secret values, and an Advanced section (paths, system role, max-tokens
+    field, reasoning parameter, stream usage, `anthropic-version`, extra JSON body, plain-http opt-in, timeout);
+  - inline validation and a "Test connection" that runs on the unsaved draft;
+  - the screen is hidden from screenshots and recents (`FLAG_SECURE`);
+  - presets add their suggested models, and the first provider sets the default model.
+- Android 17 local-network permission request when a test reaches a LAN host.
+- Models screen:
+  - fetch-and-merge picker: new ids start unselected, saved rows keep user edits, ids the provider stopped listing
+    are flagged but never deleted;
+  - add by ID, model editor (name, context, output limit, prices, capabilities), favorites, enable/disable,
+    "Use as default", reorder.
+- Model switcher sheet from Today's model chip: favorites, five recent models, models grouped by provider with
+  [V]/[R]/[T] tags, context and price, search, and an effort selector. Applying to a single thread arrives with
+  threads in Phase 5.
+- Export and import (`personalagent.providers` v1): save to a file, share, or copy a
+  `personalagent://import?v=1&data=…` link (gzip and base64url, 64 KB cap, zip-bomb guard). Keys and secret header
+  values are never exported, and incoming ones are dropped. Every import goes through a confirmation screen that
+  flags plain http, LAN hosts, missing keys and invalid URLs.
+- Tests:
+  - validation rules, fetch-merge and capability precedence, transfer codec and deep links;
+  - ViewModels against Room/DataStore with an in-memory SecretStore;
+  - an end-to-end Compose test (add → test → fetch → set default → switch) with a fake gateway;
+  - an export→import round-trip that equals the original minus keys;
+  - editor UI states;
+  - 17 new Roborazzi goldens.
 - Phase 3 LLM core (no UI): unified request/stream types, an SSE parser, Anthropic Messages and
   OpenAI-compatible Chat Completions adapters (OpenAI, Gemini, OpenRouter, DeepSeek, Ollama, LM Studio, custom),
   and an `LlmGateway` with streaming, one-shot completion, model listing and connection tests.

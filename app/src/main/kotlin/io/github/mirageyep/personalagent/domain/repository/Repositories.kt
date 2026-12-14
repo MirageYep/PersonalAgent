@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.repository
 
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
@@ -35,6 +36,18 @@ interface ProviderRepository {
     suspend fun setSecretHeader(providerId: String, headerName: String, value: String?)
 
     suspend fun recordTestResult(providerId: String, result: ConnectionTestResult)
+
+    /** The provider with its decrypted key and secret header values, for one call. Null if it does not exist. */
+    suspend fun resolve(providerId: String): ResolvedProvider?
+
+    /** Last four characters of the stored key, for masked display; null when none is stored or readable. */
+    suspend fun apiKeyLast4(providerId: String): String?
+
+    /** Names of secret headers that have a stored value. */
+    suspend fun storedSecretHeaders(providerId: String): Set<String>
+
+    /** Copies the key and secret header values to another provider (used by Duplicate). */
+    suspend fun copySecrets(fromProviderId: String, toProviderId: String)
 }
 
 interface ModelRepository {

@@ -50,7 +50,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             ),
             incognitoDefault = this[Keys.incognitoDefault] ?: d.incognitoDefault,
             secureScreen = this[Keys.secureScreen] ?: d.secureScreen,
-            onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone
+            onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
+            recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty()
         )
     }
 
@@ -71,6 +72,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.incognitoDefault] = s.incognitoDefault
         this[Keys.secureScreen] = s.secureScreen
         this[Keys.onboardingDone] = s.onboardingDone
+        this[Keys.recentModelRefs] = s.recentModelRefs.take(AppSettings.MAX_RECENTS).joinToString(",")
     }
 
     private fun MutablePreferences.setOrRemove(key: Preferences.Key<String>, value: String?) {
@@ -98,6 +100,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val incognitoDefault = booleanPreferencesKey("incognitoDefault")
         val secureScreen = booleanPreferencesKey("secureScreen")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
+        val recentModelRefs = stringPreferencesKey("recentModelRefs")
     }
 
     companion object {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Cupcake</string>
 
     <!-- Common actions -->
@@ -47,4 +47,239 @@
     <string name="settings_section_developer">Developer</string>
     <string name="settings_gallery">Component gallery</string>
     <string name="settings_gallery_summary">Preview design-system components</string>
+
+    <!-- Common actions -->
+    <string name="action_add">Add</string>
+    <string name="action_close">Close</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="action_save">Save</string>
+
+    <!-- Settings: models -->
+    <string name="settings_section_models">Models</string>
+    <string name="settings_providers_summary">Providers, API keys and the default model</string>
+
+    <!-- API formats and auth -->
+    <string name="format_anthropic">Anthropic</string>
+    <string name="format_openai">OpenAI-compatible</string>
+    <string name="format_openai_responses">OpenAI Responses</string>
+    <string name="format_gemini">Gemini</string>
+    <string name="auth_none">No key</string>
+    <string name="auth_bearer">Bearer token (Authorization)</string>
+    <string name="auth_x_api_key">x-api-key header</string>
+    <string name="auth_x_goog_api_key">x-goog-api-key header</string>
+    <string name="auth_custom">Custom header</string>
+    <string name="reasoning_none">Not sent</string>
+    <string name="reasoning_openai">reasoning_effort (OpenAI)</string>
+    <string name="reasoning_openrouter">reasoning object (OpenRouter)</string>
+
+    <!-- Connection test -->
+    <string name="test_ok">Connected</string>
+    <string name="test_auth_failed">Key rejected</string>
+    <string name="test_unreachable">Unreachable</string>
+    <string name="test_lan_needed">Needs local network access</string>
+    <string name="test_insecure">Insecure URL</string>
+    <string name="test_error">Error</string>
+    <string name="test_just_now">Just now</string>
+    <string name="test_latency">%1$d ms</string>
+    <plurals name="test_models_found">
+        <item quantity="one">%1$d model available.</item>
+        <item quantity="other">%1$d models available.</item>
+    </plurals>
+    <string name="test_lan_needed_hint">Allow \"local network\" access for Cupcake to reach servers on your network.</string>
+    <string name="test_auth_failed_hint">Check the API key and that it has access to this endpoint.</string>
+    <string name="test_insecure_hint">Use https://, or turn on \"Allow plain http\" under Advanced if you trust this network.</string>
+
+    <!-- Capabilities -->
+    <string name="cap_vision">Vision</string>
+    <string name="cap_reasoning">Reasoning</string>
+    <string name="cap_tools">Tools</string>
+
+    <!-- Providers -->
+    <string name="providers_title">Models &amp; providers</string>
+    <string name="providers_add">Add a provider</string>
+    <string name="providers_default_model">Default: %1$s</string>
+    <string name="providers_no_default">No default model yet. Tap Use on a provider.</string>
+    <string name="providers_active">Active</string>
+    <plurals name="providers_model_count">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+    <string name="providers_needs_key">Needs a key</string>
+    <string name="providers_not_tested">Not tested</string>
+    <string name="providers_test">Test</string>
+    <string name="providers_models">Models</string>
+    <string name="providers_use">Use</string>
+    <string name="providers_more">More options for %1$s</string>
+    <string name="providers_duplicate">Duplicate</string>
+    <string name="providers_export">Export</string>
+    <string name="providers_export_all">Export</string>
+    <string name="providers_import">Import</string>
+    <string name="providers_copy_name">%1$s (copy)</string>
+    <string name="providers_delete_title">Delete %1$s?</string>
+    <string name="providers_delete_body">Its models and saved key are removed from this device. Conversations keep their messages.</string>
+    <string name="providers_empty_title">No providers yet</string>
+    <string name="providers_empty_body">Pick a preset or point Cupcake at any OpenAI- or Anthropic-compatible endpoint, including servers on your own network.</string>
+    <string name="providers_link_copied">Import link copied</string>
+
+    <!-- Add provider sheet -->
+    <string name="add_provider_title">Add a provider</string>
+    <string name="add_provider_search">Search presets</string>
+    <string name="add_provider_presets">Presets</string>
+    <string name="add_provider_local">On your network · %1$s</string>
+    <string name="add_provider_no_match">No preset matches. Try a custom endpoint below.</string>
+    <string name="add_provider_custom">Custom endpoint</string>
+    <string name="add_provider_custom_openai">OpenAI-compatible</string>
+    <string name="add_provider_custom_openai_summary">vLLM, llama.cpp, LiteLLM, proxies and most gateways</string>
+    <string name="add_provider_custom_anthropic">Anthropic-compatible</string>
+    <string name="add_provider_custom_anthropic_summary">Servers that speak the Messages API</string>
+    <string name="add_provider_import">Import</string>
+    <string name="add_provider_import_file">From a file</string>
+    <string name="add_provider_import_paste">Paste a link or JSON</string>
+    <string name="add_provider_import_paste_summary">Reads the clipboard once, when you tap</string>
+
+    <!-- Provider editor -->
+    <string name="editor_title_new">Add provider</string>
+    <string name="editor_title_edit">Edit provider</string>
+    <string name="editor_preset">Preset: %1$s</string>
+    <string name="editor_get_key">Get a key</string>
+    <string name="editor_name">Name</string>
+    <string name="editor_format">API format</string>
+    <string name="editor_base_url">Base URL</string>
+    <string name="editor_base_url_hint">HTTPS, or plain http for addresses on your own network</string>
+    <string name="editor_auth">Authentication</string>
+    <string name="editor_auth_header">Header name</string>
+    <string name="editor_api_key">API key</string>
+    <string name="editor_key_hint">Stored encrypted on this device and never exported</string>
+    <string name="editor_key_saved">Saved key %1$s. Type to replace it.</string>
+    <string name="editor_key_removed">The saved key will be removed when you save.</string>
+    <string name="editor_key_remove">Remove saved key</string>
+    <string name="editor_key_paste">Paste key</string>
+    <string name="editor_key_show">Show key</string>
+    <string name="editor_key_hide">Hide key</string>
+    <string name="editor_headers">Extra headers</string>
+    <string name="editor_header_add">Add</string>
+    <string name="editor_header_name">Name</string>
+    <string name="editor_header_value">Value</string>
+    <string name="editor_header_value_saved">Saved value</string>
+    <string name="editor_header_secret">Secret value (stored encrypted)</string>
+    <string name="editor_header_remove">Remove header</string>
+    <string name="editor_headers_none">None</string>
+    <string name="editor_advanced">Advanced</string>
+    <string name="editor_chat_path">Chat path</string>
+    <string name="editor_models_path">Models path</string>
+    <string name="editor_system_role">System prompt role</string>
+    <string name="editor_max_tokens_field">Max tokens field</string>
+    <string name="editor_reasoning">Reasoning parameter</string>
+    <string name="editor_stream_usage">Ask for token usage while streaming</string>
+    <string name="editor_anthropic_version">anthropic-version</string>
+    <string name="editor_extra_body">Extra JSON body</string>
+    <string name="editor_extra_body_hint">Merged into every request, e.g. {\"provider\": {\"sort\": \"price\"}}</string>
+    <string name="editor_timeout">Stream idle timeout (seconds)</string>
+    <string name="editor_allow_http">Allow plain http</string>
+    <string name="editor_allow_http_hint">Traffic, including your key, is not encrypted. Only for networks you trust.</string>
+    <string name="editor_test">Test connection</string>
+    <string name="editor_save_new">Save and choose models</string>
+    <string name="editor_discard_title">Discard changes?</string>
+    <string name="editor_discard_body">Your edits to this provider have not been saved.</string>
+
+    <!-- Validation -->
+    <string name="error_required">Required</string>
+    <string name="error_invalid_url">Enter a full URL, like https://api.example.com/v1</string>
+    <string name="error_unsupported_scheme">Only http:// and https:// are supported</string>
+    <string name="error_credentials_in_url">Remove the user name or password from the URL; use the key field</string>
+    <string name="error_insecure_http">Public addresses need https://. Allow plain http under Advanced to override.</string>
+    <string name="error_invalid_key">Keys cannot contain spaces or non-ASCII characters</string>
+    <string name="error_header_name">Header names use letters, digits and - _ . only</string>
+    <string name="error_header_value">Header values must be plain ASCII on one line</string>
+    <string name="error_header_duplicate">Each header can appear once</string>
+    <string name="error_header_reserved">That header is set by Cupcake</string>
+    <string name="error_path">Paths start with / and contain no spaces</string>
+    <string name="error_version" tools:ignore="TypographyDashes">Use a date like 2023-06-01</string>
+    <string name="error_json">Must be a JSON object, like {\"key\": \"value\"}</string>
+    <string name="error_timeout">Between 10 and 3600 seconds</string>
+
+    <!-- Models -->
+    <string name="models_title">Models</string>
+    <string name="models_fetch">Fetch</string>
+    <string name="models_add_manual">Add by ID</string>
+    <string name="models_add_manual_hint">Exactly as the provider names it</string>
+    <string name="models_default">Default</string>
+    <string name="models_use_default">Use as default</string>
+    <string name="models_favorite">Favorite</string>
+    <string name="models_missing">Not listed by provider</string>
+    <string name="models_empty_title">No models yet</string>
+    <string name="models_empty_body">Fetch the list from the provider, or add a model by its ID.</string>
+    <string name="models_delete_title">Delete %1$s?</string>
+    <string name="models_delete_body">It is removed from this provider. You can add it again later.</string>
+    <string name="model_id">Model ID</string>
+    <string name="model_editor_title">Edit model</string>
+    <string name="model_display_name">Display name</string>
+    <string name="model_context">Context window (tokens)</string>
+    <string name="model_max_output">Max output (tokens)</string>
+    <string name="model_price_in">Input $/M tokens</string>
+    <string name="model_price_out">Output $/M tokens</string>
+    <string name="picker_title">Choose models</string>
+    <string name="picker_loading">Asking the provider…</string>
+    <string name="picker_fetch_failed">Could not fetch: %1$s</string>
+    <plurals name="picker_search">
+        <item quantity="one">Search %1$d model</item>
+        <item quantity="other">Search %1$d models</item>
+    </plurals>
+    <string name="picker_select_all">Select shown</string>
+    <string name="picker_select_none">Clear shown</string>
+    <string name="picker_new">New</string>
+    <plurals name="picker_apply">
+        <item quantity="one">Save (%1$d selected)</item>
+        <item quantity="other">Save (%1$d selected)</item>
+    </plurals>
+
+    <!-- Model switcher -->
+    <string name="switcher_title">Switch model</string>
+    <string name="switcher_search">Find a model</string>
+    <string name="switcher_apply_thread">This thread</string>
+    <string name="switcher_apply_default">Default</string>
+    <string name="switcher_effort">Effort</string>
+    <string name="switcher_favorites">Favorites</string>
+    <string name="switcher_recent">Recent</string>
+    <string name="switcher_show_all">Show all %1$d</string>
+    <string name="switcher_manage">Manage providers</string>
+    <string name="switcher_model_with_provider">%1$s (%2$s)</string>
+    <string name="switcher_empty_title">No models to switch to</string>
+    <string name="effort_default">Default</string>
+    <string name="effort_none">Off</string>
+    <string name="effort_low">Low</string>
+    <string name="effort_medium">Medium</string>
+    <string name="effort_high">High</string>
+    <string name="effort_xhigh">Extra high</string>
+    <string name="effort_max">Max</string>
+
+    <!-- Export and import -->
+    <string name="export_title">Export providers</string>
+    <string name="export_body">Settings and model lists only. API keys and secret header values are never exported.</string>
+    <string name="export_save_file">Save to a file</string>
+    <string name="export_share">Share</string>
+    <string name="export_copy_link">Copy import link</string>
+    <string name="import_title">Import providers</string>
+    <string name="import_body">Review what will be added. Keys are never included, so add them afterwards.</string>
+    <plurals name="import_confirm">
+        <item quantity="one">Import %1$d provider</item>
+        <item quantity="other">Import %1$d providers</item>
+    </plurals>
+    <string name="import_failed_title">Can\'t import this</string>
+    <string name="import_warn_http">Plain http on a public address</string>
+    <string name="import_warn_invalid_url">Invalid URL</string>
+    <string name="import_warn_lan">Local network</string>
+    <string name="import_warn_secret_header">Secret header needs a value</string>
+    <string name="import_warn_key">Add a key after importing</string>
+    <string name="import_error_empty">There was nothing to import.</string>
+    <string name="import_error_not_json">This is not a Cupcake provider export.</string>
+    <string name="import_error_wrong_type">This JSON is not a provider export.</string>
+    <string name="import_error_version">This export comes from a newer version of Cupcake. Update the app and try again.</string>
+    <string name="import_error_too_large">Imports are limited to 64 KB.</string>
+    <string name="import_error_bad_link">This import link is damaged or incomplete.</string>
+    <string name="import_error_no_providers">The export contains no providers.</string>
 </resources>

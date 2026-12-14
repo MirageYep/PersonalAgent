@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Common actions -->
     <string name="action_back">返回</string>
     <string name="action_cancel">取消</string>
@@ -45,4 +45,234 @@
     <string name="settings_section_developer">开发者</string>
     <string name="settings_gallery">组件库</string>
     <string name="settings_gallery_summary">预览设计系统组件</string>
+
+    <!-- Common actions -->
+    <string name="action_add">添加</string>
+    <string name="action_close">关闭</string>
+    <string name="action_delete">删除</string>
+    <string name="action_discard">放弃</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_move_up">上移</string>
+    <string name="action_move_down">下移</string>
+    <string name="action_save">保存</string>
+
+    <!-- Settings: models -->
+    <string name="settings_section_models">模型</string>
+    <string name="settings_providers_summary">服务商、API 密钥和默认模型</string>
+
+    <!-- API formats and auth -->
+    <string name="format_anthropic">Anthropic</string>
+    <string name="format_openai">OpenAI 兼容</string>
+    <string name="format_openai_responses">OpenAI Responses</string>
+    <string name="format_gemini">Gemini</string>
+    <string name="auth_none">无需密钥</string>
+    <string name="auth_bearer">Bearer 令牌（Authorization）</string>
+    <string name="auth_x_api_key">x-api-key 请求头</string>
+    <string name="auth_x_goog_api_key">x-goog-api-key 请求头</string>
+    <string name="auth_custom">自定义请求头</string>
+    <string name="reasoning_none">不发送</string>
+    <string name="reasoning_openai">reasoning_effort（OpenAI）</string>
+    <string name="reasoning_openrouter">reasoning 对象（OpenRouter）</string>
+
+    <!-- Connection test -->
+    <string name="test_ok">已连接</string>
+    <string name="test_auth_failed">密钥被拒绝</string>
+    <string name="test_unreachable">无法连接</string>
+    <string name="test_lan_needed">需要局域网权限</string>
+    <string name="test_insecure">不安全的地址</string>
+    <string name="test_error">出错</string>
+    <string name="test_just_now">刚刚</string>
+    <string name="test_latency">%1$d 毫秒</string>
+    <plurals name="test_models_found">
+        <item quantity="other">共有 %1$d 个可用模型。</item>
+    </plurals>
+    <string name="test_lan_needed_hint">允许 Cupcake 访问“本地网络”，才能连接你网络中的服务器。</string>
+    <string name="test_auth_failed_hint">请检查 API 密钥，并确认它有权访问此端点。</string>
+    <string name="test_insecure_hint">请使用 https://；如果信任此网络，也可以在“高级”中开启“允许明文 http”。</string>
+
+    <!-- Capabilities -->
+    <string name="cap_vision">视觉</string>
+    <string name="cap_reasoning">推理</string>
+    <string name="cap_tools">工具</string>
+
+    <!-- Providers -->
+    <string name="providers_title">模型与服务商</string>
+    <string name="providers_add">添加服务商</string>
+    <string name="providers_default_model">默认：%1$s</string>
+    <string name="providers_no_default">尚未设置默认模型。点按某个服务商的“使用”。</string>
+    <string name="providers_active">使用中</string>
+    <plurals name="providers_model_count">
+        <item quantity="other">%1$d 个模型</item>
+    </plurals>
+    <string name="providers_needs_key">需要密钥</string>
+    <string name="providers_not_tested">未测试</string>
+    <string name="providers_test">测试</string>
+    <string name="providers_models">模型</string>
+    <string name="providers_use">使用</string>
+    <string name="providers_more">%1$s 的更多选项</string>
+    <string name="providers_duplicate">复制</string>
+    <string name="providers_export">导出</string>
+    <string name="providers_export_all">导出</string>
+    <string name="providers_import">导入</string>
+    <string name="providers_copy_name">%1$s（副本）</string>
+    <string name="providers_delete_title">删除 %1$s？</string>
+    <string name="providers_delete_body">它的模型和已保存的密钥会从本设备移除。对话中的消息会保留。</string>
+    <string name="providers_empty_title">还没有服务商</string>
+    <string name="providers_empty_body">选择一个预设，或让 Cupcake 连接任何 OpenAI 或 Anthropic 兼容的端点，包括你自己网络中的服务器。</string>
+    <string name="providers_link_copied">已复制导入链接</string>
+
+    <!-- Add provider sheet -->
+    <string name="add_provider_title">添加服务商</string>
+    <string name="add_provider_search">搜索预设</string>
+    <string name="add_provider_presets">预设</string>
+    <string name="add_provider_local">在你的网络中 · %1$s</string>
+    <string name="add_provider_no_match">没有匹配的预设。试试下面的自定义端点。</string>
+    <string name="add_provider_custom">自定义端点</string>
+    <string name="add_provider_custom_openai">OpenAI 兼容</string>
+    <string name="add_provider_custom_openai_summary">vLLM、llama.cpp、LiteLLM、代理和大多数网关</string>
+    <string name="add_provider_custom_anthropic">Anthropic 兼容</string>
+    <string name="add_provider_custom_anthropic_summary">支持 Messages API 的服务器</string>
+    <string name="add_provider_import">导入</string>
+    <string name="add_provider_import_file">从文件导入</string>
+    <string name="add_provider_import_paste">粘贴链接或 JSON</string>
+    <string name="add_provider_import_paste_summary">仅在你点按时读取一次剪贴板</string>
+
+    <!-- Provider editor -->
+    <string name="editor_title_new">添加服务商</string>
+    <string name="editor_title_edit">编辑服务商</string>
+    <string name="editor_preset">预设：%1$s</string>
+    <string name="editor_get_key">获取密钥</string>
+    <string name="editor_name">名称</string>
+    <string name="editor_format">API 格式</string>
+    <string name="editor_base_url">基础 URL</string>
+    <string name="editor_base_url_hint">使用 HTTPS；你自己网络中的地址可以使用明文 http</string>
+    <string name="editor_auth">认证方式</string>
+    <string name="editor_auth_header">请求头名称</string>
+    <string name="editor_api_key">API 密钥</string>
+    <string name="editor_key_hint">加密保存在本设备上，永不导出</string>
+    <string name="editor_key_saved">已保存的密钥 %1$s。输入新密钥即可替换。</string>
+    <string name="editor_key_removed">保存后将移除已保存的密钥。</string>
+    <string name="editor_key_remove">移除已保存的密钥</string>
+    <string name="editor_key_paste">粘贴密钥</string>
+    <string name="editor_key_show">显示密钥</string>
+    <string name="editor_key_hide">隐藏密钥</string>
+    <string name="editor_headers">额外请求头</string>
+    <string name="editor_header_add">添加</string>
+    <string name="editor_header_name">名称</string>
+    <string name="editor_header_value">值</string>
+    <string name="editor_header_value_saved">已保存的值</string>
+    <string name="editor_header_secret">机密值（加密保存）</string>
+    <string name="editor_header_remove">移除请求头</string>
+    <string name="editor_headers_none">无</string>
+    <string name="editor_advanced">高级</string>
+    <string name="editor_chat_path">对话路径</string>
+    <string name="editor_models_path">模型列表路径</string>
+    <string name="editor_system_role">系统提示词角色</string>
+    <string name="editor_max_tokens_field">最大 token 字段</string>
+    <string name="editor_reasoning">推理参数</string>
+    <string name="editor_stream_usage">流式输出时请求 token 用量</string>
+    <string name="editor_anthropic_version">anthropic-version</string>
+    <string name="editor_extra_body">额外 JSON 请求体</string>
+    <string name="editor_extra_body_hint">合并到每个请求中，例如 {\"provider\": {\"sort\": \"price\"}}</string>
+    <string name="editor_timeout">流空闲超时（秒）</string>
+    <string name="editor_allow_http">允许明文 http</string>
+    <string name="editor_allow_http_hint">流量（包括你的密钥）不会加密。仅用于你信任的网络。</string>
+    <string name="editor_test">测试连接</string>
+    <string name="editor_save_new">保存并选择模型</string>
+    <string name="editor_discard_title">放弃更改？</string>
+    <string name="editor_discard_body">你对此服务商的修改尚未保存。</string>
+
+    <!-- Validation -->
+    <string name="error_required">必填</string>
+    <string name="error_invalid_url">请输入完整的 URL，例如 https://api.example.com/v1</string>
+    <string name="error_unsupported_scheme">仅支持 http:// 和 https://</string>
+    <string name="error_credentials_in_url">请从 URL 中移除用户名或密码，并使用密钥字段</string>
+    <string name="error_insecure_http">公网地址需要 https://。可在“高级”中允许明文 http 以覆盖此限制。</string>
+    <string name="error_invalid_key">密钥不能包含空格或非 ASCII 字符</string>
+    <string name="error_header_name">请求头名称只能使用字母、数字和 - _ .</string>
+    <string name="error_header_value">请求头的值必须是单行 ASCII 文本</string>
+    <string name="error_header_duplicate">每个请求头只能出现一次</string>
+    <string name="error_header_reserved">该请求头由 Cupcake 设置</string>
+    <string name="error_path">路径以 / 开头且不含空格</string>
+    <string name="error_version" tools:ignore="TypographyDashes">请使用日期格式，例如 2023-06-01</string>
+    <string name="error_json">必须是 JSON 对象，例如 {\"key\": \"value\"}</string>
+    <string name="error_timeout">10 到 3600 秒之间</string>
+
+    <!-- Models -->
+    <string name="models_title">模型</string>
+    <string name="models_fetch">获取</string>
+    <string name="models_add_manual">按 ID 添加</string>
+    <string name="models_add_manual_hint">与服务商使用的名称完全一致</string>
+    <string name="models_default">默认</string>
+    <string name="models_use_default">设为默认</string>
+    <string name="models_favorite">收藏</string>
+    <string name="models_missing">服务商未列出</string>
+    <string name="models_empty_title">还没有模型</string>
+    <string name="models_empty_body">从服务商获取模型列表，或按 ID 添加模型。</string>
+    <string name="models_delete_title">删除 %1$s？</string>
+    <string name="models_delete_body">它将从此服务商中移除。之后可以再次添加。</string>
+    <string name="model_id">模型 ID</string>
+    <string name="model_editor_title">编辑模型</string>
+    <string name="model_display_name">显示名称</string>
+    <string name="model_context">上下文窗口（token）</string>
+    <string name="model_max_output">最大输出（token）</string>
+    <string name="model_price_in">输入 $/百万 token</string>
+    <string name="model_price_out">输出 $/百万 token</string>
+    <string name="picker_title">选择模型</string>
+    <string name="picker_loading">正在询问服务商…</string>
+    <string name="picker_fetch_failed">获取失败：%1$s</string>
+    <plurals name="picker_search">
+        <item quantity="other">在 %1$d 个模型中搜索</item>
+    </plurals>
+    <string name="picker_select_all">全选当前</string>
+    <string name="picker_select_none">清除当前</string>
+    <string name="picker_new">新</string>
+    <plurals name="picker_apply">
+        <item quantity="other">保存（已选 %1$d 个）</item>
+    </plurals>
+
+    <!-- Model switcher -->
+    <string name="switcher_title">切换模型</string>
+    <string name="switcher_search">查找模型</string>
+    <string name="switcher_apply_thread">此对话</string>
+    <string name="switcher_apply_default">默认</string>
+    <string name="switcher_effort">推理强度</string>
+    <string name="switcher_favorites">收藏</string>
+    <string name="switcher_recent">最近</string>
+    <string name="switcher_show_all">显示全部 %1$d 个</string>
+    <string name="switcher_manage">管理服务商</string>
+    <string name="switcher_model_with_provider">%1$s（%2$s）</string>
+    <string name="switcher_empty_title">没有可切换的模型</string>
+    <string name="effort_default">默认</string>
+    <string name="effort_none">关闭</string>
+    <string name="effort_low">低</string>
+    <string name="effort_medium">中</string>
+    <string name="effort_high">高</string>
+    <string name="effort_xhigh">超高</string>
+    <string name="effort_max">最高</string>
+
+    <!-- Export and import -->
+    <string name="export_title">导出服务商</string>
+    <string name="export_body">只包含设置和模型列表。API 密钥和机密请求头的值永不导出。</string>
+    <string name="export_save_file">保存到文件</string>
+    <string name="export_share">分享</string>
+    <string name="export_copy_link">复制导入链接</string>
+    <string name="import_title">导入服务商</string>
+    <string name="import_body">请检查将要添加的内容。导出中不含密钥，导入后请再添加。</string>
+    <plurals name="import_confirm">
+        <item quantity="other">导入 %1$d 个服务商</item>
+    </plurals>
+    <string name="import_failed_title">无法导入</string>
+    <string name="import_warn_http">公网地址使用明文 http</string>
+    <string name="import_warn_invalid_url">URL 无效</string>
+    <string name="import_warn_lan">本地网络</string>
+    <string name="import_warn_secret_header">机密请求头需要填写值</string>
+    <string name="import_warn_key">导入后请添加密钥</string>
+    <string name="import_error_empty">没有可导入的内容。</string>
+    <string name="import_error_not_json">这不是 Cupcake 的服务商导出文件。</string>
+    <string name="import_error_wrong_type">此 JSON 不是服务商导出。</string>
+    <string name="import_error_version">此导出来自更新版本的 Cupcake。请更新应用后重试。</string>
+    <string name="import_error_too_large">导入内容不能超过 64 KB。</string>
+    <string name="import_error_bad_link">此导入链接已损坏或不完整。</string>
+    <string name="import_error_no_providers">导出中没有服务商。</string>
 </resources>

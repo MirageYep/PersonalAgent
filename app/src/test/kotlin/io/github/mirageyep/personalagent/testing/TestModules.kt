@@ -1,0 +1,97 @@
+package io.github.mirageyep.personalagent.testing
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.room.Room
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dagger.hilt.testing.TestInstallIn
+import io.github.mirageyep.personalagent.core.common.IoDispatcher
+import io.github.mirageyep.personalagent.core.security.SecretStore
+import io.github.mirageyep.personalagent.data.catalog.CatalogRepositoryImpl
+import io.github.mirageyep.personalagent.data.datastore.ProfileRepositoryImpl
+import io.github.mirageyep.personalagent.data.datastore.SettingsRepositoryImpl
+import io.github.mirageyep.personalagent.data.db.AppDatabase
+import io.github.mirageyep.personalagent.di.DataStoreModule
+import io.github.mirageyep.personalagent.di.DatabaseModule
+import io.github.mirageyep.personalagent.di.LlmModule
+import io.github.mirageyep.personalagent.domain.llm.LlmGateway
+import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
+import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import java.io.File
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.serialization.json.Json
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [DatabaseModule::class])
+object TestDatabaseModule {
+    @Provides
+    @Singleton
+    fun database(@ApplicationContext context: Context): AppDatabase =
+        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+
+    @Provides fun providerDao(db: AppDatabase) = db.providerDao()
+
+    @Provides fun modelDao(db: AppDatabase) = db.modelDao()
+
+    @Provides fun personaDao(db: AppDatabase) = db.personaDao()
+
+    @Provides fun conversationDao(db: AppDatabase) = db.conversationDao()
+
+    @Provides fun messageDao(db: AppDatabase) = db.messageDao()
+
+    @Provides fun memoryDao(db: AppDatabase) = db.memoryDao()
+
+    @Provides fun usageDao(db: AppDatabase) = db.usageDao()
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [DataStoreModule::class])
+object TestDataStoreModule {
+    /** A fresh file per component, so DataStore's one-instance-per-file check never trips between tests. */
+    private fun store(): DataStore<Preferences> {
+        val dir = File(System.getProperty("java.io.tmpdir"), "cupcake-test-${System.nanoTime()}").apply { mkdirs() }
+        return PreferenceDataStoreFactory.create { File(dir, "test.preferences_pb") }
+    }
+
+    @Provides
+    @Singleton
+    fun secrets(): FakeSecretStore = FakeSecretStore()
+
+    @Provides
+    @Singleton
+    fun secretStore(fake: FakeSecretStore): SecretStore = fake
+
+    @Provides
+    @Singleton
+    fun settingsRepository(): SettingsRepository = SettingsRepositoryImpl(store())
+
+    @Provides
+    @Singleton
+    fun profileRepository(json: Json): ProfileRepository = ProfileRepositoryImpl(store(), json)
+
+    @Provides
+    @Singleton
+    fun catalogRepository(
+        @ApplicationContext context: Context,
+        @IoDispatcher io: CoroutineDispatcher
+    ): CatalogRepository = CatalogRepositoryImpl(context, io)
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [LlmModule::class])
+object TestLlmModule {
+    @Provides
+    @Singleton
+    fun fake(): FakeLlmGateway = FakeLlmGateway()
+
+    @Provides
+    @Singleton
+    fun gateway(fake: FakeLlmGateway): LlmGateway = fake
+}

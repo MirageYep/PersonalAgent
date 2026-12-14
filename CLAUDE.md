@@ -33,5 +33,11 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   `app/src/test/resources/llm/golden/` (a missing golden is written and the test fails, so review it). Stream
   fixtures are hand-written from the docs. Respect the replay rule (`ProviderReplay.matches`).
 - Compose tests: `androidx.compose.ui.test.junit4.v2.createComposeRule`; Robolectric default SDK 36.
+  Screens that use `hiltViewModel()` (and `CupcakeApp`) run as `@HiltAndroidTest` with
+  `@Config(application = HiltTestApplication::class)` and `createAndroidComposeRule<HiltTestActivity>()`;
+  `testing/TestModules.kt` swaps in an in-memory DB, temp DataStores, `FakeSecretStore` and `FakeLlmGateway`.
+- ViewModels with arguments use Hilt assisted injection (`@HiltViewModel(assistedFactory = …)`), with stateless
+  screens taking plain lambdas. A model ref is the `ModelConfig` row id.
+- If KSP fails with "Number of loaded files in snapshots differs", run `./gradlew clean`.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.
 - Never commit real API keys; test fixtures use `sk-test-...`.

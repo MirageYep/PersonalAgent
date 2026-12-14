@@ -85,13 +85,13 @@ class ScreenshotTest {
 
     @Test
     fun settings_light() = snap("settings_light") {
-        SettingsScreen(settings, onBack = {}, onLanguageClick = {}, onOpenGallery = {})
+        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun settings_zh() = snap("settings_zh") {
-        SettingsScreen(settings, onBack = {}, onLanguageClick = {}, onOpenGallery = {})
+        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
     }
 
     @Test

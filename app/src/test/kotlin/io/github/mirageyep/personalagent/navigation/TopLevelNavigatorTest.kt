@@ -75,4 +75,26 @@ class TopLevelNavigatorTest {
     fun `selectTab rejects non-tab keys`() {
         assertThrows(IllegalArgumentException::class.java) { nav.selectTab(SettingsKey) }
     }
+
+    @Test
+    fun `replace swaps the pushed screen, popToOrReplace returns to an earlier one`() {
+        nav.navigate(SettingsKey)
+        nav.navigate(ProvidersKey)
+        nav.navigate(ProviderEditorKey(presetId = "anthropic"))
+        nav.replace(ModelsKey("p1"))
+        assertThat(stack).containsExactly(TodayKey, SettingsKey, ProvidersKey, ModelsKey("p1")).inOrder()
+        nav.navigate(ImportKey("{}"))
+        nav.popToOrReplace(ProvidersKey)
+        assertThat(stack).containsExactly(TodayKey, SettingsKey, ProvidersKey).inOrder()
+    }
+
+    @Test
+    fun `popToOrReplace without the target replaces the current screen, never a tab`() {
+        nav.navigate(ImportKey("{}"))
+        nav.popToOrReplace(ProvidersKey)
+        assertThat(stack).containsExactly(TodayKey, ProvidersKey).inOrder()
+        nav.selectTab(MemoryKey)
+        nav.replace(ProvidersKey)
+        assertThat(stack).containsExactly(TodayKey, MemoryKey, ProvidersKey).inOrder()
+    }
 }

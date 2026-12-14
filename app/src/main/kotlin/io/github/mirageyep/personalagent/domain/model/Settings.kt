@@ -25,10 +25,23 @@ data class AppSettings(
     val memoryBudgetTokens: Int = 800,
     val incognitoDefault: Boolean = false,
     val secureScreen: Boolean = false,
-    val onboardingDone: Boolean = false
+    val onboardingDone: Boolean = false,
+    /** Most recently chosen models (model refs), newest first. */
+    val recentModelRefs: List<String> = emptyList()
 ) {
+    /** Makes [ref] the default model and moves it to the front of the recents. */
+    fun withActiveModel(ref: String): AppSettings = copy(
+        activeModelRef = ref,
+        recentModelRefs = (
+            listOf(ref) + recentModelRefs.filter {
+                it != ref
+            }
+            ).take(MAX_RECENTS)
+    )
+
     companion object {
         val TEXT_SCALE_RANGE = 0.85f..1.30f
         val MEMORY_BUDGET_RANGE = 200..3000
+        const val MAX_RECENTS = 5
     }
 }

@@ -1,0 +1,286 @@
+package io.github.mirageyep.personalagent.feature.providers
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.core.security.SecretNames
+import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
+import io.github.mirageyep.personalagent.domain.llm.LlmError
+import io.github.mirageyep.personalagent.domain.llm.RemoteModel
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.provider.DraftError
+import io.github.mirageyep.personalagent.domain.provider.DraftField
+import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
+import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
+import io.github.mirageyep.personalagent.domain.repository.ModelRepository
+import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.FakeSecretStore
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** ViewModel behavior against real Room/DataStore repositories, an in-memory SecretStore and a fake gateway. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltAndroidTest
+@RunWith(AndroidJUnit4::class)
+@Config(application = HiltTestApplication::class)
+class ProviderViewModelsTest {
+    @get:Rule
+    val hilt = HiltAndroidRule(this)
+
+    @Inject lateinit var providers: ProviderRepository
+
+    @Inject lateinit var models: ModelRepository
+
+    @Inject lateinit var settings: SettingsRepository
+
+    @Inject lateinit var catalog: CatalogRepository
+
+    @Inject lateinit var gateway: FakeLlmGateway
+
+    @Inject lateinit var secrets: FakeSecretStore
+
+    private var n = 0
+    private val ids = IdGenerator { "id${n++}" }
+    private val clock = Clock { 1_000_000L }
+
+    @Before
+    fun setUp() {
+        hilt.inject()
+        Dispatchers.setMain(Dispatchers.Default)
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun <T> Flow<T>.await(predicate: (T) -> Boolean): T = runBlocking {
+        withTimeout(5_000) { first(predicate) }
+    }
+
+    private fun editor(target: EditorTarget) =
+        ProviderEditorViewModel(target, providers, models, settings, catalog, gateway, clock, ids)
+
+    private fun ProviderEditorViewModel.saveAndWait(): EditorEvent.Saved {
+        state.await { !it.loading }
+        save()
+        return runBlocking { withTimeout(5_000) { eventFlow.first() } } as EditorEvent.Saved
+    }
+
+    @Test
+    fun `new provider from a preset - key goes to the SecretStore, suggestions seeded, default set`() {
+        val vm = editor(EditorTarget(presetId = "anthropic"))
+        vm.state.await { !it.loading }
+        vm.edit(DraftField.API_KEY) { it.copy(apiKeyInput = " sk-test-anthropic-9876 ") }
+        val saved = vm.saveAndWait()
+        assertThat(saved.isNew).isTrue()
+
+        val p = runBlocking { providers.getProvider(saved.providerId)!! }
+        assertThat(p.hasApiKey).isTrue()
+        assertThat(p.options.anthropicVersion).isEqualTo("2026-10-21")
+        assertThat(secrets.snapshot[SecretNames.providerKey(p.id)]).isEqualTo("sk-test-anthropic-9876")
+        val rows = models.observeModels(p.id).await { it.isNotEmpty() }
+        assertThat(rows.map { it.modelId }).containsAtLeast("claude-sonnet-5-5", "claude-opus-5-5")
+        // Catalog data fills in what the preset suggestion lacks.
+        assertThat(rows.first { it.modelId == "claude-opus-5-5" }.pricing?.inputPerMTok).isEqualTo(4.0)
+        val s = settings.settings.await { it.activeModelRef != null }
+        assertThat(rows.single { it.id == s.activeModelRef }.modelId).isEqualTo("claude-sonnet-5-5")
+    }
+
+    @Test
+    fun `validation blocks saving and nothing is written`() {
+        val vm = editor(EditorTarget(customFormat = ApiFormat.OPENAI_CHAT))
+        vm.state.await { !it.loading }
+        assertThat(vm.state.value.errors).isEmpty() // nothing touched yet
+        vm.edit(DraftField.BASE_URL) { it.copy(baseUrl = "http://api.example.com/v1") }
+        assertThat(vm.state.value.errors).containsExactly(DraftField.BASE_URL, DraftError.INSECURE_HTTP)
+        vm.save()
+        val errors = vm.state.await { it.errors.size > 1 }.errors
+        assertThat(errors).containsEntry(DraftField.NAME, DraftError.REQUIRED)
+        assertThat(errors).containsEntry(DraftField.API_KEY, DraftError.REQUIRED)
+        assertThat(runBlocking { providers.observeProviders().first() }).isEmpty()
+    }
+
+    @Test
+    fun `editing - masked key, secret headers stored apart, key removed when auth becomes none`() {
+        val first = editor(EditorTarget(customFormat = ApiFormat.OPENAI_CHAT))
+        first.state.await { !it.loading }
+        first.edit {
+            it.copy(
+                name = "Gateway",
+                baseUrl = "https://gw.example.com/v1",
+                apiKeyInput = "sk-test-gw-5555",
+                headers = listOf(
+                    HeaderDraft("X-Team", "cupcake"),
+                    HeaderDraft("X-Token", "sk-test-header", secret = true)
+                )
+            )
+        }
+        val id = first.saveAndWait().providerId
+        val p = runBlocking { providers.getProvider(id)!! }
+        assertThat(
+            p.headers
+        ).containsExactly(HeaderSpec("X-Team", "cupcake"), HeaderSpec("X-Token", null, true)).inOrder()
+        assertThat(secrets.snapshot[SecretNames.header(id, "X-Token")]).isEqualTo("sk-test-header")
+
+        val second = editor(EditorTarget(providerId = id))
+        val loaded = second.state.await { !it.loading }.draft
+        assertThat(loaded.apiKeyInput).isEmpty()
+        assertThat(loaded.storedKeyLast4).isEqualTo("5555")
+        assertThat(loaded.headers.last().hasStoredSecret).isTrue()
+        second.edit { it.copy(authScheme = AuthScheme.NONE, headers = it.headers.dropLast(1)) }
+        assertThat(second.saveAndWait().isNew).isFalse()
+        assertThat(secrets.snapshot.keys.filter { it.contains(id) }).isEmpty()
+        assertThat(runBlocking { providers.getProvider(id)!! }.hasApiKey).isFalse()
+    }
+
+    @Test
+    fun `testing a draft uses the typed key and stored secrets without saving`() {
+        gateway.testStatus = ConnectionStatus.AUTH_FAILED
+        val vm = editor(EditorTarget(presetId = "openrouter"))
+        vm.state.await { !it.loading }
+        vm.edit(DraftField.API_KEY) { it.copy(apiKeyInput = "sk-test-typed") }
+        vm.test()
+        val result = vm.state.await { it.testResult != null }.testResult!!
+        assertThat(result.status).isEqualTo(ConnectionStatus.AUTH_FAILED)
+        assertThat(gateway.tested.single().apiKey).isEqualTo("sk-test-typed")
+        assertThat(runBlocking { providers.observeProviders().first() }).isEmpty()
+    }
+
+    @Test
+    fun `models - fetch merges, apply saves, missing ids are flagged and kept, failures fall back`() {
+        val vm0 = editor(EditorTarget(presetId = "deepseek"))
+        vm0.state.await { !it.loading }
+        vm0.edit { it.copy(apiKeyInput = "sk-test-ds") }
+        val id = vm0.saveAndWait().providerId
+        models.observeModels(id).await { it.size == 2 }
+
+        gateway.models =
+            listOf(
+                RemoteModel("deepseek-flash", null, 128_000, null, null, null),
+                RemoteModel("deepseek-r9", "DeepSeek R9", null, null, null, null)
+            )
+        val vm = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids)
+        val collector = vm.state // keep it hot while asserting
+        vm.fetch()
+        val picker = collector.await { it.picker?.loading == false }.picker!!
+        assertThat(picker.error).isNull()
+        assertThat(picker.selected).containsExactly("deepseek-flash", "deepseek-v4-pro")
+        assertThat(picker.items.single { it.modelId == "deepseek-v4-pro" }.listedByProvider).isFalse()
+        collector.await { s -> s.rows.any { it.model.modelId == "deepseek-v4-pro" && it.missing } }
+
+        vm.togglePick("deepseek-r9")
+        vm.applyPicker()
+        val saved = models.observeModels(id).await { it.size == 3 }
+        assertThat(saved.single { it.modelId == "deepseek-r9" }.displayName).isEqualTo("DeepSeek R9")
+        assertThat(saved.single { it.modelId == "deepseek-v4-pro" }.enabled).isTrue() // never auto-deleted or disabled
+
+        gateway.listError = LlmError.Unauthorized(ErrorDetails(401, providerMessage = "bad key"))
+        collector.await { it.picker == null } // the applied picker has closed, so the next one is the new fetch
+        vm.fetch()
+        val failed = collector.await { it.picker?.error != null }.picker!!
+        assertThat(failed.error).isEqualTo("bad key")
+        assertThat(failed.items.map { it.modelId }).containsAtLeast("deepseek-flash", "deepseek-r9")
+    }
+
+    @Test
+    fun `export then import equals the original minus keys`() {
+        val ed = editor(EditorTarget(presetId = "openrouter"))
+        ed.state.await { !it.loading }
+        ed.edit {
+            it.copy(
+                apiKeyInput = "sk-test-or-key",
+                headers = it.headers + HeaderDraft("X-Secret", "sk-test-secret", secret = true),
+                extraBodyText = "{\"usage\":{\"include\":true}}"
+            )
+        }
+        val id = ed.saveAndWait().providerId
+        val mv = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids)
+        mv.addManual("anthropic/claude-sonnet-5-5")
+        val original = models.observeModels(id).await { it.isNotEmpty() }
+        runBlocking { models.setFavorite(original.single().id, true) }
+        models.observeModels(id).await { it.single().favorite }
+
+        val list = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids)
+        list.export(id)
+        val json = (runBlocking { withTimeout(5_000) { list.eventFlow.first() } } as ProvidersEvent.Export).json
+        assertThat(json).doesNotContain("sk-test")
+
+        val imp = ImportViewModel(json, providers, models, clock, ids)
+        imp.confirm()
+        runBlocking { withTimeout(5_000) { imp.doneFlow.first() } }
+        val all = runBlocking { providers.observeProviders().first() }
+        val src = all.single { it.id == id }
+        val copy = all.single { it.id != id }
+        assertThat(
+            copy.copy(
+                id = src.id,
+                sortOrder = src.sortOrder,
+                createdAt = src.createdAt,
+                updatedAt = src.updatedAt,
+                hasApiKey = true,
+                lastTest = src.lastTest
+            )
+        )
+            .isEqualTo(src)
+        assertThat(copy.hasApiKey).isFalse()
+        assertThat(secrets.snapshot.keys.filter { it.contains(copy.id) }).isEmpty()
+        val copiedModels = runBlocking { models.observeModels(copy.id).first() }
+        val srcModels = runBlocking { models.observeModels(id).first() }
+        fun normalized(list: List<io.github.mirageyep.personalagent.domain.model.ModelConfig>) = list.map {
+            it.copy(id = "", providerId = "", source = srcModels.first().source, createdAt = 0, updatedAt = 0)
+        }
+        assertThat(normalized(copiedModels)).isEqualTo(normalized(srcModels))
+    }
+
+    @Test
+    fun `providers list - use, duplicate with secrets, move and delete clears the default`() {
+        val ed = editor(EditorTarget(presetId = "anthropic"))
+        ed.state.await { !it.loading }
+        ed.edit { it.copy(apiKeyInput = "sk-test-a") }
+        val id = ed.saveAndWait().providerId
+        settings.settings.await { it.activeModelRef != null }
+
+        val vm = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids)
+        vm.duplicate(id, "Anthropic (copy)")
+        val dup = providers.observeProviders().await { it.size == 2 }.single { it.id != id }
+        assertThat(dup.name).isEqualTo("Anthropic (copy)")
+        models.observeModels(dup.id).await { it.size == 4 } // written last, after the secrets
+        assertThat(secrets.snapshot[SecretNames.providerKey(dup.id)]).isEqualTo("sk-test-a")
+
+        vm.use(dup.id)
+        val active = settings.settings.await { s ->
+            s.activeModelRef != null &&
+                runBlocking { models.getModel(s.activeModelRef) }?.providerId == dup.id
+        }
+        assertThat(active.recentModelRefs).hasSize(2)
+
+        vm.move(dup.id, up = true)
+        providers.observeProviders().await { ps -> ps.sortedBy { it.sortOrder }.first().id == dup.id }
+
+        vm.delete(dup.id)
+        val after = settings.settings.await { it.activeModelRef == null }
+        assertThat(after.recentModelRefs).hasSize(1)
+        assertThat(secrets.snapshot.keys.filter { it.contains(dup.id) }).isEmpty()
+    }
+}

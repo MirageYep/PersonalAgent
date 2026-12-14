@@ -16,13 +16,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -30,12 +37,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -56,10 +66,13 @@ data class TodayUiState(
     val personaName: String? = null
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TodayRoute(onOpenSettings: () -> Unit) {
+fun TodayRoute(onOpenSettings: () -> Unit, onOpenProviders: () -> Unit, viewModel: TodayViewModel = hiltViewModel()) {
     val locale = LocalConfiguration.current.locales[0]
-    val state =
+    val modelName by viewModel.activeModelName.collectAsStateWithLifecycle()
+    var switching by rememberSaveable { mutableStateOf(false) }
+    val base =
         remember(locale) {
             val now = LocalDateTime.now()
             val pattern = DateFormat.getBestDateTimePattern(locale, "EEEMMMd")
@@ -68,17 +81,34 @@ fun TodayRoute(onOpenSettings: () -> Unit) {
                 greeting = greetingFor(now.hour)
             )
         }
-    TodayScreen(state = state, onOpenSettings = onOpenSettings)
+    TodayScreen(
+        state = base.copy(modelName = modelName),
+        onOpenSettings = onOpenSettings,
+        onModelClick = { switching = true },
+        onAddProvider = onOpenProviders
+    )
+    if (switching) {
+        ModalBottomSheet(onDismissRequest = { switching = false }) {
+            ModelSwitcherRoute(
+                onDone = { switching = false },
+                onManageProviders = {
+                    switching = false
+                    onOpenProviders()
+                }
+            )
+        }
+    }
 }
 
-/** Home: date, greeting, the composer one tap away, and the model/persona chips. Phase 1 has no data yet. */
+/** Home: date, greeting, the composer one tap away, and the model/persona chips. */
 @Composable
 fun TodayScreen(
     state: TodayUiState,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onModelClick: () -> Unit = {},
-    onPersonaClick: () -> Unit = {}
+    onPersonaClick: () -> Unit = {},
+    onAddProvider: () -> Unit = {}
 ) {
     val draft = rememberTextFieldState()
     Surface(modifier = modifier.fillMaxSize()) {
@@ -139,7 +169,8 @@ fun TodayScreen(
                         icon = R.drawable.ic_key,
                         title = stringResource(R.string.today_empty_title),
                         body = stringResource(R.string.today_empty_body),
-                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.l)
+                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.l),
+                        action = { Button(onClick = onAddProvider) { Text(stringResource(R.string.providers_add)) } }
                     )
                 }
             }

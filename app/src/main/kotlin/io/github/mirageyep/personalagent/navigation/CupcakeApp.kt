@@ -11,6 +11,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -26,6 +27,11 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
+import io.github.mirageyep.personalagent.feature.providers.EditorTarget
+import io.github.mirageyep.personalagent.feature.providers.ImportRoute
+import io.github.mirageyep.personalagent.feature.providers.ModelsRoute
+import io.github.mirageyep.personalagent.feature.providers.ProviderEditorRoute
+import io.github.mirageyep.personalagent.feature.providers.ProvidersRoute
 import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 
@@ -45,9 +51,15 @@ private val Tabs =
 
 /** App shell: adaptive navigation bar/rail for the three tabs, Navigation 3 for the screens. */
 @Composable
-fun CupcakeApp(modifier: Modifier = Modifier) {
+fun CupcakeApp(modifier: Modifier = Modifier, pendingImport: String? = null, onImportConsumed: () -> Unit = {}) {
     val backStack = rememberNavBackStack(TodayKey)
     val navigator = remember(backStack) { TopLevelNavigator(backStack) }
+    LaunchedEffect(pendingImport) {
+        if (pendingImport != null) {
+            navigator.navigate(ImportKey(pendingImport))
+            onImportConsumed()
+        }
+    }
     val adaptiveType = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
 
     NavigationSuiteScaffold(
@@ -78,13 +90,44 @@ fun CupcakeApp(modifier: Modifier = Modifier) {
                 ),
             entryProvider =
                 entryProvider {
-                    entry<TodayKey> { TodayRoute(onOpenSettings = { navigator.navigate(SettingsKey) }) }
+                    entry<TodayKey> {
+                        TodayRoute(
+                            onOpenSettings = { navigator.navigate(SettingsKey) },
+                            onOpenProviders = { navigator.navigate(ProvidersKey) }
+                        )
+                    }
                     entry<ThreadsKey> { ThreadsScreen() }
                     entry<MemoryKey> { MemoryScreen() }
                     entry<SettingsKey> {
                         SettingsRoute(
                             onBack = { navigator.back() },
+                            onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onOpenGallery = if (BuildConfig.DEBUG) ({ navigator.navigate(GalleryKey) }) else null
+                        )
+                    }
+                    entry<ProvidersKey> {
+                        ProvidersRoute(
+                            onBack = { navigator.back() },
+                            onAddFromPreset = { navigator.navigate(ProviderEditorKey(presetId = it)) },
+                            onAddCustom = { navigator.navigate(ProviderEditorKey(customFormat = it)) },
+                            onEdit = { navigator.navigate(ProviderEditorKey(providerId = it)) },
+                            onModels = { navigator.navigate(ModelsKey(it)) },
+                            onImport = { navigator.navigate(ImportKey(it)) }
+                        )
+                    }
+                    entry<ProviderEditorKey> { key ->
+                        ProviderEditorRoute(
+                            target = EditorTarget(key.providerId, key.presetId, key.customFormat),
+                            onClose = { navigator.back() },
+                            onSaved = { id, isNew -> if (isNew) navigator.replace(ModelsKey(id)) else navigator.back() }
+                        )
+                    }
+                    entry<ModelsKey> { key -> ModelsRoute(providerId = key.providerId, onBack = { navigator.back() }) }
+                    entry<ImportKey> { key ->
+                        ImportRoute(
+                            payload = key.payload,
+                            onClose = { navigator.back() },
+                            onImported = { navigator.popToOrReplace(ProvidersKey) }
                         )
                     }
                     entry<GalleryKey> { GalleryScreen(onBack = { navigator.back() }) }

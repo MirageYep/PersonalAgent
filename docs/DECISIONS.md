@@ -103,3 +103,47 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   `String(bytes, UTF_8)`.
 - **Connection test probe:** 64 max tokens, not 16, so models that think before answering can still reply.
 
+## DEC-007: Phase 4 providers UI choices (2026-12-13)
+
+- **Model ref:** `AppSettings.activeModelRef` (and later `Conversation.modelRef`) is the `ModelConfig` row id, a
+  stable UUID that survives renames and refetches. `AppSettings.recentModelRefs` (newest first, at most 5) is a new
+  DataStore key, `recentModelRefs`, stored comma-separated. It is additive, so no migration is needed.
+- **Capability precedence:** for each field, provider metadata wins over the bundled catalog, which wins over the
+  preset suggestion. Heuristics (only "vision" from `vl`/`vision`/`omni` in the id) apply only when nothing else is
+  known. Saved rows are never overwritten by a fetch, so user edits always win. Within the catalog, entries for the
+  provider's own preset win.
+- **Fetch-merge:** a successful fetch flags saved ids the provider no longer lists ("Not listed by provider"). They
+  stay enabled until the user acts. A failed fetch still opens the picker with saved and suggested models, plus the
+  error.
+- **Presets seed models:** a new provider from a preset gets the preset's suggested models, enabled. If no default
+  is set, the preset's `defaultModelId` becomes the default, so the first provider is usable straight away.
+- **Testing unsaved drafts:** "Test connection" in the editor builds the provider from the draft and uses stored
+  secrets for empty secret fields. The result is recorded only for saved providers.
+- **Formats offered in the editor:** only Anthropic Messages and OpenAI-compatible Chat Completions, the two
+  adapters that exist. Presets in other formats are hidden from the add sheet.
+- **Export:** the plan's single "Export" became a dialog with Save to file (SAF `CreateDocument`), Share (plain
+  JSON via `ACTION_SEND`) and Copy import link.
+  - Paste-import reads the clipboard only on an explicit tap.
+  - Opened files are read with a 64 KB cap.
+  - Deep links over 96 K characters are truncated, and the import screen reports them as too large.
+- **Imported providers are always added as new rows.** Nothing is merged into or overwrites existing providers.
+  They arrive without keys ("Needs a key"), and no default model is set from an import.
+- **`FLAG_SECURE`** is set while the provider editor is open and cleared when it closes; the global "secure screen"
+  setting (Phase 8) will need to keep it set app-wide. Verified on the emulator: screenshots of the editor are black.
+- **"Apply to this thread"** in the switcher is hidden until threads exist (Phase 5). The effort selector writes
+  `AppSettings.defaultEffort`, and its choices are the active model's `reasoningEfforts`.
+- **Hilt in tests:**
+  - `hilt-android-testing`, plus a debug-only `HiltTestActivity` (in `src/debug`, so absent from release builds).
+  - `@TestInstallIn` modules replace the database (in-memory), the DataStores (a fresh temp file per component), the
+    SecretStore (in memory) and the gateway (a scriptable fake).
+  - `CupcakeAppTest` now runs as a `@HiltAndroidTest`.
+- **API updates (Material3 1.5 / Compose 1.13):**
+  - `rememberModalBottomSheetState` → `rememberBottomSheetState(Hidden, {Hidden, Expanded})`, wrapped as
+    `rememberFullSheetState()`;
+  - `ListItem` uses its trailing content-lambda overload;
+  - password fields use `OutlinedSecureTextField`, behind a value/onValueChange adapter (`SecureTextField`);
+  - `ExposedDropdownMenu` is now a top-level extension and needs an explicit import.
+- **Build note:** KSP sometimes fails with "Number of loaded files in snapshots differs" after dependency changes;
+  `./gradlew clean` fixes it.
+- **Still unverified from DEC-006:** OpenRouter's `reasoning` toggles and the non-Anthropic model ids. Both need a
+  live key, which this phase did not use (the fake gateway covers the UI flow).
