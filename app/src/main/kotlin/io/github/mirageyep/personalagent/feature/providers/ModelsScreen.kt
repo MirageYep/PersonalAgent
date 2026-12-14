@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.feature.providers
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,18 +21,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -45,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,12 +52,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
+import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
-import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
@@ -90,7 +88,6 @@ fun ModelsRoute(providerId: String, onBack: () -> Unit) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelsScreen(
     state: ModelsUiState,
@@ -160,9 +157,7 @@ fun ModelsScreen(
         }
     }
     state.picker?.let { picker ->
-        ModalBottomSheet(onDismissRequest = onClosePicker, sheetState = rememberFullSheetState()) {
-            ModelPickerContent(picker, onTogglePick, onPickAll, onApplyPicker)
-        }
+        CupcakeSheet(onClosePicker) { ModelPickerContent(picker, onTogglePick, onPickAll, onApplyPicker) }
     }
     if (adding) {
         AddModelDialog(onAdd = {
@@ -205,82 +200,87 @@ private fun ModelRow(
 ) {
     val m = row.model
     var menu by remember { mutableStateOf(false) }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            IconToggleButton(checked = m.favorite, onCheckedChange = { onFavorite() }) {
-                Icon(
-                    painterResource(if (m.favorite) R.drawable.ic_star_filled else R.drawable.ic_star),
-                    contentDescription = stringResource(R.string.models_favorite),
-                    tint = if (m.favorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
-                )
-            }
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+    Row(
+        Modifier
+            .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onEdit)
+            .padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconToggleButton(checked = m.favorite, onCheckedChange = { onFavorite() }) {
+            Icon(
+                painterResource(if (m.favorite) R.drawable.ic_star_filled else R.drawable.ic_star),
+                contentDescription = stringResource(R.string.models_favorite),
+                tint = if (m.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Column(
+            Modifier.weight(1f).padding(horizontal = Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s)
+            ) {
                 Text(
-                    metaLine(m.modelId, m.contextWindow, m.pricing),
-                    style = MaterialTheme.typography.bodySmall,
+                    m.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (m.enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    itemVerticalAlignment = Alignment.CenterVertically
-                ) {
-                    CapabilityTags(m.capabilities)
-                    if (row.missing) StatusPill(Status.Warning, stringResource(R.string.models_missing))
-                }
+                if (row.isDefault) Tag(stringResource(R.string.models_default), emphasized = true)
             }
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = m.enabled,
-                    onCheckedChange = onEnabled,
-                    modifier = Modifier.semantics { contentDescription = m.displayName }
-                )
-                IconButton(onClick = { menu = true }) {
-                    Icon(
-                        painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.providers_more, m.displayName)
-                    )
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    val close = { menu = false }
-                    if (!row.isDefault) MenuAction(R.string.models_use_default, close, onUse)
-                    MenuAction(R.string.action_edit, close, onEdit)
-                    if (canMoveUp) MenuAction(R.string.action_move_up, close) { onMove(true) }
-                    if (canMoveDown) MenuAction(R.string.action_move_down, close) { onMove(false) }
-                    MenuAction(R.string.action_delete, close, onDelete)
-                }
+            Text(
+                metaLine(m.modelId, m.contextWindow, m.pricing),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                CapabilityTags(m.capabilities)
+                if (row.missing) StatusPill(Status.Warning, stringResource(R.string.models_missing))
             }
         }
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Text(
-                m.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (m.enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (row.isDefault) Tag(stringResource(R.string.models_default), emphasized = true)
+        Switch(
+            checked = m.enabled,
+            onCheckedChange = onEnabled,
+            modifier = Modifier.semantics { contentDescription = m.displayName }
+        )
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(
+                    painterResource(R.drawable.ic_more_vert),
+                    contentDescription = stringResource(R.string.providers_more, m.displayName),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            ActionMenu(menu, { menu = false }) {
+                @Composable
+                fun item(label: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+                    label = stringResource(label),
+                    onClick = {
+                        menu = false
+                        onClick()
+                    },
+                    destructive = destructive
+                )
+                if (!row.isDefault) item(R.string.models_use_default, onClick = onUse)
+                item(R.string.action_edit, onClick = onEdit)
+                if (canMoveUp) item(R.string.action_move_up) { onMove(true) }
+                if (canMoveDown) item(R.string.action_move_down) { onMove(false) }
+                item(R.string.action_delete, destructive = true, onClick = onDelete)
+            }
         }
     }
 }
 
 private fun metaLine(modelId: String, contextWindow: Int?, pricing: ModelPricing?) =
     listOf(modelId, modelMeta(contextWindow, pricing)).filter { it.isNotEmpty() }.joinToString(" · ")
-
-@Composable
-private fun MenuAction(label: Int, close: () -> Unit, action: () -> Unit) {
-    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-        close()
-        action()
-    })
-}
 
 /** Fetched-model checklist: saved and new ids, with "not listed" flags. Nothing is deleted from here. */
 @Composable
@@ -299,11 +299,7 @@ fun ModelPickerContent(
                 it.info.displayName.contains(q, ignoreCase = true)
         }
     Column(modifier.fillMaxWidth().padding(bottom = Spacing.l)) {
-        Text(
-            stringResource(R.string.picker_title),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(horizontal = Spacing.l)
-        )
+        SheetTitle(stringResource(R.string.picker_title))
         if (picker.loading) {
             Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator()
@@ -318,15 +314,13 @@ fun ModelPickerContent(
                 Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)
             )
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-            placeholder = { Text(pluralStringResource(R.plurals.picker_search, picker.items.size, picker.items.size)) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
+        SearchField(
+            query,
+            { query = it },
+            pluralStringResource(R.plurals.picker_search, picker.items.size, picker.items.size),
+            Modifier.padding(horizontal = Spacing.l)
         )
-        Row(Modifier.padding(horizontal = Spacing.s)) {
+        Row(Modifier.padding(horizontal = Spacing.xs)) {
             TextButton(onClick = {
                 onPickAll(shown.map { it.modelId }, true)
             }) { Text(stringResource(R.string.picker_select_all)) }
@@ -337,26 +331,37 @@ fun ModelPickerContent(
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 560.dp)) {
             items(shown, key = { it.modelId }) { item ->
                 val checked = item.modelId in picker.selected
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Checkbox(checked = checked, onCheckedChange = null) },
-                    supportingContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                            Text(
-                                metaLine(item.modelId, item.info.contextWindow, item.info.pricing),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                CapabilityTags(item.info.capabilities)
-                                if (item.existing == null) Tag(stringResource(R.string.picker_new))
-                                if (!item.listedByProvider) Tag(stringResource(R.string.models_missing))
-                            }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = checked, role = Role.Checkbox) { onToggle(item.modelId) }
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = Spacing.l, vertical = Spacing.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.l)
+                ) {
+                    Checkbox(checked = checked, onCheckedChange = null)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                        Text(
+                            item.info.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            metaLine(item.modelId, item.info.contextWindow, item.info.pricing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            CapabilityTags(item.info.capabilities)
+                            if (item.existing == null) Tag(stringResource(R.string.picker_new))
+                            if (!item.listedByProvider) Tag(stringResource(R.string.models_missing))
                         }
-                    },
-                    modifier = Modifier.clickable { onToggle(item.modelId) }
-                ) { Text(item.info.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
             }
         }
         HorizontalDivider()

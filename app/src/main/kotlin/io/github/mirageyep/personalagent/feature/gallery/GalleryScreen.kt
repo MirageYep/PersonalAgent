@@ -32,17 +32,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIndicator
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.IncognitoChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
+import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
 
@@ -54,6 +60,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
 @Composable
 fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var showDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val draft = rememberTextFieldState()
     Scaffold(modifier = modifier, topBar = { PaTopBar(title = "Component gallery", onBack = onBack) }) { padding ->
         Column(
@@ -66,7 +73,7 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Text("Good evening.", style = MaterialTheme.typography.displaySmall)
             Text("Headline · Newsreader", style = MaterialTheme.typography.headlineSmall)
             Text("Title · Inter semibold", style = MaterialTheme.typography.titleMedium)
-            Text("Body text for reading. 正文中文回退到系统字体。", style = MaterialTheme.typography.bodyLarge)
+            Text("Body text for reading. 正文中文回退到系统字体。", style = MessageTextStyle)
             Text("Label · 12k tokens · \$0.006", style = MaterialTheme.typography.labelMedium)
             Text("val answer = 42 // JetBrains Mono", style = CodeTextStyle)
 
@@ -89,6 +96,9 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 ModelChip(modelName = null, onClick = {})
                 ModelChip(modelName = "Claude Sonnet 5.5", onClick = {})
                 PersonaChip(personaName = "Companion", onClick = {})
+                IncognitoChip(on = true, onChange = {})
+                ChoiceChip("High", selected = true, onClick = {})
+                ChoiceChip("Low", selected = false, onClick = {})
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -114,12 +124,12 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     "Move my long run to Sunday?",
                     modifier = Modifier.padding(Spacing.m),
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MessageTextStyle
                 )
             }
             Text(
                 "Sure. Here's the revised week, keeping your rest day on Monday.",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MessageTextStyle,
                 modifier = Modifier.padding(top = Spacing.m)
             )
             Surface(
@@ -136,8 +146,9 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
             }
 
-            SectionHeader("Composer")
+            SectionHeader("Composer and search")
             Composer(state = draft, onSend = { draft.clearText() }, onAttach = {}, modifier = Modifier.fillMaxWidth())
+            SearchField(query, { query = it }, "Find something", Modifier.padding(top = Spacing.s))
 
             SectionHeader("Buttons")
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -146,10 +157,16 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 TextButton(onClick = {}) { Text("Text") }
             }
 
-            SectionHeader("Rows")
-            ListRow(title = "Language", supporting = "Follows system", leadingIcon = R.drawable.ic_language, onClick = {
-            })
-            ListRow(title = "Version", supporting = "0.1.0", leadingIcon = R.drawable.ic_info)
+            RowGroup(title = "Rows") {
+                ListRow(
+                    title = "Language",
+                    supporting = "Follows system",
+                    leadingIcon = R.drawable.ic_language,
+                    trailing = { Chevron() },
+                    onClick = {}
+                )
+                ListRow(title = "Version", supporting = "0.1.0", leadingIcon = R.drawable.ic_info)
+            }
 
             SectionHeader("Empty state")
             EmptyState(

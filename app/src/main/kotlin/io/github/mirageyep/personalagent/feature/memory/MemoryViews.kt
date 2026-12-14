@@ -14,11 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +34,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
+import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
@@ -81,7 +80,6 @@ internal fun MemoryType.labelRes() = when (this) {
 }
 
 /** Writes or changes one memory. [onSave] gets the text and its kind. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoryEditorSheet(
     memory: MemoryUi?,
@@ -90,13 +88,13 @@ fun MemoryEditorSheet(
     initialText: String = "",
     extra: @Composable () -> Unit = {}
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+    CupcakeSheet(onDismiss) { close ->
         MemoryEditorContent(
             memory = memory,
             initialText = initialText,
             onSave = { text, type ->
                 onSave(text, type)
-                onDismiss()
+                close()
             },
             extra = extra
         )
@@ -119,7 +117,7 @@ fun MemoryEditorContent(
             .fillMaxWidth()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.xl),
+            .padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.m)
     ) {
         Text(
@@ -150,11 +148,7 @@ fun MemoryEditorContent(
             horizontalArrangement = Arrangement.spacedBy(Spacing.s)
         ) {
             MemoryType.entries.forEach {
-                FilterChip(
-                    selected = type == it,
-                    onClick = { type = it },
-                    label = { Text(stringResource(it.labelRes())) }
-                )
+                ChoiceChip(stringResource(it.labelRes()), selected = type == it, onClick = { type = it })
             }
         }
         if (type == MemoryType.INSTRUCTION) {
@@ -250,25 +244,13 @@ internal fun MemoryIcon(modifier: Modifier = Modifier) {
 /** The memories that were sent along for one reply. */
 @Composable
 fun UsedMemoriesContent(memories: List<MemoryUi>, onOpenMemory: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.xl),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s)
-    ) {
-        Text(
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl)) {
+        SheetTitle(
             stringResource(R.string.memories_used_title),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.semantics { heading() }
-        )
-        Text(
-            stringResource(R.string.memories_used_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            supporting = stringResource(R.string.memories_used_body)
         )
         memories.forEach {
-            Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
                 MemoryIcon(Modifier.padding(top = 2.dp))
                 Text(
                     it.content,
@@ -277,7 +259,12 @@ fun UsedMemoriesContent(memories: List<MemoryUi>, onOpenMemory: () -> Unit, modi
                 )
             }
         }
-        TextButton(onClick = onOpenMemory) { Text(stringResource(R.string.memories_manage)) }
+        TextButton(
+            onClick = onOpenMemory,
+            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs)
+        ) {
+            Text(stringResource(R.string.memories_manage))
+        }
     }
 }
 

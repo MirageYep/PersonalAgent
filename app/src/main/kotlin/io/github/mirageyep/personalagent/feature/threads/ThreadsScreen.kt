@@ -17,12 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -58,9 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
-import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
+import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.domain.model.Conversation
@@ -220,12 +220,12 @@ fun ThreadsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             if (state.archived) {
-                PaTopBar(
+                TabTopBar(
                     title = stringResource(R.string.threads_archived),
                     onBack = { actions.onShowArchived(false) }
                 )
             } else {
-                PaTopBar(
+                TabTopBar(
                     title = stringResource(R.string.nav_threads),
                     actions = {
                         IconButton(onClick = { actions.onShowArchived(true) }) {
@@ -244,7 +244,16 @@ fun ThreadsScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val nothingYet = state.groups.isEmpty() && state.query.isEmpty()
-            if (!nothingYet) SearchField(state.query, actions.onSearch)
+            if (!nothingYet) {
+                SearchField(
+                    state.query,
+                    actions.onSearch,
+                    stringResource(R.string.threads_search),
+                    Modifier
+                        .widthIn(max = Spacing.contentMaxWidth)
+                        .padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)
+                )
+            }
             when {
                 state.loading -> Unit
 
@@ -277,36 +286,6 @@ private fun ArchiveEmptyState() = EmptyState(
     title = stringResource(R.string.threads_archived_empty),
     body = stringResource(R.string.threads_archived_empty_body)
 )
-
-@Composable
-private fun SearchField(query: String, onSearch: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onSearch,
-        singleLine = true,
-        shape = MaterialTheme.shapes.large,
-        placeholder = { Text(stringResource(R.string.threads_search)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-        trailingIcon =
-            if (query.isEmpty()) {
-                null
-            } else {
-                {
-                    IconButton(onClick = { onSearch("") }) {
-                        Icon(
-                            painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.threads_search_clear)
-                        )
-                    }
-                }
-            },
-        modifier =
-            Modifier
-                .widthIn(max = Spacing.contentMaxWidth)
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)
-    )
-}
 
 @Composable
 private fun GroupedList(
@@ -414,17 +393,18 @@ private fun SwipeableThread(
     ) {
         Box(Modifier.background(colors.surface)) {
             ThreadRow(row, { actions.onOpen(row.id, null) }, onLongClick = { menu = true })
-            DropdownMenu(menu, { menu = false }, offset = DpOffset(Spacing.screenCompact, 0.dp)) {
+            ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.screenCompact, 0.dp)) {
                 @Composable
-                fun item(label: String, icon: Int, onClick: () -> Unit) = DropdownMenuItem(
-                    text = { Text(label) },
-                    leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+                fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+                    label = label,
                     onClick = {
                         menu = false
                         onClick()
-                    }
+                    },
+                    icon = icon,
+                    destructive = destructive
                 )
-                item(stringResource(R.string.thread_rename), R.drawable.ic_edit, onRename)
+                item(stringResource(R.string.thread_rename), R.drawable.ic_edit, onClick = onRename)
                 if (row.pinned) {
                     item(stringResource(R.string.thread_unpin), R.drawable.ic_keep_off) { actions.onPin(row.id, false) }
                 } else {
@@ -434,7 +414,7 @@ private fun SwipeableThread(
                     actions.onArchive(row.id, !row.archived)
                 }
                 item(stringResource(R.string.thread_export), R.drawable.ic_download) { actions.onExport(row) }
-                item(deleteLabel, R.drawable.ic_delete) { actions.onDelete(row.id) }
+                item(deleteLabel, R.drawable.ic_delete, destructive = true) { actions.onDelete(row.id) }
             }
         }
     }

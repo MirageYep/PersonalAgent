@@ -30,6 +30,7 @@ import com.mikepenz.markdown.model.markdownAnimations
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
+import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -46,7 +47,7 @@ fun MarkdownMessage(
     modifier: Modifier = Modifier,
     streaming: Boolean = false,
     textScale: Float = 1f,
-    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    style: TextStyle = MessageTextStyle,
     color: Color = MaterialTheme.colorScheme.onSurface
 ) {
     val type = MaterialTheme.typography

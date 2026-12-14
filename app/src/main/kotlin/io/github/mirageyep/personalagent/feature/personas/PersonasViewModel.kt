@@ -8,12 +8,14 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.feature.providers.modelMeta
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,12 +32,26 @@ fun List<Persona>.defaultFor(settings: AppSettings): Persona? =
     firstOrNull { it.id == settings.defaultPersonaId } ?: firstOrNull { it.isDefault }
 
 /** A model that can be chosen somewhere, with its provider's name to tell equal names apart. */
-data class ModelChoice(val ref: String, val name: String, val providerName: String)
+data class ModelChoice(
+    val ref: String,
+    val name: String,
+    val providerName: String,
+    /** Context window and price, as far as they are known. */
+    val meta: String = ""
+)
 
+/** An entry for a list that groups models by provider. */
+fun ModelChoice.toChoice() = Choice<String?>(ref, name, supporting = meta.ifEmpty { null }, group = providerName)
+
+/** Every model that can be used, provider by provider, in the order the user gave them. */
 fun modelChoices(models: ModelRepository, providers: ProviderRepository): Flow<List<ModelChoice>> =
     combine(models.observeModels(), providers.observeProviders()) { ms, ps ->
-        val names = ps.filter { it.enabled }.associate { it.id to it.name }
-        ms.filter { it.enabled }.mapNotNull { m -> names[m.providerId]?.let { ModelChoice(m.id, m.displayName, it) } }
+        val byProvider = ms.filter { it.enabled }.groupBy { it.providerId }
+        ps.filter { it.enabled }.sortedBy { it.sortOrder }.flatMap { p ->
+            byProvider[p.id].orEmpty().sortedBy { it.sortOrder }.map { m ->
+                ModelChoice(m.id, m.displayName, p.name, modelMeta(m.contextWindow, m.pricing))
+            }
+        }
     }
 
 data class PersonasData(val personas: List<Persona> = emptyList(), val defaultId: String? = null)

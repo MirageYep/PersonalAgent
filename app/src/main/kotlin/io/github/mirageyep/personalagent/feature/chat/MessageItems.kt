@@ -53,6 +53,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIndicator
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
+import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
@@ -104,7 +105,7 @@ internal fun UserMessage(
     onVariant: (String) -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
-    val style = MaterialTheme.typography.bodyLarge
+    val style = MessageTextStyle
     val actions = message.availableActions(generating, canRemember)
     var menu by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -258,19 +259,24 @@ internal fun AssistantMessage(
 
             else -> Unit
         }
-        if (showUsage && !message.streaming) UsageLine(message)
-        if (message.usedMemories.isNotEmpty() && !message.streaming) {
-            UsedMemoriesLink(message.usedMemories.size, onUsedMemories)
-        }
         if (!message.streaming) {
-            ReplyActions(
-                message = message,
-                generating = generating,
-                quickActions = latest && message.status == MessageStatus.COMPLETE,
-                canRemember = canRemember,
-                onVariant = onVariant,
-                onAction = onAction
-            )
+            if (message.usedMemories.isNotEmpty()) UsedMemoriesLink(message.usedMemories.size, onUsedMemories)
+            // Side by side; the usage moves to its own line when there is no room.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                ReplyActions(
+                    message = message,
+                    generating = generating,
+                    quickActions = latest && message.status == MessageStatus.COMPLETE,
+                    canRemember = canRemember,
+                    onVariant = onVariant,
+                    onAction = onAction
+                )
+                if (showUsage) UsageLine(message)
+            }
             RememberedItems(message.remembered, remembered)
         }
     }
@@ -410,9 +416,7 @@ private fun UsageLine(message: ChatMessageUi) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
-            Modifier.padding(top = Spacing.xs).clearAndSetSemantics {
-                contentDescription = listOfNotNull(spoken, cost).joinToString(", ")
-            }
+            Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(spoken, cost).joinToString(", ") }
     )
 }
 

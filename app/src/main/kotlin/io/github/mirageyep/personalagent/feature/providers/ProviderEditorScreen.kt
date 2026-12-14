@@ -11,16 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -37,9 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,9 +60,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.InlineButton
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.SecureTextField
+import io.github.mirageyep.personalagent.core.designsystem.component.SegmentedChoice
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.SecureWindow
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
@@ -185,18 +180,7 @@ fun ProviderEditorScreen(
         }
     ) { padding ->
         if (state.loading) return@Scaffold
-        Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.m),
-            modifier =
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.screenCompact)
-                    .padding(bottom = Spacing.xxl)
-                    .widthIn(max = Spacing.contentMaxWidth)
-        ) {
+        PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             if (state.presetName != null || state.keyHelpUrl != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     state.presetName?.let {
@@ -208,7 +192,9 @@ fun ProviderEditorScreen(
                         )
                     } ?: Spacer(Modifier.weight(1f))
                     state.keyHelpUrl?.let { url ->
-                        TextButton(onClick = { onOpenKeyHelp(url) }) { Text(stringResource(R.string.editor_get_key)) }
+                        InlineButton(onClick = { onOpenKeyHelp(url) }, edge = Alignment.End) {
+                            Text(stringResource(R.string.editor_get_key))
+                        }
                     }
                 }
             }
@@ -218,15 +204,18 @@ fun ProviderEditorScreen(
                 label = stringResource(R.string.editor_name),
                 error = e[DraftField.NAME]
             )
-            Text(stringResource(R.string.editor_format), style = MaterialTheme.typography.labelLarge)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SupportedFormats.forEachIndexed { i, f ->
-                    SegmentedButton(
-                        selected = d.apiFormat == f,
-                        onClick = { onFormat(f) },
-                        shape = SegmentedButtonDefaults.itemShape(i, SupportedFormats.size)
-                    ) { Text(stringResource(f.labelRes()), maxLines = 1) }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(
+                    stringResource(R.string.editor_format),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.l)
+                )
+                SegmentedChoice(
+                    SupportedFormats.map { it to stringResource(it.labelRes()) },
+                    selected = d.apiFormat,
+                    onSelect = onFormat
+                )
             }
             Field(
                 value = d.baseUrl,
@@ -266,12 +255,13 @@ fun ProviderEditorScreen(
                 onEdit(DraftField.HEADERS) { it.copy(headers = headers) }
             }
 
-            TextButton(onClick = { advanced = !advanced }) {
+            InlineButton(onClick = { advanced = !advanced }) {
+                Text(stringResource(R.string.editor_advanced))
                 Icon(
                     painterResource(if (advanced) R.drawable.ic_expand_more else R.drawable.ic_chevron_right),
-                    contentDescription = null
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = Spacing.xs).size(20.dp)
                 )
-                Text(stringResource(R.string.editor_advanced), Modifier.padding(start = Spacing.s))
             }
             AnimatedVisibility(advanced) {
                 AdvancedSection(d, e, onEdit)
@@ -341,7 +331,9 @@ fun ApiKeyField(
             modifier = Modifier.fillMaxWidth()
         )
         if (showStored) {
-            TextButton(onClick = onRemoveStored) { Text(stringResource(R.string.editor_key_remove)) }
+            InlineButton(onClick = onRemoveStored, modifier = Modifier.padding(start = Spacing.l)) {
+                Text(stringResource(R.string.editor_key_remove))
+            }
         }
     }
 }
@@ -350,7 +342,7 @@ fun ApiKeyField(
 private fun HeadersSection(headers: List<HeaderDraft>, error: DraftError?, onChange: (List<HeaderDraft>) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         SectionHeader(stringResource(R.string.editor_headers), trailing = {
-            TextButton(onClick = { onChange(headers + HeaderDraft()) }) {
+            InlineButton(onClick = { onChange(headers + HeaderDraft()) }, edge = Alignment.End) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(stringResource(R.string.editor_header_add), Modifier.padding(start = Spacing.xs))
             }

@@ -1,14 +1,17 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
 import android.view.KeyEvent
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -36,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
@@ -67,6 +71,7 @@ fun Composer(
 ) {
     val colors = MaterialTheme.colorScheme
     val sendEnabled = canSend && !generating && (state.text.isNotBlank() || hasAttachments)
+    val style = MaterialTheme.typography.bodyLarge
     Surface(
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLowest,
@@ -75,27 +80,30 @@ fun Composer(
     ) {
         Column {
             header()
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs)
-            ) {
+            // One line is exactly as high as the buttons next to it.
+            Row(verticalAlignment = Alignment.Bottom) {
                 if (onAttach != null) {
                     IconButton(onClick = onAttach) {
                         Icon(
                             painterResource(R.drawable.ic_add_photo_alternate),
-                            contentDescription = stringResource(R.string.composer_attach)
+                            contentDescription = stringResource(R.string.composer_attach),
+                            tint = colors.onSurfaceVariant
                         )
                     }
                 } else {
-                    Box(Modifier.size(Spacing.s))
+                    Spacer(Modifier.width(Spacing.l))
                 }
                 Box(
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 13.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = Spacing.minTouchTarget)
+                            .padding(vertical = Spacing.m),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     BasicTextField(
                         state = state,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                        textStyle = style.copy(color = colors.onSurface),
                         cursorBrush = SolidColor(colors.primary),
                         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                         // Inside the field, so screen readers announce it as the field's hint.
@@ -104,8 +112,10 @@ fun Composer(
                                 if (state.text.isEmpty()) {
                                     Text(
                                         placeholder,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = colors.onSurfaceVariant
+                                        style = style,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 field()
@@ -136,29 +146,35 @@ fun Composer(
                         }
                     )
                 }
-                val buttonColors =
-                    IconButtonDefaults.filledIconButtonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        disabledContainerColor = colors.surfaceContainerHigh,
-                        disabledContentColor = colors.onSurfaceVariant
-                    )
-                if (generating) {
-                    FilledIconButton(onClick = onStop, colors = buttonColors) {
-                        Icon(
-                            painterResource(R.drawable.ic_stop),
-                            contentDescription = stringResource(R.string.composer_stop)
-                        )
-                    }
-                } else {
-                    FilledIconButton(onClick = onSend, enabled = sendEnabled, colors = buttonColors) {
-                        Icon(
-                            painterResource(R.drawable.ic_arrow_upward),
-                            contentDescription = stringResource(R.string.composer_send)
-                        )
-                    }
-                }
+                SendButton(
+                    icon = if (generating) R.drawable.ic_stop else R.drawable.ic_arrow_upward,
+                    description = stringResource(if (generating) R.string.composer_stop else R.string.composer_send),
+                    onClick = if (generating) onStop else onSend,
+                    enabled = generating || sendEnabled
+                )
             }
+        }
+    }
+}
+
+/** A disc with an even margin inside the composer's round end; the touch target fills that margin. */
+@Composable
+private fun SendButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(Spacing.minTouchTarget), contentAlignment = Alignment.Center) {
+        FilledIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                    disabledContainerColor = colors.surfaceContainerHigh,
+                    disabledContentColor = colors.onSurfaceVariant
+                ),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(20.dp))
         }
     }
 }

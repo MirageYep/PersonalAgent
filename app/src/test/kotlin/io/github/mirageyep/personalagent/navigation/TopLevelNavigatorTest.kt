@@ -13,7 +13,7 @@ class TopLevelNavigatorTest {
     fun `starts on Today at top level`() {
         assertThat(stack).containsExactly(TodayKey)
         assertThat(nav.currentTab).isEqualTo(TodayKey)
-        assertThat(nav.isAtTopLevel).isTrue()
+        assertThat(nav.screens).containsExactly(TabsKey)
     }
 
     @Test
@@ -44,16 +44,19 @@ class TopLevelNavigatorTest {
     }
 
     @Test
-    fun `pushed screens hide the bar and keep the tab highlighted`() {
+    fun `pushed screens cover the tabs and keep the tab`() {
         nav.selectTab(ThreadsKey)
+        // Changing the tab changes nothing about the screens, so only the pages move.
+        assertThat(nav.screens).containsExactly(TabsKey)
         nav.navigate(SettingsKey)
-        assertThat(nav.isAtTopLevel).isFalse()
+        assertThat(nav.screens).containsExactly(TabsKey, SettingsKey).inOrder()
         assertThat(nav.currentTab).isEqualTo(ThreadsKey)
         nav.navigate(GalleryKey)
         assertThat(stack).containsExactly(TodayKey, ThreadsKey, SettingsKey, GalleryKey).inOrder()
         nav.back()
         nav.back()
-        assertThat(nav.isAtTopLevel).isTrue()
+        assertThat(nav.screens).containsExactly(TabsKey)
+        assertThat(nav.currentTab).isEqualTo(ThreadsKey)
     }
 
     @Test

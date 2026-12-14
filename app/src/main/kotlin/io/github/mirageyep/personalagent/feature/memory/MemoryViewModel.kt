@@ -36,6 +36,7 @@ data class MemoryFilter(val query: String = "", val type: MemoryType? = null, va
 data class MemoryData(
     val loading: Boolean = true,
     val learning: Boolean = true,
+    val asks: Boolean = false,
     val profile: UserProfile = UserProfile(),
     /** Waiting for review, each with the statement it would replace. */
     val review: List<Pair<Memory, String?>> = emptyList(),
@@ -71,6 +72,7 @@ constructor(
             MemoryData(
                 loading = false,
                 learning = s.memoryEnabled,
+                asks = s.memoryReviewMode == MemoryReviewMode.ASK,
                 profile = p,
                 review = all.filter { it.status == MemoryStatus.PENDING }.map { it to replaced[it.id] },
                 filter = f,

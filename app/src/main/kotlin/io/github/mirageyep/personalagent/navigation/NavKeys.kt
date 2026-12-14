@@ -14,6 +14,9 @@ data object ThreadsKey : NavKey
 @Serializable
 data object MemoryKey : NavKey
 
+/** The tabs together, as the one screen below all pushed screens. Only for display, never on the saved back stack. */
+data object TabsKey : NavKey
+
 /** Pushed screens. */
 @Serializable
 data object SettingsKey : NavKey

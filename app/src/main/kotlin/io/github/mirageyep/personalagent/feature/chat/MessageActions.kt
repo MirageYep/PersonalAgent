@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +30,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
+import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
@@ -79,23 +80,16 @@ internal fun MessageMenu(
     onDismiss: () -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    ActionMenu(expanded, onDismiss) {
         actions.forEach { action ->
-            val tint =
-                if (action == MessageAction.DELETE) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-            DropdownMenuItem(
-                text = { Text(stringResource(action.labelRes()), color = tint) },
-                leadingIcon = {
-                    Icon(painterResource(action.iconRes()), contentDescription = null, tint = tint)
-                },
+            ActionItem(
+                label = stringResource(action.labelRes()),
                 onClick = {
                     onDismiss()
                     onAction(action)
-                }
+                },
+                icon = action.iconRes(),
+                destructive = action == MessageAction.DELETE
             )
         }
     }
@@ -114,7 +108,7 @@ internal fun ReplyActions(
     var menu by remember { mutableStateOf(false) }
     val actions = message.availableActions(generating, canRemember)
     // Lines the first icon up with the text; its touch target reaches into the margin.
-    Row(Modifier.offset(x = (-15).dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.offset(x = (-15).dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         VariantSwitcher(message.variants, enabled = !generating, onVariant = onVariant)
         if (quickActions) {
             listOf(MessageAction.COPY, MessageAction.REGENERATE).filter { it in actions }.forEach {
@@ -193,22 +187,16 @@ internal fun MessageDetailsContent(message: ChatMessageUi, modifier: Modifier = 
             add(R.string.details_duration to d.durationMs?.let { seconds(it) })
             add(R.string.details_stop to message.stopReason?.let { stringResource(it.labelRes()) })
         }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(horizontal = Spacing.screenMedium)
-            .padding(bottom = Spacing.xxl)
-    ) {
-        Text(
-            stringResource(R.string.message_details),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(bottom = Spacing.m)
-        )
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl)) {
+        SheetTitle(stringResource(R.string.message_details))
         rows.forEach { (label, value) ->
             if (value != null) {
-                Row(Modifier.fillMaxWidth().padding(vertical = Spacing.s).semantics(mergeDescendants = true) {}) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.l, vertical = Spacing.s)
+                        .semantics(mergeDescendants = true) {}
+                ) {
                     Text(
                         stringResource(label),
                         style = MaterialTheme.typography.bodyMedium,

@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -44,10 +42,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
-import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
+import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import kotlinx.coroutines.launch
@@ -55,6 +57,8 @@ import kotlinx.coroutines.launch
 data class MemoryUiState(
     val loading: Boolean = false,
     val learning: Boolean = true,
+    /** New memories wait for a review. */
+    val asks: Boolean = false,
     /** "Alex · he/him · Berlin", or null when nothing is filled in. */
     val aboutYou: String? = null,
     val review: List<MemoryUi> = emptyList(),
@@ -100,6 +104,7 @@ fun MemoryRoute(
             MemoryUiState(
                 loading = data.loading,
                 learning = data.learning,
+                asks = data.asks,
                 aboutYou =
                     listOf(p.preferredName, p.pronouns, p.occupation, p.location)
                         .filterNot { it.isNullOrBlank() }.joinToString(" · ").ifEmpty { null },
@@ -157,15 +162,9 @@ fun MemoryScreen(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            PaTopBar(
+            TabTopBar(
                 title = stringResource(R.string.nav_memory),
                 actions = {
-                    IconButton(onClick = actions.onOpenSettings) {
-                        Icon(
-                            painterResource(R.drawable.ic_tune),
-                            contentDescription = stringResource(R.string.memory_settings_title)
-                        )
-                    }
                     IconButton(onClick = { adding = true }) {
                         Icon(painterResource(R.drawable.ic_add), stringResource(R.string.memory_add))
                     }
@@ -182,20 +181,32 @@ fun MemoryScreen(
         ) {
             if (!state.learning) item(key = "paused") { PausedBanner(actions.onResume, row) }
             item(key = "about") {
-                ListRow(
-                    title = stringResource(R.string.profile_title),
-                    supporting = state.aboutYou ?: stringResource(R.string.profile_empty),
-                    leadingIcon = R.drawable.ic_person,
-                    trailing = {
-                        Icon(
-                            painterResource(R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    onClick = actions.onOpenProfile,
-                    modifier = row
-                )
+                RowGroup(row.padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)) {
+                    ListRow(
+                        title = stringResource(R.string.profile_title),
+                        supporting = state.aboutYou ?: stringResource(R.string.profile_empty),
+                        leadingIcon = R.drawable.ic_person,
+                        trailing = { Chevron() },
+                        onClick = actions.onOpenProfile
+                    )
+                    ListRow(
+                        title = stringResource(R.string.memory_settings_title),
+                        supporting =
+                            stringResource(
+                                when {
+                                    !state.learning -> R.string.settings_memory_summary
+
+                                    // the banner says the rest
+                                    state.asks -> R.string.memory_status_asking
+
+                                    else -> R.string.memory_status_learning
+                                }
+                            ),
+                        leadingIcon = R.drawable.ic_tune,
+                        trailing = { Chevron() },
+                        onClick = actions.onOpenSettings
+                    )
+                }
             }
             if (state.review.isNotEmpty()) {
                 item(key = "review-header") { Header(stringResource(R.string.memory_review), row) }
@@ -300,51 +311,35 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
 private fun Filters(state: MemoryUiState, onFilter: (MemoryFilter) -> Unit, modifier: Modifier) {
     val f = state.filter
     Column(modifier) {
-        OutlinedTextField(
-            value = f.query,
-            onValueChange = { onFilter(f.copy(query = it)) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
-            placeholder = { Text(stringResource(R.string.memory_search)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-            trailingIcon =
-                if (f.query.isEmpty()) {
-                    null
-                } else {
-                    {
-                        IconButton(onClick = { onFilter(f.copy(query = "")) }) {
-                            Icon(
-                                painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.threads_search_clear)
-                            )
-                        }
-                    }
-                },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)
+        SearchField(
+            f.query,
+            { onFilter(f.copy(query = it)) },
+            stringResource(R.string.memory_search),
+            Modifier.padding(horizontal = Spacing.screenCompact).padding(top = Spacing.m)
         )
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.screenCompact),
             horizontalArrangement = Arrangement.spacedBy(Spacing.s)
         ) {
-            FilterChip(
+            ChoiceChip(
+                label = stringResource(R.string.memory_filter_all),
                 selected = f.type == null && !f.archived,
-                onClick = { onFilter(f.copy(type = null, archived = false)) },
-                label = { Text(stringResource(R.string.memory_filter_all)) }
+                onClick = { onFilter(f.copy(type = null, archived = false)) }
             )
             if (state.types.size > 1) {
                 state.types.forEach { type ->
-                    FilterChip(
+                    ChoiceChip(
+                        label = stringResource(type.labelRes()),
                         selected = f.type == type && !f.archived,
-                        onClick = { onFilter(f.copy(type = type, archived = false)) },
-                        label = { Text(stringResource(type.labelRes())) }
+                        onClick = { onFilter(f.copy(type = type, archived = false)) }
                     )
                 }
             }
             if (state.archivedCount > 0) {
-                FilterChip(
+                ChoiceChip(
+                    label = stringResource(R.string.threads_archived),
                     selected = f.archived,
-                    onClick = { onFilter(f.copy(type = null, archived = true)) },
-                    label = { Text(stringResource(R.string.threads_archived)) }
+                    onClick = { onFilter(f.copy(type = null, archived = true)) }
                 )
             }
         }

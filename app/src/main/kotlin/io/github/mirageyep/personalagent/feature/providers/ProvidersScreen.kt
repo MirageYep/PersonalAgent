@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,13 +26,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -61,12 +58,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.InlineButton
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
-import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.writeText
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
@@ -177,7 +177,6 @@ fun ProvidersRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProvidersScreen(
     state: ProvidersUiState,
@@ -233,6 +232,7 @@ fun ProvidersScreen(
                     end = Spacing.screenCompact,
                     bottom = Spacing.xxl
                 ),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Spacing.m),
                 modifier = Modifier.padding(padding).fillMaxSize()
             ) {
@@ -242,7 +242,8 @@ fun ProvidersScreen(
                             state.defaultModelName?.let { stringResource(R.string.providers_default_model, it) }
                                 ?: stringResource(R.string.providers_no_default),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
                     )
                 }
                 items(state.cards, key = { it.id }) { card ->
@@ -264,7 +265,10 @@ fun ProvidersScreen(
                     )
                 }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Row(
+                        Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s)
+                    ) {
                         OutlinedButton(onClick = onImportFile) {
                             Icon(
                                 painterResource(R.drawable.ic_download),
@@ -287,7 +291,7 @@ fun ProvidersScreen(
         }
     }
     if (adding) {
-        ModalBottomSheet(onDismissRequest = { adding = false }, sheetState = rememberFullSheetState()) {
+        CupcakeSheet(onDismiss = { adding = false }) {
             AddProviderContent(
                 presets = state.presets,
                 onPreset = {
@@ -343,7 +347,7 @@ fun ProviderCard(
     var menu by remember { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = modifier.fillMaxWidth().widthIn(max = Spacing.contentMaxWidth)
+        modifier = modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
     ) {
         Column(Modifier.padding(start = Spacing.l, end = Spacing.xs, top = Spacing.m, bottom = Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -384,65 +388,48 @@ fun ProviderCard(
                 card.lastTest?.let { TestResultPill(it, now) }
                     ?: StatusPill(Status.Neutral, stringResource(R.string.providers_not_tested))
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Spacing.xs)) {
-                TextButton(onClick = onTest, enabled = !card.testing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InlineButton(onClick = onTest, enabled = !card.testing) {
                     if (card.testing) {
                         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(Spacing.s))
                     }
                     Text(stringResource(R.string.providers_test))
                 }
-                TextButton(onClick = onModels) { Text(stringResource(R.string.providers_models)) }
-                TextButton(onClick = onUse, enabled = !card.active) { Text(stringResource(R.string.providers_use)) }
+                InlineButton(onClick = onModels) { Text(stringResource(R.string.providers_models)) }
+                // The active card already says so.
+                if (!card.active) InlineButton(onClick = onUse) { Text(stringResource(R.string.providers_use)) }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { menu = true }) {
-                    Icon(
-                        painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.providers_more, card.name)
-                    )
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    MenuItem(R.string.action_edit, R.drawable.ic_edit) {
-                        menu = false
-                        onEdit()
+                // The menu opens at its button.
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(
+                            painterResource(R.drawable.ic_more_vert),
+                            contentDescription = stringResource(R.string.providers_more, card.name)
+                        )
                     }
-                    MenuItem(R.string.providers_duplicate, R.drawable.ic_content_copy) {
-                        menu = false
-                        onDuplicate()
-                    }
-                    MenuItem(R.string.providers_export, R.drawable.ic_upload) {
-                        menu = false
-                        onExport()
-                    }
-                    if (canMoveUp) {
-                        MenuItem(R.string.action_move_up, R.drawable.ic_arrow_upward) {
-                            menu = false
-                            onMove(true)
-                        }
-                    }
-                    if (canMoveDown) {
-                        MenuItem(R.string.action_move_down, R.drawable.ic_arrow_downward) {
-                            menu = false
-                            onMove(false)
-                        }
-                    }
-                    MenuItem(R.string.action_delete, R.drawable.ic_delete) {
-                        menu = false
-                        onDelete()
+                    ActionMenu(menu, { menu = false }) {
+                        @Composable
+                        fun item(label: Int, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+                            label = stringResource(label),
+                            onClick = {
+                                menu = false
+                                onClick()
+                            },
+                            icon = icon,
+                            destructive = destructive
+                        )
+                        item(R.string.action_edit, R.drawable.ic_edit, onClick = onEdit)
+                        item(R.string.providers_duplicate, R.drawable.ic_content_copy, onClick = onDuplicate)
+                        item(R.string.providers_export, R.drawable.ic_upload, onClick = onExport)
+                        if (canMoveUp) item(R.string.action_move_up, R.drawable.ic_arrow_upward) { onMove(true) }
+                        if (canMoveDown) item(R.string.action_move_down, R.drawable.ic_arrow_downward) { onMove(false) }
+                        item(R.string.action_delete, R.drawable.ic_delete, destructive = true, onClick = onDelete)
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun MenuItem(label: Int, icon: Int, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(stringResource(label)) },
-        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
-        onClick = onClick
-    )
 }
 
 @Composable

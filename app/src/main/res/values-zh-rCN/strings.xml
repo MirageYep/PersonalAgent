@@ -3,6 +3,7 @@
     <!-- Common actions -->
     <string name="action_back">返回</string>
     <string name="action_cancel">取消</string>
+    <string name="choice_search">搜索</string>
 
     <!-- Navigation -->
     <string name="nav_today">今天</string>
@@ -326,7 +327,7 @@
     <!-- Threads -->
     <string name="action_undo">撤销</string>
     <string name="threads_search">搜索对话和消息</string>
-    <string name="threads_search_clear">清除搜索</string>
+    <string name="search_clear">清除搜索</string>
     <string name="threads_search_empty">没有结果</string>
     <string name="threads_search_empty_body">没有对话或消息包含“%1$s”。</string>
     <string name="threads_messages">消息</string>
@@ -394,7 +395,7 @@
     <string name="image_remove">移除图片 %1$d</string>
     <string name="image_open">打开</string>
     <string name="image_failed">有一张图片无法读取。</string>
-    <string name="image_no_vision">%1$s 无法识别图片。请切换到支持图片的模型。</string>
+    <string name="image_no_vision">%1$s 标记为仅支持文字。请切换模型，或在“模型与服务商”中开启它的“视觉”。</string>
 
     <!-- Memory -->
     <string name="memory_add">添加记忆</string>
@@ -447,6 +448,8 @@
 
     <!-- Memory settings -->
     <string name="memory_settings_title">记忆设置</string>
+    <string name="memory_status_learning">从对话中学习</string>
+    <string name="memory_status_asking">从对话中学习，记住前先询问</string>
     <string name="memory_learning">从对话中学习</string>
     <string name="memory_learning_summary">对话安静下来后，你的消息会发送给辅助模型，以找出值得记住的内容。密码、卡号和密钥会先被移除。关闭后，已有的记忆仍会使用。</string>
     <string name="memory_ask">记住前先询问</string>
@@ -526,7 +529,8 @@
     <string name="settings_memory_summary">学习、确认、导出、忘记一切</string>
     <string name="helper_title">辅助模型</string>
     <string name="helper_automatic">自动</string>
-    <string name="helper_summary">为对话命名并找出要记住的内容。“自动”使用对话所用的服务商；在此选择的模型会收到所有对话的文字。</string>
+    <string name="helper_automatic_summary">使用各对话所用服务商的小模型</string>
+    <string name="helper_summary">为对话命名并找出要记住的内容。在此选择的模型会收到所有对话的文字。</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">新对话</string>

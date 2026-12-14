@@ -19,9 +19,9 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
     val currentTab: NavKey
         get() = backStack.lastOrNull { it in TopLevelKeys } ?: TodayKey
 
-    /** True when the current screen is a tab root, which is when the navigation bar is shown. */
-    val isAtTopLevel: Boolean
-        get() = backStack.last() in TopLevelKeys
+    /** What is shown, bottom to top: the tabs, which change among themselves, and everything pushed over them. */
+    val screens: List<NavKey>
+        get() = listOf(TabsKey) + backStack.filter { it !in TopLevelKeys }
 
     fun selectTab(tab: NavKey) {
         require(tab in TopLevelKeys) { "$tab is not a top-level destination" }

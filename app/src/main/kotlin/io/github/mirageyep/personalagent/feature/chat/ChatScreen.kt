@@ -31,17 +31,15 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,12 +74,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
+import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
-import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
@@ -132,7 +132,6 @@ class ChatActions(
     val onOpenMemory: () -> Unit = {}
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatRoute(
     conversationId: String,
@@ -236,13 +235,13 @@ fun ChatRoute(
             )
     )
     if (choosingPersona) {
-        ModalBottomSheet(onDismissRequest = { choosingPersona = false }, sheetState = rememberFullSheetState()) {
+        CupcakeSheet(onDismiss = { choosingPersona = false }) { close ->
             PersonaPickerContent(
                 personas = state.personas,
                 selectedId = state.persona?.id,
                 onSelect = {
                     viewModel.setPersona(it)
-                    choosingPersona = false
+                    close()
                 },
                 onManage = {
                     choosingPersona = false
@@ -252,10 +251,10 @@ fun ChatRoute(
         }
     }
     if (switching) {
-        ModalBottomSheet(onDismissRequest = { switching = false }, sheetState = rememberFullSheetState()) {
+        CupcakeSheet(onDismiss = { switching = false }) { close ->
             ModelSwitcherRoute(
                 conversationId = conversationId,
-                onDone = { switching = false },
+                onDone = close,
                 onManageProviders = {
                     switching = false
                     onOpenProviders()
@@ -266,7 +265,6 @@ fun ChatRoute(
 }
 
 /** One conversation: messages as a page of text, with the composer below. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     state: ChatUiState,
@@ -284,6 +282,7 @@ fun ChatScreen(
     var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
+    val switchModel = stringResource(R.string.model_chip_action)
 
     // What was being written before "Edit" took over the field.
     var parked by rememberSaveable { mutableStateOf("") }
@@ -308,7 +307,8 @@ fun ChatScreen(
                     actions = { ThreadMenu(state, actions) }
                 )
                 Row(
-                    Modifier.padding(horizontal = Spacing.screenCompact),
+                    // Lower than a touch target, which still reaches over the edges of this row.
+                    Modifier.padding(horizontal = Spacing.screenCompact).height(40.dp),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -362,7 +362,14 @@ fun ChatScreen(
                                 if (state.vision || state.modelName == null) {
                                     actions.onPickImages()
                                 } else {
-                                    scope.launch { snackbar.showSnackbar(noVision) }
+                                    scope.launch {
+                                        val result = snackbar.showSnackbar(
+                                            noVision,
+                                            switchModel,
+                                            duration = SnackbarDuration.Long
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) actions.onModelClick()
+                                    }
                                 }
                             }
                         },
@@ -381,7 +388,8 @@ fun ChatScreen(
                         Modifier
                             .widthIn(max = Spacing.contentMaxWidth)
                             .fillMaxWidth()
-                            .padding(horizontal = Spacing.m, vertical = Spacing.s)
+                            .padding(horizontal = Spacing.m)
+                            .padding(top = Spacing.xs, bottom = Spacing.s)
                 )
             }
         }
@@ -417,9 +425,7 @@ fun ChatScreen(
 
     viewing?.let { ImageViewer(it) { viewing = null } }
     details?.let { message ->
-        ModalBottomSheet(onDismissRequest = { details = null }, sheetState = rememberFullSheetState()) {
-            MessageDetailsContent(message)
-        }
+        CupcakeSheet(onDismiss = { details = null }) { MessageDetailsContent(message) }
     }
     remembering?.let { message ->
         MemoryEditorSheet(
@@ -430,7 +436,7 @@ fun ChatScreen(
         )
     }
     usedMemories?.let { memories ->
-        ModalBottomSheet(onDismissRequest = { usedMemories = null }, sheetState = rememberFullSheetState()) {
+        CupcakeSheet(onDismiss = { usedMemories = null }) {
             UsedMemoriesContent(
                 memories,
                 onOpenMemory = {
@@ -484,13 +490,14 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
     var deleting by rememberSaveable { mutableStateOf(false) }
 
     @Composable
-    fun item(label: Int, icon: Int, onClick: () -> Unit) = DropdownMenuItem(
-        text = { Text(stringResource(label)) },
-        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+    fun item(label: Int, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+        label = stringResource(label),
         onClick = {
             open = false
             onClick()
-        }
+        },
+        icon = icon,
+        destructive = destructive
     )
     Box {
         IconButton(onClick = { open = true }) {
@@ -499,7 +506,7 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
                 contentDescription = stringResource(R.string.thread_options)
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ActionMenu(open, { open = false }) {
             item(R.string.thread_rename, R.drawable.ic_edit) { renaming = true }
             if (state.pinned) {
                 item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
@@ -511,7 +518,7 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
                 R.drawable.ic_visibility_off
             ) { actions.onIncognito(!state.incognito) }
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
-            item(R.string.action_delete, R.drawable.ic_delete) { deleting = true }
+            item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
         }
     }
     if (renaming) RenameThreadDialog(state.title, actions.onRename) { renaming = false }

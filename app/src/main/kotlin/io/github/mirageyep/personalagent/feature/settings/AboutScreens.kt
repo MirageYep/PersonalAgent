@@ -3,7 +3,6 @@ package io.github.mirageyep.personalagent.feature.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,8 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,14 +51,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         topBar = { PaTopBar(title = stringResource(R.string.privacy_title), onBack = onBack) }
     ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.screenCompact)
-                .padding(bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
+        PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             PrivacySections.forEach { (title, body) ->
                 Text(
                     stringResource(title),
@@ -130,7 +124,14 @@ fun LicensesScreen(
                         modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)
                     )
                 }
-                items(entries) { e -> ListRow(title = e.name, supporting = e.license, onClick = { onOpen(e) }) }
+                items(entries) { e ->
+                    ListRow(
+                        title = e.name,
+                        supporting = e.license,
+                        trailing = { Chevron() },
+                        onClick = { onOpen(e) }
+                    )
+                }
             }
         }
     }

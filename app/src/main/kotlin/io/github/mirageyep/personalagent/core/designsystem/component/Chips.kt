@@ -53,7 +53,6 @@ fun PersonaChip(personaName: String, onClick: () -> Unit, modifier: Modifier = M
     val actionLabel = stringResource(R.string.persona_chip_action)
     PillChip(
         label = personaName,
-        leadingIcon = R.drawable.ic_person,
         trailingIcon = R.drawable.ic_expand_more,
         onClick = onClick,
         modifier =
@@ -68,14 +67,34 @@ fun PersonaChip(personaName: String, onClick: () -> Unit, modifier: Modifier = M
     )
 }
 
-/** Turns incognito on or off for the next thread. The label says "on" so color is not the only signal. */
+/**
+ * Turns incognito on or off for the next thread. Only an icon, so it fits next to the model and the persona; the screen
+ * says in words that it is on.
+ */
 @Composable
 fun IncognitoChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     FilterChip(
         selected = on,
         onClick = { onChange(!on) },
-        label = { Text(stringResource(if (on) R.string.incognito_on else R.string.incognito)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_visibility_off), null, Modifier.size(18.dp)) },
+        label = {
+            Icon(
+                painterResource(R.drawable.ic_visibility_off),
+                contentDescription = stringResource(R.string.incognito),
+                modifier = Modifier.size(18.dp)
+            )
+        },
+        shape = PillShape,
+        modifier = modifier
+    )
+}
+
+/** One of a few options that stay visible: a filter, a kind, an effort. */
+@Composable
+fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         shape = PillShape,
         modifier = modifier
     )
@@ -86,7 +105,6 @@ private fun PillChip(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    @DrawableRes leadingIcon: Int? = null,
     @DrawableRes trailingIcon: Int? = null,
     emphasized: Boolean = false
 ) {
@@ -95,14 +113,12 @@ private fun PillChip(
         onClick = onClick,
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = modifier,
-        leadingIcon = leadingIcon?.let { { Icon(painterResource(it), null, Modifier.size(18.dp)) } },
         trailingIcon = trailingIcon?.let { { Icon(painterResource(it), null, Modifier.size(18.dp)) } },
         shape = PillShape,
         colors =
             AssistChipDefaults.assistChipColors(
                 containerColor = if (emphasized) colors.primaryContainer else colors.surfaceContainerLow,
                 labelColor = if (emphasized) colors.onPrimaryContainer else colors.onSurface,
-                leadingIconContentColor = colors.onSurfaceVariant,
                 trailingIconContentColor = if (emphasized) colors.onPrimaryContainer else colors.onSurfaceVariant
             ),
         border = BorderStroke(1.dp, if (emphasized) colors.primaryContainer else colors.outlineVariant)

@@ -51,13 +51,16 @@ val CupcakeTypography =
         titleLarge = style(InterFamily, 20, 28, 600),
         titleMedium = style(InterFamily, 16, 24, 600, 0.1),
         titleSmall = style(InterFamily, 14, 20, 600, 0.1),
-        bodyLarge = style(InterFamily, 16, 26, 400),
+        bodyLarge = style(InterFamily, 16, 24, 400),
         bodyMedium = style(InterFamily, 14, 20, 400, 0.1),
         bodySmall = style(InterFamily, 12, 16, 400, 0.2),
         labelLarge = style(InterFamily, 14, 20, 500, 0.1),
         labelMedium = style(InterFamily, 12, 16, 500, 0.4),
         labelSmall = style(InterFamily, 11, 16, 500, 0.5)
     )
+
+/** Chat messages: like bodyLarge, with more room between the lines of longer texts. */
+val MessageTextStyle = style(InterFamily, 16, 26, 400)
 
 /** Code blocks and inline code. */
 val CodeTextStyle = style(JetBrainsMonoFamily, 14, 20, 400)

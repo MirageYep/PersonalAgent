@@ -89,7 +89,7 @@ class MemoryFlowUiTest {
         rule.onNodeWithContentDescription("Back").performClick()
         await(hasText("Remembered 1 thing today"))
         // Incognito first: nothing is sent along.
-        rule.onNodeWithText("Incognito").performClick()
+        rule.onNodeWithContentDescription("Incognito").performClick()
         await(hasText("Incognito on"))
         send("Half marathon tips?")
         await(hasContentDescription("Incognito on"))
@@ -97,7 +97,7 @@ class MemoryFlowUiTest {
         assertThat(gateway.streamed.last().second.system).doesNotContain("half marathon")
 
         rule.onNodeWithContentDescription("Back").performClick()
-        await(hasText("Incognito"))
+        await(hasContentDescription("Incognito"))
         send("What should I eat?")
         await(hasText("Used 1 memory"))
         assertThat(gateway.streamed.last().second.system).contains("- User trains for a half marathon [goal, ")
