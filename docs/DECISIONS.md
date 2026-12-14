@@ -251,7 +251,7 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - **Shared images** are taken only from `content://` addresses. A shared file path could name the app's own files.
 - **Not done from PLAN §2.8:** "density" (the font size setting and Android's display size cover it) and "clear
   attachments cache" (unused files are already removed at every start). The default persona is set under Personas.
-- **`v0.1.0` is not tagged yet.** The tag belongs on `main`, and the phase branches are not merged.
+- **`v0.1.0`** is tagged on `main`, after the phase branches were merged in one pull request. No APK is published with it.
 - **Emulator check** (`api36`, minified release build, fake server): a fresh install reached the first streamed reply in
   83 seconds, driven by a script. Also: sharing from Photos, launcher shortcut intents, export with an image, delete
   everything, restore, keyboard shortcuts, hidden screen, dark theme, text size, licenses, and learning in the

@@ -4,8 +4,8 @@ A calm, private personal AI agent for Android. Bring your own models: connect An
 OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatible endpoint, and switch
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
-> **Status:** 0.1.0 is feature-complete (Phase 8 of the [project plan](docs/PLAN.md)) but not released yet. Chat,
-> threads, images, memory, personas and backups work; tools are not built yet.
+> **Status:** 0.1.0, the first version (Phases 0–8 of the [project plan](docs/PLAN.md)). Chat, threads, images, memory,
+> personas and backups work; tools are not built yet. There is no ready-made APK: build it yourself, see below.
 
 <p>
   <img src="docs/screenshots/today.png" width="19%" alt="Today: greeting, composer, model chip, recent threads">
