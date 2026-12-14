@@ -1,0 +1,27 @@
+# Gradle / build
+.gradle/
+build/
+**/build/
+.kotlin/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Local machine
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.hprof
+
+# Outputs and signing (never commit)
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env*
+
+# Dev tools
+/tools/fake-llm-server/__pycache__/

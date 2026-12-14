@@ -1,0 +1,59 @@
+package io.github.mirageyep.personalagent
+
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.File
+import org.junit.Test
+
+/**
+ * Enforces the package layering from docs/PLAN.md Section 3.2 in the single :app module:
+ * - domain/ is pure Kotlin: no Android, AndroidX, data, feature or di imports.
+ * - feature/ never reaches into data/ directly (it goes through domain/).
+ * - core/ never depends on feature/.
+ */
+class ArchitectureTest {
+    private val root = File("src/main/kotlin/io/github/mirageyep/personalagent")
+    private val base = "io.github.mirageyep.personalagent"
+
+    private fun importsIn(layer: String): Map<File, List<String>> {
+        val dir = File(root, layer)
+        if (!dir.exists()) return emptyMap()
+        return dir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .associateWith { file ->
+                file.readLines().map {
+                    it.trim()
+                }.filter { it.startsWith("import ") }.map { it.removePrefix("import ").trim() }
+            }
+    }
+
+    private fun assertNoImports(layer: String, forbiddenPrefixes: List<String>) {
+        val violations =
+            importsIn(layer).flatMap { (file, imports) ->
+                imports.filter { imp -> forbiddenPrefixes.any { imp.startsWith(it) } }.map { "${file.name}: $it" }
+            }
+        assertWithMessage("Forbidden imports in $layer/").that(violations).isEmpty()
+    }
+
+    @Test
+    fun `source root exists`() {
+        assertWithMessage("run from the app module directory").that(root.isDirectory).isTrue()
+    }
+
+    @Test
+    fun `domain is free of android and outer layers`() {
+        assertNoImports(
+            "domain",
+            listOf("android.", "androidx.", "$base.data.", "$base.feature.", "$base.di.", "$base.core.ui.")
+        )
+    }
+
+    @Test
+    fun `features do not use the data layer directly`() {
+        assertNoImports("feature", listOf("$base.data."))
+    }
+
+    @Test
+    fun `core does not depend on features`() {
+        assertNoImports("core", listOf("$base.feature."))
+    }
+}

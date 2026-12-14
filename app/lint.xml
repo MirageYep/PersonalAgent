@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Versions are pinned deliberately (Kotlin 2.4.x for Hilt/Dagger metadata, Coil 3.6.x for stdlib 2.4).
+         Upgrades are decided in docs/DECISIONS.md, not by lint. -->
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+</lint>
