@@ -28,10 +28,15 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - UI: use `CupcakeTheme` tokens (`MaterialTheme.colorScheme/typography/shapes`, `Spacing`, `Durations`), components in
   `core/designsystem/component`, icons as `res/drawable/ic_<name>.xml` (Material Symbols Rounded, tint stripped).
   Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
+- Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
+  `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
+- Tabs live in `TabHost`, which owns the navigation bar and the Settings button. Their pages use `TabTopBar`, and their
+  goldens are recorded inside `TabHost`. Transitions are in `theme/Slides.kt`.
 - Respect `LocalReduceMotion` for any looping animation.
 - Persistence: Room schema JSON in `app/schemas` is committed; once a version ships, every entity change needs a
-  migration and a test. `LIKE` queries use raw strings with `ESCAPE '\'` and `likeContains()`. Secrets only via
-  `SecretStore` (never Room, logs or exports). Robolectric data tests use `@Config(application = Application::class)`.
+  migration (`data/db/Migrations.kt`) and a test (`MigrationTest` builds old databases from those files). `LIKE`
+  queries use raw strings with `ESCAPE '\'` and `likeContains()`. Secrets only via `SecretStore` (never Room, logs or
+  exports). Robolectric data tests use `@Config(application = Application::class)`.
 - LLM: adapters in `data/llm/<format>/` build bodies with pure `buildBody()` functions covered by JSON goldens in
   `app/src/test/resources/llm/golden/` (a missing golden is written and the test fails, so review it). Stream
   fixtures are hand-written from the docs. Respect the replay rule (`ProviderReplay.matches`).
