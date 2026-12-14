@@ -50,7 +50,6 @@ class SettingsTest {
                 }
             }
         }
-        rule.onNodeWithText("Theme").performClick()
         rule.onNodeWithText("Dark").performClick()
         assertThat(settings.themeMode).isEqualTo(ThemeMode.DARK)
         rule.onNodeWithText("Wallpaper colors").performClick()

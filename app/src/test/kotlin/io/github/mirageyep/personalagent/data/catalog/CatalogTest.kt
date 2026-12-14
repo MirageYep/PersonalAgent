@@ -70,6 +70,18 @@ class CatalogTest {
     }
 
     @Test
+    fun `deepseek flash reads images and v4 pro does not`() {
+        val suggested =
+            presets.presets.single { it.id == "deepseek" }.suggestedModels.associate {
+                it.modelId to it.capabilities.vision
+            }
+        val known =
+            models.models.filter { it.presetId == "deepseek" }.associate { it.modelId to it.capabilities.vision }
+        assertThat(suggested).containsExactly("deepseek-flash", true, "deepseek-v4-pro", false)
+        assertThat(known).isEqualTo(suggested)
+    }
+
+    @Test
     fun `assets contain no key-shaped strings`() {
         assertThat(presetsText).doesNotContainMatch("sk-(ant|proj|or)-|AIza")
     }

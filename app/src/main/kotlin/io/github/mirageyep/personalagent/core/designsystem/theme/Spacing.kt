@@ -21,6 +21,9 @@ object Spacing {
     /** Reading content never grows wider than this. */
     val contentMaxWidth = 720.dp
 
-    /** Minimum touch target. */
+    /** Minimum touch target, and the height of single-line input such as the composer and search. */
     val minTouchTarget = 48.dp
+
+    /** Height of the top bar on every screen. */
+    val topBarHeight = 56.dp
 }

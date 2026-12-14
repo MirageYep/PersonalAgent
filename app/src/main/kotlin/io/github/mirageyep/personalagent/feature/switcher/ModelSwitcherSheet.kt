@@ -1,25 +1,14 @@
 package io.github.mirageyep.personalagent.feature.switcher
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,19 +19,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.OptionRow
+import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
+import io.github.mirageyep.personalagent.core.designsystem.component.SegmentedChoice
+import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.feature.providers.CapabilityTags
@@ -103,33 +90,26 @@ fun ModelSwitcherContent(
     }
     LazyColumn(
         modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xxl)
+        contentPadding = PaddingValues(bottom = Spacing.xxl)
     ) {
         item {
-            Text(
-                stringResource(R.string.switcher_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = Spacing.l)
-            )
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                placeholder = { Text(stringResource(R.string.switcher_search)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
+            SheetTitle(stringResource(R.string.switcher_title))
+            SearchField(
+                query,
+                { query = it },
+                stringResource(R.string.switcher_search),
+                Modifier.padding(horizontal = Spacing.l)
             )
             if (state.thread != null) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-                    SegmentedButton(applyToThread, { threadTab = true }, SegmentedButtonDefaults.itemShape(0, 2)) {
-                        Text(stringResource(R.string.switcher_apply_thread))
-                    }
-                    SegmentedButton(!applyToThread, {
-                        threadTab = false
-                    }, SegmentedButtonDefaults.itemShape(1, 2)) {
-                        Text(stringResource(R.string.switcher_apply_default))
-                    }
-                }
+                SegmentedChoice(
+                    listOf(
+                        true to stringResource(R.string.switcher_apply_thread),
+                        false to stringResource(R.string.switcher_apply_default)
+                    ),
+                    selected = applyToThread,
+                    onSelect = { threadTab = it },
+                    modifier = Modifier.padding(horizontal = Spacing.l).padding(top = Spacing.s)
+                )
             }
             if (choice.efforts.isNotEmpty()) {
                 SectionHeader(stringResource(R.string.switcher_effort), Modifier.padding(horizontal = Spacing.l))
@@ -137,13 +117,17 @@ fun ModelSwitcherContent(
                     Modifier.padding(horizontal = Spacing.l),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                 ) {
-                    FilterChip(selected = choice.effort == null, onClick = {
-                        onEffort(null, applyToThread)
-                    }, label = { Text(stringResource(R.string.effort_default)) })
+                    ChoiceChip(
+                        stringResource(R.string.effort_default),
+                        selected = choice.effort == null,
+                        onClick = { onEffort(null, applyToThread) }
+                    )
                     choice.efforts.forEach { e ->
-                        FilterChip(selected = choice.effort == e, onClick = {
-                            onEffort(e, applyToThread)
-                        }, label = { Text(stringResource(e.labelRes())) })
+                        ChoiceChip(
+                            stringResource(e.labelRes()),
+                            selected = choice.effort == e,
+                            onClick = { onEffort(e, applyToThread) }
+                        )
                     }
                 }
             }
@@ -157,9 +141,11 @@ fun ModelSwitcherContent(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                 ) {
                     favorites.forEach { m ->
-                        FilterChip(selected = m.ref == choice.ref, onClick = {
-                            onSelect(m.ref, applyToThread)
-                        }, label = { Text(m.name) })
+                        ChoiceChip(
+                            m.name,
+                            selected = m.ref == choice.ref,
+                            onClick = { onSelect(m.ref, applyToThread) }
+                        )
                     }
                 }
             }
@@ -185,7 +171,7 @@ fun ModelSwitcherContent(
                 item(key = "more:" + g.providerId) {
                     TextButton(onClick = {
                         expanded.value += g.providerId
-                    }, modifier = Modifier.padding(horizontal = Spacing.s)) {
+                    }, modifier = Modifier.padding(horizontal = Spacing.xs)) {
                         Text(stringResource(R.string.switcher_show_all, models.size))
                     }
                 }
@@ -194,7 +180,7 @@ fun ModelSwitcherContent(
         item {
             TextButton(
                 onClick = onManageProviders,
-                modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.s)
+                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s)
             ) {
                 Text(stringResource(R.string.switcher_manage))
             }
@@ -203,36 +189,13 @@ fun ModelSwitcherContent(
 }
 
 @Composable
-private fun ModelOption(m: SwitcherModel, active: Boolean, showProvider: Boolean, onClick: () -> Unit) {
-    ListItem(
-        colors = ListItemDefaults.colors(
-            containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-        ),
-        supportingContent = modelMeta(m.contextWindow, m.pricing).takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-        trailingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s)
-            ) {
-                CapabilityTags(m.capabilities)
-                if (active) {
-                    Icon(
-                        painterResource(R.drawable.ic_check),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        },
-        modifier = Modifier.semantics { selected = active }.clickable(role = Role.RadioButton, onClick = onClick)
-    ) {
-        Text(
-            if (showProvider) stringResource(R.string.switcher_model_with_provider, m.name, m.providerName) else m.name,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
+private fun ModelOption(m: SwitcherModel, active: Boolean, showProvider: Boolean, onClick: () -> Unit) = OptionRow(
+    title = if (showProvider) stringResource(R.string.switcher_model_with_provider, m.name, m.providerName) else m.name,
+    selected = active,
+    onClick = onClick,
+    supporting = modelMeta(m.contextWindow, m.pricing),
+    trailing = { CapabilityTags(m.capabilities) }
+)
 
 fun ReasoningEffort.labelRes(): Int = when (this) {
     ReasoningEffort.NONE -> R.string.effort_none

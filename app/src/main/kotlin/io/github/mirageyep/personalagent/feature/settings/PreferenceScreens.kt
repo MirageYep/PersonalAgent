@@ -1,11 +1,10 @@
 package io.github.mirageyep.personalagent.feature.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -24,13 +23,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Choice
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.SegmentedChoice
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
+import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
-import io.github.mirageyep.personalagent.feature.personas.ChoiceRow
 import io.github.mirageyep.personalagent.feature.switcher.labelRes
 import kotlin.math.roundToInt
 
@@ -49,21 +53,27 @@ fun AppearanceScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -> 
         modifier = modifier,
         topBar = { PaTopBar(title = stringResource(R.string.appearance_title), onBack = onBack) }
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-            ChoiceRow(
-                title = stringResource(R.string.appearance_theme),
-                value = stringResource(settings.themeMode.labelRes()),
-                leadingIcon = R.drawable.ic_palette,
-                options = ThemeMode.entries.map { it to stringResource(it.labelRes()) },
-                onSelect = { mode -> onEdit { it.copy(themeMode = mode) } }
-            )
-            SwitchRow(
-                title = stringResource(R.string.appearance_wallpaper),
-                supporting = stringResource(R.string.appearance_wallpaper_summary),
-                checked = settings.dynamicColor,
-                onChange = { on -> onEdit { it.copy(dynamicColor = on) } }
-            )
-            TextSizeRow(settings.textScale) { scale -> onEdit { it.copy(textScale = scale) } }
+        PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            RowGroup {
+                Column(
+                    Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s)
+                ) {
+                    Text(stringResource(R.string.appearance_theme), style = MaterialTheme.typography.bodyLarge)
+                    SegmentedChoice(
+                        ThemeMode.entries.map { it to stringResource(it.labelRes()) },
+                        selected = settings.themeMode,
+                        onSelect = { mode -> onEdit { it.copy(themeMode = mode) } }
+                    )
+                }
+                SwitchRow(
+                    title = stringResource(R.string.appearance_wallpaper),
+                    supporting = stringResource(R.string.appearance_wallpaper_summary),
+                    checked = settings.dynamicColor,
+                    onChange = { on -> onEdit { it.copy(dynamicColor = on) } }
+                )
+            }
+            RowGroup { TextSizeRow(settings.textScale) { scale -> onEdit { it.copy(textScale = scale) } } }
         }
     }
 }
@@ -77,7 +87,7 @@ private fun TextSizeRow(scale: Float, onChange: (Float) -> Unit) {
         }
     val label = stringResource(R.string.appearance_text_size)
     val percent = stringResource(R.string.appearance_text_size_value, slider.value.roundToInt())
-    Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+    Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Text(
             percent,
@@ -94,9 +104,9 @@ private fun TextSizeRow(scale: Float, onChange: (Float) -> Unit) {
                     stateDescription = percent
                 }
         )
-        val style = MaterialTheme.typography.bodyLarge
+        val style = MessageTextStyle
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.s).heightIn(min = 72.dp)
         ) {
@@ -133,35 +143,36 @@ fun ChatSettingsScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -
         modifier = modifier,
         topBar = { PaTopBar(title = stringResource(R.string.chat_settings_title), onBack = onBack) }
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-            SwitchRow(
-                title = stringResource(R.string.chat_settings_enter),
-                supporting = stringResource(R.string.chat_settings_enter_summary),
-                checked = settings.enterToSend,
-                onChange = { on -> onEdit { it.copy(enterToSend = on) } }
-            )
-            SwitchRow(
-                title = stringResource(R.string.chat_settings_thinking),
-                supporting = stringResource(R.string.chat_settings_thinking_summary),
-                checked = settings.showThinking,
-                onChange = { on -> onEdit { it.copy(showThinking = on) } }
-            )
-            SwitchRow(
-                title = stringResource(R.string.chat_settings_usage),
-                supporting = stringResource(R.string.chat_settings_usage_summary),
-                checked = settings.showUsage,
-                onChange = { on -> onEdit { it.copy(showUsage = on) } }
-            )
-            val automatic = stringResource(R.string.effort_default)
-            ChoiceRow(
-                title = stringResource(R.string.chat_settings_effort),
-                value = settings.defaultEffort?.let { stringResource(it.labelRes()) } ?: automatic,
-                supporting = stringResource(R.string.chat_settings_effort_summary),
-                options =
-                    listOf<Pair<ReasoningEffort?, String>>(null to automatic) +
-                        ReasoningEffort.entries.map { it to stringResource(it.labelRes()) },
-                onSelect = { effort -> onEdit { it.copy(defaultEffort = effort) } }
-            )
+        PageColumn(padding) {
+            RowGroup {
+                SwitchRow(
+                    title = stringResource(R.string.chat_settings_enter),
+                    supporting = stringResource(R.string.chat_settings_enter_summary),
+                    checked = settings.enterToSend,
+                    onChange = { on -> onEdit { it.copy(enterToSend = on) } }
+                )
+                SwitchRow(
+                    title = stringResource(R.string.chat_settings_thinking),
+                    supporting = stringResource(R.string.chat_settings_thinking_summary),
+                    checked = settings.showThinking,
+                    onChange = { on -> onEdit { it.copy(showThinking = on) } }
+                )
+                SwitchRow(
+                    title = stringResource(R.string.chat_settings_usage),
+                    supporting = stringResource(R.string.chat_settings_usage_summary),
+                    checked = settings.showUsage,
+                    onChange = { on -> onEdit { it.copy(showUsage = on) } }
+                )
+                ChoiceRow(
+                    title = stringResource(R.string.chat_settings_effort),
+                    choices =
+                        listOf(Choice(null, stringResource(R.string.effort_default))) +
+                            ReasoningEffort.entries.map { Choice(it, stringResource(it.labelRes())) },
+                    selected = settings.defaultEffort,
+                    onSelect = { effort -> onEdit { it.copy(defaultEffort = effort) } },
+                    about = stringResource(R.string.chat_settings_effort_summary)
+                )
+            }
         }
     }
 }

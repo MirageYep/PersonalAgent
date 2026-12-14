@@ -5,6 +5,7 @@
     <!-- Common actions -->
     <string name="action_back">Back</string>
     <string name="action_cancel">Cancel</string>
+    <string name="choice_search">Search</string>
 
     <!-- Navigation -->
     <string name="nav_today">Today</string>
@@ -59,7 +60,7 @@
 
     <!-- Settings: models -->
     <string name="settings_section_models">Models</string>
-    <string name="settings_providers_summary">Providers, API keys and the default model</string>
+    <string name="settings_providers_summary">Providers, API keys, default model</string>
 
     <!-- API formats and auth -->
     <string name="format_anthropic">Anthropic</string>
@@ -334,7 +335,7 @@
     <!-- Threads -->
     <string name="action_undo">Undo</string>
     <string name="threads_search">Search threads and messages</string>
-    <string name="threads_search_clear">Clear search</string>
+    <string name="search_clear">Clear search</string>
     <string name="threads_search_empty">Nothing found</string>
     <string name="threads_search_empty_body">No thread or message contains “%1$s”.</string>
     <string name="threads_messages">Messages</string>
@@ -402,7 +403,7 @@
     <string name="image_remove">Remove image %1$d</string>
     <string name="image_open">Open</string>
     <string name="image_failed">An image could not be read.</string>
-    <string name="image_no_vision">%1$s cannot read images. Switch to a model that can.</string>
+    <string name="image_no_vision">%1$s is listed as text only. Switch models, or turn on its Vision under Models &amp; providers.</string>
 
     <!-- Memory -->
     <string name="memory_add">Add a memory</string>
@@ -458,6 +459,8 @@
 
     <!-- Memory settings -->
     <string name="memory_settings_title">Memory settings</string>
+    <string name="memory_status_learning">Learns from chats</string>
+    <string name="memory_status_asking">Learns from chats, asks before remembering</string>
     <string name="memory_learning">Learn from chats</string>
     <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
     <string name="memory_ask">Ask before remembering</string>
@@ -534,10 +537,11 @@
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">You and your companion</string>
     <string name="settings_personas_summary">Tone, instructions and preferred model</string>
-    <string name="settings_memory_summary">Learning, review, export, forget everything</string>
+    <string name="settings_memory_summary">Learning, review, export, forgetting</string>
     <string name="helper_title">Helper model</string>
     <string name="helper_automatic">Automatic</string>
-    <string name="helper_summary">Names threads and finds things to remember. Automatic stays with the chat\'s provider; a model you choose here receives text from all chats.</string>
+    <string name="helper_automatic_summary">A small model from the provider each chat uses</string>
+    <string name="helper_summary">Names threads and finds things to remember. A model you choose here receives text from all chats.</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">New thread</string>
@@ -555,7 +559,7 @@
     <!-- Appearance -->
     <string name="appearance_title">Appearance</string>
     <string name="appearance_theme">Theme</string>
-    <string name="theme_system">Same as the system</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="appearance_wallpaper">Wallpaper colors</string>

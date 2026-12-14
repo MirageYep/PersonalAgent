@@ -1,14 +1,8 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 
 /**
@@ -27,15 +21,8 @@ fun SecureTextField(
     trailingIcon: (@Composable () -> Unit)? = null,
     isError: Boolean = false
 ) {
-    val state = rememberTextFieldState(value)
-    val currentValue by rememberUpdatedState(value)
-    val currentOnChange by rememberUpdatedState(onValueChange)
-    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { if (it != currentValue) currentOnChange(it) }
-    }
     OutlinedSecureTextField(
-        state = state,
+        state = rememberLinkedTextFieldState(value, onValueChange),
         modifier = modifier,
         label = label?.let { l -> { l() } },
         placeholder = placeholder,

@@ -3,11 +3,8 @@ package io.github.mirageyep.personalagent.feature.memory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -33,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
@@ -96,39 +95,43 @@ fun MemorySettingsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = { PaTopBar(title = stringResource(R.string.memory_settings_title), onBack = actions.onBack) }
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-            SwitchRow(
-                title = stringResource(R.string.memory_learning),
-                supporting = stringResource(R.string.memory_learning_summary),
-                checked = settings.memoryEnabled,
-                onChange = actions.onLearning
-            )
-            SwitchRow(
-                title = stringResource(R.string.memory_ask),
-                supporting = stringResource(R.string.memory_ask_summary),
-                checked = settings.memoryReviewMode == MemoryReviewMode.ASK,
-                onChange = actions.onAsk,
-                enabled = settings.memoryEnabled
-            )
-            SwitchRow(
-                title = stringResource(R.string.memory_incognito_default),
-                supporting = stringResource(R.string.memory_incognito_default_summary),
-                checked = settings.incognitoDefault,
-                onChange = actions.onIncognitoDefault
-            )
-            BudgetRow(settings.memoryBudgetTokens, actions.onBudget)
-            ListRow(
-                title = stringResource(R.string.memory_export),
-                supporting = stringResource(R.string.memory_export_summary),
-                leadingIcon = R.drawable.ic_download,
-                onClick = actions.onExport
-            )
-            ListRow(
-                title = stringResource(R.string.memory_forget),
-                supporting = stringResource(R.string.memory_forget_summary),
-                leadingIcon = R.drawable.ic_delete,
-                onClick = { forgetting = true }
-            )
+        PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            RowGroup {
+                SwitchRow(
+                    title = stringResource(R.string.memory_learning),
+                    supporting = stringResource(R.string.memory_learning_summary),
+                    checked = settings.memoryEnabled,
+                    onChange = actions.onLearning
+                )
+                SwitchRow(
+                    title = stringResource(R.string.memory_ask),
+                    supporting = stringResource(R.string.memory_ask_summary),
+                    checked = settings.memoryReviewMode == MemoryReviewMode.ASK,
+                    onChange = actions.onAsk,
+                    enabled = settings.memoryEnabled
+                )
+                SwitchRow(
+                    title = stringResource(R.string.memory_incognito_default),
+                    supporting = stringResource(R.string.memory_incognito_default_summary),
+                    checked = settings.incognitoDefault,
+                    onChange = actions.onIncognitoDefault
+                )
+            }
+            RowGroup { BudgetRow(settings.memoryBudgetTokens, actions.onBudget) }
+            RowGroup {
+                ListRow(
+                    title = stringResource(R.string.memory_export),
+                    supporting = stringResource(R.string.memory_export_summary),
+                    leadingIcon = R.drawable.ic_download,
+                    onClick = actions.onExport
+                )
+                ListRow(
+                    title = stringResource(R.string.memory_forget),
+                    supporting = stringResource(R.string.memory_forget_summary),
+                    leadingIcon = R.drawable.ic_delete,
+                    onClick = { forgetting = true }
+                )
+            }
         }
     }
     if (forgetting) {
@@ -152,7 +155,7 @@ private fun BudgetRow(tokens: Int, onChange: (Int) -> Unit) {
     val slider =
         remember(tokens) { SliderState(tokens.toFloat(), trackRange = range.first.toFloat()..range.last.toFloat()) }
     val label = stringResource(R.string.memory_budget)
-    Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+    Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Text(
             stringResource(R.string.memory_budget_summary, slider.value.roundToInt()),
@@ -189,15 +192,7 @@ fun ProfileScreen(
         modifier = modifier,
         topBar = { PaTopBar(title = stringResource(R.string.profile_title), onBack = onBack) }
     ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.screenCompact)
-                .padding(bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.m)
-        ) {
+        PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Text(
                 stringResource(R.string.profile_body),
                 style = MaterialTheme.typography.bodyMedium,

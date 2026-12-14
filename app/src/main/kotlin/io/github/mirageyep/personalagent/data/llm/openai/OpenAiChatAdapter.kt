@@ -294,7 +294,10 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
             append(s)
         }
 
-        /** Generic `{id}` entries plus OpenRouter metadata (per-token string prices converted to per-MTok). */
+        /**
+         * Generic `{id}` entries plus the metadata of OpenRouter (per-token string prices converted to per-MTok) and
+         * DeepSeek (input types next to the id, nothing about tools).
+         */
         internal fun parseModel(m: JsonObject): RemoteModel? {
             val id = m.str("id") ?: return null
             val pricing =
@@ -308,17 +311,18 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                     )
                         .takeIf { it.inputPerMTok != null || it.outputPerMTok != null }
                 }
-            val modalities = m.obj("architecture")?.arr("input_modalities")?.mapNotNull {
-                (it as? JsonPrimitive)?.content
-            }
+            val modalities =
+                (m.obj("architecture")?.arr("input_modalities") ?: m.arr("input_modalities"))?.mapNotNull {
+                    (it as? JsonPrimitive)?.content
+                }
             val params = m.arr("supported_parameters")?.mapNotNull { (it as? JsonPrimitive)?.content }
             val capabilities =
-                if (modalities != null || params != null) {
-                    val reasoning = params?.let { "reasoning" in it || "include_reasoning" in it } ?: false
+                if (params != null) {
+                    val reasoning = "reasoning" in params || "include_reasoning" in params
                     ModelCapabilities(
                         vision = modalities?.contains("image") ?: false,
                         pdf = modalities?.contains("file") ?: false,
-                        tools = params?.contains("tools") ?: false,
+                        tools = "tools" in params,
                         reasoning = reasoning,
                         reasoningEfforts = if (reasoning) {
                             listOf(
@@ -329,8 +333,8 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                         } else {
                             emptyList()
                         },
-                        temperature = params?.contains("temperature") ?: true,
-                        structuredOutput = params?.contains("structured_outputs") ?: false
+                        temperature = "temperature" in params,
+                        structuredOutput = "structured_outputs" in params
                     )
                 } else {
                     null
@@ -339,9 +343,10 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                 id = id,
                 displayName = m.str("name") ?: m.str("display_name"),
                 contextWindow = m.int("context_length") ?: m.int("context_window"),
-                maxOutput = m.obj("top_provider")?.int("max_completion_tokens"),
+                maxOutput = m.obj("top_provider")?.int("max_completion_tokens") ?: m.int("max_output_tokens"),
                 capabilities = capabilities,
-                pricing = pricing
+                pricing = pricing,
+                vision = modalities?.contains("image")
             )
         }
 

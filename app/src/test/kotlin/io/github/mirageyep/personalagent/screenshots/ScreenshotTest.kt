@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,9 +8,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import androidx.navigation3.runtime.NavKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.mirageyep.personalagent.core.designsystem.component.Choice
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheetContent
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -39,12 +43,14 @@ import io.github.mirageyep.personalagent.feature.onboarding.OnboardingActions
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingScreen
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingStep
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingUiState
+import io.github.mirageyep.personalagent.feature.personas.ModelChoice
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorScreen
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorState
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
 import io.github.mirageyep.personalagent.feature.personas.PersonasActions
 import io.github.mirageyep.personalagent.feature.personas.PersonasData
 import io.github.mirageyep.personalagent.feature.personas.PersonasScreen
+import io.github.mirageyep.personalagent.feature.personas.toChoice
 import io.github.mirageyep.personalagent.feature.settings.AppearanceScreen
 import io.github.mirageyep.personalagent.feature.settings.ChatSettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.LicensesScreen
@@ -57,6 +63,10 @@ import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
+import io.github.mirageyep.personalagent.navigation.MemoryKey
+import io.github.mirageyep.personalagent.navigation.TabHost
+import io.github.mirageyep.personalagent.navigation.ThreadsKey
+import io.github.mirageyep.personalagent.navigation.TodayKey
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.time.Instant
 import java.time.ZoneId
@@ -98,6 +108,20 @@ class ScreenshotTest {
         composeRule.assertEverythingIsLabelled(name)
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
     }
+
+    /** A tab as the app shows it: with the navigation bar and the Settings button, which are not part of the page. */
+    @Composable
+    private fun InTabs(tab: NavKey, page: @Composable () -> Unit) =
+        TabHost(current = tab, onSelect = {}, onOpenSettings = {}) { page() }
+
+    @Composable
+    private fun Today(state: TodayUiState) = InTabs(TodayKey) { TodayScreen(state) }
+
+    @Composable
+    private fun Threads(state: ThreadsUiState) = InTabs(ThreadsKey) { ThreadsScreen(state, ThreadsActions()) }
+
+    @Composable
+    private fun Memory(state: MemoryUiState) = InTabs(MemoryKey) { MemoryScreen(state, MemoryActions()) }
 
     private val today = TodayUiState(dateText = "Sat, Dec 13", greeting = Greeting.Evening)
     private val threads =
@@ -146,47 +170,47 @@ class ScreenshotTest {
     private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
 
     @Test
-    fun today_light() = snap("today_light") { TodayScreen(today, onOpenSettings = {}) }
+    fun today_light() = snap("today_light") { Today(today) }
 
     @Test
     @Config(qualifiers = PHONE_NIGHT)
-    fun today_dark() = snap("today_dark", darkTheme = true) { TodayScreen(today, onOpenSettings = {}) }
+    fun today_dark() = snap("today_dark", darkTheme = true) { Today(today) }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun today_zh() = snap("today_zh") { TodayScreen(today.copy(dateText = "12月13日 周六"), onOpenSettings = {}) }
+    fun today_zh() = snap("today_zh") { Today(today.copy(dateText = "12月13日 周六")) }
 
     @Test
-    fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { TodayScreen(today, onOpenSettings = {}) }
+    fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { Today(today) }
 
     @Test
     fun today_recent() = snap("today_recent") {
-        TodayScreen(
+        Today(
             today.copy(
                 modelName = "Claude Sonnet 5.5",
                 personaName = "Companion",
                 personaGreeting = "How did the run go?",
+                needsProvider = false,
                 incognito = true,
                 rememberedToday = 2,
                 recent = threads
-            ),
-            onOpenSettings = {}
+            )
         )
     }
 
     @Test
-    fun threads_light() = snap("threads_light") { ThreadsScreen(ThreadsUiState(), ThreadsActions()) }
+    fun threads_light() = snap("threads_light") { Threads(ThreadsUiState()) }
 
     @Test
-    fun threads_list() = snap("threads_list") { ThreadsScreen(threadList, ThreadsActions()) }
+    fun threads_list() = snap("threads_list") { Threads(threadList) }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
-    fun threads_dark() = snap("threads_dark", darkTheme = true) { ThreadsScreen(threadList, ThreadsActions()) }
+    fun threads_dark() = snap("threads_dark", darkTheme = true) { Threads(threadList) }
 
     @Test
     fun threads_search() = snap("threads_search") {
-        ThreadsScreen(
+        Threads(
             ThreadsUiState(
                 query = "run",
                 groups = threadList.groups,
@@ -204,21 +228,20 @@ class ScreenshotTest {
                             "21:40"
                         )
                     )
-            ),
-            ThreadsActions()
+            )
         )
     }
 
     @Test
-    fun memory_light() = snap("memory_light") { MemoryScreen(memories, MemoryActions()) }
+    fun memory_light() = snap("memory_light") { Memory(memories) }
 
     @Test
     @Config(qualifiers = PHONE_NIGHT)
-    fun memory_dark() = snap("memory_dark", darkTheme = true) { MemoryScreen(memories, MemoryActions()) }
+    fun memory_dark() = snap("memory_dark", darkTheme = true) { Memory(memories) }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun memory_empty_zh() = snap("memory_empty_zh") { MemoryScreen(MemoryUiState(), MemoryActions()) }
+    fun memory_empty_zh() = snap("memory_empty_zh") { Memory(MemoryUiState()) }
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
@@ -269,11 +292,40 @@ class ScreenshotTest {
         SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
     }
 
-    @Test
-    fun memory_fontScale2() = snap("memory_font2x", fontScale = 2f) { MemoryScreen(memories, MemoryActions()) }
+    /** Many models from several providers, as in the sheet of "Helper model". */
+    private val helperChoices =
+        listOf(Choice(null, "Automatic", "A small model from the provider each chat uses")) +
+            listOf(
+                ModelChoice("1", "Claude Sonnet 5.5", "Anthropic", "1M · $2/$10"),
+                ModelChoice("2", "Claude Haiku 5.5", "Anthropic", "1M · $0.1/$0.5"),
+                ModelChoice("3", "DeepSeek Flash", "DeepSeek"),
+                ModelChoice("4", "DeepSeek V4 Pro", "DeepSeek"),
+                ModelChoice("5", "qwen3-30b", "Home Ollama", "33K")
+            ).map { it.toChoice() } +
+            (6..12).map {
+                ModelChoice("$it", "Vendor: A model with a rather long name $it", "OpenRouter", "262K").toChoice()
+            }
+
+    @Composable
+    private fun HelperSheet() = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        ChoiceSheetContent("Helper model", helperChoices, "2", onSelect = {}, about = "What it is for, in a sentence.")
+    }
 
     @Test
-    fun threads_fontScale2() = snap("threads_font2x", fontScale = 2f) { ThreadsScreen(threadList, ThreadsActions()) }
+    fun choice_sheet() = snap("choice_sheet") { HelperSheet() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun choice_sheet_dark() = snap("choice_sheet_dark", darkTheme = true) { HelperSheet() }
+
+    @Test
+    fun choice_sheet_fontScale2() = snap("choice_sheet_font2x", fontScale = 2f) { HelperSheet() }
+
+    @Test
+    fun memory_fontScale2() = snap("memory_font2x", fontScale = 2f) { Memory(memories) }
+
+    @Test
+    fun threads_fontScale2() = snap("threads_font2x", fontScale = 2f) { Threads(threadList) }
 
     @Test
     fun appearance() = snap("appearance") { AppearanceScreen(AppSettings(textScale = 1.15f), {}, {}) }

@@ -2,30 +2,18 @@ package io.github.mirageyep.personalagent.feature.home
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +30,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -52,12 +39,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.IncognitoChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
+import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
-import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
+import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
@@ -102,10 +91,8 @@ data class TodayUiState(
     val recent: List<ThreadRowUi> = emptyList()
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayRoute(
-    onOpenSettings: () -> Unit,
     onOpenProviders: () -> Unit,
     onOpenChat: (String) -> Unit,
     onOpenPersonas: () -> Unit,
@@ -169,7 +156,6 @@ fun TodayRoute(
                 rememberedToday = data.rememberedToday,
                 recent = remember(recent, context) { recent.map { it.toRow(context) } }
             ),
-        onOpenSettings = onOpenSettings,
         onModelClick = { switching = true },
         onAddProvider = onOpenProviders,
         onSend = viewModel::start,
@@ -183,13 +169,13 @@ fun TodayRoute(
         focusRequester = focus
     )
     if (choosingPersona) {
-        ModalBottomSheet(onDismissRequest = { choosingPersona = false }, sheetState = rememberFullSheetState()) {
+        CupcakeSheet(onDismiss = { choosingPersona = false }) { close ->
             PersonaPickerContent(
                 personas = data.personas,
                 selectedId = data.persona?.id,
                 onSelect = {
                     viewModel.setPersona(it)
-                    choosingPersona = false
+                    close()
                 },
                 onManage = {
                     choosingPersona = false
@@ -199,9 +185,9 @@ fun TodayRoute(
         }
     }
     if (switching) {
-        ModalBottomSheet(onDismissRequest = { switching = false }) {
+        CupcakeSheet(onDismiss = { switching = false }) { close ->
             ModelSwitcherRoute(
-                onDone = { switching = false },
+                onDone = close,
                 onManageProviders = {
                     switching = false
                     onOpenProviders()
@@ -215,7 +201,6 @@ fun TodayRoute(
 @Composable
 fun TodayScreen(
     state: TodayUiState,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onModelClick: () -> Unit = {},
     onAddProvider: () -> Unit = {},
@@ -229,120 +214,116 @@ fun TodayScreen(
     draft: TextFieldState = rememberTextFieldState(),
     focusRequester: FocusRequester? = null
 ) {
+    Scaffold(
+        modifier = modifier,
+        topBar = { TabTopBar(title = state.dateText, quiet = true) }
+    ) { padding ->
+        PageColumn(padding) {
+            Text(
+                text = stringResource(state.greeting.textRes()),
+                style = MaterialTheme.typography.displaySmall,
+                modifier = Modifier.padding(top = Spacing.l).semantics { heading() }
+            )
+            Text(
+                text = state.personaGreeting ?: stringResource(R.string.today_prompt),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TodayComposer(
+                state = state,
+                draft = draft,
+                focusRequester = focusRequester,
+                onSend = onSend,
+                onPickImages = onPickImages,
+                onRemoveImage = onRemoveImage,
+                modifier = Modifier.padding(top = Spacing.xl)
+            )
+            Row(
+                Modifier.padding(top = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Takes what the others leave, so everything stays on one line.
+                ModelChip(state.modelName, onModelClick, Modifier.weight(1f, fill = false))
+                if (state.personaName != null) {
+                    PersonaChip(state.personaName, onPersonaClick, Modifier.widthIn(max = 160.dp))
+                }
+                IncognitoChip(state.incognito, onIncognito)
+            }
+            if (state.incognito) IncognitoNote(Modifier.padding(top = Spacing.xs))
+            if (state.needsProvider) {
+                EmptyState(
+                    icon = R.drawable.ic_key,
+                    title = stringResource(R.string.today_empty_title),
+                    body = stringResource(R.string.today_empty_body),
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.l),
+                    action = { Button(onClick = onAddProvider) { Text(stringResource(R.string.providers_add)) } }
+                )
+            }
+            if (state.recent.isNotEmpty()) {
+                SectionHeader(stringResource(R.string.today_recent), Modifier.padding(top = Spacing.m))
+                state.recent.forEach { row -> ThreadRow(row, { onOpenChat(row.id) }, inset = 0.dp) }
+            }
+            if (state.rememberedToday > 0) {
+                TextButton(onClick = onOpenMemory, contentPadding = PaddingValues(0.dp)) {
+                    MemoryIcon()
+                    Text(
+                        pluralStringResource(R.plurals.today_remembered, state.rememberedToday, state.rememberedToday),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = Spacing.s)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayComposer(
+    state: TodayUiState,
+    draft: TextFieldState,
+    focusRequester: FocusRequester?,
+    onSend: (String) -> Unit,
+    onPickImages: () -> Unit,
+    onRemoveImage: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val focus = LocalFocusManager.current
     val pictures = state.draftImages
     // Tapping the image button with a model that cannot see images explains why nothing opens.
     var explainVision by remember(state.modelName) { mutableStateOf(false) }
-    Surface(modifier = modifier.fillMaxSize()) {
-        Box(contentAlignment = Alignment.TopCenter) {
-            Column(
-                modifier =
-                    Modifier
-                        .widthIn(max = Spacing.contentMaxWidth)
-                        .fillMaxWidth()
-                        .safeDrawingPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = Spacing.screenCompact)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = state.dateText,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            painterResource(R.drawable.ic_settings),
-                            contentDescription = stringResource(R.string.settings_title)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(Spacing.xxl))
-                Text(
-                    text = stringResource(state.greeting.textRes()),
-                    style = MaterialTheme.typography.displaySmall,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    text = state.personaGreeting ?: stringResource(R.string.today_prompt),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(Spacing.xl))
-                Composer(
-                    state = draft,
-                    onSend = {
-                        onSend(draft.text.toString())
-                        draft.clearText()
-                        focus.clearFocus() // closes the keyboard, so the reply has the whole screen
-                    },
-                    canSend =
-                        state.modelName != null && pictures.loading == 0 && (state.vision || pictures.images.isEmpty()),
-                    hasAttachments = pictures.images.isNotEmpty(),
-                    onAttach = {
-                        if (state.vision ||
-                            state.modelName == null
-                        ) {
-                            onPickImages()
-                        } else {
-                            explainVision = true
-                        }
-                    },
-                    header = {
-                        val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
-                        val blocked = !state.vision && (pictures.images.isNotEmpty() || explainVision)
-                        AttachmentStrip(pictures, onRemoveImage, warning = noVision.takeIf { blocked })
-                    },
-                    enterToSend = state.enterToSend,
-                    focusRequester = focusRequester,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                FlowRow(
-                    Modifier.padding(top = Spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.s)
-                ) {
-                    ModelChip(modelName = state.modelName, onClick = onModelClick)
-                    if (state.personaName != null) PersonaChip(state.personaName, onPersonaClick)
-                    IncognitoChip(state.incognito, onIncognito)
-                }
-                if (state.incognito) {
-                    Text(
-                        stringResource(R.string.incognito_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (state.needsProvider) {
-                    EmptyState(
-                        icon = R.drawable.ic_key,
-                        title = stringResource(R.string.today_empty_title),
-                        body = stringResource(R.string.today_empty_body),
-                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.l),
-                        action = { Button(onClick = onAddProvider) { Text(stringResource(R.string.providers_add)) } }
-                    )
-                }
-                if (state.recent.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.today_recent), Modifier.padding(top = Spacing.l))
-                    state.recent.forEach { row -> ThreadRow(row, { onOpenChat(row.id) }, inset = 0.dp) }
-                }
-                if (state.rememberedToday > 0) {
-                    TextButton(onClick = onOpenMemory, contentPadding = PaddingValues(0.dp)) {
-                        MemoryIcon()
-                        Text(
-                            pluralStringResource(
-                                R.plurals.today_remembered,
-                                state.rememberedToday,
-                                state.rememberedToday
-                            ),
-                            color = MaterialTheme.colorScheme.tertiary,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(start = Spacing.s)
-                        )
-                    }
-                }
-            }
-        }
+    Composer(
+        state = draft,
+        onSend = {
+            onSend(draft.text.toString())
+            draft.clearText()
+            focus.clearFocus() // closes the keyboard, so the reply has the whole screen
+        },
+        canSend = state.modelName != null && pictures.loading == 0 && (state.vision || pictures.images.isEmpty()),
+        hasAttachments = pictures.images.isNotEmpty(),
+        onAttach = { if (state.vision || state.modelName == null) onPickImages() else explainVision = true },
+        header = {
+            val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
+            val blocked = !state.vision && (pictures.images.isNotEmpty() || explainVision)
+            AttachmentStrip(pictures, onRemoveImage, warning = noVision.takeIf { blocked })
+        },
+        enterToSend = state.enterToSend,
+        focusRequester = focusRequester,
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+/** Says in words what the tinted chip means. */
+@Composable
+private fun IncognitoNote(modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(stringResource(R.string.incognito_on), style = MaterialTheme.typography.labelLarge)
+        Text(
+            stringResource(R.string.incognito_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

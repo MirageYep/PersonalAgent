@@ -4,6 +4,27 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+- Screens slide instead of fading: tabs move left and right in the order of the navigation bar. Other screens slide in
+  from the side, and follow the finger on the back gesture.
+- Settings is always in the top right corner of Today, Threads and Memory, and stays there while the pages move. Memory
+  settings are now on the Memory page, with a line that says whether the app is learning.
+- The message field and all search fields are lower. Model, persona and incognito fit on one line on Today.
+- "Helper model" and the model and effort of a persona open a sheet instead of a long menu: grouped by provider, with
+  search, context size and price, and the current choice marked.
+- Settings pages group related rows on cards, with icons and texts lined up. Theme is one tap.
+- Chat shows more of the conversation: a lower header, and actions and usage on one line below a reply.
+- Tabs keep their place when you leave and come back.
+- Tapping a model in a provider's list opens its settings.
+- Sheets slide away after a choice instead of disappearing, and never cover the status bar. The model switcher opens fully
+  on Today too.
+
+### Fixed
+- Images can be sent to DeepSeek Flash. Models that are already saved are corrected by the update. DeepSeek V4 Pro reads
+  only text.
+- The message for models without images says how to change that, and offers to switch the model in a chat.
+- The menu of a provider opens next to its button, not at the other side of the card.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

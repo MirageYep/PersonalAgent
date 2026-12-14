@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.13",
+  "catalogVersion": "2026.12.14",
   "presets": [
     {
       "id": "anthropic",
@@ -332,7 +332,7 @@
           "modelId": "deepseek-flash",
           "displayName": "DeepSeek Flash",
           "capabilities": {
-            "vision": false,
+            "vision": true,
             "tools": true,
             "reasoning": true,
             "reasoningEfforts": [

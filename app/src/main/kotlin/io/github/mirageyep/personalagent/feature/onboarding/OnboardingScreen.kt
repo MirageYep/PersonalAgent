@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.feature.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,17 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,11 +38,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
+import io.github.mirageyep.personalagent.core.designsystem.component.InlineButton
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.designsystem.theme.slideBeside
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.feature.backup.BackupViewModel
 import io.github.mirageyep.personalagent.feature.backup.restoreFlow
@@ -107,20 +108,21 @@ fun OnboardingScreen(
     Surface(modifier.fillMaxSize()) {
         Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxSize()) {
-                key(state.step) {
+                AnimatedContent(
+                    targetState = state.step,
+                    transitionSpec = { slideBeside(forward = targetState > initialState) },
+                    modifier = Modifier.weight(1f),
+                    label = "step"
+                ) { step ->
                     // Every step starts at the top.
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = Spacing.l)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = Spacing.l)) {
                         Text(
-                            stringResource(
-                                R.string.onboarding_step,
-                                state.step.ordinal + 1,
-                                OnboardingStep.entries.size
-                            ),
+                            stringResource(R.string.onboarding_step, step.ordinal + 1, OnboardingStep.entries.size),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = Spacing.l)
                         )
-                        when (state.step) {
+                        when (step) {
                             OnboardingStep.WELCOME -> Welcome(actions)
                             OnboardingStep.CONNECT -> Connect(state, actions)
                             OnboardingStep.ABOUT -> About(state.profile, actions.onProfile)
@@ -142,15 +144,17 @@ private fun BottomRow(state: OnboardingUiState, actions: OnboardingActions) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (state.step == OnboardingStep.WELCOME) {
-            TextButton(onClick = actions.onSkip) { Text(stringResource(R.string.onboarding_skip)) }
+            InlineButton(onClick = actions.onSkip) { Text(stringResource(R.string.onboarding_skip)) }
         } else {
-            TextButton(onClick = actions.onBack) { Text(stringResource(R.string.action_back)) }
+            InlineButton(onClick = actions.onBack) { Text(stringResource(R.string.action_back)) }
         }
         Box(Modifier.weight(1f))
         // Nothing is connected yet: going on is fine, but is not the main thing to do here.
         val later = state.step == OnboardingStep.CONNECT && state.connected.isEmpty()
         if (later) {
-            TextButton(onClick = actions.onNext) { Text(stringResource(R.string.onboarding_later)) }
+            InlineButton(onClick = actions.onNext, edge = Alignment.End) {
+                Text(stringResource(R.string.onboarding_later))
+            }
         } else {
             Button(onClick = actions.onNext) {
                 Text(stringResource(if (last) R.string.onboarding_start else R.string.onboarding_next))
@@ -187,10 +191,10 @@ private fun Welcome(actions: OnboardingActions) {
         Point(R.drawable.ic_neurology, R.string.onboarding_point_memory, R.string.onboarding_point_memory_body)
         Point(R.drawable.ic_lock, R.string.onboarding_point_privacy, R.string.onboarding_point_privacy_body)
     }
-    TextButton(onClick = actions.onPrivacy, Modifier.padding(horizontal = Spacing.xs)) {
+    InlineButton(onClick = actions.onPrivacy, Modifier.padding(horizontal = Spacing.l)) {
         Text(stringResource(R.string.onboarding_privacy))
     }
-    TextButton(onClick = actions.onRestore, Modifier.padding(horizontal = Spacing.xs)) {
+    InlineButton(onClick = actions.onRestore, Modifier.padding(horizontal = Spacing.l)) {
         Text(stringResource(R.string.onboarding_restore))
     }
 }
@@ -223,7 +227,7 @@ private fun Connect(state: OnboardingUiState, actions: OnboardingActions) {
             supporting =
                 if (preset.isLocal) stringResource(R.string.onboarding_local) else ModelFormat.host(preset.baseUrl),
             leadingIcon = if (preset.isLocal) R.drawable.ic_lan else R.drawable.ic_dns,
-            trailing = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+            trailing = { Chevron() },
             onClick = { actions.onPreset(preset.id) }
         )
     }
@@ -231,7 +235,7 @@ private fun Connect(state: OnboardingUiState, actions: OnboardingActions) {
         title = stringResource(R.string.onboarding_more),
         supporting = stringResource(R.string.onboarding_more_summary),
         leadingIcon = R.drawable.ic_tune,
-        trailing = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+        trailing = { Chevron() },
         onClick = actions.onMoreProviders
     )
 }

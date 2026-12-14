@@ -61,6 +61,8 @@ fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit {
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
+private val THUMBNAIL = 64.dp
+
 /** Thumbnails above the composer. [warning] explains why the message cannot be sent as it is. */
 @Composable
 fun AttachmentStrip(
@@ -77,7 +79,7 @@ fun AttachmentStrip(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s)
             ) {
                 draft.images.forEachIndexed { i, image ->
-                    Box(Modifier.size(80.dp)) {
+                    Box(Modifier.size(THUMBNAIL)) {
                         Thumbnail(
                             image,
                             stringResource(R.string.image_number, i + 1),
@@ -85,12 +87,12 @@ fun AttachmentStrip(
                         )
                         FilledTonalIconButton(
                             onClick = { onRemove(image.path) },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xxs).size(28.dp)
+                            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xxs).size(24.dp)
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_close),
                                 contentDescription = stringResource(R.string.image_remove, i + 1),
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -98,7 +100,7 @@ fun AttachmentStrip(
                 repeat(draft.loading) {
                     Box(
                         Modifier
-                            .size(80.dp)
+                            .size(THUMBNAIL)
                             .clip(MaterialTheme.shapes.small)
                             .background(MaterialTheme.colorScheme.surfaceContainer),
                         contentAlignment = Alignment.Center

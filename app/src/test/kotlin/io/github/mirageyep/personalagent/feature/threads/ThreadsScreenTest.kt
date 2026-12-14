@@ -79,6 +79,7 @@ class ThreadsScreenTest {
     fun `search shows threads and messages and opens the message`() {
         launch()
         rule.onNodeWithText("Search threads and messages").performTextInput("sun")
+        rule.waitForIdle()
         assertThat(log).containsExactly("search sun")
         log.clear()
         state =

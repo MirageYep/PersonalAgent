@@ -256,3 +256,35 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   83 seconds, driven by a script. Also: sharing from Photos, launcher shortcut intents, export with an image, delete
   everything, restore, keyboard shortcuts, hidden screen, dark theme, text size, licenses, and learning in the
   background. No crashes. Real providers, a real phone and TalkBack itself are still unverified.
+
+## DEC-012: Interface pass after 0.1.0, and images with DeepSeek (2026-12-14)
+
+- **Screens slide** (400 ms) instead of Navigation 3's default 700 ms cross-fade. Tabs move sideways in the order of the
+  bar; pushed screens cover the whole window, bar included, and Back (also the gesture) uncovers what was below.
+- **The tabs are one screen** for Navigation 3 (`TabsKey`, `TabHost`). The saved back stack is unchanged
+  (`[Today, tab, pushed…]`); `TopLevelNavigator.screens` derives what is shown. Tabs now keep their scroll position,
+  search and loaded data, because they share one ViewModel store.
+- **The top right corner of every tab is Settings.** The button belongs to `TabHost`, not to the pages, so it cannot move.
+  Page actions go left of it (`TabTopBar` leaves the space). Memory settings moved from that corner into the Memory page,
+  as in the wireframe in PLAN §6.5.
+- **No swiping between tabs with a finger.** Swiping a thread archives or deletes it, so the same movement would mean two
+  things on one screen.
+- **One-line input is 48 dp high** (composer 56 → 48, search 57 → 48). That is the smallest touch target in PLAN §6.6, so
+  it should not get lower.
+- **Settings with a list open a searchable sheet** (`ChoiceRow`), grouped by provider for models. Menus are only for
+  actions (`ActionMenu`). Short choices such as the theme are visible at once (`SegmentedChoice`).
+- **`bodyLarge` is 16/24 now;** chat messages keep 16/26 as `MessageTextStyle`. The larger line height made every row and
+  text field taller.
+- **The incognito chip is only an icon,** so model, persona and incognito fit on one line. Text below says when it is on.
+- **DeepSeek:** `deepseek-flash` reads images and `deepseek-v4-pro` does not, according to
+  [the vision guide](https://api-docs.deepseek.com/guides/vision/) (read 2026-12-14). The bundled data said neither
+  does, and the app offers images only to models with Vision. Three corrections:
+  - the bundled data;
+  - model lists that only name input types (`input_modalities` next to the id) now change only that capability;
+  - saved models are never overwritten by a fetch (DEC-007), so database version 2 turns Vision on once for DeepSeek Flash.
+    Same tables, no schema change.
+- **Not covered:** a backup or provider file from 0.1.0 still has the old value. The message on the image button says
+  where to turn on Vision.
+- **Emulator check** (`api36`): upgrade from 0.1.0 with data, tab and back gestures in slow motion, landscape, Chinese,
+  keyboard, and a photo sent to a local stand-in that applies DeepSeek's documented rules for images. DeepSeek itself is
+  still unverified, because that needs a key.

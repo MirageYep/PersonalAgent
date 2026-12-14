@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -40,12 +38,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.BuildConfig
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
-import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.backup.BackupError
 import java.time.LocalDate
@@ -91,7 +91,6 @@ fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) 
  * Picks a backup, shows what is in it and restores it after a confirmation. Returns the function that starts this.
  * Results are announced in [snackbar].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun restoreFlow(viewModel: BackupViewModel, snackbar: SnackbarHostState, onRestored: () -> Unit = {}): () -> Unit {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -109,12 +108,12 @@ fun restoreFlow(viewModel: BackupViewModel, snackbar: SnackbarHostState, onResto
         }
     }
     state.preview?.let { preview ->
-        ModalBottomSheet(onDismissRequest = viewModel::dismissRestore, sheetState = rememberFullSheetState()) {
+        CupcakeSheet(onDismiss = viewModel::dismissRestore) { close ->
             RestoreContent(
                 preview,
                 onReplaceSettings = { viewModel.setReplaceSettings(it) },
                 onConfirm = viewModel::restore,
-                onCancel = viewModel::dismissRestore
+                onCancel = close
             )
         }
     }
@@ -165,37 +164,40 @@ fun DataScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = { PaTopBar(title = stringResource(R.string.data_title), onBack = onBack) }
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+        PageColumn(padding) {
             if (busy) {
                 val label = stringResource(R.string.data_working)
                 LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = label })
             }
-            SectionHeader(stringResource(R.string.data_backup), Modifier.padding(horizontal = Spacing.l))
-            ListRow(
-                title = stringResource(R.string.data_export),
-                supporting = stringResource(R.string.data_export_summary),
-                leadingIcon = R.drawable.ic_upload,
-                onClick = { if (!busy) onExport() }
-            )
-            SwitchRow(
-                title = stringResource(R.string.data_images),
-                supporting = stringResource(R.string.data_images_summary),
-                checked = withImages,
-                onChange = onWithImages
-            )
-            ListRow(
-                title = stringResource(R.string.data_import),
-                supporting = stringResource(R.string.data_import_summary),
-                leadingIcon = R.drawable.ic_download,
-                onClick = { if (!busy) onImport() }
-            )
-            SectionHeader(stringResource(R.string.data_delete_section), Modifier.padding(horizontal = Spacing.l))
-            ListRow(
-                title = stringResource(R.string.data_delete),
-                supporting = stringResource(R.string.data_delete_summary),
-                leadingIcon = R.drawable.ic_delete,
-                onClick = { if (!busy) deleting = true }
-            )
+            RowGroup(title = stringResource(R.string.data_backup)) {
+                ListRow(
+                    title = stringResource(R.string.data_export),
+                    supporting = stringResource(R.string.data_export_summary),
+                    leadingIcon = R.drawable.ic_upload,
+                    onClick = { if (!busy) onExport() }
+                )
+                SwitchRow(
+                    title = stringResource(R.string.data_images),
+                    supporting = stringResource(R.string.data_images_summary),
+                    leadingIcon = R.drawable.ic_image,
+                    checked = withImages,
+                    onChange = onWithImages
+                )
+                ListRow(
+                    title = stringResource(R.string.data_import),
+                    supporting = stringResource(R.string.data_import_summary),
+                    leadingIcon = R.drawable.ic_download,
+                    onClick = { if (!busy) onImport() }
+                )
+            }
+            RowGroup(title = stringResource(R.string.data_delete_section)) {
+                ListRow(
+                    title = stringResource(R.string.data_delete),
+                    supporting = stringResource(R.string.data_delete_summary),
+                    leadingIcon = R.drawable.ic_delete,
+                    onClick = { if (!busy) deleting = true }
+                )
+            }
         }
     }
     if (deleting) {

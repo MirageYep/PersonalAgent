@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.13",
-  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03. Other providers: unverified plan snapshot; the app fetches live model lists.",
+  "catalogVersion": "2026.12.14",
+  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. Other providers: unverified plan snapshot; the app fetches live model lists.",
   "models": [
     {
       "presetId": "anthropic",
@@ -451,7 +451,7 @@
       "modelId": "deepseek-flash",
       "displayName": "DeepSeek Flash",
       "capabilities": {
-        "vision": false,
+        "vision": true,
         "tools": true,
         "reasoning": true,
         "reasoningEfforts": [

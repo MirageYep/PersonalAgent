@@ -59,6 +59,7 @@ class ChatScreenTest {
                 ChatActions(
                     onSend = { sent += it },
                     onStop = { stops++ },
+                    onModelClick = { log += "model" },
                     onError = { _, a -> actions += a },
                     onPickImages = { log += "pick" },
                     onVariant = { log += "variant $it" },
@@ -245,8 +246,12 @@ class ChatScreenTest {
     fun `images need a model that can see them`() {
         launch()
         rule.onNodeWithContentDescription("Add image").performClick()
-        rule.onNodeWithText("Sonnet cannot read images. Switch to a model that can.").assertIsDisplayed()
+        rule.onNodeWithText("Sonnet is listed as text only.", substring = true).assertIsDisplayed()
         assertThat(log).isEmpty()
+        rule.onNodeWithText("Switch model").performClick()
+        rule.waitForIdle()
+        assertThat(log).containsExactly("model")
+        log.clear()
         state = state.copy(vision = true, draftImages = DraftImages(listOf(ImageUi("1.jpg", "/none/1.jpg"))))
         rule.onNodeWithContentDescription("Add image").performClick()
         assertThat(log).containsExactly("pick")

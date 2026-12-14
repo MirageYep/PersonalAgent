@@ -118,7 +118,9 @@ data class RemoteModel(
     val maxOutput: Int?,
     val capabilities: ModelCapabilities?,
     val pricing: ModelPricing?,
-    val deprecated: Boolean = false
+    val deprecated: Boolean = false,
+    /** Reads images, for lists that name the input types but not the other [capabilities]. */
+    val vision: Boolean? = null
 )
 
 /** A provider with its secrets loaded for one call. Never log or persist it. */
