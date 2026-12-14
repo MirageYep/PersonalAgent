@@ -1,5 +1,7 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import android.graphics.Bitmap
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -15,9 +17,16 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.feature.attachments.DraftImages
+import io.github.mirageyep.personalagent.feature.attachments.ImageUi
+import io.github.mirageyep.personalagent.feature.chat.ChatActions
 import io.github.mirageyep.personalagent.feature.chat.ChatMessageUi
 import io.github.mirageyep.personalagent.feature.chat.ChatScreen
 import io.github.mirageyep.personalagent.feature.chat.ChatUiState
+import io.github.mirageyep.personalagent.feature.chat.MessageDetails
+import io.github.mirageyep.personalagent.feature.chat.MessageDetailsContent
+import io.github.mirageyep.personalagent.feature.chat.Variants
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +62,7 @@ class ChatScreenshotTest {
     )
 
     @Composable
-    private fun Chat(state: ChatUiState) = ChatScreen(state, {}, {}, {}, {}, { _, _ -> })
+    private fun Chat(state: ChatUiState) = ChatScreen(state, ChatActions())
 
     private val answer =
         """
@@ -214,6 +223,66 @@ class ChatScreenshotTest {
             )
         }
         capture("chat_streaming")
+    }
+
+    private fun picture(name: String, color: Int, w: Int, h: Int): ImageUi {
+        val file = File(System.getProperty("java.io.tmpdir"), "cupcake-$name.png")
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return ImageUi(name, file.path, w, h)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chat_images_variants() {
+        val a = picture("a", 0xFF7FA99B.toInt(), 300, 200)
+        val b = picture("b", 0xFFD9A066.toInt(), 200, 200)
+        show {
+            Chat(
+                conversation.copy(
+                    vision = true,
+                    draftImages = DraftImages(listOf(b), loading = 1),
+                    messages =
+                        listOf(
+                            ChatMessageUi("1", true, "What is in this photo?", images = listOf(a)),
+                            ChatMessageUi(
+                                "2",
+                                false,
+                                "A **calm** green field.",
+                                modelName = "Claude Sonnet 5.5",
+                                variants = Variants(1, 2, "x", null)
+                            ),
+                            ChatMessageUi("3", true, "And these?", images = listOf(a, b, a, b)),
+                            ChatMessageUi("4", false, "Green, then orange.", modelName = "Claude Sonnet 5.5")
+                        )
+                )
+            )
+        }
+        capture("chat_images_variants")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun message_details() {
+        show {
+            Surface {
+                MessageDetailsContent(
+                    conversation.messages.last().copy(
+                        details =
+                            MessageDetails(
+                                createdAt = 1_797_000_000_000,
+                                modelId = "claude-sonnet-5-5",
+                                providerName = "Anthropic",
+                                cacheReadTokens = 1_024,
+                                reasoningTokens = 210,
+                                ttftMs = 6_200,
+                                durationMs = 9_840
+                            )
+                    )
+                )
+            }
+        }
+        capture("message_details")
     }
 
     @Test

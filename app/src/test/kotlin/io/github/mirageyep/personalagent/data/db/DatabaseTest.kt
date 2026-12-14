@@ -232,6 +232,34 @@ class DatabaseTest {
     }
 
     @Test
+    fun `message search, previews and image paths`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation("c1", "Weekend plans").copy(activeLeafId = "a2"))
+        repo.saveConversation(conversation("c2", null).copy(activeLeafId = "b1", archived = true))
+        repo.saveMessage(message("a1", null, "Long RUN on Sunday", 0))
+        repo.saveMessage(message("a2", "a1", "", 1, status = MessageStatus.ERROR))
+        val picture = MessagePart("b1-1", "b1", 1, PartType.IMAGE, localPath = "pic.jpg")
+        val b1 = message("b1", null, "a run\nand a run again", 2, conversationId = "c2")
+        repo.saveMessage(b1.copy(parts = b1.parts + picture))
+
+        val hits = repo.searchMessages("run")
+        assertThat(hits.map { it.messageId }).containsExactly("b1", "a1").inOrder() // newest first, one per message
+        assertThat(hits[0].archived).isTrue()
+        assertThat(hits[0].conversationTitle).isNull()
+        assertThat(hits[1].conversationTitle).isEqualTo("Weekend plans")
+        assertThat(repo.searchMessages("run", limit = 1)).hasSize(1)
+        assertThat(repo.searchMessages(" ")).isEmpty()
+        assertThat(repo.searchMessages("r_n")).isEmpty()
+
+        // The failed reply has no text, so the question is shown.
+        assertThat(repo.observePreviews().first())
+            .containsExactly("c1", "Long RUN on Sunday", "c2", "a run\nand a run again")
+        assertThat(repo.attachmentPaths("c1")).isEmpty()
+        assertThat(repo.attachmentPaths("c2")).containsExactly("pic.jpg")
+        assertThat(repo.attachmentPaths()).containsExactly("pic.jpg")
+    }
+
+    @Test
     fun `like pattern escapes wildcards and backslashes`() {
         assertThat(likeContains("a%b_c\\d")).isEqualTo("%a\\%b\\_c\\\\d%")
     }

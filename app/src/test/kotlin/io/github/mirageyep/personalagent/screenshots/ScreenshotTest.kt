@@ -10,6 +10,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.threads.Snippets
+import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
@@ -17,8 +19,11 @@ import io.github.mirageyep.personalagent.feature.home.TodayUiState
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
+import io.github.mirageyep.personalagent.feature.threads.HitUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
+import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
+import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +69,19 @@ class ScreenshotTest {
             ThreadRowUi("2", "Gift ideas for Mom, who likes ceramics and long walks by the sea", "Dec 11"),
             ThreadRowUi("3", "周末计划", "Dec 9")
         )
+    private val threadList =
+        ThreadsUiState(
+            groups =
+                listOf(
+                    ThreadGroup.PINNED to listOf(ThreadRowUi("0", "Packing list", "Nov 30", "Passport, charger, book")),
+                    ThreadGroup.TODAY to listOf(threads[0].copy(snippet = "Sure. This keeps your rest day on Monday.")),
+                    ThreadGroup.LAST_7_DAYS to
+                        listOf(
+                            threads[1].copy(snippet = "A small studio in Lyon makes hand-thrown mugs you could visit"),
+                            threads[2].copy(snippet = "周日多云，适合跑步。")
+                        )
+                )
+        )
     private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
 
     @Test
@@ -86,10 +104,39 @@ class ScreenshotTest {
     }
 
     @Test
-    fun threads_light() = snap("threads_light") { ThreadsScreen(emptyList(), {}) }
+    fun threads_light() = snap("threads_light") { ThreadsScreen(ThreadsUiState(), ThreadsActions()) }
 
     @Test
-    fun threads_list() = snap("threads_list") { ThreadsScreen(threads, {}) }
+    fun threads_list() = snap("threads_list") { ThreadsScreen(threadList, ThreadsActions()) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun threads_dark() = snap("threads_dark", darkTheme = true) { ThreadsScreen(threadList, ThreadsActions()) }
+
+    @Test
+    fun threads_search() = snap("threads_search") {
+        ThreadsScreen(
+            ThreadsUiState(
+                query = "run",
+                groups = threadList.groups,
+                foundThreads = listOf(ThreadRowUi("4", "First run in the snow", "Dec 2")),
+                foundMessages =
+                    listOf(
+                        HitUi(
+                            "1",
+                            "m",
+                            "Half-marathon plan",
+                            Snippets.around(
+                                "Sure. This keeps your rest day and moves the **long run** to Sunday.",
+                                "run"
+                            ),
+                            "21:40"
+                        )
+                    )
+            ),
+            ThreadsActions()
+        )
+    }
 
     @Test
     fun memory_light() = snap("memory_light") { MemoryScreen() }

@@ -68,6 +68,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.writeText
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import kotlinx.coroutines.Dispatchers
@@ -466,10 +467,6 @@ private fun ExportOptionsDialog(
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
-}
-
-private suspend fun Context.writeText(uri: Uri, text: String) = withContext(Dispatchers.IO) {
-    runCatching { contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } }
 }
 
 /** Reads at most 64 KB (the import cap); null when the file is larger or unreadable. */

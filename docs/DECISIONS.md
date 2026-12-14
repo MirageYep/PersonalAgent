@@ -179,3 +179,24 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   and the per-thread model all worked. Frame times while streaming (median about 70 ms) match scrolling finished text
   (65 ms) on this software-rendered debug setup, so smoothness still has to be judged on a real phone.
 - **Not verified:** any real provider. That needs a live key.
+
+## DEC-009: Phase 6 threads and image choices (2026-12-14)
+
+- **Deleting a thread** hides it at once and deletes it when the Undo snackbar is over (10 seconds, or longer when the
+  accessibility settings ask for it). If the app dies first, the thread comes back rather than being lost. Deleting
+  from inside a chat asks first and has no Undo.
+- **Variants** are sibling messages. Regenerate works on any reply; editing a question reuses its images. Branches
+  cannot change while a reply is streaming.
+- **Deleting a message** deletes what follows it in that version, then shows another version if there is one. An image
+  file is deleted only when no message uses it, and unused files older than a day are swept at startup.
+- **Sending into an archived thread** moves it back to Threads.
+- **Images** are stored as JPEG (quality 85, long edge at most 1,568 px) from fresh pixels, so no metadata survives.
+  At most 8 per message and the 20 newest per request. If a model has no vision or a file is gone, the message says
+  "[1 image not included]" instead.
+- **Search** uses `LIKE`, not FTS: FTS tokenizers do not split Chinese text. No schema change.
+- **Not done here:** the model glyph in thread rows (providers have no glyphs), and "Remember this" and the persona per
+  thread, which come with Phase 7.
+- **Rename dialog has no UI test.** Robolectric measures any text field in an `AlertDialog` forever. On the emulator
+  the dialog draws no frames at rest, so this is the test environment and not the app.
+- **Emulator check** (`api36`, fake server): picker, sending an image, regenerate, edit, versions, delete, details,
+  rename, swipe with Undo, archive, pin, search and export. No crashes. Real providers are still unverified.

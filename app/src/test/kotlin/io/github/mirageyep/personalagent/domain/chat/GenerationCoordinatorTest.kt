@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -18,12 +19,14 @@ import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
@@ -38,6 +41,7 @@ import io.github.mirageyep.personalagent.testing.testProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -57,6 +61,8 @@ class GenerationCoordinatorTest {
     private val models = MemModels(testModel())
     private var catalog = MemCatalog()
 
+    private val store = FakeAttachmentStore()
+
     private fun TestScope.coordinator(): GenerationCoordinator {
         val clock = Clock { currentTime }
         var next = 0
@@ -70,6 +76,7 @@ class GenerationCoordinatorTest {
             TargetResolver(providers, models, personas, settings),
             gateway,
             TitleGenerator(gateway, conversations, providers, models, settings, catalog),
+            store,
             clock,
             ids,
             this
@@ -341,5 +348,100 @@ class GenerationCoordinatorTest {
         advanceUntilIdle()
         assertThat(gateway.completed.single().first.model.id).isEqualTo("haiku")
         assertThat(conversations.getConversation(other)!!.title).isEqualTo("keep me")
+    }
+
+    private fun path(id: String): List<Message> = runBlocking {
+        ThreadPath.compute(conversations.messagesOf(id), conversations.getConversation(id)!!.activeLeafId)
+    }
+
+    @Test
+    fun `regenerate adds a variant anywhere and switching shows its continuation`() = runTest {
+        val c = coordinator()
+        val id = c.startConversation("One")
+        advanceUntilIdle()
+        c.send(id, "Two")
+        advanceUntilIdle()
+        val original = path(id)
+        assertThat(original.map { it.text() }).containsExactly("One", "Hello there.", "Two", "Hello there.").inOrder()
+
+        assertThat(c.retry(id, original[1].id)).isTrue()
+        advanceUntilIdle()
+        val branched = path(id)
+        assertThat(branched).hasSize(2)
+        assertThat(branched[1].parentId).isEqualTo(original[0].id)
+        assertThat(branched[1].id).isNotEqualTo(original[1].id)
+        // The new branch starts from the question, so later messages are not sent.
+        assertThat(gateway.streamed.last().second.messages).hasSize(1)
+
+        assertThat(c.showVariant(id, original[1].id)).isTrue()
+        assertThat(path(id).map { it.id }).isEqualTo(original.map { it.id })
+        assertThat(c.showVariant(id, "nope")).isFalse()
+    }
+
+    @Test
+    fun `editing a question keeps its images and the old version`() = runTest {
+        val c = coordinator()
+        val id = c.startConversation("What is this?", listOf(Attachment("a.jpg", "image/jpeg", 4, 3)))
+        advanceUntilIdle()
+        val question = path(id).first()
+        assertThat(c.edit(id, question.id, "And where?")).isTrue()
+        advanceUntilIdle()
+        val edited = path(id).first()
+        assertThat(edited.text()).isEqualTo("And where?")
+        assertThat(edited.images().map { it.path }).containsExactly("a.jpg")
+        assertThat(ThreadPath.siblings(conversations.messagesOf(id), edited.id)).hasSize(2)
+        assertThat(c.edit(id, "nope", "x")).isFalse()
+
+        // Both versions use the image, so it goes only with the last of them.
+        assertThat(c.deleteMessage(id, edited.id)).isTrue()
+        assertThat(store.deleted).isEmpty()
+        assertThat(path(id).first().id).isEqualTo(question.id)
+        assertThat(path(id)).hasSize(2) // the other version, with its reply
+        c.deleteMessage(id, question.id)
+        assertThat(store.deleted).containsExactly("a.jpg")
+        assertThat(path(id)).isEmpty()
+        assertThat(c.send(id, "Fresh start")).isTrue()
+        advanceUntilIdle()
+        assertThat(path(id)).hasSize(2)
+    }
+
+    @Test
+    fun `branches cannot change while a reply is streaming`() = runTest {
+        gateway.reply = {
+            emit(StreamEvent.TextDelta("a"))
+            delay(1_000)
+            emit(StreamEvent.Completed(StopReason.END_TURN, null))
+        }
+        val c = coordinator()
+        val id = c.startConversation("One")
+        advanceTimeBy(100)
+        val question = conversations.messagesOf(id).first()
+        assertThat(c.deleteMessage(id, question.id)).isFalse()
+        assertThat(c.edit(id, question.id, "x")).isFalse()
+        assertThat(c.showVariant(id, question.id)).isFalse()
+        advanceUntilIdle()
+        assertThat(path(id).map { it.text() }).containsExactly("One", "a").inOrder()
+    }
+
+    @Test
+    fun `images go to models that can see them, others are told`() = runTest {
+        val images = listOf(Attachment("a.jpg", "image/jpeg", 4, 3), Attachment("gone.jpg", "image/jpeg", 4, 3))
+        store.missing += "gone.jpg"
+        models.saveModels(listOf(testModel(capabilities = ModelCapabilities(vision = true))))
+        val c = coordinator()
+        val id = c.startConversation("", images)
+        assertThat(conversations.getConversation(id)!!.title).isNull()
+        advanceUntilIdle()
+        val parts = gateway.streamed.last().second.messages.single().parts
+        assertThat(parts.first()).isEqualTo(LlmPart.Image("image/jpeg", "b64:a.jpg"))
+        assertThat((parts.last() as LlmPart.Text).text).startsWith("[1 image not included]\n<sent_at>")
+        assertThat(parts).hasSize(2)
+
+        models.saveModels(listOf(testModel(capabilities = ModelCapabilities(vision = false))))
+        c.send(id, "And now?")
+        advanceUntilIdle()
+        val later = gateway.streamed.last().second.messages
+        assertThat(later.flatMap { it.parts }.filterIsInstance<LlmPart.Image>()).isEmpty()
+        assertThat((later.first().parts.single() as LlmPart.Text).text).startsWith("[2 images not included]")
     }
 }

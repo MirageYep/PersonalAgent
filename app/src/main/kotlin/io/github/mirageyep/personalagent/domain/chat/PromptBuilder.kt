@@ -53,6 +53,10 @@ object PromptBuilder {
     fun userTurn(text: String, sentAt: Long, zone: ZoneId): String =
         "<sent_at>${sentAtFormat.format(Instant.ofEpochMilli(sentAt).atZone(zone))}</sent_at>\n$text"
 
+    /** Tells a model without vision (or with too many images) that something is missing, so it does not guess. */
+    fun imagesOmitted(count: Int): String =
+        if (count == 1) "[1 image not included]\n" else "[$count images not included]\n"
+
     /** The profile's time zone when it is valid, otherwise the device's. */
     fun zone(profile: UserProfile, device: ZoneId = ZoneId.systemDefault()): ZoneId = try {
         profile.timeZoneId?.trim()?.takeIf { it.isNotEmpty() }?.let { ZoneId.of(it) } ?: device

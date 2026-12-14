@@ -29,6 +29,7 @@ import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -36,6 +37,7 @@ import io.github.mirageyep.personalagent.domain.repository.UsageRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -182,6 +184,20 @@ constructor(
         if (query.isBlank()) return emptyList()
         return conversations.search(likeContains(query.trim())).map { it.toDomain() }
     }
+
+    override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> {
+        if (query.isBlank()) return emptyList()
+        return conversations.searchMessages(likeContains(query.trim()), limit).map {
+            MessageHit(it.conversationId, it.messageId, it.conversationTitle, it.archived, it.text.orEmpty(), it.at)
+        }
+    }
+
+    override fun observePreviews(): Flow<Map<String, String>> = conversations.observePreviews().map { rows ->
+        rows.mapNotNull { r -> r.text?.let { r.conversationId to it } }.toMap()
+    }.distinctUntilChanged()
+
+    override suspend fun attachmentPaths(conversationId: String?) =
+        conversations.attachmentPaths(conversationId).toSet()
 
     override suspend fun markInterrupted(createdBefore: Long): Int = messages.updateStatuses(
         listOf(MessageStatus.PENDING, MessageStatus.STREAMING),

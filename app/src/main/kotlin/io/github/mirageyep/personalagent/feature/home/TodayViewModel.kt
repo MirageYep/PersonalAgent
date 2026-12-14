@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
+import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.model.Conversation
-import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import io.github.mirageyep.personalagent.feature.attachments.AttachmentDraft
+import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +28,7 @@ data class TodayData(
     val modelName: String? = null,
     /** True when there is a model to choose, even if none is the default yet. */
     val hasModels: Boolean = false,
+    val vision: Boolean = false,
     val enterToSend: Boolean = false,
     val loading: Boolean = true
 )
@@ -37,7 +41,8 @@ constructor(
     models: ModelRepository,
     personas: PersonaRepository,
     settings: SettingsRepository,
-    conversations: ConversationRepository,
+    threads: ThreadActions,
+    attachments: AttachmentStore,
     private val coordinator: GenerationCoordinator
 ) : ViewModel() {
     /** The model a new thread will use: the default persona's preference, then the global default. */
@@ -50,8 +55,10 @@ constructor(
         ) { ps, ms, people, s ->
             val persona = people.firstOrNull { it.id == s.defaultPersonaId } ?: people.firstOrNull { it.isDefault }
             val usable = ps.filter { it.enabled }.map { it.id }.toSet()
+            val model = TargetSelection.pickModel(null, persona, s, ms, ps)
             TodayData(
-                modelName = TargetSelection.pickModel(null, persona, s, ms, ps)?.displayName,
+                modelName = model?.displayName,
+                vision = model?.capabilities?.vision == true,
                 hasModels = ms.any { it.enabled && it.providerId in usable },
                 enterToSend = s.enterToSend,
                 loading = false
@@ -59,7 +66,7 @@ constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayData())
 
     val recent: StateFlow<List<Conversation>> =
-        conversations.observeConversations().map { it.take(RECENT_COUNT) }
+        threads.observe().map { it.take(RECENT_COUNT) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val started = Channel<String>(Channel.BUFFERED)
@@ -68,13 +75,19 @@ constructor(
     val startedFlow = started.receiveAsFlow()
 
     private var starting = false
+    private val draft = AttachmentDraft(attachments, viewModelScope)
+    val draftImages: StateFlow<DraftImages> = draft.state
+
+    fun addImages(uris: List<String>) = draft.add(uris)
+
+    fun removeImage(path: String) = draft.remove(path)
 
     fun start(text: String) {
-        if (starting || text.isBlank()) return
+        if (starting || (text.isBlank() && draft.state.value.images.isEmpty())) return
         starting = true
         viewModelScope.launch {
             try {
-                started.send(coordinator.startConversation(text))
+                started.send(coordinator.startConversation(text, draft.take()))
             } finally {
                 starting = false
             }

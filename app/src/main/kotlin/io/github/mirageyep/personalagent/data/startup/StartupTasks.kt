@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.data.startup
 
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import javax.inject.Inject
@@ -14,6 +15,7 @@ class StartupTasks
 constructor(
     private val personas: PersonaRepository,
     private val conversations: ConversationRepository,
+    private val attachments: AttachmentStore,
     clock: Clock
 ) {
     /** Taken when the app object is created, before any screen can start a reply. */
@@ -22,5 +24,11 @@ constructor(
     suspend fun run() {
         personas.ensureBuiltins()
         conversations.markInterrupted(createdBefore = processStartedAt)
+        // Images that were picked but never sent. The day of grace protects a draft being written right now.
+        attachments.deleteUnused(conversations.attachmentPaths(), olderThan = processStartedAt - DAY_MS)
+    }
+
+    private companion object {
+        const val DAY_MS = 24 * 60 * 60 * 1_000L
     }
 }

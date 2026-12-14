@@ -2,19 +2,23 @@ package io.github.mirageyep.personalagent.feature.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,19 +26,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIndicator
@@ -46,24 +59,120 @@ import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.feature.attachments.ImageUi
+import io.github.mirageyep.personalagent.feature.attachments.Thumbnail
 import java.util.Locale
 import kotlin.math.max
 
+/** Long press opens the menu; screen readers get the same actions as custom actions. */
 @Composable
-internal fun UserMessage(message: ChatMessageUi, textScale: Float) {
-    val style = MaterialTheme.typography.bodyLarge
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Surface(
-            shape = UserBubbleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.align(Alignment.CenterEnd).widthIn(max = maxWidth * 0.85f)
-        ) {
-            Text(
-                message.text,
-                style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
-                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)
+private fun Modifier.messageActions(
+    actions: List<MessageAction>,
+    onLongPress: () -> Unit,
+    onAction: (MessageAction) -> Unit
+): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val custom = actions.map { a ->
+        CustomAccessibilityAction(stringResource(a.labelRes())) {
+            onAction(a)
+            true
+        }
+    }
+    return this
+        .semantics { customActions = custom }
+        .pointerInput(Unit) {
+            detectTapGestures(
+                onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    currentOnLongPress()
+                }
             )
+        }
+}
+
+@Composable
+internal fun UserMessage(
+    message: ChatMessageUi,
+    textScale: Float,
+    generating: Boolean,
+    onImage: (ImageUi) -> Unit,
+    onVariant: (String) -> Unit,
+    onAction: (MessageAction) -> Unit
+) {
+    val style = MaterialTheme.typography.bodyLarge
+    val actions = message.availableActions(generating)
+    var menu by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxBubble = maxWidth * 0.85f
+        Column(
+            Modifier.align(Alignment.CenterEnd),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(Spacing.s)
+        ) {
+            if (message.images.isNotEmpty()) UserImages(message.images, maxBubble, onImage)
+            Box {
+                if (message.text.isNotBlank()) {
+                    Surface(
+                        shape = UserBubbleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.widthIn(max = maxBubble).messageActions(actions, { menu = true }, onAction)
+                    ) {
+                        Text(
+                            message.text,
+                            style =
+                                style.copy(
+                                    fontSize = style.fontSize * textScale,
+                                    lineHeight = style.lineHeight * textScale
+                                ),
+                            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)
+                        )
+                    }
+                } else {
+                    // A message with only images has no bubble to press.
+                    IconButton(onClick = { menu = true }) {
+                        Icon(
+                            painterResource(R.drawable.ic_more_vert),
+                            contentDescription = stringResource(R.string.message_more),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                MessageMenu(menu, actions, { menu = false }, onAction)
+            }
+            VariantSwitcher(message.variants, enabled = !generating, onVariant = onVariant)
+        }
+    }
+}
+
+@Composable
+private fun UserImages(images: List<ImageUi>, maxWidth: Dp, onImage: (ImageUi) -> Unit) {
+    val shape = MaterialTheme.shapes.medium
+    val single = images.singleOrNull()?.takeIf { it.width > 0 && it.height > 0 }
+    if (single != null) {
+        // One picture keeps its shape, within reason.
+        val ratio = (single.width.toFloat() / single.height).coerceIn(0.5f, 2f)
+        val width = minOf(maxWidth, 240.dp * ratio, 240.dp)
+        Thumbnail(
+            single,
+            stringResource(R.string.image_attached),
+            Modifier.width(width).aspectRatio(ratio).clip(shape)
+        ) { onImage(single) }
+    } else {
+        FlowRow(
+            Modifier.widthIn(max = maxWidth),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            images.forEachIndexed { i, image ->
+                Thumbnail(
+                    image,
+                    stringResource(R.string.image_number, i + 1),
+                    Modifier.size(104.dp).clip(shape)
+                ) { onImage(image) }
+            }
         }
     }
 }
@@ -74,10 +183,20 @@ internal fun AssistantMessage(
     showThinking: Boolean,
     showUsage: Boolean,
     textScale: Float,
-    actionsEnabled: Boolean,
-    onAction: (ErrorAction) -> Unit
+    latest: Boolean,
+    generating: Boolean,
+    onError: (ErrorAction) -> Unit,
+    onVariant: (String) -> Unit,
+    onAction: (MessageAction) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    var menu by remember { mutableStateOf(false) }
+    val actions = message.availableActions(generating)
+    val actionsEnabled = latest && !generating
+    val longPress =
+        if (message.streaming) Modifier else Modifier.messageActions(actions, { menu = true }, onAction)
+    Column(Modifier.fillMaxWidth().then(longPress), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        // Anchors the long-press menu to the top of the reply.
+        MessageMenu(menu, actions, { menu = false }, onAction)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
                 if (message.streaming) {
@@ -113,7 +232,7 @@ internal fun AssistantMessage(
         }
         message.stopNoteRes()?.let { Note(stringResource(it)) }
         when (message.status) {
-            MessageStatus.ERROR -> ErrorCard(message, actionsEnabled, onAction)
+            MessageStatus.ERROR -> ErrorCard(message, actionsEnabled, onError)
 
             MessageStatus.CANCELLED, MessageStatus.INTERRUPTED -> {
                 val interrupted = message.status == MessageStatus.INTERRUPTED
@@ -123,7 +242,7 @@ internal fun AssistantMessage(
                         stringResource(if (interrupted) R.string.chat_interrupted else R.string.chat_stopped)
                     )
                     if (actionsEnabled) {
-                        TextButton(onClick = { onAction(ErrorAction.RETRY) }) {
+                        TextButton(onClick = { onError(ErrorAction.RETRY) }) {
                             Text(stringResource(R.string.chat_retry))
                         }
                     }
@@ -133,6 +252,15 @@ internal fun AssistantMessage(
             else -> Unit
         }
         if (showUsage && !message.streaming) UsageLine(message)
+        if (!message.streaming) {
+            ReplyActions(
+                message = message,
+                generating = generating,
+                quickActions = latest && message.status == MessageStatus.COMPLETE,
+                onVariant = onVariant,
+                onAction = onAction
+            )
+        }
     }
 }
 

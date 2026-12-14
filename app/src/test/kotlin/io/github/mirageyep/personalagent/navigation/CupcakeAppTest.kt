@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.navigation
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -47,7 +48,10 @@ class CupcakeAppTest {
     fun `tabs switch screens`() {
         launch()
         composeRule.onNodeWithText("Threads").performClick()
-        composeRule.onNodeWithText("No conversations yet").assertIsDisplayed()
+        // Shown once the database has answered.
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("No conversations yet").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Memory").performClick()
         composeRule.onNodeWithText("Nothing remembered yet").assertIsDisplayed()
         composeRule.onNodeWithText("Today").performClick()

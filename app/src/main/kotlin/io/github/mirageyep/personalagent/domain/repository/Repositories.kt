@@ -97,12 +97,30 @@ interface ConversationRepository {
     /** Case-insensitive search over titles and message text. */
     suspend fun search(query: String): List<Conversation>
 
+    /** Messages whose text contains [query], newest first. */
+    suspend fun searchMessages(query: String, limit: Int = 100): List<MessageHit>
+
+    /** Conversation id → start of the newest text on its active branch. */
+    fun observePreviews(): Flow<Map<String, String>>
+
+    /** Stored image files used by one conversation, or by all of them when [conversationId] is null. */
+    suspend fun attachmentPaths(conversationId: String? = null): Set<String>
+
     /**
      * Marks messages left PENDING/STREAMING by a killed process as INTERRUPTED. Returns how many. Only messages
      * created before [createdBefore] count, so a reply started while the app launches is left alone.
      */
     suspend fun markInterrupted(createdBefore: Long): Int
 }
+
+data class MessageHit(
+    val conversationId: String,
+    val messageId: String,
+    val conversationTitle: String?,
+    val archived: Boolean,
+    val text: String,
+    val at: Long
+)
 
 interface MemoryRepository {
     fun observeMemories(statuses: Set<MemoryStatus> = setOf(MemoryStatus.ACTIVE)): Flow<List<Memory>>

@@ -1,7 +1,10 @@
 package io.github.mirageyep.personalagent.testing
 
+import io.github.mirageyep.personalagent.domain.chat.ThreadPath
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
+import io.github.mirageyep.personalagent.domain.media.Attachment
+import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -18,10 +21,12 @@ import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
+import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
@@ -76,11 +81,21 @@ class MemConversations : ConversationRepository {
         messages.update { it + (message.id to message) }
     }
 
-    override suspend fun deleteMessage(id: String) = messages.update { it - id }
+    /** Cascades to descendants, like the foreign key. */
+    override suspend fun deleteMessage(id: String) =
+        messages.update { it - ThreadPath.descendants(it.values.toList(), id) }
 
     override suspend fun nextSeq(conversationId: String) = (messagesOf(conversationId).maxOfOrNull { it.seq } ?: -1) + 1
 
     override suspend fun search(query: String): List<Conversation> = emptyList()
+
+    override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
+
+    override fun observePreviews(): Flow<Map<String, String>> = MutableStateFlow(emptyMap())
+
+    override suspend fun attachmentPaths(conversationId: String?): Set<String> =
+        messages.value.values.filter { conversationId == null || it.conversationId == conversationId }
+            .flatMap { m -> m.parts.mapNotNull { it.localPath } }.toSet()
 
     override suspend fun markInterrupted(createdBefore: Long): Int = 0
 }
@@ -231,3 +246,40 @@ fun testModel(
 
 /** True once a reply reached a final state. */
 val Message.isFinal: Boolean get() = status != MessageStatus.STREAMING && status != MessageStatus.PENDING
+
+class FakeAttachmentStore : AttachmentStore {
+    val deleted = mutableListOf<String>()
+
+    /** Paths that cannot be read any more. */
+    val missing = mutableSetOf<String>()
+
+    override suspend fun import(uri: String): Attachment? =
+        if ("bad" in uri) null else Attachment(uri.substringAfterLast('/') + ".jpg", "image/jpeg", 4, 3)
+
+    override suspend fun readBase64(path: String): String? = if (path in missing) null else "b64:$path"
+
+    override fun absolutePath(path: String) = "/files/$path"
+
+    override suspend fun delete(paths: Collection<String>) {
+        deleted += paths
+    }
+
+    override suspend fun deleteUnused(used: Set<String>, olderThan: Long) = 0
+}
+
+fun testConversation(id: String, at: Long, title: String? = id) = Conversation(
+    id = id,
+    title = title,
+    titleSource = TitleSource.AUTO,
+    personaId = null,
+    modelOverrideRef = null,
+    effortOverride = null,
+    activeLeafId = null,
+    pinned = false,
+    archived = false,
+    incognito = false,
+    memoryCursorMessageId = null,
+    createdAt = at,
+    updatedAt = at,
+    lastMessageAt = at
+)

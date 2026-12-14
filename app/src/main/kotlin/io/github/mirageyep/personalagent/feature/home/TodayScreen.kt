@@ -49,6 +49,9 @@ import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
+import io.github.mirageyep.personalagent.feature.attachments.DraftImages
+import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadRow
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
@@ -73,6 +76,8 @@ data class TodayUiState(
     /** Shows the hint to add a provider; off until the database has been read. */
     val needsProvider: Boolean = modelName == null,
     val enterToSend: Boolean = false,
+    val vision: Boolean = false,
+    val draftImages: DraftImages = DraftImages(),
     /** Newest first. */
     val recent: List<ThreadRowUi> = emptyList()
 )
@@ -89,6 +94,8 @@ fun TodayRoute(
     val context = LocalContext.current
     val data by viewModel.data.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
+    val images by viewModel.draftImages.collectAsStateWithLifecycle()
+    val pickImages = rememberImagePicker(viewModel::addImages)
     val currentOpenChat by rememberUpdatedState(onOpenChat)
     LaunchedEffect(viewModel) { viewModel.startedFlow.collect { currentOpenChat(it) } }
     var switching by rememberSaveable { mutableStateOf(false) }
@@ -107,12 +114,16 @@ fun TodayRoute(
                 modelName = data.modelName,
                 needsProvider = !data.loading && !data.hasModels,
                 enterToSend = data.enterToSend,
+                vision = data.vision,
+                draftImages = images,
                 recent = remember(recent, context) { recent.map { it.toRow(context) } }
             ),
         onOpenSettings = onOpenSettings,
         onModelClick = { switching = true },
         onAddProvider = onOpenProviders,
         onSend = viewModel::start,
+        onPickImages = pickImages,
+        onRemoveImage = viewModel::removeImage,
         onOpenChat = onOpenChat
     )
     if (switching) {
@@ -137,9 +148,14 @@ fun TodayScreen(
     onModelClick: () -> Unit = {},
     onAddProvider: () -> Unit = {},
     onSend: (String) -> Unit = {},
+    onPickImages: () -> Unit = {},
+    onRemoveImage: (String) -> Unit = {},
     onOpenChat: (String) -> Unit = {}
 ) {
     val focus = LocalFocusManager.current
+    val pictures = state.draftImages
+    // Tapping the image button with a model that cannot see images explains why nothing opens.
+    var explainVision by remember(state.modelName) { mutableStateOf(false) }
     val draft = rememberTextFieldState()
     Surface(modifier = modifier.fillMaxSize()) {
         Box(contentAlignment = Alignment.TopCenter) {
@@ -185,7 +201,23 @@ fun TodayScreen(
                         draft.clearText()
                         focus.clearFocus() // closes the keyboard, so the reply has the whole screen
                     },
-                    canSend = state.modelName != null,
+                    canSend =
+                        state.modelName != null && pictures.loading == 0 && (state.vision || pictures.images.isEmpty()),
+                    hasAttachments = pictures.images.isNotEmpty(),
+                    onAttach = {
+                        if (state.vision ||
+                            state.modelName == null
+                        ) {
+                            onPickImages()
+                        } else {
+                            explainVision = true
+                        }
+                    },
+                    header = {
+                        val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
+                        val blocked = !state.vision && (pictures.images.isNotEmpty() || explainVision)
+                        AttachmentStrip(pictures, onRemoveImage, warning = noVision.takeIf { blocked })
+                    },
                     enterToSend = state.enterToSend,
                     modifier = Modifier.fillMaxWidth()
                 )

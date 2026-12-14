@@ -22,7 +22,7 @@
 
     <!-- Composer and chips -->
     <string name="composer_hint">Write or ask…</string>
-    <string name="composer_attach">Attach</string>
+    <string name="composer_attach">Add image</string>
     <string name="composer_send">Send</string>
     <string name="model_chip_none">Choose a model</string>
     <string name="model_chip_cd">Model: %1$s</string>
@@ -330,4 +330,77 @@
     <string name="chat_error_filtered">The provider\'s content filter blocked this.</string>
     <string name="chat_error_parse">The provider sent a reply Cupcake could not read.</string>
     <string name="chat_error_unknown">Something went wrong.</string>
+
+    <!-- Threads -->
+    <string name="action_undo">Undo</string>
+    <string name="threads_search">Search threads and messages</string>
+    <string name="threads_search_clear">Clear search</string>
+    <string name="threads_search_empty">Nothing found</string>
+    <string name="threads_search_empty_body">No thread or message contains “%1$s”.</string>
+    <string name="threads_messages">Messages</string>
+    <string name="threads_pinned">Pinned</string>
+    <string name="threads_yesterday">Yesterday</string>
+    <string name="threads_last_week">Previous 7 days</string>
+    <string name="threads_older">Older</string>
+    <string name="threads_archived">Archived</string>
+    <string name="threads_show_archived">Show archived threads</string>
+    <string name="threads_archived_empty">Nothing archived</string>
+    <string name="threads_archived_empty_body">Swipe a thread to the right to archive it.</string>
+    <string name="thread_options">Thread options</string>
+    <string name="thread_title_label">Title</string>
+    <string name="thread_rename">Rename</string>
+    <string name="thread_pin">Pin</string>
+    <string name="thread_unpin">Unpin</string>
+    <string name="thread_archive">Archive</string>
+    <string name="thread_unarchive">Move to Threads</string>
+    <string name="thread_export">Export as Markdown</string>
+    <string name="thread_deleted">Thread deleted</string>
+    <string name="thread_archived">Thread archived</string>
+    <string name="thread_unarchived">Moved to Threads</string>
+    <string name="thread_exported">Thread exported</string>
+    <string name="thread_export_failed">Could not save the file</string>
+    <string name="thread_delete_title">Delete this thread?</string>
+    <string name="thread_delete_body">All its messages and images are deleted from this device. This cannot be undone.</string>
+
+    <!-- Message actions -->
+    <string name="message_more">More actions</string>
+    <string name="message_copy">Copy</string>
+    <string name="message_copy_markdown">Copy as Markdown</string>
+    <string name="message_share">Share</string>
+    <string name="message_regenerate">Regenerate</string>
+    <string name="message_details">Details</string>
+    <string name="message_editing">Editing your message</string>
+    <string name="message_editing_cancel">Cancel editing</string>
+    <string name="message_delete_title">Delete this message?</string>
+    <string name="message_delete_body">Everything that follows it in this version of the thread is deleted too.</string>
+    <string name="variant_position">Version %1$d of %2$d</string>
+    <string name="variant_previous">Previous version</string>
+    <string name="variant_next">Next version</string>
+    <string name="details_model">Model</string>
+    <string name="details_model_id">Model ID</string>
+    <string name="details_provider">Provider</string>
+    <string name="details_time">Time</string>
+    <string name="details_input">Input tokens</string>
+    <string name="details_output">Output tokens</string>
+    <string name="details_cache_read">Read from cache</string>
+    <string name="details_cache_write">Written to cache</string>
+    <string name="details_reasoning">Thinking tokens</string>
+    <string name="details_cost">Cost</string>
+    <string name="details_first_text">First text after</string>
+    <string name="details_duration">Total time</string>
+    <string name="details_seconds">%1$s s</string>
+    <string name="details_stop">Ended because</string>
+    <string name="stop_finished">Reply finished</string>
+    <string name="stop_max_tokens">Output limit reached</string>
+    <string name="stop_tool">Tool requested</string>
+    <string name="stop_refused">Declined or filtered</string>
+    <string name="stop_unknown">Unknown</string>
+
+    <!-- Images -->
+    <string name="image_attached">Attached image</string>
+    <string name="image_number">Image %1$d</string>
+    <string name="image_remove">Remove image %1$d</string>
+    <string name="image_open">Open</string>
+    <string name="image_failed">An image could not be read.</string>
+    <string name="image_no_vision">%1$s cannot read images. Switch to a model that can.</string>
 </resources>

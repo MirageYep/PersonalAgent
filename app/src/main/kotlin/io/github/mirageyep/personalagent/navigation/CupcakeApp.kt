@@ -98,10 +98,13 @@ fun CupcakeApp(modifier: Modifier = Modifier, pendingImport: String? = null, onI
                             onOpenChat = { navigator.navigate(ChatKey(it)) }
                         )
                     }
-                    entry<ThreadsKey> { ThreadsRoute(onOpenChat = { navigator.navigate(ChatKey(it)) }) }
+                    entry<ThreadsKey> {
+                        ThreadsRoute(onOpenChat = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) })
+                    }
                     entry<ChatKey> { key ->
                         ChatRoute(
                             conversationId = key.conversationId,
+                            focusMessageId = key.messageId,
                             onBack = { navigator.back() },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) }

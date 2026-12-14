@@ -13,11 +13,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +28,8 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.core.ui.markdown.SafeUriHandler
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.feature.attachments.DraftImages
+import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,10 +50,23 @@ class ChatScreenTest {
     private val sent = mutableListOf<String>()
     private var stops = 0
     private val actions = mutableListOf<ErrorAction>()
+    private val log = mutableListOf<String>()
 
     private fun launch() = rule.setContent {
         CupcakeTheme(reduceMotion = true) {
-            ChatScreen(state, {}, { sent += it }, { stops++ }, {}, { _, a -> actions += a })
+            ChatScreen(
+                state,
+                ChatActions(
+                    onSend = { sent += it },
+                    onStop = { stops++ },
+                    onError = { _, a -> actions += a },
+                    onPickImages = { log += "pick" },
+                    onVariant = { log += "variant $it" },
+                    onMessage = { m, a -> log += "$a ${m.id}" },
+                    onEdit = { id, text -> log += "edit $id $text" },
+                    onDeleteMessage = { log += "delete $it" }
+                )
+            )
         }
     }
 
@@ -172,5 +190,71 @@ class ChatScreenTest {
     fun `token counts are compact`() {
         assertThat(listOf(340, 1_000, 1_234, 1_200_000, null).map(::compactTokens))
             .containsExactly("340", "1K", "1.2K", "1.2M", "?").inOrder()
+    }
+
+    @Test
+    fun `replies offer copy, regenerate, versions and a menu`() {
+        val answer =
+            reply(MessageStatus.COMPLETE, "Done").copy(
+                variants = Variants(1, 3, "v1", "v3"),
+                details = MessageDetails(0, modelId = "claude-sonnet-5-5", providerName = "Anthropic", ttftMs = 1_234)
+            )
+        state = state.copy(messages = listOf(question, answer))
+        launch()
+        rule.onNodeWithText("2/3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Previous version").performClick()
+        rule.onNodeWithContentDescription("Next version").performClick()
+        rule.onNodeWithContentDescription("Copy").performClick()
+        rule.onNodeWithContentDescription("Regenerate").performClick()
+        assertThat(log).containsExactly("variant v1", "variant v3", "COPY a", "REGENERATE a").inOrder()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Details").performClick()
+        rule.onNodeWithText("claude-sonnet-5-5").assertIsDisplayed()
+        rule.onNodeWithText("1.2 s").assertIsDisplayed()
+    }
+
+    @Test
+    fun `editing a question uses the composer and gives the draft back`() {
+        state = state.copy(messages = listOf(question, reply(MessageStatus.COMPLETE, "Done")))
+        launch()
+        field.performTextInput("unsent")
+        rule.onNodeWithText("Hi").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").performClick()
+        rule.onNodeWithText("Editing your message").assertIsDisplayed()
+        field.assertTextContains("Hi")
+        field.performTextReplacement("Hi again")
+        send.performClick()
+        assertThat(log).containsExactly("edit q Hi again")
+        rule.onNodeWithText("Editing your message").assertDoesNotExist()
+        field.assertTextContains("unsent")
+    }
+
+    @Test
+    fun `deleting a message asks first`() {
+        state = state.copy(messages = listOf(question, reply(MessageStatus.COMPLETE, "Done")))
+        launch()
+        rule.onNodeWithText("Hi").performTouchInput { longClick() }
+        rule.onNodeWithText("Delete").performClick()
+        assertThat(log).isEmpty()
+        rule.onNodeWithText("Delete this message?").assertIsDisplayed()
+        rule.onNodeWithText("Delete").performClick()
+        assertThat(log).containsExactly("delete q")
+    }
+
+    @Test
+    fun `images need a model that can see them`() {
+        launch()
+        rule.onNodeWithContentDescription("Add image").performClick()
+        rule.onNodeWithText("Sonnet cannot read images. Switch to a model that can.").assertIsDisplayed()
+        assertThat(log).isEmpty()
+        state = state.copy(vision = true, draftImages = DraftImages(listOf(ImageUi("1.jpg", "/none/1.jpg"))))
+        rule.onNodeWithContentDescription("Add image").performClick()
+        assertThat(log).containsExactly("pick")
+        rule.onNodeWithContentDescription("Image 1").assertExists()
+        send.assertIsEnabled() // an image alone is a message
+        state = state.copy(draftImages = state.draftImages.copy(loading = 1))
+        send.assertIsNotEnabled()
+        state = state.copy(vision = false, draftImages = state.draftImages.copy(loading = 0))
+        send.assertIsNotEnabled()
     }
 }

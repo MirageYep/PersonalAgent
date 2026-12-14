@@ -18,9 +18,9 @@ data object MemoryKey : NavKey
 @Serializable
 data object SettingsKey : NavKey
 
-/** One conversation. */
+/** One conversation, optionally opened at a message (search results). */
 @Serializable
-data class ChatKey(val conversationId: String) : NavKey
+data class ChatKey(val conversationId: String, val messageId: String? = null) : NavKey
 
 /** Models & providers list. */
 @Serializable

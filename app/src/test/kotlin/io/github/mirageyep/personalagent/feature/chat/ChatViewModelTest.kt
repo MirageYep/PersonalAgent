@@ -16,8 +16,10 @@ import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
+import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
@@ -64,6 +66,8 @@ class ChatViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    private val store = FakeAttachmentStore()
+
     private fun TestScope.coordinator(): GenerationCoordinator {
         var next = 0
         return GenerationCoordinator(
@@ -74,14 +78,26 @@ class ChatViewModelTest {
             TargetResolver(providers, models, personas, settings),
             gateway,
             TitleGenerator(gateway, conversations, providers, models, settings, MemCatalog()),
+            store,
             Clock { currentTime },
             IdGenerator { "id${next++}" },
             this
         )
     }
 
-    private fun chat(id: String, c: GenerationCoordinator) =
-        ChatViewModel(id, conversations, providers, models, personas, settings, c, dispatcher)
+    private fun TestScope.chat(id: String, c: GenerationCoordinator, focus: String? = null) = ChatViewModel(
+        id,
+        focus,
+        conversations,
+        providers,
+        models,
+        personas,
+        settings,
+        c,
+        ThreadActions(conversations, c, store, this),
+        store,
+        dispatcher
+    )
 
     private fun switcher(id: String?) = ModelSwitcherViewModel(id, providers, models, personas, conversations, settings)
 
@@ -194,6 +210,47 @@ class ChatViewModelTest {
         }
         switcher(null).state.test {
             assertThat(awaitUntil { !it.loading }.thread).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `variants carry their position and a search result opens its own branch`() = runTest(dispatcher) {
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        chat(id, c).state.test {
+            awaitUntil { !it.loading && !it.generating }
+            val first = conversations.messagesOf(id).last().id
+            c.retry(id, first)
+            val second = awaitUntil { it.messages.last().variants.count == 2 && !it.generating }.messages.last()
+            assertThat(second.variants).isEqualTo(Variants(index = 1, count = 2, previousId = first, nextId = null))
+            assertThat(second.details!!.providerName).isEqualTo("Anthropic")
+
+            chat(id, c, focus = first)
+            val focused = awaitUntil { it.messages.last().id == first }.messages.last()
+            assertThat(focused.variants.nextId).isEqualTo(second.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `picked images are sent with the message`() = runTest(dispatcher) {
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+        vm.state.test {
+            awaitUntil { !it.loading && !it.generating }
+            vm.addImages(listOf("content://a/1", "content://a/bad", "content://a/2"))
+            val picked = awaitUntil { it.draftImages.loading == 0 && it.draftImages.images.isNotEmpty() }.draftImages
+            assertThat(picked.images.map { it.file }).containsExactly("/files/1.jpg", "/files/2.jpg").inOrder()
+            assertThat(picked.failed).isTrue()
+            vm.removeImage("1.jpg")
+            awaitUntil { it.draftImages.images.size == 1 }
+            vm.send("")
+            val sent = awaitUntil { it.messages.size == 4 && !it.generating }
+            assertThat(sent.draftImages.images).isEmpty()
+            assertThat(sent.messages[2].images.map { it.path }).containsExactly("2.jpg")
+            assertThat(store.deleted).containsExactly("1.jpg")
             cancelAndIgnoreRemainingEvents()
         }
     }

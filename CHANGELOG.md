@@ -5,6 +5,19 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 6 threads and images:
+  - Threads screen grouped by date, with pinned threads first, a preview line, and an archive.
+  - Search over titles and message text. A result opens the thread at that message, on the right version.
+  - Swipe right to archive and left to delete, both with Undo. A long press offers rename, pin, archive, export and
+    delete.
+  - Regenerate any reply or edit any question. Earlier versions are kept, with a "2/3" switcher.
+  - Message menu: copy, copy as Markdown, share, delete, and a details sheet (model, tokens, cost, timing).
+  - Images from the system photo picker, up to 8 per message, with thumbnails and a full-screen viewer. They are
+    scaled down and lose their metadata, including location, before they are stored.
+  - Models without vision say so instead of failing.
+  - Export a thread as Markdown.
+- Tests: branching, deletion with undo, image processing (size, metadata, transparency), message search, Markdown to
+  text, the Threads screen, and 4 new goldens.
 - Phase 5 chat:
   - Sending from Today starts a thread and opens it. Replies stream in as Markdown, with tables, highlighted code
     (copy button) and links.

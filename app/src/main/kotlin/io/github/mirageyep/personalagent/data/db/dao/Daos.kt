@@ -125,7 +125,46 @@ interface ConversationDao {
            ORDER BY COALESCE(last_message_at, created_at) DESC"""
     )
     suspend fun search(pattern: String): List<ConversationEntity>
+
+    @Query(
+        """SELECT m.conversation_id AS conversationId, m.id AS messageId, c.title AS conversationTitle,
+                  c.archived AS archived, p.text AS text, m.created_at AS at
+           FROM message_parts p JOIN messages m ON m.id = p.message_id
+                JOIN conversations c ON c.id = m.conversation_id
+           WHERE p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\'
+           GROUP BY m.id ORDER BY m.created_at DESC, m.seq DESC LIMIT :limit"""
+    )
+    suspend fun searchMessages(pattern: String, limit: Int): List<MessageHitRow>
+
+    /** Text of the active leaf; a failed or empty reply falls back to the message before it. */
+    @Query(
+        """SELECT c.id AS conversationId, COALESCE(
+               (SELECT substr(p.text, 1, 300) FROM message_parts p
+                WHERE p.message_id = c.active_leaf_id AND p.type = 'TEXT' AND p.text != '' ORDER BY p.idx LIMIT 1),
+               (SELECT substr(p.text, 1, 300) FROM message_parts p
+                WHERE p.message_id = (SELECT parent_id FROM messages WHERE id = c.active_leaf_id)
+                  AND p.type = 'TEXT' ORDER BY p.idx LIMIT 1)) AS text
+           FROM conversations c"""
+    )
+    fun observePreviews(): Flow<List<PreviewRow>>
+
+    @Query(
+        """SELECT DISTINCT p.local_path FROM message_parts p JOIN messages m ON m.id = p.message_id
+           WHERE p.local_path IS NOT NULL AND (:conversationId IS NULL OR m.conversation_id = :conversationId)"""
+    )
+    suspend fun attachmentPaths(conversationId: String?): List<String>
 }
+
+data class MessageHitRow(
+    val conversationId: String,
+    val messageId: String,
+    val conversationTitle: String?,
+    val archived: Boolean,
+    val text: String?,
+    val at: Long
+)
+
+data class PreviewRow(val conversationId: String, val text: String?)
 
 @Dao
 interface MessageDao {

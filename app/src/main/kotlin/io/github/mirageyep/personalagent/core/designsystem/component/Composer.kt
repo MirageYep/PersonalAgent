@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.core.designsystem.component
 import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,84 +58,95 @@ fun Composer(
     placeholder: String = stringResource(R.string.composer_hint),
     generating: Boolean = false,
     onStop: () -> Unit = {},
-    enterToSend: Boolean = false
+    enterToSend: Boolean = false,
+    /** Something other than text is ready to send, such as an image. */
+    hasAttachments: Boolean = false,
+    /** Shown above the text field, inside the composer. */
+    header: @Composable () -> Unit = {},
+    focusRequester: FocusRequester? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val sendEnabled = canSend && !generating && state.text.isNotBlank()
+    val sendEnabled = canSend && !generating && (state.text.isNotBlank() || hasAttachments)
     Surface(
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLowest,
         border = BorderStroke(1.dp, colors.outlineVariant),
         modifier = modifier
     ) {
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs)
-        ) {
-            if (onAttach != null) {
-                IconButton(onClick = onAttach) {
-                    Icon(
-                        painterResource(R.drawable.ic_add),
-                        contentDescription = stringResource(R.string.composer_attach)
-                    )
-                }
-            } else {
-                Box(Modifier.size(Spacing.s))
-            }
-            Box(
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 13.dp),
-                contentAlignment = Alignment.CenterStart
+        Column {
+            header()
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs)
             ) {
-                if (state.text.isEmpty()) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                }
-                BasicTextField(
-                    state = state,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                    cursorBrush = SolidColor(colors.primary),
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                    modifier =
-                        Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-                            val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                            val onScreen = event.nativeKeyEvent.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0
-                            if (!enter || event.isShiftPressed || onScreen) return@onPreviewKeyEvent false
-                            if (event.type == KeyEventType.KeyDown && sendEnabled) onSend()
-                            true
-                        },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = if (enterToSend) ImeAction.Send else ImeAction.Default
-                        ),
-                    onKeyboardAction = { default ->
-                        if (!enterToSend) {
-                            default()
-                        } else if (sendEnabled) {
-                            onSend()
-                        }
+                if (onAttach != null) {
+                    IconButton(onClick = onAttach) {
+                        Icon(
+                            painterResource(R.drawable.ic_add_photo_alternate),
+                            contentDescription = stringResource(R.string.composer_attach)
+                        )
                     }
-                )
-            }
-            val buttonColors =
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary,
-                    disabledContainerColor = colors.surfaceContainerHigh,
-                    disabledContentColor = colors.onSurfaceVariant
-                )
-            if (generating) {
-                FilledIconButton(onClick = onStop, colors = buttonColors) {
-                    Icon(
-                        painterResource(R.drawable.ic_stop),
-                        contentDescription = stringResource(R.string.composer_stop)
+                } else {
+                    Box(Modifier.size(Spacing.s))
+                }
+                Box(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 13.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (state.text.isEmpty()) {
+                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                    }
+                    BasicTextField(
+                        state = state,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (focusRequester == null) Modifier else Modifier.focusRequester(focusRequester))
+                                .onPreviewKeyEvent { event ->
+                                    val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                                    val onScreen = event.nativeKeyEvent.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0
+                                    if (!enter || event.isShiftPressed || onScreen) return@onPreviewKeyEvent false
+                                    if (event.type == KeyEventType.KeyDown && sendEnabled) onSend()
+                                    true
+                                },
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = if (enterToSend) ImeAction.Send else ImeAction.Default
+                            ),
+                        onKeyboardAction = { default ->
+                            if (!enterToSend) {
+                                default()
+                            } else if (sendEnabled) {
+                                onSend()
+                            }
+                        }
                     )
                 }
-            } else {
-                FilledIconButton(onClick = onSend, enabled = sendEnabled, colors = buttonColors) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = stringResource(R.string.composer_send)
+                val buttonColors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.surfaceContainerHigh,
+                        disabledContentColor = colors.onSurfaceVariant
                     )
+                if (generating) {
+                    FilledIconButton(onClick = onStop, colors = buttonColors) {
+                        Icon(
+                            painterResource(R.drawable.ic_stop),
+                            contentDescription = stringResource(R.string.composer_stop)
+                        )
+                    }
+                } else {
+                    FilledIconButton(onClick = onSend, enabled = sendEnabled, colors = buttonColors) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_upward),
+                            contentDescription = stringResource(R.string.composer_send)
+                        )
+                    }
                 }
             }
         }

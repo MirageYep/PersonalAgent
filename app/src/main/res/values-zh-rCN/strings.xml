@@ -20,7 +20,7 @@
 
     <!-- Composer and chips -->
     <string name="composer_hint">写点什么，或者问我…</string>
-    <string name="composer_attach">添加附件</string>
+    <string name="composer_attach">添加图片</string>
     <string name="composer_send">发送</string>
     <string name="model_chip_none">选择模型</string>
     <string name="model_chip_cd">模型：%1$s</string>
@@ -322,4 +322,77 @@
     <string name="chat_error_filtered">内容被服务商的过滤器拦截。</string>
     <string name="chat_error_parse">Cupcake 无法读取服务商返回的内容。</string>
     <string name="chat_error_unknown">出了点问题。</string>
+
+    <!-- Threads -->
+    <string name="action_undo">撤销</string>
+    <string name="threads_search">搜索对话和消息</string>
+    <string name="threads_search_clear">清除搜索</string>
+    <string name="threads_search_empty">没有结果</string>
+    <string name="threads_search_empty_body">没有对话或消息包含“%1$s”。</string>
+    <string name="threads_messages">消息</string>
+    <string name="threads_pinned">置顶</string>
+    <string name="threads_yesterday">昨天</string>
+    <string name="threads_last_week">过去 7 天</string>
+    <string name="threads_older">更早</string>
+    <string name="threads_archived">已归档</string>
+    <string name="threads_show_archived">查看已归档的对话</string>
+    <string name="threads_archived_empty">没有已归档的对话</string>
+    <string name="threads_archived_empty_body">向右滑动对话即可归档。</string>
+    <string name="thread_options">对话选项</string>
+    <string name="thread_title_label">标题</string>
+    <string name="thread_rename">重命名</string>
+    <string name="thread_pin">置顶</string>
+    <string name="thread_unpin">取消置顶</string>
+    <string name="thread_archive">归档</string>
+    <string name="thread_unarchive">移回对话列表</string>
+    <string name="thread_export">导出为 Markdown</string>
+    <string name="thread_deleted">对话已删除</string>
+    <string name="thread_archived">对话已归档</string>
+    <string name="thread_unarchived">已移回对话列表</string>
+    <string name="thread_exported">对话已导出</string>
+    <string name="thread_export_failed">无法保存文件</string>
+    <string name="thread_delete_title">删除此对话？</string>
+    <string name="thread_delete_body">对话中的所有消息和图片都会从此设备删除，且无法撤销。</string>
+
+    <!-- Message actions -->
+    <string name="message_more">更多操作</string>
+    <string name="message_copy">复制</string>
+    <string name="message_copy_markdown">复制为 Markdown</string>
+    <string name="message_share">分享</string>
+    <string name="message_regenerate">重新生成</string>
+    <string name="message_details">详情</string>
+    <string name="message_editing">正在编辑你的消息</string>
+    <string name="message_editing_cancel">取消编辑</string>
+    <string name="message_delete_title">删除这条消息？</string>
+    <string name="message_delete_body">此版本对话中它之后的所有内容也会一并删除。</string>
+    <string name="variant_position">第 %1$d 个版本，共 %2$d 个</string>
+    <string name="variant_previous">上一个版本</string>
+    <string name="variant_next">下一个版本</string>
+    <string name="details_model">模型</string>
+    <string name="details_model_id">模型 ID</string>
+    <string name="details_provider">服务商</string>
+    <string name="details_time">时间</string>
+    <string name="details_input">输入 token</string>
+    <string name="details_output">输出 token</string>
+    <string name="details_cache_read">读取缓存</string>
+    <string name="details_cache_write">写入缓存</string>
+    <string name="details_reasoning">思考 token</string>
+    <string name="details_cost">费用</string>
+    <string name="details_first_text">首字耗时</string>
+    <string name="details_duration">总耗时</string>
+    <string name="details_seconds">%1$s 秒</string>
+    <string name="details_stop">结束原因</string>
+    <string name="stop_finished">回复完成</string>
+    <string name="stop_max_tokens">达到输出上限</string>
+    <string name="stop_tool">请求调用工具</string>
+    <string name="stop_refused">拒绝回答或被过滤</string>
+    <string name="stop_unknown">未知</string>
+
+    <!-- Images -->
+    <string name="image_attached">附加的图片</string>
+    <string name="image_number">图片 %1$d</string>
+    <string name="image_remove">移除图片 %1$d</string>
+    <string name="image_open">打开</string>
+    <string name="image_failed">有一张图片无法读取。</string>
+    <string name="image_no_vision">%1$s 无法识别图片。请切换到支持图片的模型。</string>
 </resources>

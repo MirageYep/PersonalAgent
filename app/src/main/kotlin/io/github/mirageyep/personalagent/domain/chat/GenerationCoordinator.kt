@@ -12,11 +12,14 @@ import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.Redactor
+import io.github.mirageyep.personalagent.domain.media.Attachment
+import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
@@ -61,6 +64,7 @@ constructor(
     private val resolver: TargetResolver,
     private val gateway: LlmGateway,
     private val titles: TitleGenerator,
+    private val attachments: AttachmentStore,
     private val clock: Clock,
     private val ids: IdGenerator,
     @param:ApplicationScope private val scope: CoroutineScope
@@ -84,34 +88,35 @@ constructor(
     private data class Turn(val parentId: String, val discardId: String? = null)
 
     /** Creates a conversation from its first message and starts the reply. Returns the conversation id. */
-    suspend fun startConversation(text: String): String = withContext(NonCancellable) {
-        val s = settings.settings.first()
-        val now = clock.now()
-        val conversation =
-            Conversation(
-                id = ids.newId(),
-                title = TitleGenerator.fallback(text),
-                titleSource = TitleSource.AUTO,
-                personaId = resolver.defaultPersona(s)?.id,
-                modelOverrideRef = null,
-                effortOverride = null,
-                activeLeafId = null,
-                pinned = false,
-                archived = false,
-                incognito = s.incognitoDefault,
-                memoryCursorMessageId = null,
-                createdAt = now,
-                updatedAt = now,
-                lastMessageAt = now
-            )
-        conversations.saveConversation(conversation)
-        send(conversation.id, text)
-        conversation.id
-    }
+    suspend fun startConversation(text: String, images: List<Attachment> = emptyList()): String =
+        withContext(NonCancellable) {
+            val s = settings.settings.first()
+            val now = clock.now()
+            val conversation =
+                Conversation(
+                    id = ids.newId(),
+                    title = TitleGenerator.fallback(text).ifEmpty { null },
+                    titleSource = TitleSource.AUTO,
+                    personaId = resolver.defaultPersona(s)?.id,
+                    modelOverrideRef = null,
+                    effortOverride = null,
+                    activeLeafId = null,
+                    pinned = false,
+                    archived = false,
+                    incognito = s.incognitoDefault,
+                    memoryCursorMessageId = null,
+                    createdAt = now,
+                    updatedAt = now,
+                    lastMessageAt = now
+                )
+            conversations.saveConversation(conversation)
+            send(conversation.id, text, images)
+            conversation.id
+        }
 
     /** Adds a user message to the active branch and starts the reply. False when a reply is already running. */
-    suspend fun send(conversationId: String, text: String): Boolean {
-        if (text.isBlank()) return false
+    suspend fun send(conversationId: String, text: String, images: List<Attachment> = emptyList()): Boolean {
+        if (text.isBlank() && images.isEmpty()) return false
         return begin(conversationId) { conversation, all ->
             val id = ids.newId()
             conversations.saveMessage(
@@ -123,16 +128,55 @@ constructor(
                     role = MessageRole.USER,
                     status = MessageStatus.COMPLETE,
                     createdAt = clock.now(),
-                    parts = listOf(MessagePart(ids.newId(), id, 0, PartType.TEXT, text.trim()))
+                    parts = userParts(id, text, images)
                 )
             )
             Turn(parentId = id)
         }
     }
 
+    private fun userParts(messageId: String, text: String, images: List<Attachment>): List<MessagePart> {
+        val pictures =
+            images.mapIndexed { i, it ->
+                MessagePart(
+                    ids.newId(),
+                    messageId,
+                    i,
+                    PartType.IMAGE,
+                    mimeType = it.mimeType,
+                    localPath = it.path,
+                    width = it.width,
+                    height = it.height
+                )
+            }
+        if (text.isBlank()) return pictures
+        return pictures + MessagePart(ids.newId(), messageId, pictures.size, PartType.TEXT, text.trim())
+    }
+
+    /** Asks again with a changed question. The old question and its replies stay as another variant. */
+    suspend fun edit(conversationId: String, messageId: String, text: String): Boolean =
+        begin(conversationId) { _, all ->
+            val old = all.firstOrNull { it.id == messageId && it.role == MessageRole.USER } ?: return@begin null
+            if (text.isBlank() && old.images().isEmpty()) return@begin null
+            val id = ids.newId()
+            conversations.saveMessage(
+                Message(
+                    id = id,
+                    conversationId = conversationId,
+                    parentId = old.parentId,
+                    seq = conversations.nextSeq(conversationId),
+                    role = MessageRole.USER,
+                    status = MessageStatus.COMPLETE,
+                    createdAt = clock.now(),
+                    parts = userParts(id, text, old.images())
+                )
+            )
+            Turn(parentId = id)
+        }
+
     /**
-     * Answers the same user message again. A failed reply without any text is replaced; one with partial text is kept
-     * as a sibling variant.
+     * Answers the same user message again, for any reply in the thread. The old reply stays as a sibling variant,
+     * except a failed one without any text, which is replaced.
      */
     suspend fun retry(conversationId: String, messageId: String): Boolean = begin(conversationId) { _, all ->
         val message = all.firstOrNull { it.id == messageId && it.role == MessageRole.ASSISTANT }
@@ -142,14 +186,57 @@ constructor(
     /** Stops the running reply, keeping what has arrived. */
     suspend fun stop(conversationId: String) = lock.withLock { jobs[conversationId] }?.cancel() ?: Unit
 
+    /** Shows another variant of a message, with its newest continuation. False while a reply is running. */
+    suspend fun showVariant(conversationId: String, siblingId: String): Boolean = whenIdle(conversationId) { _, all ->
+        if (all.none { it.id == siblingId }) return@whenIdle false
+        val leaf = ThreadPath.switchVariant(all, siblingId)
+        conversations.updateConversation(conversationId) { it.copy(activeLeafId = leaf) }
+        true
+    }
+
+    /** Deletes a message and everything below it, with their images. False while a reply is running. */
+    suspend fun deleteMessage(conversationId: String, messageId: String): Boolean =
+        whenIdle(conversationId) { conversation, all ->
+            if (all.none { it.id == messageId }) return@whenIdle false
+            // Another variant at the same place is a better next view than a question without an answer.
+            val sibling = ThreadPath.siblings(all, messageId).lastOrNull { it.id != messageId }?.id
+            val leaf =
+                ThreadPath.activeLeafAfterDeletion(all, messageId, conversation.activeLeafId).let { after ->
+                    if (after == conversation.activeLeafId || sibling == null) {
+                        after
+                    } else {
+                        ThreadPath.leafFrom(all, sibling)
+                    }
+                }
+            val before = conversations.attachmentPaths(conversationId)
+            conversations.updateConversation(conversationId) { it.copy(activeLeafId = leaf) }
+            conversations.deleteMessage(messageId)
+            // An edited question shares its images with the original, so only delete what nobody uses now.
+            attachments.delete(before - conversations.attachmentPaths(conversationId))
+            true
+        }
+
+    private suspend fun whenIdle(conversationId: String, block: suspend (Conversation, List<Message>) -> Boolean) =
+        withContext(NonCancellable) {
+            lock.withLock {
+                if (!awaitIdle(conversationId)) return@withLock false
+                val conversation = conversations.getConversation(conversationId) ?: return@withLock false
+                block(conversation, conversations.observeMessages(conversationId).first())
+            }
+        }
+
+    /** False when a reply is streaming. A stopped or finished one may still be saving, which is waited for. */
+    private suspend fun awaitIdle(conversationId: String): Boolean {
+        val job = jobs[conversationId] ?: return true
+        if (job.isActive && _live.value[conversationId]?.status == MessageStatus.STREAMING) return false
+        job.join()
+        return true
+    }
+
     private suspend fun begin(conversationId: String, prepare: suspend (Conversation, List<Message>) -> Turn?) =
         withContext(NonCancellable) {
             lock.withLock {
-                jobs[conversationId]?.let { running ->
-                    val streaming = _live.value[conversationId]?.status == MessageStatus.STREAMING
-                    if (running.isActive && streaming) return@withLock false
-                    running.join() // stopped or done, but still saving its result
-                }
+                if (!awaitIdle(conversationId)) return@withLock false
                 val conversation = conversations.getConversation(conversationId) ?: return@withLock false
                 val all = conversations.observeMessages(conversationId).first()
                 val turn = prepare(conversation, all) ?: return@withLock false
@@ -168,7 +255,7 @@ constructor(
                 conversations.saveMessage(placeholder)
                 _live.update { it + (conversationId to placeholder) }
                 conversations.updateConversation(conversationId) {
-                    it.copy(activeLeafId = placeholder.id, lastMessageAt = now, updatedAt = now)
+                    it.copy(activeLeafId = placeholder.id, lastMessageAt = now, updatedAt = now, archived = false)
                 }
                 turn.discardId?.let { conversations.deleteMessage(it) }
                 jobs[conversationId] = scope.launch { Reply(placeholder).run() }
@@ -242,10 +329,10 @@ constructor(
                     )
                 )
             val history =
-                path.filter { it.text().isNotBlank() }.map { m ->
-                    m.id to
+                path.filter { it.text().isNotBlank() || it.images().isNotEmpty() }.map { m ->
+                    m to
                         if (m.role == MessageRole.USER) {
-                            LlmMessage.user(PromptBuilder.userTurn(m.text(), m.createdAt, zone))
+                            userMessage(m, PromptBuilder.userTurn(m.text(), m.createdAt, zone), model)
                         } else {
                             LlmMessage.assistant(m.text())
                         }
@@ -254,12 +341,12 @@ constructor(
             val first =
                 ContextWindowPlanner.firstIncluded(history.map { it.second }, system, model.contextWindow, maxOutput)
             _windowStart.update {
-                if (first > 0) it + (conversationId to history[first].first) else it - conversationId
+                if (first > 0) it + (conversationId to history[first].first.id) else it - conversationId
             }
             return ChatRequest(
                 modelId = model.modelId,
                 system = system,
-                messages = mergeSameRole(history.drop(first).map { it.second }),
+                messages = mergeSameRole(loadImages(history.drop(first))),
                 maxOutputTokens = maxOutput,
                 temperature = model.defaults.temperature.takeIf { model.capabilities.temperature },
                 reasoningEffort = resolved.effort,
@@ -267,6 +354,33 @@ constructor(
                 // Allowed outside tool loops; keeps edits, trimming and persona changes from invalidating it (DEC-008).
                 replayThinking = false
             )
+        }
+
+        /** Images as empty parts, which are enough to plan the window; [loadImages] fills in the ones that are sent. */
+        private fun userMessage(m: Message, text: String, model: ModelConfig): LlmMessage {
+            val images = m.images()
+            if (images.isEmpty()) return LlmMessage.user(text)
+            if (!model.capabilities.vision) return LlmMessage.user(PromptBuilder.imagesOmitted(images.size) + text)
+            return LlmMessage(LlmRole.USER, images.map { LlmPart.Image(it.mimeType, "") } + LlmPart.Text(text))
+        }
+
+        private suspend fun loadImages(history: List<Pair<Message, LlmMessage>>): List<LlmMessage> {
+            var budget = MAX_IMAGES
+            return history.asReversed().map { (m, llm) ->
+                if (llm.parts.none { it is LlmPart.Image }) return@map llm
+                val loaded =
+                    m.images().mapNotNull { image ->
+                        if (budget == 0) return@mapNotNull null
+                        attachments.readBase64(image.path)?.let {
+                            budget--
+                            LlmPart.Image(image.mimeType, it)
+                        }
+                    }
+                val missing = m.images().size - loaded.size
+                val text = llm.parts.filterIsInstance<LlmPart.Text>().single().text
+                val note = if (missing > 0) PromptBuilder.imagesOmitted(missing) else ""
+                LlmMessage(LlmRole.USER, loaded + LlmPart.Text(note + text))
+            }.asReversed()
         }
 
         private suspend fun publishWhileStreaming() {
@@ -364,6 +478,9 @@ constructor(
         private const val DB_EVERY_TICKS = (DB_INTERVAL_MS / UI_INTERVAL_MS).toInt()
         private const val MAX_ERROR_CHARS = 500
 
+        /** Newest images win; more would make requests slow and expensive. */
+        const val MAX_IMAGES = 20
+
         /** Failed replies leave user messages back to back; some local chat templates reject that. */
         private fun mergeSameRole(messages: List<LlmMessage>): List<LlmMessage> {
             val out = ArrayList<LlmMessage>()
@@ -384,3 +501,7 @@ constructor(
 
 /** The visible answer (or question) text, without thinking. */
 fun Message.text(): String = parts.filter { it.type == PartType.TEXT }.joinToString("\n\n") { it.text.orEmpty() }
+
+/** Images attached to a message. */
+fun Message.images(): List<Attachment> = parts.filter { it.type == PartType.IMAGE && it.localPath != null }
+    .map { Attachment(it.localPath!!, it.mimeType ?: "image/jpeg", it.width ?: 0, it.height ?: 0) }
