@@ -25,6 +25,9 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   `core/designsystem/component`, icons as `res/drawable/ic_<name>.xml` (Material Symbols Rounded, tint stripped).
   Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
 - Respect `LocalReduceMotion` for any looping animation.
+- Persistence: Room schema JSON in `app/schemas` is committed; once a version ships, every entity change needs a
+  migration and a test. `LIKE` queries use raw strings with `ESCAPE '\'` and `likeContains()`. Secrets only via
+  `SecretStore` (never Room, logs or exports). Robolectric data tests use `@Config(application = Application::class)`.
 - Compose tests: `androidx.compose.ui.test.junit4.v2.createComposeRule`; Robolectric default SDK 36.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.
 - Never commit real API keys; test fixtures use `sk-test-...`.

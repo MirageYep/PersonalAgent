@@ -1,0 +1,145 @@
+package io.github.mirageyep.personalagent.domain.repository
+
+import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryEvent
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelCatalog
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.PresetCatalog
+import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import kotlinx.coroutines.flow.Flow
+
+interface ProviderRepository {
+    fun observeProviders(): Flow<List<Provider>>
+
+    suspend fun getProvider(id: String): Provider?
+
+    /** Inserts or updates the provider row. Secrets are set separately. */
+    suspend fun saveProvider(provider: Provider)
+
+    /** Deletes the provider, its models (cascade) and its secrets. */
+    suspend fun deleteProvider(id: String)
+
+    /** Stores the API key encrypted; null or blank removes it. */
+    suspend fun setApiKey(providerId: String, apiKey: String?)
+
+    /** Stores a secret header value encrypted; null removes it. */
+    suspend fun setSecretHeader(providerId: String, headerName: String, value: String?)
+
+    suspend fun recordTestResult(providerId: String, result: ConnectionTestResult)
+}
+
+interface ModelRepository {
+    fun observeModels(): Flow<List<ModelConfig>>
+
+    fun observeModels(providerId: String): Flow<List<ModelConfig>>
+
+    suspend fun getModel(id: String): ModelConfig?
+
+    suspend fun findModel(providerId: String, modelId: String): ModelConfig?
+
+    /**
+     * Upserts by row id. A model whose (providerId, modelId) already exists under another row id is ignored,
+     * so callers must reuse the id from [findModel] when refreshing.
+     */
+    suspend fun saveModels(models: List<ModelConfig>)
+
+    suspend fun deleteModel(id: String)
+
+    suspend fun setFavorite(id: String, favorite: Boolean)
+}
+
+interface ConversationRepository {
+    fun observeConversations(archived: Boolean = false): Flow<List<Conversation>>
+
+    fun observeConversation(id: String): Flow<Conversation?>
+
+    suspend fun getConversation(id: String): Conversation?
+
+    suspend fun saveConversation(conversation: Conversation)
+
+    suspend fun deleteConversation(id: String)
+
+    /** All messages of a conversation (every branch), with parts, in insertion order. */
+    fun observeMessages(conversationId: String): Flow<List<Message>>
+
+    /** Inserts or replaces a message and its parts. */
+    suspend fun saveMessage(message: Message)
+
+    suspend fun deleteMessage(id: String)
+
+    suspend fun nextSeq(conversationId: String): Int
+
+    /** Case-insensitive search over titles and message text. */
+    suspend fun search(query: String): List<Conversation>
+
+    /** Marks messages left PENDING/STREAMING by a killed process as INTERRUPTED. Returns how many. */
+    suspend fun markInterrupted(status: MessageStatus = MessageStatus.INTERRUPTED): Int
+}
+
+interface MemoryRepository {
+    fun observeMemories(statuses: Set<MemoryStatus> = setOf(MemoryStatus.ACTIVE)): Flow<List<Memory>>
+
+    suspend fun getMemory(id: String): Memory?
+
+    suspend fun saveMemory(memory: Memory)
+
+    suspend fun deleteMemory(id: String)
+
+    suspend fun addEvent(event: MemoryEvent)
+
+    suspend fun eventsFor(memoryId: String): List<MemoryEvent>
+
+    suspend fun search(query: String): List<Memory>
+
+    suspend fun deleteAll()
+}
+
+interface PersonaRepository {
+    fun observePersonas(): Flow<List<Persona>>
+
+    suspend fun getPersona(id: String): Persona?
+
+    suspend fun savePersona(persona: Persona)
+
+    suspend fun deletePersona(id: String)
+
+    /** Inserts missing built-in personas; never overwrites user edits. */
+    suspend fun ensureBuiltins()
+
+    /** Restores a built-in persona to its original text. */
+    suspend fun resetBuiltin(id: String)
+}
+
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+
+    suspend fun update(transform: (AppSettings) -> AppSettings)
+}
+
+interface ProfileRepository {
+    val profile: Flow<UserProfile>
+
+    suspend fun update(transform: (UserProfile) -> UserProfile)
+}
+
+interface UsageRepository {
+    suspend fun record(event: UsageEvent)
+
+    /** Total recorded cost (USD) since [sinceMillis]. */
+    fun observeCostSince(sinceMillis: Long): Flow<Double>
+}
+
+interface CatalogRepository {
+    suspend fun presets(): PresetCatalog
+
+    suspend fun models(): ModelCatalog
+}

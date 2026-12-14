@@ -1,0 +1,325 @@
+package io.github.mirageyep.personalagent.data.db
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.db.dao.likeContains
+import io.github.mirageyep.personalagent.data.db.mapper.toEntity
+import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemorySource
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
+import io.github.mirageyep.personalagent.domain.model.MessageRole
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ProviderOptions
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.TitleSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class DatabaseTest {
+    private lateinit var db: AppDatabase
+    private val clock = Clock { 5_000L }
+
+    @Before
+    fun setUp() {
+        db =
+            Room
+                .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun provider(id: String = "p1") = Provider(
+        id = id,
+        name = "Anthropic",
+        presetId = "anthropic",
+        apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+        baseUrl = "https://api.anthropic.com",
+        authScheme = AuthScheme.X_API_KEY,
+        authHeaderName = null,
+        headers = listOf(HeaderSpec("X-Plain", "v"), HeaderSpec("X-Secret", "sk-test-hidden", secret = true)),
+        options = ProviderOptions(anthropicVersion = "2023-06-01"),
+        extraBody = null,
+        enabled = true,
+        sortOrder = 0,
+        hasApiKey = false,
+        lastTest = null,
+        createdAt = 1,
+        updatedAt = 1
+    )
+
+    private fun model(id: String = "m1", providerId: String = "p1", modelId: String = "claude-sonnet-5-5") =
+        ModelConfig(
+            id = id,
+            providerId = providerId,
+            modelId = modelId,
+            displayName = "Claude Sonnet 5.5",
+            capabilities =
+                ModelCapabilities(
+                    vision = true,
+                    reasoning = true,
+                    reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.MAX),
+                    temperature = false
+                ),
+            contextWindow = 1_000_000,
+            maxOutputTokens = 128_000,
+            pricing = ModelPricing(2.0, 10.0, 0.1, null),
+            defaults = GenerationDefaults(),
+            favorite = false,
+            enabled = true,
+            source = ModelSource.PRESET,
+            sortOrder = 0,
+            createdAt = 1,
+            updatedAt = 1
+        )
+
+    private fun conversation(id: String = "c1", title: String? = "Weekend plans") = Conversation(
+        id = id,
+        title = title,
+        titleSource = TitleSource.AUTO,
+        personaId = null,
+        modelOverrideRef = null,
+        effortOverride = null,
+        activeLeafId = null,
+        pinned = false,
+        archived = false,
+        incognito = false,
+        memoryCursorMessageId = null,
+        createdAt = 1,
+        updatedAt = 1,
+        lastMessageAt = null
+    )
+
+    private fun message(
+        id: String,
+        parent: String?,
+        text: String,
+        seq: Int,
+        status: MessageStatus = MessageStatus.COMPLETE,
+        conversationId: String = "c1"
+    ) = Message(
+        id = id,
+        conversationId = conversationId,
+        parentId = parent,
+        seq = seq,
+        role = if (seq % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
+        status = status,
+        createdAt = 10L + seq,
+        usage = if (seq % 2 == 1) TokenUsage(inputTokens = 12, outputTokens = 34) else null,
+        memoryIdsUsed = if (seq == 1) listOf("mem1", "mem2") else emptyList(),
+        parts = listOf(MessagePart("$id-0", id, 0, PartType.TEXT, text = text))
+    )
+
+    @Test
+    fun `provider round-trips and secret header values are never stored`() = runTest {
+        db.providerDao().upsert(provider().toEntity())
+        val row = db.providerDao().get("p1")!!
+        assertThat(row.headersJson).doesNotContain("sk-test-hidden")
+        assertThat(row.headersJson).contains("X-Secret")
+        assertThat(row.optionsJson).contains("2023-06-01")
+    }
+
+    @Test
+    fun `models round-trip and are unique per provider`() = runTest {
+        db.providerDao().upsert(provider().toEntity())
+        val repo = ModelRepositoryImpl(db.modelDao(), clock)
+        repo.saveModels(listOf(model()))
+        assertThat(repo.getModel("m1")).isEqualTo(model())
+        assertThat(repo.findModel("p1", "claude-sonnet-5-5")?.id).isEqualTo("m1")
+        // @Upsert turns the unique (provider_id, model_id) violation into an update of the missing id "m2": no new row.
+        db.modelDao().upsertAll(listOf(model(id = "m2").toEntity()))
+        assertThat(db.modelDao().get("m2")).isNull()
+        assertThat(repo.observeModels("p1").first()).hasSize(1)
+    }
+
+    @Test
+    fun `deleting a provider cascades to its models and nulls message references`() = runTest {
+        db.providerDao().upsert(provider().toEntity())
+        db.modelDao().upsertAll(listOf(model().toEntity()))
+        val conversations = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        conversations.saveConversation(conversation())
+        conversations.saveMessage(
+            message(
+                "u1",
+                null,
+                "hi",
+                0
+            ).copy(providerId = "p1", modelRef = "m1", modelIdSnapshot = "claude-sonnet-5-5")
+        )
+
+        db.providerDao().delete("p1")
+
+        assertThat(db.modelDao().get("m1")).isNull()
+        val kept = conversations.observeMessages("c1").first().single()
+        assertThat(kept.providerId).isNull()
+        assertThat(kept.modelRef).isNull()
+        assertThat(kept.modelIdSnapshot).isEqualTo("claude-sonnet-5-5")
+    }
+
+    @Test
+    fun `messages keep parts, usage and memory ids, and deletes cascade down the branch`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation())
+        repo.saveMessage(message("u1", null, "hello", 0))
+        repo.saveMessage(message("a1", "u1", "hi there", 1))
+        repo.saveMessage(message("u2", "a1", "more", 2))
+
+        val loaded = repo.observeMessages("c1").first()
+        assertThat(loaded.map { it.id }).containsExactly("u1", "a1", "u2").inOrder()
+        assertThat(loaded[1].usage).isEqualTo(TokenUsage(inputTokens = 12, outputTokens = 34))
+        assertThat(loaded[1].memoryIdsUsed).containsExactly("mem1", "mem2").inOrder()
+        assertThat(loaded[1].parts.single().text).isEqualTo("hi there")
+        assertThat(repo.nextSeq("c1")).isEqualTo(3)
+
+        // Re-saving replaces the parts instead of duplicating them.
+        repo.saveMessage(message("a1", "u1", "hi again", 1))
+        assertThat(repo.observeMessages("c1").first()[1].parts.map { it.text }).containsExactly("hi again")
+
+        repo.deleteMessage("a1")
+        assertThat(repo.observeMessages("c1").first().map { it.id }).containsExactly("u1")
+        assertThat(db.messageDao().get("u2")).isNull()
+
+        repo.deleteConversation("c1")
+        assertThat(db.messageDao().get("u1")).isNull()
+    }
+
+    @Test
+    fun `search matches titles and message text and treats wildcards literally`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation("c1", "Weekend plans"))
+        repo.saveConversation(conversation("c2", "Budget"))
+        repo.saveConversation(conversation("c3", "Other"))
+        repo.saveMessage(message("m2", null, "save 50% each month", 0, conversationId = "c2"))
+        repo.saveMessage(message("m3", null, "save 50 dollars", 0, conversationId = "c3"))
+
+        assertThat(repo.search("weekend").map { it.id }).containsExactly("c1")
+        assertThat(repo.search("50%").map { it.id }).containsExactly("c2")
+        assertThat(repo.search("50_").map { it.id }).isEmpty()
+        assertThat(repo.search("  ")).isEmpty()
+    }
+
+    @Test
+    fun `like pattern escapes wildcards and backslashes`() {
+        assertThat(likeContains("a%b_c\\d")).isEqualTo("%a\\%b\\_c\\\\d%")
+    }
+
+    @Test
+    fun `interrupted replies are marked after process death`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation())
+        repo.saveMessage(message("u1", null, "q", 0))
+        repo.saveMessage(message("a1", "u1", "partial", 1, status = MessageStatus.STREAMING))
+        assertThat(repo.markInterrupted()).isEqualTo(1)
+        assertThat(repo.observeMessages("c1").first().map { it.status })
+            .containsExactly(MessageStatus.COMPLETE, MessageStatus.INTERRUPTED)
+            .inOrder()
+    }
+
+    @Test
+    fun `conversation list puts pinned first and hides archived`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation("old").copy(lastMessageAt = 100))
+        repo.saveConversation(conversation("new").copy(lastMessageAt = 200))
+        repo.saveConversation(conversation("pinned").copy(lastMessageAt = 50, pinned = true))
+        repo.saveConversation(conversation("gone").copy(archived = true))
+        assertThat(
+            repo.observeConversations().first().map {
+                it.id
+            }
+        ).containsExactly("pinned", "new", "old").inOrder()
+        assertThat(repo.observeConversations(archived = true).first().map { it.id }).containsExactly("gone")
+    }
+
+    @Test
+    fun `built-in personas are seeded once and user edits survive reseeding`() = runTest {
+        val repo = PersonaRepositoryImpl(db.personaDao(), clock)
+        repo.ensureBuiltins()
+        val seeded = repo.observePersonas().first()
+        assertThat(seeded.map { it.id })
+            .containsExactly(
+                BuiltinPersonas.COMPANION_ID,
+                BuiltinPersonas.ASSISTANT_ID,
+                BuiltinPersonas.COACH_ID,
+                BuiltinPersonas.JOURNAL_ID
+            )
+            .inOrder()
+        assertThat(seeded.single { it.isDefault }.id).isEqualTo(BuiltinPersonas.COMPANION_ID)
+
+        val companion = repo.getPersona(BuiltinPersonas.COMPANION_ID)!!
+        repo.savePersona(companion.copy(systemPrompt = "Be brief."))
+        repo.ensureBuiltins()
+        assertThat(repo.getPersona(BuiltinPersonas.COMPANION_ID)!!.systemPrompt).isEqualTo("Be brief.")
+
+        repo.resetBuiltin(BuiltinPersonas.COMPANION_ID)
+        assertThat(repo.getPersona(BuiltinPersonas.COMPANION_ID)!!.systemPrompt).isEqualTo(companion.systemPrompt)
+    }
+
+    @Test
+    fun `memories filter by status, keep their audit trail, and search literally`() = runTest {
+        val repo = MemoryRepositoryImpl(db.memoryDao())
+        fun mem(id: String, content: String, status: MemoryStatus) = Memory(
+            id,
+            content,
+            MemoryType.FACT,
+            9,
+            status,
+            source = MemorySource.USER,
+            createdAt = 1,
+            updatedAt = 1
+        )
+        repo.saveMemory(mem("a", "Prefers tea over coffee", MemoryStatus.ACTIVE))
+        repo.saveMemory(mem("b", "Runs 5% faster with music", MemoryStatus.PENDING))
+
+        assertThat(repo.observeMemories().first().map { it.id }).containsExactly("a")
+        assertThat(repo.getMemory("a")!!.importance).isEqualTo(5)
+        assertThat(repo.search("5%").map { it.id }).containsExactly("b")
+
+        repo.addEvent(
+            io.github.mirageyep.personalagent.domain.model.MemoryEvent(
+                "e1",
+                "a",
+                io.github.mirageyep.personalagent.domain.model.MemoryAction.CREATED,
+                null,
+                "Prefers tea over coffee",
+                null,
+                2
+            )
+        )
+        assertThat(repo.eventsFor("a")).hasSize(1)
+        repo.deleteMemory("a")
+        assertThat(repo.eventsFor("a")).isEmpty()
+    }
+}

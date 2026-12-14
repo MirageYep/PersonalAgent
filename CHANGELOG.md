@@ -5,6 +5,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 2 persistence: Room schema v1 (providers, models, personas, conversations, messages, message parts, memories,
+  memory events, usage events) with exported schema, foreign-key cascades and literal (escaped) search.
+- DataStores for settings and the "About you" profile; API keys and secret headers encrypted with Tink AES-256-GCM
+  under an Android Keystore master key (the secret name is bound as associated data; unreadable secrets surface as
+  "re-enter key" instead of crashing).
+- Repositories behind domain interfaces, Hilt wiring, branching-thread logic (`ThreadPath`), four built-in personas
+  seeded at startup (user edits kept), and interrupted-reply recovery after process death.
+- Bundled provider presets (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, Ollama/LM Studio on LAN, custom
+  OpenAI- and Anthropic-compatible) and a model catalog snapshot.
+- Tests: thread branching, DAO/repository behavior under Robolectric, DataStore defaults and validation, secret store
+  round-trip and tamper detection, catalog consistency.
 - Phase 1 design system "Quiet paper": light/dark palettes (WCAG AA verified by test), Newsreader/Inter/JetBrains Mono
   variable fonts, shapes, spacing and motion tokens with reduce-motion support, Material Symbols Rounded icons.
 - Components: top bar, section header, list row, empty state, model and persona chips, status pill, breathing

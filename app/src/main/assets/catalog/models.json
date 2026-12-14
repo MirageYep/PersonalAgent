@@ -1,0 +1,482 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026.12.13",
+  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03. Other providers: unverified plan snapshot; the app fetches live model lists.",
+  "models": [
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 2,
+        "outputPerMTok": 10,
+        "cacheReadPerMTok": 0.1
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-opus-5-5",
+      "displayName": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 4,
+        "outputPerMTok": 20,
+        "cacheReadPerMTok": 0.2
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 0.1,
+        "outputPerMTok": 0.5
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-fable-5-2",
+      "displayName": "Claude Fable 5.2",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 8,
+        "outputPerMTok": 40,
+        "cacheReadPerMTok": 0.2
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-fable-5-1",
+      "displayName": "Claude Fable 5.1",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 10,
+        "outputPerMTok": 50
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-opus-5",
+      "displayName": "Claude Opus 5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 5,
+        "outputPerMTok": 25
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-sonnet-5",
+      "displayName": "Claude Sonnet 5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 2,
+        "outputPerMTok": 10
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-opus-4-8",
+      "displayName": "Claude Opus 4.8",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 5,
+        "outputPerMTok": 25
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-opus-4-7",
+      "displayName": "Claude Opus 4.7",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 5,
+        "outputPerMTok": 25
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-opus-4-6",
+      "displayName": "Claude Opus 4.6",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 5,
+        "outputPerMTok": 25
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-sonnet-4-6",
+      "displayName": "Claude Sonnet 4.6",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 3,
+        "outputPerMTok": 15
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-haiku-4-5",
+      "displayName": "Claude Haiku 4.5",
+      "contextWindow": 200000,
+      "maxOutputTokens": 64000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [],
+        "canDisableReasoning": true,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 1,
+        "outputPerMTok": 5
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6.2-sol",
+      "displayName": "GPT-6.2 Sol",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      },
+      "pricing": {
+        "inputPerMTok": 2,
+        "outputPerMTok": 10
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6.3-astra",
+      "displayName": "GPT-6.3 Astra",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": false
+      },
+      "pricing": {
+        "inputPerMTok": 8,
+        "outputPerMTok": 40
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6-luna",
+      "displayName": "GPT-6 Luna",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      },
+      "pricing": {
+        "inputPerMTok": 0.1,
+        "outputPerMTok": 0.5
+      }
+    },
+    {
+      "presetId": "gemini-openai",
+      "modelId": "gemini-3.8-flash",
+      "displayName": "Gemini 3.8 Flash",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      }
+    },
+    {
+      "presetId": "gemini-openai",
+      "modelId": "gemini-4-hydrogen",
+      "displayName": "Gemini 4 Hydrogen",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      }
+    },
+    {
+      "presetId": "gemini-openai",
+      "modelId": "gemini-4-carbon",
+      "displayName": "Gemini 4 Carbon",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      }
+    },
+    {
+      "presetId": "gemini-openai",
+      "modelId": "gemini-3.5-flash-lite",
+      "displayName": "Gemini 3.5 Flash-Lite",
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      }
+    },
+    {
+      "presetId": "deepseek",
+      "modelId": "deepseek-flash",
+      "displayName": "DeepSeek Flash",
+      "capabilities": {
+        "vision": false,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      }
+    },
+    {
+      "presetId": "deepseek",
+      "modelId": "deepseek-v4-pro",
+      "displayName": "DeepSeek V4 Pro",
+      "capabilities": {
+        "vision": false,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "temperature": true
+      }
+    }
+  ]
+}

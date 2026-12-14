@@ -1,0 +1,76 @@
+package io.github.mirageyep.personalagent.data.catalog
+
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import java.io.File
+import org.junit.Test
+
+/** Validates the bundled assets (PLAN §4.8): they must parse and be internally consistent. */
+class CatalogTest {
+    private val assets = File("src/main/assets")
+    private val presetsText = assets.resolve(CatalogParser.PRESETS_ASSET).readText()
+    private val presets = CatalogParser.presets(presetsText)
+    private val models = CatalogParser.models(assets.resolve(CatalogParser.MODELS_ASSET).readText())
+
+    @Test
+    fun `preset ids are unique and urls are https unless local or custom`() {
+        assertThat(presets.schemaVersion).isEqualTo(1)
+        assertThat(presets.presets.map { it.id }).containsNoDuplicates()
+        presets.presets.forEach { p ->
+            when {
+                p.requiresBaseUrlEdit && p.baseUrl.isEmpty() -> Unit
+                p.isLocal -> assertThat(p.baseUrl).startsWith("http://")
+                else -> assertWithMessage(p.id).that(p.baseUrl).startsWith("https://")
+            }
+            assertWithMessage(p.id).that(p.baseUrl).doesNotMatch(".*/$")
+        }
+    }
+
+    @Test
+    fun `default and utility models are among the suggestions`() {
+        presets.presets.forEach { p ->
+            val ids = p.suggestedModels.map { it.modelId }
+            assertThat(ids).containsNoDuplicates()
+            p.defaultModelId?.let { assertWithMessage(p.id).that(ids).contains(it) }
+            p.utilityModelId?.let { assertWithMessage(p.id).that(ids).contains(it) }
+        }
+    }
+
+    @Test
+    fun `anthropic preset carries the verified Claude data`() {
+        val anthropic = presets.presets.single { it.id == "anthropic" }
+        assertThat(anthropic.apiFormat).isEqualTo(ApiFormat.ANTHROPIC_MESSAGES)
+        assertThat(anthropic.auth.scheme).isEqualTo(AuthScheme.X_API_KEY)
+        assertThat(anthropic.options.anthropicVersion).isEqualTo("2026-10-21")
+        val byId = anthropic.suggestedModels.associateBy { it.modelId }
+        assertThat(
+            byId.keys
+        ).containsExactly("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2")
+        byId.values.forEach {
+            assertThat(it.contextWindow).isEqualTo(1_000_000)
+            assertThat(it.maxOutputTokens).isEqualTo(128_000)
+            assertWithMessage("${it.modelId} temperature").that(it.capabilities.temperature).isFalse()
+            assertThat(it.capabilities.reasoningEfforts).contains(ReasoningEffort.MAX)
+        }
+        assertThat(byId.getValue("claude-opus-5-5").pricing!!.inputPerMTok).isEqualTo(4.0)
+        assertThat(byId.getValue("claude-sonnet-5-5").pricing!!.outputPerMTok).isEqualTo(10.0)
+        assertThat(byId.getValue("claude-haiku-5-5").capabilities.canDisableReasoning).isTrue()
+        assertThat(byId.getValue("claude-opus-5-5").capabilities.canDisableReasoning).isFalse()
+    }
+
+    @Test
+    fun `model catalog references known presets without duplicates`() {
+        val presetIds = presets.presets.map { it.id }.toSet()
+        assertThat(models.models.map { it.presetId + "/" + it.modelId }).containsNoDuplicates()
+        models.models.forEach { assertWithMessage(it.modelId).that(it.presetId).isIn(presetIds) }
+        assertThat(models.models.filter { it.presetId == "anthropic" }.map { it.modelId }).contains("claude-opus-5-5")
+    }
+
+    @Test
+    fun `assets contain no key-shaped strings`() {
+        assertThat(presetsText).doesNotContainMatch("sk-(ant|proj|or)-|AIza")
+    }
+}

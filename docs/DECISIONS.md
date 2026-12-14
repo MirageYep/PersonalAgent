@@ -44,3 +44,27 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - Robolectric qualifier order: night mode comes before density (`w411dp-h891dp-night-xhdpi`).
 - Roborazzi goldens use `changeThreshold = 0.01` to tolerate cross-machine anti-aliasing.
 - Model chip uses the theme's `primaryContainer` while no model is set, so the next step stands out.
+
+## DEC-005: Phase 2 persistence choices (2026-12-13)
+
+- **Claude catalog data verified** against the Claude API reference (snapshot 2026-11-03): ids `claude-opus-5-5`,
+  `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`; 1M context, 128K output, efforts LOW–MAX; prices per
+  MTok in/out (cache read) Opus $4/$20 ($0.20), Sonnet $2/$10 ($0.10), Haiku $0.10/$0.50 up to 100K-token prompts
+  ($0.50/$2.50 beyond; the catalog stores the base tier), Fable $8/$40 ($0.20). Cache-write price is left null.
+  `anthropic-version: 2026-10-21` rejects `temperature`/`top_p`/`top_k`, so `temperature` is false for every Claude
+  model. Thinking can be disabled only on Haiku 5.5 (at effort high or below); Sonnet 5.5 offers `between_tools`
+  instead, which Phase 3 maps.
+- **Non-Anthropic model ids are unverified** plan snapshots (OpenAI, Gemini, DeepSeek). The app treats the catalog
+  only as a hint; live `/models` lists win (PLAN §4.4).
+- Built-in persona names and prompts are stored in English (the prompts are sent to models); the UI may localize
+  their display names later. Persona ids are `builtin:<name>`.
+- Enums are stored as TEXT names; list fields (reasoning efforts, memory ids used) as CSV; provider headers/options
+  as JSON. Secret header values are stripped from the JSON before storage.
+- `@Upsert` silently ignores a row that violates the `(provider_id, model_id)` unique index under a new id, so
+  model refreshes must reuse the existing row id (`ModelRepository.findModel`). Covered by a test.
+- Raw strings (`"""..."""`) for every `LIKE ... ESCAPE '\'` query: in a normal Kotlin string `'\'` collapses to `''`.
+- Secrets DataStore stores Base64 ciphertext under `s:<name>`; a Keystore failure is reported as
+  `SecretValue.Unavailable` and blocks writes rather than falling back to plaintext.
+- Tests: Robolectric DAO tests use `@Config(application = Application::class)` so the Hilt app's startup work does
+  not run; secret store tests use an in-memory Tink keyset (`KeysetProvider`).
+

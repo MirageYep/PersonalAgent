@@ -1,0 +1,132 @@
+package io.github.mirageyep.personalagent.data.datastore
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+
+/** Settings in the `settings` Preferences DataStore (PLAN §5). Unknown or invalid values fall back to defaults. */
+class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : SettingsRepository {
+    override val settings: Flow<AppSettings> = dataStore.data.map { it.toSettings() }
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+        dataStore.edit { prefs ->
+            val updated = transform(prefs.toSettings())
+            prefs.write(updated)
+            prefs[Keys.schemaVersion] = SCHEMA_VERSION
+        }
+    }
+
+    private fun Preferences.toSettings(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            activeModelRef = this[Keys.activeModelRef],
+            utilityModelRef = this[Keys.utilityModelRef],
+            themeMode = enumOr(this[Keys.themeMode], d.themeMode),
+            dynamicColor = this[Keys.dynamicColor] ?: d.dynamicColor,
+            textScale = (this[Keys.textScale] ?: d.textScale).coerceIn(AppSettings.TEXT_SCALE_RANGE),
+            enterToSend = this[Keys.enterToSend] ?: d.enterToSend,
+            showThinking = this[Keys.showThinking] ?: d.showThinking,
+            showUsage = this[Keys.showUsage] ?: d.showUsage,
+            defaultPersonaId = this[Keys.defaultPersonaId],
+            defaultEffort = this[Keys.defaultEffort]?.let { runCatching { ReasoningEffort.valueOf(it) }.getOrNull() },
+            memoryEnabled = this[Keys.memoryEnabled] ?: d.memoryEnabled,
+            memoryReviewMode = enumOr(this[Keys.memoryReviewMode], d.memoryReviewMode),
+            memoryBudgetTokens = (this[Keys.memoryBudgetTokens] ?: d.memoryBudgetTokens).coerceIn(
+                AppSettings.MEMORY_BUDGET_RANGE
+            ),
+            incognitoDefault = this[Keys.incognitoDefault] ?: d.incognitoDefault,
+            secureScreen = this[Keys.secureScreen] ?: d.secureScreen,
+            onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone
+        )
+    }
+
+    private fun MutablePreferences.write(s: AppSettings) {
+        setOrRemove(Keys.activeModelRef, s.activeModelRef)
+        setOrRemove(Keys.utilityModelRef, s.utilityModelRef)
+        this[Keys.themeMode] = s.themeMode.name
+        this[Keys.dynamicColor] = s.dynamicColor
+        this[Keys.textScale] = s.textScale.coerceIn(AppSettings.TEXT_SCALE_RANGE)
+        this[Keys.enterToSend] = s.enterToSend
+        this[Keys.showThinking] = s.showThinking
+        this[Keys.showUsage] = s.showUsage
+        setOrRemove(Keys.defaultPersonaId, s.defaultPersonaId)
+        setOrRemove(Keys.defaultEffort, s.defaultEffort?.name)
+        this[Keys.memoryEnabled] = s.memoryEnabled
+        this[Keys.memoryReviewMode] = s.memoryReviewMode.name
+        this[Keys.memoryBudgetTokens] = s.memoryBudgetTokens.coerceIn(AppSettings.MEMORY_BUDGET_RANGE)
+        this[Keys.incognitoDefault] = s.incognitoDefault
+        this[Keys.secureScreen] = s.secureScreen
+        this[Keys.onboardingDone] = s.onboardingDone
+    }
+
+    private fun MutablePreferences.setOrRemove(key: Preferences.Key<String>, value: String?) {
+        if (value == null) remove(key) else this[key] = value
+    }
+
+    private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+        name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
+
+    private object Keys {
+        val schemaVersion = intPreferencesKey("schemaVersion")
+        val activeModelRef = stringPreferencesKey("activeModelRef")
+        val utilityModelRef = stringPreferencesKey("utilityModelRef")
+        val themeMode = stringPreferencesKey("themeMode")
+        val dynamicColor = booleanPreferencesKey("dynamicColor")
+        val textScale = floatPreferencesKey("textScale")
+        val enterToSend = booleanPreferencesKey("enterToSend")
+        val showThinking = booleanPreferencesKey("showThinking")
+        val showUsage = booleanPreferencesKey("showUsage")
+        val defaultPersonaId = stringPreferencesKey("defaultPersonaId")
+        val defaultEffort = stringPreferencesKey("defaultEffort")
+        val memoryEnabled = booleanPreferencesKey("memoryEnabled")
+        val memoryReviewMode = stringPreferencesKey("memoryReviewMode")
+        val memoryBudgetTokens = intPreferencesKey("memoryBudgetTokens")
+        val incognitoDefault = booleanPreferencesKey("incognitoDefault")
+        val secureScreen = booleanPreferencesKey("secureScreen")
+        val onboardingDone = booleanPreferencesKey("onboardingDone")
+    }
+
+    companion object {
+        const val SCHEMA_VERSION = 1
+    }
+}
+
+/** "About you", stored as one JSON value in the `profile` DataStore. Corrupt JSON reads as an empty profile. */
+class ProfileRepositoryImpl(private val dataStore: DataStore<Preferences>, private val json: Json) :
+    ProfileRepository {
+    private val key = stringPreferencesKey("profile_json")
+
+    override val profile: Flow<UserProfile> = dataStore.data.map { decode(it[key]) }
+
+    override suspend fun update(transform: (UserProfile) -> UserProfile) {
+        dataStore.edit { prefs ->
+            val updated = transform(decode(prefs[key]))
+            prefs[key] = json.encodeToString(UserProfile.serializer(), updated)
+        }
+    }
+
+    private fun decode(raw: String?): UserProfile {
+        if (raw == null) return UserProfile()
+        return try {
+            json.decodeFromString(UserProfile.serializer(), raw)
+        } catch (e: SerializationException) {
+            UserProfile()
+        } catch (e: IllegalArgumentException) {
+            UserProfile()
+        }
+    }
+}

@@ -1,0 +1,34 @@
+package io.github.mirageyep.personalagent.domain.model
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** AUTO applies memory changes and shows "Remembered" chips with Undo; ASK puts them in the review inbox. */
+enum class MemoryReviewMode { AUTO, ASK }
+
+data class AppSettings(
+    /** Global default model (model ref). */
+    val activeModelRef: String? = null,
+    /** Cheap model for titles and memory extraction. */
+    val utilityModelRef: String? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    /** Chat text size, 0.85–1.30. */
+    val textScale: Float = 1f,
+    val enterToSend: Boolean = false,
+    val showThinking: Boolean = true,
+    val showUsage: Boolean = true,
+    val defaultPersonaId: String? = null,
+    val defaultEffort: ReasoningEffort? = null,
+    val memoryEnabled: Boolean = true,
+    val memoryReviewMode: MemoryReviewMode = MemoryReviewMode.AUTO,
+    /** 200–3000. */
+    val memoryBudgetTokens: Int = 800,
+    val incognitoDefault: Boolean = false,
+    val secureScreen: Boolean = false,
+    val onboardingDone: Boolean = false
+) {
+    companion object {
+        val TEXT_SCALE_RANGE = 0.85f..1.30f
+        val MEMORY_BUDGET_RANGE = 200..3000
+    }
+}

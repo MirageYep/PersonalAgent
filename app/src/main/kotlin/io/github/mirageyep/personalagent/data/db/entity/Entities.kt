@@ -1,0 +1,287 @@
+package io.github.mirageyep.personalagent.data.db.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.ForeignKey.Companion.CASCADE
+import androidx.room.ForeignKey.Companion.SET_NULL
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.MemoryAction
+import io.github.mirageyep.personalagent.domain.model.MemorySource
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.MessageRole
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+
+/*
+ * Room schema v1 (PLAN §5). Ids are TEXT UUIDs, times epoch millis, enums TEXT names.
+ * After any real install, every change here needs a migration plus a MigrationTestHelper test.
+ */
+
+@Entity(tableName = "providers", indices = [Index("sort_order")])
+data class ProviderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "preset_id") val presetId: String?,
+    @ColumnInfo(name = "api_format") val apiFormat: ApiFormat,
+    @ColumnInfo(name = "base_url") val baseUrl: String,
+    @ColumnInfo(name = "auth_scheme") val authScheme: AuthScheme,
+    @ColumnInfo(name = "auth_header_name") val authHeaderName: String?,
+    /** JSON list of HeaderSpec; secret values are null here and live in the SecretStore. */
+    @ColumnInfo(name = "headers_json") val headersJson: String,
+    @ColumnInfo(name = "options_json") val optionsJson: String,
+    @ColumnInfo(name = "extra_body_json") val extraBodyJson: String?,
+    val enabled: Boolean,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "last_test_status") val lastTestStatus: ConnectionStatus?,
+    @ColumnInfo(name = "last_test_latency_ms") val lastTestLatencyMs: Long?,
+    @ColumnInfo(name = "last_test_at") val lastTestAt: Long?,
+    @ColumnInfo(name = "last_test_message") val lastTestMessage: String?,
+    @ColumnInfo(name = "last_test_models_found") val lastTestModelsFound: Int?
+)
+
+@Entity(
+    tableName = "models",
+    foreignKeys = [ForeignKey(ProviderEntity::class, ["id"], ["provider_id"], onDelete = CASCADE)],
+    indices = [Index(value = ["provider_id", "model_id"], unique = true)]
+)
+data class ModelEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "provider_id") val providerId: String,
+    @ColumnInfo(name = "model_id") val modelId: String,
+    @ColumnInfo(name = "display_name") val displayName: String,
+    @ColumnInfo(name = "context_window") val contextWindow: Int?,
+    @ColumnInfo(name = "max_output_tokens") val maxOutputTokens: Int?,
+    @ColumnInfo(name = "cap_vision") val capVision: Boolean,
+    @ColumnInfo(name = "cap_pdf") val capPdf: Boolean,
+    @ColumnInfo(name = "cap_tools") val capTools: Boolean,
+    @ColumnInfo(name = "cap_reasoning") val capReasoning: Boolean,
+    /** CSV of ReasoningEffort names. */
+    @ColumnInfo(name = "reasoning_efforts") val reasoningEfforts: String,
+    @ColumnInfo(name = "cap_disable_reasoning") val capDisableReasoning: Boolean,
+    @ColumnInfo(name = "cap_temperature") val capTemperature: Boolean,
+    @ColumnInfo(name = "cap_structured") val capStructured: Boolean,
+    @ColumnInfo(name = "price_in") val priceIn: Double?,
+    @ColumnInfo(name = "price_out") val priceOut: Double?,
+    @ColumnInfo(name = "price_cache_read") val priceCacheRead: Double?,
+    @ColumnInfo(name = "price_cache_write") val priceCacheWrite: Double?,
+    @ColumnInfo(name = "def_max_tokens") val defMaxTokens: Int?,
+    @ColumnInfo(name = "def_temperature") val defTemperature: Double?,
+    @ColumnInfo(name = "def_effort") val defEffort: ReasoningEffort?,
+    @ColumnInfo(name = "def_show_thinking") val defShowThinking: Boolean,
+    val favorite: Boolean,
+    val enabled: Boolean,
+    val source: ModelSource,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
+)
+
+@Entity(
+    tableName = "personas",
+    foreignKeys = [ForeignKey(ModelEntity::class, ["id"], ["preferred_model_ref"], onDelete = SET_NULL)],
+    indices = [Index("preferred_model_ref")]
+)
+data class PersonaEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val glyph: String,
+    @ColumnInfo(name = "accent_argb") val accentArgb: Long?,
+    @ColumnInfo(name = "system_prompt") val systemPrompt: String,
+    @ColumnInfo(name = "preferred_model_ref") val preferredModelRef: String?,
+    @ColumnInfo(name = "default_effort") val defaultEffort: ReasoningEffort?,
+    @ColumnInfo(name = "uses_memory") val usesMemory: Boolean,
+    val greeting: String?,
+    @ColumnInfo(name = "is_builtin") val isBuiltin: Boolean,
+    @ColumnInfo(name = "is_default") val isDefault: Boolean,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
+)
+
+@Entity(
+    tableName = "conversations",
+    foreignKeys = [
+        ForeignKey(PersonaEntity::class, ["id"], ["persona_id"], onDelete = SET_NULL),
+        ForeignKey(ModelEntity::class, ["id"], ["model_override_ref"], onDelete = SET_NULL)
+    ],
+    indices = [Index("persona_id"), Index("model_override_ref"), Index("archived", "pinned", "last_message_at")]
+)
+data class ConversationEntity(
+    @PrimaryKey val id: String,
+    val title: String?,
+    @ColumnInfo(name = "title_source") val titleSource: TitleSource,
+    @ColumnInfo(name = "persona_id") val personaId: String?,
+    @ColumnInfo(name = "model_override_ref") val modelOverrideRef: String?,
+    @ColumnInfo(name = "effort_override") val effortOverride: ReasoningEffort?,
+    @ColumnInfo(name = "active_leaf_id") val activeLeafId: String?,
+    val pinned: Boolean,
+    val archived: Boolean,
+    val incognito: Boolean,
+    @ColumnInfo(name = "memory_cursor_message_id") val memoryCursorMessageId: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "last_message_at") val lastMessageAt: Long?,
+    @ColumnInfo(name = "total_in_tokens") val totalInTokens: Long,
+    @ColumnInfo(name = "total_out_tokens") val totalOutTokens: Long,
+    @ColumnInfo(name = "total_cost_usd") val totalCostUsd: Double,
+    /** Post-MVP rolling summary. */
+    val summary: String?,
+    @ColumnInfo(name = "summary_through_id") val summaryThroughId: String?
+)
+
+@Entity(
+    tableName = "messages",
+    foreignKeys = [
+        ForeignKey(ConversationEntity::class, ["id"], ["conversation_id"], onDelete = CASCADE),
+        ForeignKey(MessageEntity::class, ["id"], ["parent_id"], onDelete = CASCADE),
+        ForeignKey(ProviderEntity::class, ["id"], ["provider_id"], onDelete = SET_NULL),
+        ForeignKey(ModelEntity::class, ["id"], ["model_ref"], onDelete = SET_NULL)
+    ],
+    indices = [
+        Index(
+            "conversation_id",
+            "seq"
+        ), Index("parent_id"), Index("provider_id"), Index("model_ref"), Index("status")
+    ]
+)
+data class MessageEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "conversation_id") val conversationId: String,
+    @ColumnInfo(name = "parent_id") val parentId: String?,
+    val seq: Int,
+    val role: MessageRole,
+    val status: MessageStatus,
+    @ColumnInfo(name = "provider_id") val providerId: String?,
+    @ColumnInfo(name = "model_ref") val modelRef: String?,
+    @ColumnInfo(name = "model_id_snapshot") val modelIdSnapshot: String?,
+    @ColumnInfo(name = "provider_name_snapshot") val providerNameSnapshot: String?,
+    @ColumnInfo(name = "persona_id_snapshot") val personaIdSnapshot: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "completed_at") val completedAt: Long?,
+    @ColumnInfo(name = "ttft_ms") val ttftMs: Long?,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
+    @ColumnInfo(name = "in_tokens") val inTokens: Int?,
+    @ColumnInfo(name = "out_tokens") val outTokens: Int?,
+    @ColumnInfo(name = "cache_read_tokens") val cacheReadTokens: Int?,
+    @ColumnInfo(name = "cache_write_tokens") val cacheWriteTokens: Int?,
+    @ColumnInfo(name = "reasoning_tokens") val reasoningTokens: Int?,
+    @ColumnInfo(name = "reported_cost_usd") val reportedCostUsd: Double?,
+    @ColumnInfo(name = "cost_usd") val costUsd: Double?,
+    @ColumnInfo(name = "stop_reason") val stopReason: StopReason?,
+    @ColumnInfo(name = "error_code") val errorCode: String?,
+    @ColumnInfo(name = "error_message") val errorMessage: String?,
+    /** CSV of memory ids injected for this reply. */
+    @ColumnInfo(name = "memory_ids_used") val memoryIdsUsed: String
+)
+
+@Entity(
+    tableName = "message_parts",
+    foreignKeys = [ForeignKey(MessageEntity::class, ["id"], ["message_id"], onDelete = CASCADE)],
+    indices = [Index(value = ["message_id", "idx"], unique = true)]
+)
+data class MessagePartEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "message_id") val messageId: String,
+    val idx: Int,
+    val type: PartType,
+    val text: String?,
+    @ColumnInfo(name = "mime_type") val mimeType: String?,
+    @ColumnInfo(name = "local_path") val localPath: String?,
+    val width: Int?,
+    val height: Int?,
+    @ColumnInfo(name = "tool_call_id") val toolCallId: String?,
+    @ColumnInfo(name = "tool_name") val toolName: String?,
+    @ColumnInfo(name = "tool_args_json") val toolArgsJson: String?,
+    @ColumnInfo(name = "tool_result_json") val toolResultJson: String?,
+    @ColumnInfo(name = "is_error") val isError: Boolean,
+    val signature: String?,
+    @ColumnInfo(name = "replay_format") val replayFormat: ApiFormat?,
+    @ColumnInfo(name = "replay_model_id") val replayModelId: String?,
+    @ColumnInfo(name = "replay_json") val replayJson: String?
+)
+
+data class MessageWithParts(
+    @Embedded val message: MessageEntity,
+    @Relation(parentColumn = "id", entityColumn = "message_id")
+    val parts: List<MessagePartEntity>
+)
+
+@Entity(
+    tableName = "memories",
+    foreignKeys = [
+        ForeignKey(ConversationEntity::class, ["id"], ["source_conversation_id"], onDelete = SET_NULL),
+        ForeignKey(MessageEntity::class, ["id"], ["source_message_id"], onDelete = SET_NULL),
+        ForeignKey(MemoryEntity::class, ["id"], ["superseded_by_id"], onDelete = SET_NULL)
+    ],
+    indices = [
+        Index("status", "type"),
+        Index("updated_at"),
+        Index("source_conversation_id"),
+        Index("source_message_id"),
+        Index("superseded_by_id")
+    ]
+)
+data class MemoryEntity(
+    @PrimaryKey val id: String,
+    val content: String,
+    val type: MemoryType,
+    val importance: Int,
+    val status: MemoryStatus,
+    val pinned: Boolean,
+    val sensitive: Boolean,
+    val source: MemorySource,
+    @ColumnInfo(name = "source_conversation_id") val sourceConversationId: String?,
+    @ColumnInfo(name = "source_message_id") val sourceMessageId: String?,
+    @ColumnInfo(name = "superseded_by_id") val supersededById: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "last_used_at") val lastUsedAt: Long?,
+    @ColumnInfo(name = "use_count") val useCount: Int
+)
+
+@Entity(
+    tableName = "memory_events",
+    foreignKeys = [ForeignKey(MemoryEntity::class, ["id"], ["memory_id"], onDelete = CASCADE)],
+    indices = [Index("memory_id")]
+)
+data class MemoryEventEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "memory_id") val memoryId: String,
+    val action: MemoryAction,
+    @ColumnInfo(name = "old_content") val oldContent: String?,
+    @ColumnInfo(name = "new_content") val newContent: String?,
+    @ColumnInfo(name = "conversation_id") val conversationId: String?,
+    val at: Long
+)
+
+/** Kept even when the provider or thread is deleted, so spend history stays accurate. */
+@Entity(tableName = "usage_events", indices = [Index("at")])
+data class UsageEventEntity(
+    @PrimaryKey val id: String,
+    val at: Long,
+    val purpose: UsagePurpose,
+    @ColumnInfo(name = "provider_id") val providerId: String?,
+    @ColumnInfo(name = "model_id_snapshot") val modelIdSnapshot: String?,
+    @ColumnInfo(name = "conversation_id") val conversationId: String?,
+    @ColumnInfo(name = "in_tokens") val inTokens: Int?,
+    @ColumnInfo(name = "out_tokens") val outTokens: Int?,
+    @ColumnInfo(name = "cache_read_tokens") val cacheReadTokens: Int?,
+    @ColumnInfo(name = "cache_write_tokens") val cacheWriteTokens: Int?,
+    @ColumnInfo(name = "reasoning_tokens") val reasoningTokens: Int?,
+    @ColumnInfo(name = "cost_usd") val costUsd: Double?
+)

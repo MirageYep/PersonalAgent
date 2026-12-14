@@ -1,0 +1,205 @@
+package io.github.mirageyep.personalagent.data.db.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessageWithParts
+import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
+import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
+import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
+import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
+import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import kotlinx.coroutines.flow.Flow
+
+// All DAOs are suspend/Flow only (no Cursor / SupportSQLite) to keep the later Room 3 move mechanical.
+// LIKE patterns must come from likeContains(), which escapes %, _ and \ for ESCAPE '\'.
+
+@Dao
+interface ProviderDao {
+    @Query("SELECT * FROM providers ORDER BY sort_order, created_at")
+    fun observeAll(): Flow<List<ProviderEntity>>
+
+    @Query("SELECT * FROM providers WHERE id = :id")
+    suspend fun get(id: String): ProviderEntity?
+
+    @Upsert
+    suspend fun upsert(provider: ProviderEntity)
+
+    @Query("DELETE FROM providers WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query(
+        """UPDATE providers SET last_test_status = :status, last_test_latency_ms = :latencyMs,
+           last_test_at = :at, last_test_message = :message, last_test_models_found = :modelsFound WHERE id = :id"""
+    )
+    suspend fun updateTest(
+        id: String,
+        status: ConnectionStatus,
+        latencyMs: Long?,
+        at: Long,
+        message: String,
+        modelsFound: Int?
+    )
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM providers")
+    suspend fun maxSortOrder(): Int
+}
+
+@Dao
+interface ModelDao {
+    @Query("SELECT * FROM models ORDER BY provider_id, sort_order, display_name")
+    fun observeAll(): Flow<List<ModelEntity>>
+
+    @Query("SELECT * FROM models WHERE provider_id = :providerId ORDER BY sort_order, display_name")
+    fun observeByProvider(providerId: String): Flow<List<ModelEntity>>
+
+    @Query("SELECT * FROM models WHERE id = :id")
+    suspend fun get(id: String): ModelEntity?
+
+    @Query("SELECT * FROM models WHERE provider_id = :providerId AND model_id = :modelId")
+    suspend fun find(providerId: String, modelId: String): ModelEntity?
+
+    @Upsert
+    suspend fun upsertAll(models: List<ModelEntity>)
+
+    @Query("DELETE FROM models WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("UPDATE models SET favorite = :favorite, updated_at = :at WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean, at: Long)
+}
+
+@Dao
+interface PersonaDao {
+    @Query("SELECT * FROM personas ORDER BY sort_order, created_at")
+    fun observeAll(): Flow<List<PersonaEntity>>
+
+    @Query("SELECT * FROM personas WHERE id = :id")
+    suspend fun get(id: String): PersonaEntity?
+
+    @Upsert
+    suspend fun upsert(persona: PersonaEntity)
+
+    /** Seeding: existing rows (possibly edited by the user) are kept. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(personas: List<PersonaEntity>)
+
+    @Query("DELETE FROM personas WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
+@Dao
+interface ConversationDao {
+    @Query(
+        """SELECT * FROM conversations WHERE archived = :archived
+           ORDER BY pinned DESC, COALESCE(last_message_at, created_at) DESC"""
+    )
+    fun observeList(archived: Boolean): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    fun observe(id: String): Flow<ConversationEntity?>
+
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    suspend fun get(id: String): ConversationEntity?
+
+    @Upsert
+    suspend fun upsert(conversation: ConversationEntity)
+
+    @Query("DELETE FROM conversations WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query(
+        """SELECT * FROM conversations WHERE title LIKE :pattern ESCAPE '\'
+           OR id IN (SELECT m.conversation_id FROM messages m JOIN message_parts p ON p.message_id = m.id
+                     WHERE p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\')
+           ORDER BY COALESCE(last_message_at, created_at) DESC"""
+    )
+    suspend fun search(pattern: String): List<ConversationEntity>
+}
+
+@Dao
+interface MessageDao {
+    @Transaction
+    @Query("SELECT * FROM messages WHERE conversation_id = :conversationId ORDER BY seq")
+    fun observeForConversation(conversationId: String): Flow<List<MessageWithParts>>
+
+    @Transaction
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun get(id: String): MessageWithParts?
+
+    @Upsert
+    suspend fun upsertMessage(message: MessageEntity)
+
+    @Query("DELETE FROM message_parts WHERE message_id = :messageId")
+    suspend fun deleteParts(messageId: String)
+
+    @Insert
+    suspend fun insertParts(parts: List<MessagePartEntity>)
+
+    /** Replaces a message and its parts atomically. */
+    @Transaction
+    suspend fun save(message: MessageEntity, parts: List<MessagePartEntity>) {
+        upsertMessage(message)
+        deleteParts(message.id)
+        if (parts.isNotEmpty()) insertParts(parts)
+    }
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT COALESCE(MAX(seq), -1) + 1 FROM messages WHERE conversation_id = :conversationId")
+    suspend fun nextSeq(conversationId: String): Int
+
+    @Query("UPDATE messages SET status = :to WHERE status IN (:from)")
+    suspend fun updateStatuses(from: List<MessageStatus>, to: MessageStatus): Int
+}
+
+@Dao
+interface MemoryDao {
+    @Query("SELECT * FROM memories WHERE status IN (:statuses) ORDER BY pinned DESC, updated_at DESC")
+    fun observeByStatus(statuses: List<MemoryStatus>): Flow<List<MemoryEntity>>
+
+    @Query("SELECT * FROM memories WHERE id = :id")
+    suspend fun get(id: String): MemoryEntity?
+
+    @Upsert
+    suspend fun upsert(memory: MemoryEntity)
+
+    @Query("DELETE FROM memories WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM memories")
+    suspend fun deleteAll()
+
+    @Insert
+    suspend fun insertEvent(event: MemoryEventEntity)
+
+    @Query("SELECT * FROM memory_events WHERE memory_id = :memoryId ORDER BY at")
+    suspend fun events(memoryId: String): List<MemoryEventEntity>
+
+    @Query("""SELECT * FROM memories WHERE content LIKE :pattern ESCAPE '\' ORDER BY updated_at DESC""")
+    suspend fun search(pattern: String): List<MemoryEntity>
+}
+
+@Dao
+interface UsageDao {
+    @Insert
+    suspend fun insert(event: UsageEventEntity)
+
+    @Query("SELECT COALESCE(SUM(cost_usd), 0.0) FROM usage_events WHERE at >= :since")
+    fun observeCostSince(since: Long): Flow<Double>
+}
+
+/** Builds a `%…%` LIKE pattern that matches [query] literally (use with `ESCAPE '\'`). */
+fun likeContains(query: String): String =
+    "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

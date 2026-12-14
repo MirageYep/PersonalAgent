@@ -1,0 +1,55 @@
+package io.github.mirageyep.personalagent.data.db
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import io.github.mirageyep.personalagent.data.db.dao.ConversationDao
+import io.github.mirageyep.personalagent.data.db.dao.MemoryDao
+import io.github.mirageyep.personalagent.data.db.dao.MessageDao
+import io.github.mirageyep.personalagent.data.db.dao.ModelDao
+import io.github.mirageyep.personalagent.data.db.dao.PersonaDao
+import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
+import io.github.mirageyep.personalagent.data.db.dao.UsageDao
+import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
+import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
+import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
+import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
+import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
+
+@Database(
+    version = 1,
+    exportSchema = true,
+    entities = [
+        ProviderEntity::class,
+        ModelEntity::class,
+        PersonaEntity::class,
+        ConversationEntity::class,
+        MessageEntity::class,
+        MessagePartEntity::class,
+        MemoryEntity::class,
+        MemoryEventEntity::class,
+        UsageEventEntity::class
+    ]
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun providerDao(): ProviderDao
+
+    abstract fun modelDao(): ModelDao
+
+    abstract fun personaDao(): PersonaDao
+
+    abstract fun conversationDao(): ConversationDao
+
+    abstract fun messageDao(): MessageDao
+
+    abstract fun memoryDao(): MemoryDao
+
+    abstract fun usageDao(): UsageDao
+
+    companion object {
+        const val NAME = "cupcake.db"
+    }
+}
