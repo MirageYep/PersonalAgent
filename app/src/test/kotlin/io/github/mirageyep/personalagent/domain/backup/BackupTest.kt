@@ -1,0 +1,238 @@
+package io.github.mirageyep.personalagent.domain.backup
+
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
+import io.github.mirageyep.personalagent.domain.model.MessageRole
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.testing.testConversation
+import io.github.mirageyep.personalagent.testing.testMemory
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
+import java.io.File
+import kotlinx.serialization.json.Json
+import org.junit.Assert.fail
+import org.junit.Test
+
+class BackupTest {
+    private val provider =
+        testProvider().copy(
+            headers = listOf(HeaderSpec("X-Title", "Cupcake"), HeaderSpec("X-Key", "sk-test-hidden", secret = true))
+        )
+
+    private fun message(id: String, parent: String?, seq: Int, thread: String = "c1", text: String = "Text $id") =
+        Message(
+            id = id,
+            conversationId = thread,
+            parentId = parent,
+            seq = seq,
+            role = if (seq % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
+            status = MessageStatus.COMPLETE,
+            providerId = "p1",
+            modelRef = "m1",
+            createdAt = 100L + seq,
+            parts = listOf(MessagePart("$id-0", id, 0, PartType.TEXT, text = text))
+        )
+
+    private val custom =
+        Persona("mine", "Fox", "🦊", null, "Be a fox.", "m1", null, true, "Hi", false, false, 9, 1, 2)
+
+    private val sample =
+        Backup(
+            exportedAt = "2026-12-14T10:00:00Z",
+            appVersion = "0.1.0",
+            providers = listOf(BackupProvider.of(provider)),
+            models = listOf(testModel()),
+            personas = listOf(custom),
+            threads =
+                listOf(
+                    testConversation("c1", 5).copy(
+                        personaId = "mine",
+                        modelOverrideRef = "m1",
+                        activeLeafId = "b",
+                        memoryCursorMessageId = "b"
+                    )
+                ),
+            messages =
+                listOf(
+                    message("a", null, 0).let { m ->
+                        m.copy(
+                            parts =
+                                m.parts +
+                                    MessagePart(
+                                        "a-1",
+                                        "a",
+                                        1,
+                                        PartType.IMAGE,
+                                        mimeType = "image/jpeg",
+                                        localPath = "pic.jpg",
+                                        width = 4,
+                                        height = 3
+                                    )
+                        )
+                    },
+                    message("b", "a", 1).copy(
+                        usage = TokenUsage(inputTokens = 12, outputTokens = 3),
+                        stopReason = StopReason.END_TURN,
+                        memoryIdsUsed = listOf("k1")
+                    )
+                ),
+            memories = listOf(
+                testMemory("k1", "User likes tea").copy(sourceConversationId = "c1", sourceMessageId = "a")
+            ),
+            profile = UserProfile(preferredName = "Alex"),
+            settings = AppSettings(activeModelRef = "m1", defaultPersonaId = "mine", recentModelRefs = listOf("m1"))
+        )
+
+    private fun decode(text: String) = (BackupCodec.decode(text) as BackupResult.Ok).backup
+
+    private fun error(text: String) = (BackupCodec.decode(text) as BackupResult.Failed).error
+
+    @Test
+    fun `round trip keeps everything except secrets`() {
+        val text = BackupCodec.encode(sample)
+        assertThat(text).doesNotContain("sk-test")
+        assertThat(decode(text)).isEqualTo(sample)
+        assertThat(decode(text).providers.single().toProvider())
+            .isEqualTo(
+                provider.copy(
+                    hasApiKey = false,
+                    headers = listOf(HeaderSpec("X-Title", "Cupcake"), HeaderSpec("X-Key", null, secret = true))
+                )
+            )
+    }
+
+    /** If this fails, files people already have may no longer open. See [Backup]. */
+    @Test
+    fun `version 1 files stay readable`() {
+        val golden = File("src/test/resources/backup/v1.json")
+        val json = Json { prettyPrint = true }
+        val now = json.parseToJsonElement(BackupCodec.encode(sample))
+        if (!golden.exists()) {
+            golden.writeText(json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), now) + "\n")
+            fail("Wrote ${golden.path}; review it and run again.")
+        }
+        assertThat(now).isEqualTo(json.parseToJsonElement(golden.readText()))
+        assertThat(decode(golden.readText())).isEqualTo(sample)
+    }
+
+    @Test
+    fun `other files, newer versions and damage are told apart`() {
+        assertThat(error("hello")).isEqualTo(BackupError.NOT_A_BACKUP)
+        assertThat(error("")).isEqualTo(BackupError.NOT_A_BACKUP)
+        assertThat(error("[]")).isEqualTo(BackupError.NOT_A_BACKUP)
+        assertThat(error("""{"type":"personalagent.providers","version":1}""")).isEqualTo(BackupError.NOT_A_BACKUP)
+        assertThat(error("""{"type":"personalagent.backup","version":2}""")).isEqualTo(BackupError.NEWER_VERSION)
+        assertThat(error("""{"type":"personalagent.backup","version":1}""")).isEqualTo(BackupError.DAMAGED)
+        assertThat(error(BackupCodec.encode(sample).dropLast(20))).isEqualTo(BackupError.NOT_A_BACKUP)
+        // Fields added by a later 1.x app are ignored.
+        assertThat(decode(BackupCodec.encode(sample).replaceFirst("{", "{\"new\":1,"))).isEqualTo(sample)
+    }
+
+    @Test
+    fun `a new phone gets everything`() {
+        val device = StoredData(personas = BuiltinPersonas.all(50))
+        val plan = BackupMerge.plan(sample, device)
+        assertThat(plan.add.providers.map { it.id }).containsExactly("p1")
+        assertThat(plan.add.threads).isEqualTo(sample.threads)
+        assertThat(plan.add.messages).isEqualTo(sample.messages)
+        assertThat(plan.add.memories).isEqualTo(sample.memories)
+        assertThat(plan.add.personas).containsExactly(custom)
+        assertThat(plan.images).containsExactly("pic.jpg")
+        assertThat(plan.settings.activeModelRef).isEqualTo("m1")
+        assertThat(plan.settings.onboardingDone).isTrue()
+    }
+
+    @Test
+    fun `restoring onto the same data adds nothing`() {
+        val device =
+            StoredData(
+                listOf(provider),
+                sample.models,
+                BuiltinPersonas.all(50) + custom,
+                sample.threads,
+                sample.messages,
+                // Forgotten and learned again: another id, the same statement.
+                listOf(testMemory("other", "user likes TEA."))
+            )
+        val plan = BackupMerge.plan(sample, device)
+        assertThat(plan.add).isEqualTo(StoredData())
+        assertThat(plan.replacePersonas).isEmpty()
+        assertThat(plan.images).isEmpty()
+    }
+
+    @Test
+    fun `a model that exists under another id is reused`() {
+        val device = StoredData(providers = listOf(provider), models = listOf(testModel(id = "here")))
+        val plan = BackupMerge.plan(sample, device)
+        assertThat(plan.add.models).isEmpty()
+        assertThat(plan.add.threads.single().modelOverrideRef).isEqualTo("here")
+        assertThat(plan.add.messages.map { it.modelRef }.toSet()).containsExactly("here")
+        assertThat(plan.add.personas.single().preferredModelRef).isEqualTo("here")
+        assertThat(plan.settings.recentModelRefs).containsExactly("here")
+    }
+
+    @Test
+    fun `built-in personas are replaced only when they were not changed here`() {
+        val builtins = BuiltinPersonas.all(50)
+        val edited = builtins[0].copy(systemPrompt = "Mine", updatedAt = 99)
+        val backup = sample.copy(personas = listOf(edited, builtins[1]))
+        assertThat(BackupMerge.plan(backup, StoredData(personas = builtins)).replacePersonas).containsExactly(edited)
+        val own = listOf(builtins[0].copy(greeting = "Hey")) + builtins.drop(1)
+        assertThat(BackupMerge.plan(backup, StoredData(personas = own)).replacePersonas).isEmpty()
+        // A file cannot add another undeletable or default persona.
+        val fake = sample.copy(personas = listOf(custom.copy(isBuiltin = true, isDefault = true)))
+        assertThat(BackupMerge.plan(fake, StoredData(personas = builtins)).add.personas).containsExactly(custom)
+    }
+
+    @Test
+    fun `broken references are cleared and orphans are left out`() {
+        val backup =
+            sample.copy(
+                providers = emptyList(),
+                personas = emptyList(),
+                messages =
+                    listOf(
+                        message("a", null, 0).copy(status = MessageStatus.STREAMING),
+                        message("b", "gone", 1),
+                        message("c", "a", 2).let { m ->
+                            m.copy(
+                                parts =
+                                    listOf(
+                                        MessagePart("x", "a", 0, PartType.IMAGE, localPath = "../../databases/evil.jpg")
+                                    )
+                            )
+                        },
+                        message("z", null, 0, thread = "no-such-thread")
+                    ),
+                memories =
+                    listOf(
+                        testMemory("k1", "One").copy(sourceMessageId = "gone", supersededById = "k1"),
+                        testMemory("k2", "Key sk-test-1234567890abcdef"),
+                        testMemory("k3", "  ")
+                    )
+            )
+        val plan = BackupMerge.plan(backup, StoredData())
+        assertThat(plan.add.models).isEmpty()
+        val thread = plan.add.threads.single()
+        assertThat(thread.personaId to thread.modelOverrideRef).isEqualTo(null to null)
+        assertThat(thread.activeLeafId to thread.memoryCursorMessageId).isEqualTo("c" to "c")
+        assertThat(plan.add.messages.map { it.id }).containsExactly("a", "c").inOrder()
+        assertThat(plan.add.messages[0].status).isEqualTo(MessageStatus.INTERRUPTED)
+        assertThat(plan.add.messages[0].providerId to plan.add.messages[0].modelRef).isEqualTo(null to null)
+        assertThat(plan.add.messages[1].parts.single().messageId).isEqualTo("c")
+        assertThat(plan.images).containsExactly("evil.jpg")
+        val memory: Memory = plan.add.memories.single()
+        assertThat(listOf(memory.id, memory.sourceMessageId, memory.supersededById)).containsExactly("k1", null, null)
+        assertThat(plan.settings.activeModelRef).isNull()
+    }
+}

@@ -5,6 +5,131 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 8 first run, settings, backups and polish:
+  - First-run steps: welcome and privacy, connect a model, about you. Each can be skipped, and a backup can be restored
+    right there.
+  - "Your data": export everything to one file (optionally with images), import a backup, and delete everything. API
+    keys are never exported. An import shows what is in the file first, adds what is missing and deletes nothing.
+  - Settings for theme, wallpaper colors, chat text size, Enter to send, thinking, usage and default effort.
+  - "Hide screen contents" blocks screenshots and hides the app in the recents list.
+  - Privacy statement and open-source licenses.
+  - Launcher shortcuts "New thread" and "Switch model".
+  - Text and images shared from other apps wait in the composer on Today. Nothing is sent by itself.
+  - Keyboard shortcuts: Ctrl+N, Ctrl+K, and Esc to stop a reply.
+  - The first model added becomes the default, so a local or custom provider can be used right away.
+  - Screen readers now name the message field and the model switches.
+  - `./gradlew assembleRelease -PlocalRelease` builds an installable minified app; `scripts/update-licenses.py` lists
+    the licenses of what it ships.
+- Tests: backup format with a stored version 1 file, merging, damaged and oversized files, real database round trip,
+  first-run steps, share and shortcut intents, a label check on every screenshot, and 17 new goldens.
+- Phase 7 memory and personas:
+  - Cupcake learns lasting facts from chats. About 90 seconds after a chat goes quiet, the helper model looks for things
+    worth remembering. Passwords, keys, card numbers and IBANs are removed before anything is sent or stored.
+  - Chats use the memories that matter for the question. "Used N memories" under a reply shows which.
+  - "Remembered: ..." under the reply, with Undo. With "Ask before remembering" on, changes wait for Keep or Discard.
+  - Memory tab: review, search, filter by kind, add, edit, pin, archive, delete with Undo, and "Why do you know this?",
+    which opens the message a memory came from.
+  - "About you" profile, sent with every chat that is not incognito.
+  - Incognito chats neither use nor add memories. Learning can be paused without losing existing memories.
+  - Memory settings: size limit per chat, JSON export, and "Forget everything".
+  - Personas: choose one per chat, set the default, edit, duplicate, create and delete them, with their own greeting,
+    model, effort and memory switch.
+  - "Helper model" setting for titles and memory. Automatic stays with the chat's provider.
+  - "Remember this" in the message menu, and "Remembered N things today" on Today.
+  - `tools/fake-llm-server` answers memory requests and can show the prompt it received.
+- Tests: operation parser, secret filter, ranking and budget, learning and review flows, worker, memory queries, view
+  models, an end-to-end memory flow, and 8 new goldens.
+- Phase 6 threads and images:
+  - Threads screen grouped by date, with pinned threads first, a preview line, and an archive.
+  - Search over titles and message text. A result opens the thread at that message, on the right version.
+  - Swipe right to archive and left to delete, both with Undo. A long press offers rename, pin, archive, export and
+    delete.
+  - Regenerate any reply or edit any question. Earlier versions are kept, with a "2/3" switcher.
+  - Message menu: copy, copy as Markdown, share, delete, and a details sheet (model, tokens, cost, timing).
+  - Images from the system photo picker, up to 8 per message, with thumbnails and a full-screen viewer. They are
+    scaled down and lose their metadata, including location, before they are stored.
+  - Models without vision say so instead of failing.
+  - Export a thread as Markdown.
+- Tests: branching, deletion with undo, image processing (size, metadata, transparency), message search, Markdown to
+  text, the Threads screen, and 4 new goldens.
+- Phase 5 chat:
+  - Sending from Today starts a thread and opens it. Replies stream in as Markdown, with tables, highlighted code
+    (copy button) and links.
+  - Collapsible thinking ("Thought for 6 seconds"), and token counts and cost under each reply.
+  - Stop, Retry, and error cards with the fix that fits: edit the provider, switch model, or allow local network
+    access. Partial text is always kept.
+  - A reply cut off by a killed process is marked "Interrupted" and can be retried.
+  - Following the newest text stops when you scroll up; "Jump to latest" resumes it.
+  - The model switcher in a chat applies to that thread or to the default, including effort.
+  - Generated titles, oldest messages left out when a thread outgrows the model's context (with a divider), usage
+    records, and Enter or Shift+Enter on hardware keyboards.
+  - Recent threads on Today and a simple Threads list. Grouping, search and row actions come in Phase 6.
+  - `tools/fake-llm-server`: a local test server with slow, failing, dropped and empty replies.
+- Tests: coordinator in virtual time, golden prompt, context planning, `ChatViewModel` with Turbine, chat screen
+  behavior, an end-to-end chat flow, and 9 new goldens.
+- Phase 4 providers UI ("Models & providers", from Settings and from Today): provider cards showing the format,
+  host, active badge, model count and the last test result (status, latency, age), with Use, Test, Models, Edit,
+  Duplicate, Export, Move up/down and Delete.
+- Add-provider sheet: searchable presets, custom OpenAI- and Anthropic-compatible endpoints, import from a file or
+  the clipboard.
+- Provider editor:
+  - fields: name, format, base URL, authentication, API key (masked to its last four characters, with paste and
+    show/hide), extra headers with encrypted secret values, and an Advanced section (paths, system role, max-tokens
+    field, reasoning parameter, stream usage, `anthropic-version`, extra JSON body, plain-http opt-in, timeout);
+  - inline validation and a "Test connection" that runs on the unsaved draft;
+  - the screen is hidden from screenshots and recents (`FLAG_SECURE`);
+  - presets add their suggested models, and the first provider sets the default model.
+- Android 17 local-network permission request when a test reaches a LAN host.
+- Models screen:
+  - fetch-and-merge picker: new ids start unselected, saved rows keep user edits, ids the provider stopped listing
+    are flagged but never deleted;
+  - add by ID, model editor (name, context, output limit, prices, capabilities), favorites, enable/disable,
+    "Use as default", reorder.
+- Model switcher sheet from Today's model chip: favorites, five recent models, models grouped by provider with
+  [V]/[R]/[T] tags, context and price, search, and an effort selector. Applying to a single thread arrives with
+  threads in Phase 5.
+- Export and import (`personalagent.providers` v1): save to a file, share, or copy a
+  `personalagent://import?v=1&data=…` link (gzip and base64url, 64 KB cap, zip-bomb guard). Keys and secret header
+  values are never exported, and incoming ones are dropped. Every import goes through a confirmation screen that
+  flags plain http, LAN hosts, missing keys and invalid URLs.
+- Tests:
+  - validation rules, fetch-merge and capability precedence, transfer codec and deep links;
+  - ViewModels against Room/DataStore with an in-memory SecretStore;
+  - an end-to-end Compose test (add → test → fetch → set default → switch) with a fake gateway;
+  - an export→import round-trip that equals the original minus keys;
+  - editor UI states;
+  - 17 new Roborazzi goldens.
+- Phase 3 LLM core (no UI): unified request/stream types, an SSE parser, Anthropic Messages and
+  OpenAI-compatible Chat Completions adapters (OpenAI, Gemini, OpenRouter, DeepSeek, Ollama, LM Studio, custom),
+  and an `LlmGateway` with streaming, one-shot completion, model listing and connection tests.
+- Error normalization (HTTP status, provider error bodies, in-band stream errors, network/TLS/timeouts) with
+  redacted details; retries with backoff and `Retry-After` only before any content arrives; one automatic retry
+  without replayed thinking when a thinking signature is rejected.
+- URL policy (HTTPS required for public hosts, LAN/loopback allowed), Android 17 local-network permission check
+  (`ACCESS_LOCAL_NETWORK`), network security config, cost calculation and formatting, usage recording for
+  background calls.
+- Tests: SSE edge cases, request-body goldens per adapter and dialect, stream mapping from hand-written fixtures,
+  error and retry matrices, URL policy, cost math, model-list parsing, cancellation, and a real-socket OkHttp
+  integration test. An optional live Anthropic test runs only with `PA_LIVE_ANTHROPIC_KEY`.
+- Phase 2 persistence: Room schema v1 (providers, models, personas, conversations, messages, message parts, memories,
+  memory events, usage events) with exported schema, foreign-key cascades and literal (escaped) search.
+- DataStores for settings and the "About you" profile; API keys and secret headers encrypted with Tink AES-256-GCM
+  under an Android Keystore master key (the secret name is bound as associated data; unreadable secrets surface as
+  "re-enter key" instead of crashing).
+- Repositories behind domain interfaces, Hilt wiring, branching-thread logic (`ThreadPath`), four built-in personas
+  seeded at startup (user edits kept), and interrupted-reply recovery after process death.
+- Bundled provider presets (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, Ollama/LM Studio on LAN, custom
+  OpenAI- and Anthropic-compatible) and a model catalog snapshot.
+- Tests: thread branching, DAO/repository behavior under Robolectric, DataStore defaults and validation, secret store
+  round-trip and tamper detection, catalog consistency.
+- Phase 1 design system "Quiet paper": light/dark palettes (WCAG AA verified by test), Newsreader/Inter/JetBrains Mono
+  variable fonts, shapes, spacing and motion tokens with reduce-motion support, Material Symbols Rounded icons.
+- Components: top bar, section header, list row, empty state, model and persona chips, status pill, breathing
+  streaming indicator, confirm dialog, message composer.
+- App shell: adaptive navigation bar/rail (Today, Threads, Memory) on Navigation 3, Settings (language, version),
+  splash screen, debug-only component gallery. All text in English and Simplified Chinese.
+- Tests: color contrast, tab back-stack rules, greeting boundaries, shell UI tests (en, zh-CN, SDK 37), and
+  Roborazzi screenshot goldens (light, dark, zh-CN, 200% font) verified in CI.
 - Phase 0 project scaffolding: Gradle 9.9.4 wrapper, version catalog, single `:app` module (Kotlin 2.4.21, AGP 9.5.3,
   Compose BOM 2026.12.00, Hilt), placeholder screen in English and Simplified Chinese.
 - Tests: JVM smoke test, Robolectric Compose tests (en, zh-CN, SDK 37), package-layering `ArchitectureTest`,

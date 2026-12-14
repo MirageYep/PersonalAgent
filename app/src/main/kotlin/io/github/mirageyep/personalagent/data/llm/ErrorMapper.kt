@@ -1,0 +1,172 @@
+package io.github.mirageyep.personalagent.data.llm
+
+import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
+import io.github.mirageyep.personalagent.domain.llm.LlmError
+import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.Redactor
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.time.Duration
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+
+/** Maps HTTP statuses, provider error bodies, in-band stream errors and exceptions to [LlmError] (PLAN §4.5). */
+object ErrorMapper {
+    private val CONTEXT_PATTERNS =
+        listOf(
+            "prompt is too long",
+            "context_length_exceeded",
+            "maximum context length",
+            "context window",
+            "too many tokens"
+        )
+
+    fun fromHttp(
+        status: Int,
+        body: String?,
+        retryAfter: String? = null,
+        retryAfterMs: String? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): LlmError {
+        val (code, message) = parseErrorBody(body)
+        val d = ErrorDetails(status, code, message, Redactor.snippet(body))
+        val retry = retryAfterMs?.trim()?.toLongOrNull() ?: parseRetryAfter(retryAfter, nowMillis)
+        // Match keywords on the whole body: providers put the useful word in `type`, `code` or the message.
+        val text = "${code.orEmpty()} ${message.orEmpty()} ${body.orEmpty().take(4_096)}".lowercase()
+        return when {
+            status == 401 -> LlmError.Unauthorized(d)
+
+            status == 403 -> LlmError.Unauthorized(d)
+
+            status == 404 -> LlmError.NotFound(d)
+
+            status == 413 -> LlmError.RequestTooLarge(d)
+
+            status == 402 -> LlmError.InsufficientQuota(d)
+
+            status == 429 && "insufficient_quota" in text -> LlmError.InsufficientQuota(d)
+
+            status == 429 -> LlmError.RateLimited(d, retry)
+
+            status == 529 || status == 503 -> LlmError.Overloaded(d, retry)
+
+            status == 400 || status == 422 ->
+                if (CONTEXT_PATTERNS.any { it in text }) LlmError.ContextTooLong(d) else LlmError.InvalidRequest(d)
+
+            status >= 500 -> LlmError.ServerError(d)
+
+            else -> LlmError.Unknown(d)
+        }
+    }
+
+    /** Error reported inside a 200 stream (`event: error` or a chunk with an `error` object). */
+    fun fromStreamError(error: JsonObject): LlmError {
+        val type = error.str("type")
+        val code = error.str("code") ?: error.num("code")?.toInt()?.toString()
+        val message = error.str("message")
+        val d =
+            ErrorDetails(
+                error.num("code")?.toInt()?.takeIf {
+                    it in 400..599
+                },
+                type ?: code,
+                message,
+                Redactor.snippet(error.toString())
+            )
+        val text = "${type.orEmpty()} ${code.orEmpty()} ${message.orEmpty()}".lowercase()
+        return when {
+            "overloaded" in text -> LlmError.Overloaded(d, null)
+
+            "rate_limit" in text -> LlmError.RateLimited(d, null)
+
+            "insufficient_quota" in text || "billing" in text -> LlmError.InsufficientQuota(d)
+
+            "authentication" in text || "permission" in text -> LlmError.Unauthorized(d)
+
+            CONTEXT_PATTERNS.any { it in text } -> LlmError.ContextTooLong(d)
+
+            "invalid_request" in text -> LlmError.InvalidRequest(d)
+
+            "content_filter" in text || "safety" in text -> LlmError.ContentFiltered(d)
+
+            "api_error" in text || "server" in text || d.httpStatus?.let {
+                it >= 500
+            } == true -> LlmError.ServerError(d)
+
+            else -> LlmError.Unknown(d)
+        }
+    }
+
+    /** Maps a thrown exception; [lanHost] marks private-network targets (timeouts there are not retried). */
+    fun fromThrowable(t: Throwable, lanHost: Boolean): LlmError {
+        if (t is CancellationException) throw t
+        if (t !is LlmError && isTimeout(t)) return LlmError.Timeout(lanHost, t)
+        return when (t) {
+            is LlmError -> t
+
+            is UnknownHostException -> LlmError.Network(NetKind.DNS, t)
+
+            is ConnectException, is NoRouteToHostException -> LlmError.Network(NetKind.REFUSED, t)
+
+            is SSLException -> LlmError.Tls(t)
+
+            is SocketException -> LlmError.Network(NetKind.RESET, t)
+
+            is IOException -> LlmError.Network(NetKind.OTHER, t)
+
+            is SerializationException, is IllegalArgumentException -> LlmError.Parse(
+                t.message ?: "Malformed response",
+                t
+            )
+
+            else -> LlmError.Unknown(ErrorDetails(providerMessage = t.javaClass.simpleName), t)
+        }
+    }
+
+    /**
+     * Ktor wraps engine timeouts in its own exception types (not `java.net.SocketTimeoutException`), so the whole
+     * cause chain is checked by type and, as a fallback, by class name.
+     */
+    private fun isTimeout(t: Throwable): Boolean = generateSequence(t) { it.cause }.take(8).any {
+        it is ConnectTimeoutException ||
+            it is HttpRequestTimeoutException ||
+            it is SocketTimeoutException ||
+            it.javaClass.name.endsWith("SocketTimeoutException")
+    }
+
+    /** `Retry-After` as delta-seconds or an HTTP-date. */
+    fun parseRetryAfter(value: String?, nowMillis: Long): Long? {
+        val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        v.toDoubleOrNull()?.let { return (it * 1000).toLong().coerceAtLeast(0) }
+        return try {
+            val at = ZonedDateTime.parse(v, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+            Duration.ofMillis(at - nowMillis).toMillis().coerceAtLeast(0)
+        } catch (e: DateTimeParseException) {
+            null
+        }
+    }
+
+    /** Extracts (code/type, message) from Anthropic, OpenAI, OpenRouter and Gemini-style error bodies. */
+    internal fun parseErrorBody(body: String?): Pair<String?, String?> {
+        if (body.isNullOrBlank()) return null to null
+        val root = parseJsonOrNull(body) ?: return null to body.take(300)
+        val obj = root.obj() ?: root.arr()?.firstOrNull()?.obj() ?: return null to null
+        val err = obj.obj("error")
+        if (err != null) {
+            val code = err.str("type") ?: err.str("code") ?: err.str("status") ?: err.num("code")?.toInt()?.toString()
+            return code to (err.str("message") ?: obj.str("message"))
+        }
+        return (obj.str("type") ?: obj.str("code")) to (obj.str("message") ?: obj.str("error") ?: obj.str("detail"))
+    }
+}

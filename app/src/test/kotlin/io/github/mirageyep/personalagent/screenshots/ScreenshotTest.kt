@@ -1,0 +1,400 @@
+package io.github.mirageyep.personalagent.screenshots
+
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.ProviderPreset
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.threads.Snippets
+import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
+import io.github.mirageyep.personalagent.feature.backup.DataScreen
+import io.github.mirageyep.personalagent.feature.backup.RestoreContent
+import io.github.mirageyep.personalagent.feature.backup.RestorePreview
+import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
+import io.github.mirageyep.personalagent.feature.home.Greeting
+import io.github.mirageyep.personalagent.feature.home.TodayScreen
+import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.memory.MemoryActions
+import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
+import io.github.mirageyep.personalagent.feature.memory.MemorySettingsActions
+import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
+import io.github.mirageyep.personalagent.feature.memory.MemoryUi
+import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
+import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingActions
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingScreen
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingStep
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingUiState
+import io.github.mirageyep.personalagent.feature.personas.PersonaEditorScreen
+import io.github.mirageyep.personalagent.feature.personas.PersonaEditorState
+import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
+import io.github.mirageyep.personalagent.feature.personas.PersonasActions
+import io.github.mirageyep.personalagent.feature.personas.PersonasData
+import io.github.mirageyep.personalagent.feature.personas.PersonasScreen
+import io.github.mirageyep.personalagent.feature.settings.AppearanceScreen
+import io.github.mirageyep.personalagent.feature.settings.ChatSettingsScreen
+import io.github.mirageyep.personalagent.feature.settings.LicensesScreen
+import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
+import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
+import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
+import io.github.mirageyep.personalagent.feature.settings.ThirdParty
+import io.github.mirageyep.personalagent.feature.threads.HitUi
+import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
+import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
+import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
+import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
+import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
+import java.time.Instant
+import java.time.ZoneId
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Roborazzi goldens in app/src/test/screenshots/. Record with `./gradlew recordRoborazziDebug`,
+ * check with `./gradlew verifyRoborazziDebug`. Look at the PNGs after recording.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = PHONE)
+class ScreenshotTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun snap(
+        name: String,
+        darkTheme: Boolean = false,
+        fontScale: Float? = null,
+        content: @Composable () -> Unit
+    ) {
+        composeRule.setContent {
+            CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
+                if (fontScale == null) {
+                    content()
+                } else {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                        content = content
+                    )
+                }
+            }
+        }
+        composeRule.assertEverythingIsLabelled(name)
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
+    }
+
+    private val today = TodayUiState(dateText = "Sat, Dec 13", greeting = Greeting.Evening)
+    private val threads =
+        listOf(
+            ThreadRowUi("1", "Half-marathon plan", "21:40"),
+            ThreadRowUi("2", "Gift ideas for Mom, who likes ceramics and long walks by the sea", "Dec 11"),
+            ThreadRowUi("3", "周末计划", "Dec 9")
+        )
+    private val threadList =
+        ThreadsUiState(
+            groups =
+                listOf(
+                    ThreadGroup.PINNED to listOf(ThreadRowUi("0", "Packing list", "Nov 30", "Passport, charger, book")),
+                    ThreadGroup.TODAY to listOf(threads[0].copy(snippet = "Sure. This keeps your rest day on Monday.")),
+                    ThreadGroup.LAST_7_DAYS to
+                        listOf(
+                            threads[1].copy(snippet = "A small studio in Lyon makes hand-thrown mugs you could visit"),
+                            threads[2].copy(snippet = "周日多云，适合跑步。")
+                        )
+                )
+        )
+    private val memories =
+        MemoryUiState(
+            aboutYou = "Alex · they/them · Berlin",
+            review =
+                listOf(
+                    MemoryUi("r", "User moved to Lyon", MemoryType.FACT, "Dec 13", replaces = "User lives in Berlin")
+                ),
+            shown =
+                listOf(
+                    MemoryUi("1", "Answer in short sentences", MemoryType.INSTRUCTION, "Dec 1", pinned = true),
+                    MemoryUi(
+                        "2",
+                        "User trains for a half marathon in April, with long runs on Sunday",
+                        MemoryType.GOAL,
+                        "Dec 12",
+                        sourceConversationId = "c"
+                    ),
+                    MemoryUi("3", "User is allergic to peanuts", MemoryType.FACT, "Dec 9", sensitive = true),
+                    MemoryUi("4", "妹妹 Mia 住在里昂", MemoryType.PERSON, "Dec 2")
+                ),
+            types = listOf(MemoryType.FACT, MemoryType.PERSON, MemoryType.GOAL, MemoryType.INSTRUCTION),
+            total = 4,
+            archivedCount = 2
+        )
+    private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
+
+    @Test
+    fun today_light() = snap("today_light") { TodayScreen(today, onOpenSettings = {}) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun today_dark() = snap("today_dark", darkTheme = true) { TodayScreen(today, onOpenSettings = {}) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_zh() = snap("today_zh") { TodayScreen(today.copy(dateText = "12月13日 周六"), onOpenSettings = {}) }
+
+    @Test
+    fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { TodayScreen(today, onOpenSettings = {}) }
+
+    @Test
+    fun today_recent() = snap("today_recent") {
+        TodayScreen(
+            today.copy(
+                modelName = "Claude Sonnet 5.5",
+                personaName = "Companion",
+                personaGreeting = "How did the run go?",
+                incognito = true,
+                rememberedToday = 2,
+                recent = threads
+            ),
+            onOpenSettings = {}
+        )
+    }
+
+    @Test
+    fun threads_light() = snap("threads_light") { ThreadsScreen(ThreadsUiState(), ThreadsActions()) }
+
+    @Test
+    fun threads_list() = snap("threads_list") { ThreadsScreen(threadList, ThreadsActions()) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun threads_dark() = snap("threads_dark", darkTheme = true) { ThreadsScreen(threadList, ThreadsActions()) }
+
+    @Test
+    fun threads_search() = snap("threads_search") {
+        ThreadsScreen(
+            ThreadsUiState(
+                query = "run",
+                groups = threadList.groups,
+                foundThreads = listOf(ThreadRowUi("4", "First run in the snow", "Dec 2")),
+                foundMessages =
+                    listOf(
+                        HitUi(
+                            "1",
+                            "m",
+                            "Half-marathon plan",
+                            Snippets.around(
+                                "Sure. This keeps your rest day and moves the **long run** to Sunday.",
+                                "run"
+                            ),
+                            "21:40"
+                        )
+                    )
+            ),
+            ThreadsActions()
+        )
+    }
+
+    @Test
+    fun memory_light() = snap("memory_light") { MemoryScreen(memories, MemoryActions()) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun memory_dark() = snap("memory_dark", darkTheme = true) { MemoryScreen(memories, MemoryActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun memory_empty_zh() = snap("memory_empty_zh") { MemoryScreen(MemoryUiState(), MemoryActions()) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun memory_settings() = snap("memory_settings") { MemorySettingsScreen(AppSettings(), MemorySettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun profile() = snap("profile") {
+        ProfileScreen(
+            UserProfile(preferredName = "Alex", pronouns = "they/them", location = "Berlin"),
+            onChange = {},
+            onBack = {},
+            deviceZone = ZoneId.of("Europe/Berlin")
+        )
+    }
+
+    private val personas = BuiltinPersonas.all(0)
+
+    @Test
+    fun personas_light() = snap("personas_light") {
+        PersonasScreen(PersonasData(personas, personas.first().id), PersonasActions())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun persona_editor() = snap("persona_editor") {
+        PersonaEditorScreen(PersonaEditorState(false, false, personas.last(), true), {}, {}, {})
+    }
+
+    @Test
+    fun persona_picker() = snap("persona_picker") {
+        Surface { PersonaPickerContent(personas, personas.first().id, {}, {}) }
+    }
+
+    @Test
+    fun settings_light() = snap("settings_light") {
+        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun settings_zh() = snap("settings_zh") {
+        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    fun settings_fontScale2() = snap("settings_font2x", fontScale = 2f) {
+        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    fun memory_fontScale2() = snap("memory_font2x", fontScale = 2f) { MemoryScreen(memories, MemoryActions()) }
+
+    @Test
+    fun threads_fontScale2() = snap("threads_font2x", fontScale = 2f) { ThreadsScreen(threadList, ThreadsActions()) }
+
+    @Test
+    fun appearance() = snap("appearance") { AppearanceScreen(AppSettings(textScale = 1.15f), {}, {}) }
+
+    @Test
+    fun chat_settings() = snap("chat_settings") { ChatSettingsScreen(AppSettings(), {}, {}) }
+
+    @Test
+    fun data_light() = snap("data_light") { DataScreen(false, true, {}, {}, {}, {}, {}) }
+
+    private val backup =
+        RestorePreview(
+            exportedAt = Instant.parse("2026-12-13T18:30:00Z"),
+            threads = 12,
+            memories = 1,
+            personas = 2,
+            images = 0,
+            providers = listOf("Anthropic" to "api.anthropic.com", "Ollama" to "192.168.1.20:11434"),
+            replaceSettings = true
+        )
+
+    @Test
+    fun restore_light() = snap("restore_light") {
+        Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun restore_zh() = snap("restore_zh") { Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) } }
+
+    @Test
+    fun restore_fontScale2() = snap("restore_font2x", fontScale = 2f) {
+        Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) }
+    }
+
+    @Test
+    fun privacy() = snap("privacy") { PrivacyScreen(onBack = {}) }
+
+    @Test
+    fun licenses() = snap("licenses") {
+        LicensesScreen(
+            listOf(
+                ThirdParty("AndroidX and Jetpack Compose", "Apache-2.0", "Apache-2.0.txt", emptyList()),
+                ThirdParty("Inter", "OFL-1.1", "OFL-inter.txt", emptyList())
+            ),
+            text = null,
+            onOpen = {},
+            onBack = {}
+        )
+    }
+
+    private fun preset(name: String, url: String, local: Boolean = false) = ProviderPreset(
+        id = name,
+        name = name,
+        category = "",
+        apiFormat = ApiFormat.OPENAI_CHAT,
+        baseUrl = url,
+        auth = PresetAuth(AuthScheme.BEARER),
+        isLocal = local
+    )
+
+    private val connect =
+        OnboardingUiState(
+            step = OnboardingStep.CONNECT,
+            presets =
+                listOf(
+                    preset("Anthropic", "https://api.anthropic.com"),
+                    preset("OpenAI", "https://api.openai.com/v1"),
+                    preset("Ollama (LAN)", "http://192.168.1.10:11434/v1", local = true)
+                )
+        )
+
+    @Test
+    fun onboarding_welcome() = snap("onboarding_welcome") { OnboardingScreen(OnboardingUiState(), OnboardingActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun onboarding_welcome_zh() = snap("onboarding_welcome_zh") {
+        OnboardingScreen(OnboardingUiState(), OnboardingActions())
+    }
+
+    @Test
+    fun onboarding_welcome_fontScale2() = snap("onboarding_welcome_font2x", fontScale = 2f) {
+        OnboardingScreen(OnboardingUiState(), OnboardingActions())
+    }
+
+    @Test
+    fun onboarding_connect() = snap("onboarding_connect") { OnboardingScreen(connect, OnboardingActions()) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun onboarding_connected_dark() = snap("onboarding_connected_dark", darkTheme = true) {
+        OnboardingScreen(
+            connect.copy(connected = listOf("Anthropic"), defaultModel = "Claude Sonnet 5.5"),
+            OnboardingActions()
+        )
+    }
+
+    @Test
+    fun onboarding_about() = snap("onboarding_about") {
+        OnboardingScreen(
+            OnboardingUiState(step = OnboardingStep.ABOUT, profile = UserProfile(preferredName = "Alex")),
+            OnboardingActions()
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xhdpi")
+    fun gallery_light() = snap("gallery_light") { GalleryScreen(onBack = {}) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-night-xhdpi")
+    fun gallery_dark() = snap("gallery_dark", darkTheme = true) { GalleryScreen(onBack = {}) }
+}
+
+/** Tolerate tiny anti-aliasing differences between machines (PLAN §9.1). */
+private val Options =
+    RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
+
+/** Pixel-class phone at xhdpi, to keep goldens readable but small. */
+const val PHONE = "w411dp-h891dp-xhdpi"
+
+/** Same phone in dark mode (resource qualifier order puts night before density). */
+const val PHONE_NIGHT = "w411dp-h891dp-night-xhdpi"

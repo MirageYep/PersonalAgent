@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is allowed here because Android's config cannot express IP ranges; the app's UrlPolicy enforces
+  HTTPS for public hosts unless a provider explicitly opts into insecure HTTP (PLAN §3.5). Only system CAs
+  are trusted.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

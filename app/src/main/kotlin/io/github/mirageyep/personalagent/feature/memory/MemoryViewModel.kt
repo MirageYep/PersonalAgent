@@ -1,0 +1,196 @@
+package io.github.mirageyep.personalagent.feature.memory
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import javax.inject.Inject
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** What the list shows: everything, one kind, or the archive. */
+data class MemoryFilter(val query: String = "", val type: MemoryType? = null, val archived: Boolean = false)
+
+data class MemoryData(
+    val loading: Boolean = true,
+    val learning: Boolean = true,
+    val profile: UserProfile = UserProfile(),
+    /** Waiting for review, each with the statement it would replace. */
+    val review: List<Pair<Memory, String?>> = emptyList(),
+    val filter: MemoryFilter = MemoryFilter(),
+    val shown: List<Memory> = emptyList(),
+    /** Kinds that exist, for the filter chips. */
+    val types: List<MemoryType> = emptyList(),
+    val total: Int = 0,
+    val archivedCount: Int = 0
+)
+
+@HiltViewModel
+class MemoryViewModel
+@Inject
+constructor(
+    memories: MemoryRepository,
+    profile: ProfileRepository,
+    private val settings: SettingsRepository,
+    private val manager: MemoryManager
+) : ViewModel() {
+    private val filter = MutableStateFlow(MemoryFilter())
+
+    val data: StateFlow<MemoryData> =
+        combine(
+            memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.PENDING, MemoryStatus.ARCHIVED)),
+            profile.profile,
+            settings.settings,
+            filter
+        ) { all, p, s, f ->
+            val active = all.filter { it.status == MemoryStatus.ACTIVE }
+            val archived = all.filter { it.status == MemoryStatus.ARCHIVED }
+            val replaced = active.filter { it.supersededById != null }.associate { it.supersededById to it.content }
+            MemoryData(
+                loading = false,
+                learning = s.memoryEnabled,
+                profile = p,
+                review = all.filter { it.status == MemoryStatus.PENDING }.map { it to replaced[it.id] },
+                filter = f,
+                shown =
+                    (if (f.archived) archived else active).filter {
+                        (f.type == null || it.type == f.type) && it.content.contains(f.query.trim(), ignoreCase = true)
+                    },
+                types = active.map { it.type }.distinct().sorted(),
+                total = active.size,
+                archivedCount = archived.size
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryData())
+
+    fun setFilter(new: MemoryFilter) {
+        filter.value = new
+    }
+
+    fun add(text: String, type: MemoryType) = viewModelScope.launch { manager.add(text, type) }
+
+    fun edit(id: String, text: String, type: MemoryType) = viewModelScope.launch { manager.edit(id, text, type) }
+
+    fun setPinned(id: String, pinned: Boolean) = viewModelScope.launch { manager.setPinned(id, pinned) }
+
+    fun setArchived(id: String, archived: Boolean) = viewModelScope.launch {
+        manager.setArchived(id, archived)
+        // The archive chip goes away with its last item; do not leave the list stuck on an empty filter.
+        if (!archived && data.value.archivedCount <= 1) filter.update { it.copy(archived = false) }
+    }
+
+    /** [onDeleted] gets what [restore] needs. */
+    fun delete(id: String, onDeleted: (Memory) -> Unit) = viewModelScope.launch { manager.delete(id)?.let(onDeleted) }
+
+    fun restore(memory: Memory) = viewModelScope.launch { manager.restore(memory) }
+
+    fun approve(id: String) = viewModelScope.launch { manager.approve(id) }
+
+    fun reject(id: String) = viewModelScope.launch { manager.reject(id) }
+
+    fun resumeLearning() = viewModelScope.launch { settings.update { it.copy(memoryEnabled = true) } }
+}
+
+@HiltViewModel
+class MemorySettingsViewModel
+@Inject
+constructor(
+    private val settings: SettingsRepository,
+    private val memories: MemoryRepository,
+    private val manager: MemoryManager
+) : ViewModel() {
+    val state: StateFlow<AppSettings?> =
+        settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun change(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { settings.update(transform) }
+
+    fun setLearning(on: Boolean) = change { it.copy(memoryEnabled = on) }
+
+    fun setAsk(on: Boolean) =
+        change { it.copy(memoryReviewMode = if (on) MemoryReviewMode.ASK else MemoryReviewMode.AUTO) }
+
+    fun setIncognitoDefault(on: Boolean) = change { it.copy(incognitoDefault = on) }
+
+    fun setBudget(tokens: Int) = change {
+        it.copy(
+            memoryBudgetTokens =
+                tokens.coerceIn(AppSettings.MEMORY_BUDGET_RANGE.first, AppSettings.MEMORY_BUDGET_RANGE.last)
+        )
+    }
+
+    fun forgetEverything(onDone: () -> Unit) = viewModelScope.launch {
+        manager.forgetEverything()
+        onDone()
+    }
+
+    fun export(onReady: (fileName: String, text: String) -> Unit) = viewModelScope.launch {
+        val all = memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.ARCHIVED)).first()
+        onReady("cupcake-memories.json", MemoryExport.encode(all))
+    }
+}
+
+object MemoryExport {
+    private val json = Json { prettyPrint = true }
+
+    fun encode(memories: List<Memory>): String = json.encodeToString(
+        kotlinx.serialization.json.JsonObject.serializer(),
+        buildJsonObject {
+            put("type", "personalagent.memories")
+            put("version", 1)
+            putJsonArray("memories") {
+                memories.forEach {
+                    addJsonObject {
+                        put("content", it.content)
+                        put("type", it.type.name)
+                        put("importance", it.importance)
+                        put("pinned", it.pinned)
+                        put("archived", it.status == MemoryStatus.ARCHIVED)
+                        put("createdAt", it.createdAt)
+                        put("updatedAt", it.updatedAt)
+                    }
+                }
+            }
+        }
+    )
+}
+
+@HiltViewModel
+class ProfileViewModel
+@Inject
+constructor(private val repository: ProfileRepository) : ViewModel() {
+    private val _profile = MutableStateFlow<UserProfile?>(null)
+
+    /** Null until loaded. */
+    val profile: StateFlow<UserProfile?> = _profile
+
+    init {
+        viewModelScope.launch { _profile.value = repository.profile.first() }
+    }
+
+    /** Saved on every change, so there is nothing to lose when leaving the screen. */
+    fun change(new: UserProfile) {
+        _profile.value = new
+        viewModelScope.launch { withContext(NonCancellable) { repository.update { new } } }
+    }
+}

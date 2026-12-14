@@ -1,0 +1,290 @@
+package io.github.mirageyep.personalagent.data.llm
+
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.CompletedToolCall
+import io.github.mirageyep.personalagent.domain.llm.CompletionResult
+import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.CostCalculator
+import io.github.mirageyep.personalagent.domain.llm.HostKind
+import io.github.mirageyep.personalagent.domain.llm.LanAccess
+import io.github.mirageyep.personalagent.domain.llm.LlmError
+import io.github.mirageyep.personalagent.domain.llm.LlmGateway
+import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.RemoteModel
+import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
+import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
+import io.github.mirageyep.personalagent.domain.llm.RetryPolicy
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.StreamEvent
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.UrlCheck
+import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
+import io.github.mirageyep.personalagent.domain.llm.UrlProblem
+import io.github.mirageyep.personalagent.domain.llm.isContent
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+
+/**
+ * Selects the adapter by API format, enforces [UrlPolicy] and LAN access, retries transient failures before any
+ * content arrives (never for connection tests), recovers once from rejected thinking signatures by resending
+ * without replayed thinking, and records usage for non-chat purposes (chat usage is the coordinator's job).
+ */
+class LlmGatewayImpl(
+    adapters: List<ChatAdapter>,
+    private val lanAccess: LanAccess,
+    private val usage: UsageRepository,
+    private val clock: Clock,
+    private val ids: IdGenerator,
+    private val sleep: suspend (Long) -> Unit = { delay(it) }
+) : LlmGateway {
+    private val adapters = adapters.associateBy { it.format }
+
+    override fun stream(target: ResolvedTarget, request: ChatRequest, purpose: UsagePurpose): Flow<StreamEvent> = flow {
+        val provider = target.provider.provider
+        val check = preflight(target.provider)
+        val adapter = adapterFor(provider.apiFormat)
+        var current = request
+        var attempt = 1
+        var strippedThinking = false
+        while (true) {
+            var sawContent = false
+            var failure: LlmError? = null
+            adapter
+                .stream(target, current)
+                .catch { failure = ErrorMapper.fromThrowable(it, check.hostKind != HostKind.PUBLIC) }
+                .collect { event ->
+                    if (event.isContent) sawContent = true
+                    if (event is StreamEvent.Completed &&
+                        purpose != UsagePurpose.CHAT
+                    ) {
+                        record(target, purpose, event.usage)
+                    }
+                    emit(event)
+                }
+            val error = failure ?: return@flow
+            if (sawContent || purpose == UsagePurpose.TEST) throw error
+            if (!strippedThinking && error is LlmError.InvalidRequest && error.isThinkingSignatureProblem) {
+                strippedThinking = true
+                current = current.copy(replayThinking = false)
+                continue
+            }
+            val wait = RetryPolicy.delayBeforeRetry(error, attempt) ?: throw error
+            sleep(wait)
+            attempt++
+        }
+    }
+
+    override suspend fun complete(
+        target: ResolvedTarget,
+        request: ChatRequest,
+        purpose: UsagePurpose
+    ): CompletionResult {
+        val started = clock.now()
+        var firstContentAt: Long? = null
+        val text = StringBuilder()
+        val thinking = StringBuilder()
+        val calls = ArrayList<CompletedToolCall>()
+        var stop = StopReason.UNKNOWN
+        var usage: TokenUsage? = null
+        var model: String? = null
+        stream(target, request, purpose).collect { e ->
+            if (e.isContent && firstContentAt == null) firstContentAt = clock.now()
+            when (e) {
+                is StreamEvent.Started -> model = e.model ?: model
+
+                is StreamEvent.TextDelta -> text.append(e.text)
+
+                is StreamEvent.ThinkingDelta -> thinking.append(e.text)
+
+                is StreamEvent.ToolCallComplete -> calls += CompletedToolCall(e.id, e.name, e.argumentsJson)
+
+                is StreamEvent.UsageUpdate -> usage = e.usage
+
+                is StreamEvent.Completed -> {
+                    stop = e.stopReason
+                    usage = e.usage ?: usage
+                }
+
+                else -> Unit
+            }
+        }
+        val end = clock.now()
+        return CompletionResult(
+            text = text.toString(),
+            thinking = thinking.toString(),
+            toolCalls = calls,
+            stopReason = stop,
+            usage = usage,
+            costUsd = CostCalculator.cost(usage, target.model.pricing),
+            ttftMs = firstContentAt?.let { it - started },
+            durationMs = end - started,
+            responseModel = model
+        )
+    }
+
+    override suspend fun listModels(provider: ResolvedProvider): List<RemoteModel> {
+        val check = preflight(provider)
+        return try {
+            adapterFor(provider.provider.apiFormat).listModels(provider)
+        } catch (t: Throwable) {
+            throw ErrorMapper.fromThrowable(t, check.hostKind != HostKind.PUBLIC)
+        }
+    }
+
+    override suspend fun testConnection(provider: ResolvedProvider, probeModelId: String?): ConnectionTestResult {
+        val started = clock.now()
+        fun result(
+            status: ConnectionStatus,
+            message: String,
+            latency: Long? = null,
+            models: Int? = null,
+            ttft: Long? = null
+        ) = ConnectionTestResult(status, latency, models, probeModelId, ttft, message, clock.now())
+
+        try {
+            preflight(provider)
+        } catch (e: LlmError) {
+            return result(statusFor(e), describe(e))
+        }
+        var latency: Long? = null
+        var modelsFound: Int? = null
+        try {
+            modelsFound = listModels(provider).size
+            latency = clock.now() - started
+        } catch (e: LlmError) {
+            // Some servers have no /models; a probe prompt can still prove the connection works.
+            if (e !is LlmError.NotFound || probeModelId == null) return result(statusFor(e), describe(e))
+        }
+        if (probeModelId == null) return result(ConnectionStatus.OK, "Listed $modelsFound models", latency, modelsFound)
+
+        val probe = probeTarget(provider, probeModelId)
+        return try {
+            val r =
+                complete(
+                    probe,
+                    ChatRequest(
+                        modelId = probeModelId,
+                        system = null,
+                        messages = listOf(LlmMessage.user("Reply with the single word: OK")),
+                        maxOutputTokens = PROBE_MAX_TOKENS,
+                        reasoningEffort = probe.model.capabilities.reasoningEfforts.minOrNull(),
+                        includeThinking = false
+                    ),
+                    UsagePurpose.TEST
+                )
+            result(
+                ConnectionStatus.OK,
+                "Model replied (${r.stopReason.name.lowercase()})",
+                latency ?: r.durationMs,
+                modelsFound,
+                r.ttftMs
+            )
+        } catch (e: LlmError) {
+            result(statusFor(e), describe(e), latency, modelsFound)
+        }
+    }
+
+    private fun preflight(provider: ResolvedProvider): UrlCheck.Ok {
+        val p = provider.provider
+        if (p.authScheme != AuthScheme.NONE && provider.apiKey.isNullOrBlank()) throw LlmError.MissingApiKey()
+        val check = UrlPolicy.check(p.baseUrl, p.options.allowInsecureHttp)
+        if (check is UrlCheck.Rejected) throw LlmError.BlockedUrl(check.problem)
+        check as UrlCheck.Ok
+        if (check.hostKind == HostKind.PRIVATE &&
+            lanAccess.isBlocked(check.host)
+        ) {
+            throw LlmError.Network(NetKind.LAN_BLOCKED)
+        }
+        return check
+    }
+
+    private fun adapterFor(format: ApiFormat): ChatAdapter = adapters[format] ?: throw LlmError.InvalidRequest(
+        io.github.mirageyep.personalagent.domain.llm
+            .ErrorDetails(providerMessage = "API format $format is not supported yet")
+    )
+
+    private suspend fun record(target: ResolvedTarget, purpose: UsagePurpose, tokens: TokenUsage?) {
+        tokens ?: return
+        usage.record(
+            UsageEvent(
+                id = ids.newId(),
+                at = clock.now(),
+                purpose = purpose,
+                providerId = target.provider.provider.id,
+                modelIdSnapshot = target.model.modelId,
+                conversationId = null,
+                usage = tokens,
+                costUsd = CostCalculator.cost(tokens, target.model.pricing)
+            )
+        )
+    }
+
+    /** The probe may target a model that is not saved yet; assume the most conservative capabilities. */
+    private suspend fun probeTarget(provider: ResolvedProvider, modelId: String): ResolvedTarget {
+        val now = clock.now()
+        val model =
+            ModelConfig(
+                id = "probe",
+                providerId = provider.provider.id,
+                modelId = modelId,
+                displayName = modelId,
+                capabilities = ModelCapabilities(temperature = false),
+                contextWindow = null,
+                maxOutputTokens = null,
+                pricing = null,
+                defaults = GenerationDefaults(),
+                favorite = false,
+                enabled = true,
+                source = ModelSource.MANUAL,
+                sortOrder = 0,
+                createdAt = now,
+                updatedAt = now
+            )
+        return ResolvedTarget(provider, model)
+    }
+
+    companion object {
+        /** Large enough for models that think before answering. */
+        const val PROBE_MAX_TOKENS = 64
+
+        fun statusFor(e: LlmError): ConnectionStatus = when (e) {
+            is LlmError.Unauthorized, is LlmError.MissingApiKey -> ConnectionStatus.AUTH_FAILED
+
+            is LlmError.BlockedUrl ->
+                if (e.reason == UrlProblem.INSECURE_HTTP) ConnectionStatus.INSECURE_URL else ConnectionStatus.ERROR
+
+            is LlmError.Network ->
+                if (e.kind ==
+                    NetKind.LAN_BLOCKED
+                ) {
+                    ConnectionStatus.LAN_PERMISSION_NEEDED
+                } else {
+                    ConnectionStatus.UNREACHABLE
+                }
+
+            is LlmError.Timeout, is LlmError.Tls -> ConnectionStatus.UNREACHABLE
+
+            else -> ConnectionStatus.ERROR
+        }
+
+        fun describe(e: LlmError): String =
+            listOfNotNull(e.details.httpStatus?.toString(), e.details.providerMessage ?: e.code)
+                .joinToString(" ")
+                .take(300)
+    }
+}

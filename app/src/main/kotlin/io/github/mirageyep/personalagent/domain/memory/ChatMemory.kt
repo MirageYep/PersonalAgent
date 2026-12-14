@@ -1,0 +1,106 @@
+package io.github.mirageyep.personalagent.domain.memory
+
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.domain.chat.text
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageRole
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+
+/**
+ * Memories for one request. The first question of a thread picks the ones for the system prompt, and they stay
+ * there. Later questions only add what became relevant, inside that user turn. Every reply records the ids it had, so
+ * the same request prefix can be built again and provider prompt caches keep working (DEC-008).
+ */
+data class MemoryPlan(
+    val system: List<Memory> = emptyList(),
+    /** User message id → memories added with that message. */
+    val turns: Map<String, List<Memory>> = emptyMap(),
+    /** Whether the app will learn from this thread, so the model does not promise to remember when it will not. */
+    val learning: Boolean = false,
+    /** Added by the newest question. */
+    val added: List<Memory> = emptyList()
+) {
+    val all: List<Memory> get() = system + turns.values.flatten()
+}
+
+/** Connects chats with memory: what to send, and when to learn. */
+class ChatMemory
+@Inject
+constructor(
+    private val memories: MemoryRepository,
+    private val conversations: ConversationRepository,
+    private val personas: PersonaRepository,
+    private val settings: SettingsRepository,
+    private val scheduler: MemoryScheduler,
+    private val clock: Clock
+) {
+    /** [path] ends with the question to answer. */
+    suspend fun plan(conversation: Conversation, persona: Persona?, path: List<Message>): MemoryPlan {
+        if (!isAllowed(conversation, persona)) return MemoryPlan()
+        val s = settings.settings.first()
+        val active = memories.observeMemories().first().associateBy { it.id }
+        val firstQuestion = path.firstOrNull { it.role == MessageRole.USER }?.id
+        val system = ArrayList<Memory>()
+        val turns = LinkedHashMap<String, MutableList<Memory>>()
+        val seen = HashSet<String>()
+
+        fun place(questionId: String?, list: List<Memory>) {
+            if (questionId == null || questionId == firstQuestion) {
+                system += list
+            } else if (list.isNotEmpty()) {
+                turns.getOrPut(questionId) { ArrayList() } += list
+            }
+        }
+        for (reply in path.filter { it.role == MessageRole.ASSISTANT }) {
+            // Edited memories are sent as they are now; deleted ones disappear from the whole thread.
+            place(reply.parentId, reply.memoryIdsUsed.filter { seen.add(it) }.mapNotNull(active::get))
+        }
+        val question = path.lastOrNull { it.role == MessageRole.USER }
+        val opening = question?.id == firstQuestion
+        val spent = (system + turns.values.flatten()).sumOf(MemoryRanker::tokens)
+        val budget =
+            if (opening) {
+                s.memoryBudgetTokens
+            } else {
+                minOf(s.memoryBudgetTokens / 4, s.memoryBudgetTokens * 2 - spent).coerceAtLeast(0)
+            }
+        val added =
+            MemoryRanker.select(
+                memories = active.values.filter { it.id !in seen },
+                query = question?.text().orEmpty() + " " + conversation.title.orEmpty(),
+                now = clock.now(),
+                budgetTokens = budget,
+                onlyRelevant = !opening
+            )
+        place(question?.id, added)
+        return MemoryPlan(system, turns, s.memoryEnabled, added)
+    }
+
+    suspend fun markUsed(list: List<Memory>) {
+        if (list.isNotEmpty()) memories.markUsed(list.map { it.id }, clock.now())
+    }
+
+    /** Learns from the thread later, or marks what was said as not to be learned from. */
+    suspend fun afterReply(conversationId: String, replyId: String) {
+        val conversation = conversations.getConversation(conversationId) ?: return
+        val persona = conversation.personaId?.let { personas.getPersona(it) }
+        if (isAllowed(conversation, persona) && settings.settings.first().memoryEnabled) {
+            scheduler.schedule(conversationId)
+        } else {
+            conversations.updateConversation(conversationId) { it.copy(memoryCursorMessageId = replyId) }
+        }
+    }
+
+    companion object {
+        fun isAllowed(conversation: Conversation, persona: Persona?) =
+            !conversation.incognito && persona?.usesMemory != false
+    }
+}

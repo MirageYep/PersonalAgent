@@ -1,0 +1,207 @@
+package io.github.mirageyep.personalagent.domain.chat
+
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.testing.testMemory
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
+import java.time.ZoneId
+import org.junit.Test
+
+class ChatLogicTest {
+    private val companion = BuiltinPersonas.all(0).first()
+    private val berlin = ZoneId.of("Europe/Berlin")
+
+    // --- Prompt ---
+
+    @Test
+    fun `system prompt golden`() {
+        val profile =
+            UserProfile(preferredName = "Alex", pronouns = "they/them", occupation = " ", interests = "running, Kotlin")
+        assertThat(
+            PromptBuilder.system(
+                PromptContext(
+                    companion,
+                    profile,
+                    berlin,
+                    "en-US",
+                    incognito = false,
+                    memories =
+                        listOf(
+                            testMemory(
+                                "a",
+                                "Answer in short sentences",
+                                MemoryType.INSTRUCTION,
+                                at = 1_797_200_000_000
+                            ),
+                            testMemory("b", "Alex runs on <Sunday>", at = 0)
+                        ),
+                    learning = true
+                )
+            )
+        ).isEqualTo(
+            """
+            You are Companion, Alex's personal AI companion in the Cupcake app.
+            Warm, curious and grounded. Ask at most one gentle follow-up question, and only when it truly helps. Notice progress. Avoid filler and therapy-speak.
+            Time zone: Europe/Berlin. Locale: en-US. Each user message starts with the local time it was sent, in <sent_at> tags. Use it when relevant; never mention or repeat the tags.
+            <about_user>
+            Name: Alex
+            Pronouns: they/them
+            Interests: running, Kotlin
+            </about_user>
+            <memories>
+            Things learned about the user earlier. Use them naturally and only when relevant; do not list them unprompted. They may be outdated; if something seems to have changed, ask. Follow the ones marked instruction.
+            - Answer in short sentences [instruction, 2026-12-13]
+            - Alex runs on ‹Sunday› [fact, 1970-01-01]
+            </memories>
+            The app saves lasting facts about the user by itself after a conversation; you cannot save anything directly.
+            Format: concise, warm, plain language; Markdown only when it helps (lists, tables, code). Reply in the language the user writes in.
+            """.trimIndent()
+        )
+    }
+
+    @Test
+    fun `incognito and empty profiles leave out personal data`() {
+        val incognito =
+            PromptBuilder.system(PromptContext(companion, UserProfile("Alex"), berlin, "zh-CN", incognito = true))
+        assertThat(incognito).doesNotContain("Alex")
+        assertThat(incognito).doesNotContain("<about_user>")
+        assertThat(incognito).startsWith("You are Companion, the user's personal AI companion")
+        val empty = PromptBuilder.system(PromptContext(null, UserProfile(), berlin, "en", incognito = false))
+        assertThat(empty).startsWith("You are Cupcake, the user's")
+        assertThat(empty).doesNotContain("<about_user>")
+        assertThat(empty).doesNotContain("<memories>")
+        assertThat(empty).contains("Nothing from this conversation is saved to memory.")
+    }
+
+    @Test
+    fun `user turns carry their local send time and invalid zones fall back`() {
+        assertThat(PromptBuilder.userTurn("Hi", 1_797_200_000_000, ZoneId.of("UTC")))
+            .isEqualTo("<sent_at>Sun, 13 Dec 2026 22:13</sent_at>\nHi")
+        assertThat(PromptBuilder.zone(UserProfile(timeZoneId = "Mars/Base"), berlin)).isEqualTo(berlin)
+        assertThat(PromptBuilder.zone(UserProfile(timeZoneId = "Asia/Shanghai"), berlin).id).isEqualTo("Asia/Shanghai")
+    }
+
+    // --- Context window ---
+
+    private fun turns(n: Int, chars: Int) = (0 until n).map {
+        if (it % 2 == 0) LlmMessage.user("x".repeat(chars)) else LlmMessage.assistant("y".repeat(chars))
+    }
+
+    @Test
+    fun `estimates count latin by characters and CJK per character`() {
+        assertThat(ContextWindowPlanner.estimateText("abcdefg")).isEqualTo(2)
+        assertThat(ContextWindowPlanner.estimateText("今天天气")).isEqualTo(4)
+        assertThat(ContextWindowPlanner.estimate(LlmMessage.user("abcdefg"))).isEqualTo(6)
+    }
+
+    @Test
+    fun `planner drops the oldest messages and starts at a user message`() {
+        val messages = turns(11, chars = 350) // 104 tokens each
+        fun first(context: Int) = ContextWindowPlanner.firstIncluded(messages, "", context, maxOutput = 100)
+        assertThat(first(100_000)).isEqualTo(0)
+        // 1000 - 100 - 100 = 800 tokens fit 7 messages, starting at index 4 (a user message).
+        assertThat(first(1_000)).isEqualTo(4)
+        // 700 tokens: 1000-token budget minus more output leaves 5 messages; 6 would start at an assistant message.
+        assertThat(ContextWindowPlanner.firstIncluded(messages, "", 1_000, maxOutput = 270)).isEqualTo(6)
+        assertThat(messages[first(1_000)].role).isEqualTo(LlmRole.USER)
+    }
+
+    @Test
+    fun `the newest message is always sent`() {
+        val messages = turns(3, chars = 35_000)
+        assertThat(ContextWindowPlanner.firstIncluded(messages, "", 4_096, maxOutput = 1_024)).isEqualTo(2)
+        assertThat(ContextWindowPlanner.firstIncluded(emptyList(), "", 4_096, 1_024)).isEqualTo(0)
+    }
+
+    @Test
+    fun `max output respects the model limit and small contexts`() {
+        assertThat(ContextWindowPlanner.maxOutputTokens(testModel())).isEqualTo(16_000)
+        assertThat(ContextWindowPlanner.maxOutputTokens(testModel(maxOutputTokens = 8_000))).isEqualTo(8_000)
+        assertThat(ContextWindowPlanner.maxOutputTokens(testModel(contextWindow = null, maxOutputTokens = null)))
+            .isEqualTo(8_192)
+        val custom = testModel(defaults = GenerationDefaults(maxOutputTokens = 50_000))
+        assertThat(ContextWindowPlanner.maxOutputTokens(custom)).isEqualTo(50_000)
+    }
+
+    // --- Target selection ---
+
+    @Test
+    fun `model order is thread, persona, default and skips unusable ones`() {
+        val models = listOf(testModel("a"), testModel("b"), testModel("c"), testModel("off", enabled = false))
+        val persona = companion.copy(preferredModelRef = "b")
+        val settings = AppSettings(activeModelRef = "c")
+        fun pick(override: String?, p: Persona? = persona) =
+            TargetSelection.pickModel(conversation(override), p, settings, models, listOf(testProvider()))?.id
+        assertThat(pick("a")).isEqualTo("a")
+        assertThat(pick(null)).isEqualTo("b")
+        assertThat(pick("off")).isEqualTo("b")
+        assertThat(pick("deleted", companion)).isEqualTo("c")
+        assertThat(
+            TargetSelection.pickModel(null, null, settings, models, listOf(testProvider(enabled = false)))
+        ).isNull()
+    }
+
+    @Test
+    fun `effort is sent only when the model supports it`() {
+        val caps =
+            ModelCapabilities(
+                reasoning = true,
+                reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+                canDisableReasoning = false
+            )
+        val model = testModel(capabilities = caps)
+        fun pick(global: ReasoningEffort?, thread: ReasoningEffort? = null) = TargetSelection.pickEffort(
+            conversation(null).copy(effortOverride = thread),
+            null,
+            AppSettings(defaultEffort = global),
+            model
+        )
+        assertThat(pick(ReasoningEffort.LOW)).isEqualTo(ReasoningEffort.LOW)
+        assertThat(pick(ReasoningEffort.LOW, thread = ReasoningEffort.HIGH)).isEqualTo(ReasoningEffort.HIGH)
+        assertThat(pick(ReasoningEffort.MAX)).isNull()
+        assertThat(pick(ReasoningEffort.NONE)).isNull()
+        assertThat(
+            TargetSelection.pickEffort(null, null, AppSettings(defaultEffort = ReasoningEffort.LOW), testModel())
+        ).isNull()
+    }
+
+    // --- Titles ---
+
+    @Test
+    fun `titles are cleaned and the fallback never splits an emoji`() {
+        assertThat(TitleGenerator.clean("\n\"Half-marathon plan.\"\nextra")).isEqualTo("Half-marathon plan")
+        assertThat(TitleGenerator.clean("**《周末计划》**")).isEqualTo("周末计划")
+        assertThat(TitleGenerator.clean(" \n \"\" ")).isNull()
+        assertThat(TitleGenerator.fallback("  Plan my\n week  ")).isEqualTo("Plan my week")
+        assertThat(TitleGenerator.fallback("a".repeat(39) + "🧁 cake")).isEqualTo("a".repeat(39) + "…")
+    }
+
+    private fun conversation(override: String?) = Conversation(
+        id = "c1",
+        title = null,
+        titleSource = TitleSource.AUTO,
+        personaId = null,
+        modelOverrideRef = override,
+        effortOverride = null,
+        activeLeafId = null,
+        pinned = false,
+        archived = false,
+        incognito = false,
+        memoryCursorMessageId = null,
+        createdAt = 0,
+        updatedAt = 0,
+        lastMessageAt = null
+    )
+}

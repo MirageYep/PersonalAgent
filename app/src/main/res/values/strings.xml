@@ -1,5 +1,676 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Cupcake</string>
-    <string name="placeholder_tagline">Your personal agent, on your terms.</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Navigation -->
+    <string name="nav_today">Today</string>
+    <string name="nav_threads">Threads</string>
+    <string name="nav_memory">Memory</string>
+
+    <!-- Today -->
+    <string name="greeting_morning">Good morning.</string>
+    <string name="greeting_afternoon">Good afternoon.</string>
+    <string name="greeting_evening">Good evening.</string>
+    <string name="greeting_night">Still up?</string>
+    <string name="today_prompt">What\'s on your mind?</string>
+    <string name="today_empty_title">Connect a model to begin</string>
+    <string name="today_empty_body">Add a model provider with your own API key. Keys stay on this device and go only to the provider you choose.</string>
+
+    <!-- Composer and chips -->
+    <string name="composer_hint">Write or ask…</string>
+    <string name="composer_attach">Add image</string>
+    <string name="composer_send">Send</string>
+    <string name="model_chip_none">Choose a model</string>
+    <string name="model_chip_cd">Model: %1$s</string>
+    <string name="model_chip_action">Switch model</string>
+    <string name="persona_chip_cd">Persona: %1$s</string>
+    <string name="persona_chip_action">Change persona</string>
+
+    <!-- Threads and memory -->
+    <string name="threads_empty_title">No conversations yet</string>
+    <string name="threads_empty_body">Your chats will appear here, newest first.</string>
+    <string name="memory_empty_title">Nothing remembered yet</string>
+    <string name="memory_empty_body">As you chat, Cupcake notes things worth remembering. You can review, edit or delete every memory here.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">Follows system</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_gallery">Component gallery</string>
+    <string name="settings_gallery_summary">Preview design-system components</string>
+
+    <!-- Common actions -->
+    <string name="action_add">Add</string>
+    <string name="action_close">Close</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="action_save">Save</string>
+
+    <!-- Settings: models -->
+    <string name="settings_section_models">Models</string>
+    <string name="settings_providers_summary">Providers, API keys and the default model</string>
+
+    <!-- API formats and auth -->
+    <string name="format_anthropic">Anthropic</string>
+    <string name="format_openai">OpenAI-compatible</string>
+    <string name="format_openai_responses">OpenAI Responses</string>
+    <string name="format_gemini">Gemini</string>
+    <string name="auth_none">No key</string>
+    <string name="auth_bearer">Bearer token (Authorization)</string>
+    <string name="auth_x_api_key">x-api-key header</string>
+    <string name="auth_x_goog_api_key">x-goog-api-key header</string>
+    <string name="auth_custom">Custom header</string>
+    <string name="reasoning_none">Not sent</string>
+    <string name="reasoning_openai">reasoning_effort (OpenAI)</string>
+    <string name="reasoning_openrouter">reasoning object (OpenRouter)</string>
+
+    <!-- Connection test -->
+    <string name="test_ok">Connected</string>
+    <string name="test_auth_failed">Key rejected</string>
+    <string name="test_unreachable">Unreachable</string>
+    <string name="test_lan_needed">Needs local network access</string>
+    <string name="test_insecure">Insecure URL</string>
+    <string name="test_error">Error</string>
+    <string name="test_just_now">Just now</string>
+    <string name="test_latency">%1$d ms</string>
+    <plurals name="test_models_found">
+        <item quantity="one">%1$d model available.</item>
+        <item quantity="other">%1$d models available.</item>
+    </plurals>
+    <string name="test_lan_needed_hint">Allow \"local network\" access for Cupcake to reach servers on your network.</string>
+    <string name="test_auth_failed_hint">Check the API key and that it has access to this endpoint.</string>
+    <string name="test_insecure_hint">Use https://, or turn on \"Allow plain http\" under Advanced if you trust this network.</string>
+
+    <!-- Capabilities -->
+    <string name="cap_vision">Vision</string>
+    <string name="cap_reasoning">Reasoning</string>
+    <string name="cap_tools">Tools</string>
+
+    <!-- Providers -->
+    <string name="providers_title">Models &amp; providers</string>
+    <string name="providers_add">Add a provider</string>
+    <string name="providers_default_model">Default: %1$s</string>
+    <string name="providers_no_default">No default model yet. Tap Use on a provider.</string>
+    <string name="providers_active">Active</string>
+    <plurals name="providers_model_count">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+    <string name="providers_needs_key">Needs a key</string>
+    <string name="providers_not_tested">Not tested</string>
+    <string name="providers_test">Test</string>
+    <string name="providers_models">Models</string>
+    <string name="providers_use">Use</string>
+    <string name="providers_more">More options for %1$s</string>
+    <string name="providers_duplicate">Duplicate</string>
+    <string name="providers_export">Export</string>
+    <string name="providers_export_all">Export</string>
+    <string name="providers_import">Import</string>
+    <string name="providers_copy_name">%1$s (copy)</string>
+    <string name="providers_delete_title">Delete %1$s?</string>
+    <string name="providers_delete_body">Its models and saved key are removed from this device. Conversations keep their messages.</string>
+    <string name="providers_empty_title">No providers yet</string>
+    <string name="providers_empty_body">Pick a preset or point Cupcake at any OpenAI- or Anthropic-compatible endpoint, including servers on your own network.</string>
+    <string name="providers_link_copied">Import link copied</string>
+
+    <!-- Add provider sheet -->
+    <string name="add_provider_title">Add a provider</string>
+    <string name="add_provider_search">Search presets</string>
+    <string name="add_provider_presets">Presets</string>
+    <string name="add_provider_local">On your network · %1$s</string>
+    <string name="add_provider_no_match">No preset matches. Try a custom endpoint below.</string>
+    <string name="add_provider_custom">Custom endpoint</string>
+    <string name="add_provider_custom_openai">OpenAI-compatible</string>
+    <string name="add_provider_custom_openai_summary">vLLM, llama.cpp, LiteLLM, proxies and most gateways</string>
+    <string name="add_provider_custom_anthropic">Anthropic-compatible</string>
+    <string name="add_provider_custom_anthropic_summary">Servers that speak the Messages API</string>
+    <string name="add_provider_import">Import</string>
+    <string name="add_provider_import_file">From a file</string>
+    <string name="add_provider_import_paste">Paste a link or JSON</string>
+    <string name="add_provider_import_paste_summary">Reads the clipboard once, when you tap</string>
+
+    <!-- Provider editor -->
+    <string name="editor_title_new">Add provider</string>
+    <string name="editor_title_edit">Edit provider</string>
+    <string name="editor_preset">Preset: %1$s</string>
+    <string name="editor_get_key">Get a key</string>
+    <string name="editor_name">Name</string>
+    <string name="editor_format">API format</string>
+    <string name="editor_base_url">Base URL</string>
+    <string name="editor_base_url_hint">HTTPS, or plain http for addresses on your own network</string>
+    <string name="editor_auth">Authentication</string>
+    <string name="editor_auth_header">Header name</string>
+    <string name="editor_api_key">API key</string>
+    <string name="editor_key_hint">Stored encrypted on this device and never exported</string>
+    <string name="editor_key_saved">Saved key %1$s. Type to replace it.</string>
+    <string name="editor_key_removed">The saved key will be removed when you save.</string>
+    <string name="editor_key_remove">Remove saved key</string>
+    <string name="editor_key_paste">Paste key</string>
+    <string name="editor_key_show">Show key</string>
+    <string name="editor_key_hide">Hide key</string>
+    <string name="editor_headers">Extra headers</string>
+    <string name="editor_header_add">Add</string>
+    <string name="editor_header_name">Name</string>
+    <string name="editor_header_value">Value</string>
+    <string name="editor_header_value_saved">Saved value</string>
+    <string name="editor_header_secret">Secret value (stored encrypted)</string>
+    <string name="editor_header_remove">Remove header</string>
+    <string name="editor_headers_none">None</string>
+    <string name="editor_advanced">Advanced</string>
+    <string name="editor_chat_path">Chat path</string>
+    <string name="editor_models_path">Models path</string>
+    <string name="editor_system_role">System prompt role</string>
+    <string name="editor_max_tokens_field">Max tokens field</string>
+    <string name="editor_reasoning">Reasoning parameter</string>
+    <string name="editor_stream_usage">Ask for token usage while streaming</string>
+    <string name="editor_anthropic_version">anthropic-version</string>
+    <string name="editor_extra_body">Extra JSON body</string>
+    <string name="editor_extra_body_hint">Merged into every request, e.g. {\"provider\": {\"sort\": \"price\"}}</string>
+    <string name="editor_timeout">Stream idle timeout (seconds)</string>
+    <string name="editor_allow_http">Allow plain http</string>
+    <string name="editor_allow_http_hint">Traffic, including your key, is not encrypted. Only for networks you trust.</string>
+    <string name="editor_test">Test connection</string>
+    <string name="editor_save_new">Save and choose models</string>
+    <string name="editor_discard_title">Discard changes?</string>
+    <string name="editor_discard_body">Your edits to this provider have not been saved.</string>
+
+    <!-- Validation -->
+    <string name="error_required">Required</string>
+    <string name="error_invalid_url">Enter a full URL, like https://api.example.com/v1</string>
+    <string name="error_unsupported_scheme">Only http:// and https:// are supported</string>
+    <string name="error_credentials_in_url">Remove the user name or password from the URL; use the key field</string>
+    <string name="error_insecure_http">Public addresses need https://. Allow plain http under Advanced to override.</string>
+    <string name="error_invalid_key">Keys cannot contain spaces or non-ASCII characters</string>
+    <string name="error_header_name">Header names use letters, digits and - _ . only</string>
+    <string name="error_header_value">Header values must be plain ASCII on one line</string>
+    <string name="error_header_duplicate">Each header can appear once</string>
+    <string name="error_header_reserved">That header is set by Cupcake</string>
+    <string name="error_path">Paths start with / and contain no spaces</string>
+    <string name="error_version" tools:ignore="TypographyDashes">Use a date like 2023-06-01</string>
+    <string name="error_json">Must be a JSON object, like {\"key\": \"value\"}</string>
+    <string name="error_timeout">Between 10 and 3600 seconds</string>
+
+    <!-- Models -->
+    <string name="models_title">Models</string>
+    <string name="models_fetch">Fetch</string>
+    <string name="models_add_manual">Add by ID</string>
+    <string name="models_add_manual_hint">Exactly as the provider names it</string>
+    <string name="models_default">Default</string>
+    <string name="models_use_default">Use as default</string>
+    <string name="models_favorite">Favorite</string>
+    <string name="models_missing">Not listed by provider</string>
+    <string name="models_empty_title">No models yet</string>
+    <string name="models_empty_body">Fetch the list from the provider, or add a model by its ID.</string>
+    <string name="models_delete_title">Delete %1$s?</string>
+    <string name="models_delete_body">It is removed from this provider. You can add it again later.</string>
+    <string name="model_id">Model ID</string>
+    <string name="model_editor_title">Edit model</string>
+    <string name="model_display_name">Display name</string>
+    <string name="model_context">Context window (tokens)</string>
+    <string name="model_max_output">Max output (tokens)</string>
+    <string name="model_price_in">Input $/M tokens</string>
+    <string name="model_price_out">Output $/M tokens</string>
+    <string name="picker_title">Choose models</string>
+    <string name="picker_loading">Asking the provider…</string>
+    <string name="picker_fetch_failed">Could not fetch: %1$s</string>
+    <plurals name="picker_search">
+        <item quantity="one">Search %1$d model</item>
+        <item quantity="other">Search %1$d models</item>
+    </plurals>
+    <string name="picker_select_all">Select shown</string>
+    <string name="picker_select_none">Clear shown</string>
+    <string name="picker_new">New</string>
+    <plurals name="picker_apply">
+        <item quantity="one">Save (%1$d selected)</item>
+        <item quantity="other">Save (%1$d selected)</item>
+    </plurals>
+
+    <!-- Model switcher -->
+    <string name="switcher_title">Switch model</string>
+    <string name="switcher_search">Find a model</string>
+    <string name="switcher_apply_thread">This thread</string>
+    <string name="switcher_apply_default">Default</string>
+    <string name="switcher_effort">Effort</string>
+    <string name="switcher_favorites">Favorites</string>
+    <string name="switcher_recent">Recent</string>
+    <string name="switcher_show_all">Show all %1$d</string>
+    <string name="switcher_manage">Manage providers</string>
+    <string name="switcher_model_with_provider">%1$s (%2$s)</string>
+    <string name="switcher_empty_title">No models to switch to</string>
+    <string name="effort_default">Default</string>
+    <string name="effort_none">Off</string>
+    <string name="effort_low">Low</string>
+    <string name="effort_medium">Medium</string>
+    <string name="effort_high">High</string>
+    <string name="effort_xhigh">Extra high</string>
+    <string name="effort_max">Max</string>
+
+    <!-- Export and import -->
+    <string name="export_title">Export providers</string>
+    <string name="export_body">Settings and model lists only. API keys and secret header values are never exported.</string>
+    <string name="export_save_file">Save to a file</string>
+    <string name="export_share">Share</string>
+    <string name="export_copy_link">Copy import link</string>
+    <string name="import_title">Import providers</string>
+    <string name="import_body">Review what will be added. Keys are never included, so add them afterwards.</string>
+    <plurals name="import_confirm">
+        <item quantity="one">Import %1$d provider</item>
+        <item quantity="other">Import %1$d providers</item>
+    </plurals>
+    <string name="import_failed_title">Can\'t import this</string>
+    <string name="import_warn_http">Plain http on a public address</string>
+    <string name="import_warn_invalid_url">Invalid URL</string>
+    <string name="import_warn_lan">Local network</string>
+    <string name="import_warn_secret_header">Secret header needs a value</string>
+    <string name="import_warn_key">Add a key after importing</string>
+    <string name="import_error_empty">There was nothing to import.</string>
+    <string name="import_error_not_json">This is not a Cupcake provider export.</string>
+    <string name="import_error_wrong_type">This JSON is not a provider export.</string>
+    <string name="import_error_version">This export comes from a newer version of Cupcake. Update the app and try again.</string>
+    <string name="import_error_too_large">Imports are limited to 64 KB.</string>
+    <string name="import_error_bad_link">This import link is damaged or incomplete.</string>
+    <string name="import_error_no_providers">The export contains no providers.</string>
+
+    <!-- Chat -->
+    <string name="composer_stop">Stop</string>
+    <string name="chat_composer_hint">Message…</string>
+    <string name="chat_thinking">Thinking…</string>
+    <plurals name="chat_thought_for">
+        <item quantity="one">Thought for %1$d second</item>
+        <item quantity="other">Thought for %1$d seconds</item>
+    </plurals>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="chat_interrupted">Interrupted</string>
+    <string name="chat_stopped">Stopped</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_allow_lan">Allow local network access</string>
+    <string name="chat_jump_to_latest">Jump to latest</string>
+    <string name="chat_response_complete">Response complete</string>
+    <string name="chat_window_divider">Earlier messages not sent to the model</string>
+    <string name="chat_usage">%1$s in, %2$s out</string>
+    <string name="chat_usage_cd">Tokens in: %1$d, tokens out: %2$d</string>
+    <string name="chat_note_max_tokens">The reply reached the output limit and may be cut off.</string>
+    <string name="chat_note_refusal">The model declined to answer this.</string>
+    <string name="chat_note_empty">The model returned an empty reply.</string>
+    <string name="code_block_label">Code</string>
+    <string name="code_block_copy">Copy code</string>
+    <string name="today_recent">Recent</string>
+    <string name="thread_untitled">New chat</string>
+
+    <!-- Chat errors -->
+    <string name="chat_error_unauthorized">The provider rejected your API key.</string>
+    <string name="chat_error_missing_key">This provider needs an API key.</string>
+    <string name="chat_error_no_model">No model is available. Choose one to continue.</string>
+    <string name="chat_error_not_found">The provider does not know this model or address.</string>
+    <string name="chat_error_invalid_request">The provider did not accept the request.</string>
+    <string name="chat_error_context">This conversation is too long for the model.</string>
+    <string name="chat_error_too_large">The request is too large for the provider.</string>
+    <string name="chat_error_rate_limited">Too many requests. Wait a moment, then try again.</string>
+    <string name="chat_error_quota">Your account with this provider is out of credit or quota.</string>
+    <string name="chat_error_overloaded">The provider is overloaded right now.</string>
+    <string name="chat_error_server">The provider had a problem answering.</string>
+    <string name="chat_error_lan">Cupcake needs permission to reach devices on your local network.</string>
+    <string name="chat_error_network">Could not reach the provider. Check your connection.</string>
+    <string name="chat_error_connection_lost">The connection was lost before the reply finished.</string>
+    <string name="chat_error_timeout">The provider took too long to answer.</string>
+    <string name="chat_error_tls">A secure connection could not be established.</string>
+    <string name="chat_error_blocked_url">The provider\'s address is not allowed. Use https://, or allow plain http in its settings.</string>
+    <string name="chat_error_filtered">The provider\'s content filter blocked this.</string>
+    <string name="chat_error_parse">The provider sent a reply Cupcake could not read.</string>
+    <string name="chat_error_unknown">Something went wrong.</string>
+
+    <!-- Threads -->
+    <string name="action_undo">Undo</string>
+    <string name="threads_search">Search threads and messages</string>
+    <string name="threads_search_clear">Clear search</string>
+    <string name="threads_search_empty">Nothing found</string>
+    <string name="threads_search_empty_body">No thread or message contains “%1$s”.</string>
+    <string name="threads_messages">Messages</string>
+    <string name="threads_pinned">Pinned</string>
+    <string name="threads_yesterday">Yesterday</string>
+    <string name="threads_last_week">Previous 7 days</string>
+    <string name="threads_older">Older</string>
+    <string name="threads_archived">Archived</string>
+    <string name="threads_show_archived">Show archived threads</string>
+    <string name="threads_archived_empty">Nothing archived</string>
+    <string name="threads_archived_empty_body">Swipe a thread to the right to archive it.</string>
+    <string name="thread_options">Thread options</string>
+    <string name="thread_title_label">Title</string>
+    <string name="thread_rename">Rename</string>
+    <string name="thread_pin">Pin</string>
+    <string name="thread_unpin">Unpin</string>
+    <string name="thread_archive">Archive</string>
+    <string name="thread_unarchive">Move to Threads</string>
+    <string name="thread_export">Export as Markdown</string>
+    <string name="thread_deleted">Thread deleted</string>
+    <string name="thread_archived">Thread archived</string>
+    <string name="thread_unarchived">Moved to Threads</string>
+    <string name="thread_exported">Thread exported</string>
+    <string name="thread_export_failed">Could not save the file</string>
+    <string name="thread_delete_title">Delete this thread?</string>
+    <string name="thread_delete_body">All its messages and images are deleted from this device. This cannot be undone.</string>
+
+    <!-- Message actions -->
+    <string name="message_more">More actions</string>
+    <string name="message_copy">Copy</string>
+    <string name="message_copy_markdown">Copy as Markdown</string>
+    <string name="message_share">Share</string>
+    <string name="message_regenerate">Regenerate</string>
+    <string name="message_details">Details</string>
+    <string name="message_editing">Editing your message</string>
+    <string name="message_editing_cancel">Cancel editing</string>
+    <string name="message_delete_title">Delete this message?</string>
+    <string name="message_delete_body">Everything that follows it in this version of the thread is deleted too.</string>
+    <string name="variant_position">Version %1$d of %2$d</string>
+    <string name="variant_previous">Previous version</string>
+    <string name="variant_next">Next version</string>
+    <string name="details_model">Model</string>
+    <string name="details_model_id">Model ID</string>
+    <string name="details_provider">Provider</string>
+    <string name="details_time">Time</string>
+    <string name="details_input">Input tokens</string>
+    <string name="details_output">Output tokens</string>
+    <string name="details_cache_read">Read from cache</string>
+    <string name="details_cache_write">Written to cache</string>
+    <string name="details_reasoning">Thinking tokens</string>
+    <string name="details_cost">Cost</string>
+    <string name="details_first_text">First text after</string>
+    <string name="details_duration">Total time</string>
+    <string name="details_seconds">%1$s s</string>
+    <string name="details_stop">Ended because</string>
+    <string name="stop_finished">Reply finished</string>
+    <string name="stop_max_tokens">Output limit reached</string>
+    <string name="stop_tool">Tool requested</string>
+    <string name="stop_refused">Declined or filtered</string>
+    <string name="stop_unknown">Unknown</string>
+
+    <!-- Images -->
+    <string name="image_attached">Attached image</string>
+    <string name="image_number">Image %1$d</string>
+    <string name="image_remove">Remove image %1$d</string>
+    <string name="image_open">Open</string>
+    <string name="image_failed">An image could not be read.</string>
+    <string name="image_no_vision">%1$s cannot read images. Switch to a model that can.</string>
+
+    <!-- Memory -->
+    <string name="memory_add">Add a memory</string>
+    <string name="memory_edit">Edit memory</string>
+    <string name="memory_text_label">What should be remembered</string>
+    <string name="memory_text_hint">One short fact, for example “Prefers morning runs”.</string>
+    <string name="memory_length">Characters: %1$d / %2$d</string>
+    <string name="memory_instruction_hint">Rules are sent with every chat and followed by the model.</string>
+    <string name="memory_type_fact">Fact</string>
+    <string name="memory_type_preference">Preference</string>
+    <string name="memory_type_person">Person</string>
+    <string name="memory_type_goal">Goal</string>
+    <string name="memory_type_event">Event</string>
+    <string name="memory_type_instruction">Rule</string>
+    <string name="memory_sensitive">Sensitive</string>
+    <string name="memory_review">New for review</string>
+    <string name="memory_replaces">Replaces: %1$s</string>
+    <string name="memory_keep">Keep</string>
+    <string name="memory_discard">Discard</string>
+    <string name="memory_others">Everything else</string>
+    <string name="memory_search">Search memories</string>
+    <string name="memory_filter_all">All</string>
+    <string name="memory_none_match">No memory matches.</string>
+    <string name="memory_paused">Learning is paused</string>
+    <string name="memory_resume">Resume</string>
+    <string name="memory_why">Why do you know this?</string>
+    <string name="memory_by_you">Added by you, or its chat was deleted.</string>
+    <string name="memory_pin">Pin (always sent)</string>
+    <string name="memory_archive">Archive (no longer used)</string>
+    <string name="memory_unarchive">Use again</string>
+    <string name="memory_deleted">Memory deleted</string>
+    <string name="memory_archived">Memory archived</string>
+    <string name="message_remember">Remember this</string>
+    <string name="remembered_new">Remembered: %1$s</string>
+    <string name="remembered_changed">Updated: %1$s</string>
+    <string name="remembered_forgotten">Forgotten: %1$s</string>
+    <string name="remembered_review">Remember this? %1$s</string>
+    <plurals name="remembered_several">
+        <item quantity="one">Remembered %1$d thing</item>
+        <item quantity="other">Remembered %1$d things</item>
+    </plurals>
+    <plurals name="memories_used">
+        <item quantity="one">Used %1$d memory</item>
+        <item quantity="other">Used %1$d memories</item>
+    </plurals>
+    <plurals name="today_remembered">
+        <item quantity="one">Remembered %1$d thing today</item>
+        <item quantity="other">Remembered %1$d things today</item>
+    </plurals>
+    <string name="memories_used_title">Memories used</string>
+    <string name="memories_used_body">These were sent to the model along with your message.</string>
+    <string name="memories_manage">Open Memory</string>
+
+    <!-- Memory settings -->
+    <string name="memory_settings_title">Memory settings</string>
+    <string name="memory_learning">Learn from chats</string>
+    <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
+    <string name="memory_ask">Ask before remembering</string>
+    <string name="memory_ask_summary">New and changed memories wait for your review.</string>
+    <string name="memory_incognito_default">Start chats in incognito</string>
+    <string name="memory_incognito_default_summary">Incognito chats neither use nor add memories, and leave out “About you”. They are still saved on this device.</string>
+    <string name="memory_budget">Memories per chat</string>
+    <string name="memory_budget_summary">Token limit: about %1$d. More context, higher cost.</string>
+    <string name="memory_export">Export memories</string>
+    <string name="memory_export_summary">Saves a readable JSON file.</string>
+    <string name="memory_exported">Memories exported</string>
+    <string name="memory_forget">Forget everything</string>
+    <string name="memory_forget_summary">Deletes every memory. Chats and “About you” stay.</string>
+    <string name="memory_forget_title">Forget everything?</string>
+    <string name="memory_forget_body">Every memory is deleted from this device. This cannot be undone. Earlier messages will not be learned from again.</string>
+    <string name="memory_forget_word">FORGET</string>
+    <string name="memory_forgotten">Everything was forgotten</string>
+
+    <!-- About you -->
+    <string name="profile_title">About you</string>
+    <string name="profile_empty">Tell Cupcake who you are</string>
+    <string name="profile_body">Sent to the model with every chat that is not incognito. Fill in only what helps; changes are saved as you type.</string>
+    <string name="profile_name">What to call you</string>
+    <string name="profile_pronouns">Pronouns</string>
+    <string name="profile_location">Location</string>
+    <string name="profile_zone">Time zone</string>
+    <string name="profile_zone_hint">Leave empty to use this device\'s: %1$s</string>
+    <string name="profile_zone_unknown">Not a known time zone. Using %1$s.</string>
+    <string name="profile_occupation">Occupation</string>
+    <string name="profile_interests">Interests</string>
+    <string name="profile_style">How should replies sound?</string>
+    <string name="profile_style_hint">For example: short, no emoji, metric units</string>
+    <string name="profile_else">Anything else</string>
+
+    <!-- Incognito -->
+    <string name="incognito">Incognito</string>
+    <string name="incognito_on">Incognito on</string>
+    <string name="incognito_hint">This chat will not use or add memories. It is still saved on this device.</string>
+    <string name="incognito_turn_on">Turn on incognito</string>
+    <string name="incognito_turn_off">Turn off incognito</string>
+
+    <!-- Personas -->
+    <string name="personas_title">Personas</string>
+    <string name="personas_body">A persona sets the tone of a chat. Choose one per chat, or make one the default.</string>
+    <string name="persona_default">Default</string>
+    <string name="persona_make_default">Make default</string>
+    <string name="persona_duplicate">Duplicate</string>
+    <string name="persona_copy_name">%1$s copy</string>
+    <string name="persona_options">More options for %1$s</string>
+    <string name="persona_new">New persona</string>
+    <string name="persona_edit">Edit persona</string>
+    <string name="persona_reset">Reset</string>
+    <string name="persona_reset_title">Reset %1$s?</string>
+    <string name="persona_reset_body">Your changes to this persona are lost.</string>
+    <string name="persona_delete_title">Delete %1$s?</string>
+    <string name="persona_delete_body">Chats that use it continue with the default persona.</string>
+    <string name="persona_discard_title">Discard changes?</string>
+    <string name="persona_discard_body">This persona has changes that are not saved.</string>
+    <string name="persona_discard">Discard</string>
+    <string name="persona_pick">Who should answer?</string>
+    <string name="persona_manage">Manage personas</string>
+    <string name="persona_glyph">Icon</string>
+    <string name="persona_name">Name</string>
+    <string name="persona_prompt">Instructions</string>
+    <string name="persona_prompt_hint">How it should behave, in your own words.</string>
+    <string name="persona_greeting">Greeting on Today</string>
+    <string name="persona_greeting_hint">Optional. Shown instead of “What\'s on your mind?”</string>
+    <string name="persona_model">Model</string>
+    <string name="persona_effort">Effort</string>
+    <string name="persona_same_as_app">Same as the app</string>
+    <string name="persona_memory">Uses memory</string>
+    <string name="persona_memory_summary">When off, chats with this persona neither use nor add memories.</string>
+
+    <!-- Settings: you, helper model -->
+    <string name="settings_section_you">You and your companion</string>
+    <string name="settings_personas_summary">Tone, instructions and preferred model</string>
+    <string name="settings_memory_summary">Learning, review, export, forget everything</string>
+    <string name="helper_title">Helper model</string>
+    <string name="helper_automatic">Automatic</string>
+    <string name="helper_summary">Names threads and finds things to remember. Automatic stays with the chat\'s provider; a model you choose here receives text from all chats.</string>
+
+    <!-- Phase 8: shortcuts -->
+    <string name="shortcut_new_thread">New thread</string>
+    <string name="shortcut_switch_model">Switch model</string>
+
+    <!-- Settings -->
+    <string name="settings_section_privacy">Privacy and data</string>
+    <string name="settings_appearance_summary">Theme, colors, chat text size</string>
+    <string name="settings_chat_summary">Enter key, thinking, usage, effort</string>
+    <string name="settings_secure">Hide screen contents</string>
+    <string name="settings_secure_summary">Blocks screenshots and hides Cupcake in the list of recent apps</string>
+    <string name="settings_data_summary">Export, import, delete everything</string>
+    <string name="settings_privacy_summary">What is stored, and what leaves this device</string>
+
+    <!-- Appearance -->
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="theme_system">Same as the system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="appearance_wallpaper">Wallpaper colors</string>
+    <string name="appearance_wallpaper_summary">Use your wallpaper\'s colors instead of Cupcake\'s own</string>
+    <string name="appearance_text_size">Chat text size</string>
+    <string name="appearance_text_size_value">%1$d%% of the normal size</string>
+    <string name="appearance_text_sample">Messages in chats will look like this.</string>
+
+    <!-- Chat settings -->
+    <string name="chat_settings_title">Chat</string>
+    <string name="chat_settings_enter">Enter sends the message</string>
+    <string name="chat_settings_enter_summary">For the on-screen keyboard. On a hardware keyboard Enter always sends, and Shift+Enter starts a new line.</string>
+    <string name="chat_settings_thinking">Show thinking</string>
+    <string name="chat_settings_thinking_summary">When the model shares it. You open it with a tap.</string>
+    <string name="chat_settings_usage">Show usage</string>
+    <string name="chat_settings_usage_summary">Tokens and estimated cost under each reply</string>
+    <string name="chat_settings_effort">Default effort</string>
+    <string name="chat_settings_effort_summary">For models that support it, unless the thread or persona says otherwise</string>
+
+    <!-- Data -->
+    <string name="data_title">Your data</string>
+    <string name="data_working">Working…</string>
+    <string name="data_backup">Backup</string>
+    <string name="data_export">Export everything</string>
+    <string name="data_export_summary">Chats, memories, personas, providers and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_images">Include images</string>
+    <string name="data_images_summary">Saves a ZIP file, which can get large</string>
+    <string name="data_import">Import a backup</string>
+    <string name="data_import_summary">Adds what is missing. Nothing on this device is deleted.</string>
+    <string name="data_delete_section">Delete</string>
+    <string name="data_delete">Delete everything</string>
+    <string name="data_delete_summary">Back to a fresh install</string>
+    <string name="data_delete_title">Delete everything?</string>
+    <string name="data_delete_body">All chats, images, memories, personas, providers, API keys and settings are deleted from this device. This cannot be undone. Exported files stay where you saved them.</string>
+    <string name="data_delete_word">delete</string>
+    <string name="confirm_type_word">Type “%1$s” to confirm</string>
+
+    <!-- Backup results -->
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_restored">Added %1$s and %2$s</string>
+    <string name="backup_restore_failed">Couldn\'t import the backup. Nothing was changed.</string>
+    <string name="backup_error_other">This file is not a Cupcake backup</string>
+    <string name="backup_error_newer">This backup comes from a newer version of Cupcake. Update the app first.</string>
+    <string name="backup_error_damaged">This backup is damaged and can\'t be read</string>
+    <string name="backup_error_large">This backup is too large to open</string>
+    <string name="backup_error_unreadable">Couldn\'t read the file</string>
+    <string name="restore_title">Import this backup?</string>
+    <string name="restore_date">Saved on %1$s</string>
+    <string name="restore_providers">Providers in this backup</string>
+    <string name="restore_keys">Only import backups you trust: chats are sent to these addresses. You will need to enter the API keys again.</string>
+    <string name="restore_settings">Also use its settings and “About you”</string>
+    <string name="restore_settings_summary">Replaces the ones on this device</string>
+    <string name="restore_keeps">Chats, memories and providers that are already on this device stay as they are.</string>
+    <string name="restore_confirm">Import</string>
+
+    <!-- Privacy statement -->
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_local_title">On this device</string>
+    <string name="privacy_local_body">Cupcake has no account and no server of its own. Chats, images, memories and settings are stored only on this device and are left out of Android\'s cloud backup and device transfer.</string>
+    <string name="privacy_sent_title">What is sent</string>
+    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads and finds things to remember; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
+    <string name="privacy_keys_title">API keys</string>
+    <string name="privacy_keys_body">Keys are encrypted with a key held by Android\'s keystore. They are sent only to the provider they belong to and are never part of an export.</string>
+    <string name="privacy_memory_title">Memory</string>
+    <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them.</string>
+    <string name="privacy_images_title">Images</string>
+    <string name="privacy_images_body">Pictures you attach are made smaller and lose their location and camera details before they are stored or sent.</string>
+    <string name="privacy_control_title">Your control</string>
+    <string name="privacy_control_body">Under “Your data” you can export everything or delete everything. Content that was already sent to a provider can only be deleted there.</string>
+
+    <!-- Licenses -->
+    <string name="licenses_title">Open-source licenses</string>
+    <string name="licenses_body">Cupcake is open source under the Apache License 2.0 and is built with the following software, fonts and icons.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_step">Step %1$d of %2$d</string>
+    <string name="onboarding_skip">Skip setup</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_later">Not now</string>
+    <string name="onboarding_start">Start</string>
+    <string name="onboarding_welcome_title">Hello, I\'m Cupcake.</string>
+    <string name="onboarding_welcome_body">A companion for thinking, planning and everyday questions.</string>
+    <string name="onboarding_point_models">Your models</string>
+    <string name="onboarding_point_models_body">Use the AI providers you choose, with your own keys, and switch at any time.</string>
+    <string name="onboarding_point_memory">Memory you can see</string>
+    <string name="onboarding_point_memory_body">Cupcake remembers what matters. You can change or delete all of it.</string>
+    <string name="onboarding_point_privacy">Private</string>
+    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device; messages go only to your providers.</string>
+    <string name="onboarding_privacy">Read more about privacy</string>
+    <string name="onboarding_restore">I have a backup</string>
+    <string name="onboarding_connect_title">Connect a model</string>
+    <string name="onboarding_connect_body">Choose a provider and paste your API key. Keys stay on this device and go only to that provider.</string>
+    <string name="onboarding_added">Added: %1$s</string>
+    <string name="onboarding_default_model">New threads use %1$s.</string>
+    <string name="onboarding_no_default">No default model yet. You can choose one on the Today screen.</string>
+    <string name="onboarding_add_another">Add another</string>
+    <string name="onboarding_local">Runs on a computer in your network</string>
+    <string name="onboarding_more">Something else</string>
+    <string name="onboarding_more_summary">Custom address, or import from a file or link</string>
+    <string name="onboarding_about_body">Optional. It is sent along with your chats, so replies can suit you. You can change it later under Memory.</string>
+
+    <plurals name="backup_threads">
+        <item quantity="one">%d thread</item>
+        <item quantity="other">%d threads</item>
+    </plurals>
+    <plurals name="backup_memories">
+        <item quantity="one">%d memory</item>
+        <item quantity="other">%d memories</item>
+    </plurals>
+    <plurals name="backup_personas">
+        <item quantity="one">%d own persona</item>
+        <item quantity="other">%d own personas</item>
+    </plurals>
+    <plurals name="backup_images">
+        <item quantity="one">%d image</item>
+        <item quantity="other">%d images</item>
+    </plurals>
 </resources>

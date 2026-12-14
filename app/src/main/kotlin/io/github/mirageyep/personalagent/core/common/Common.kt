@@ -1,0 +1,36 @@
+package io.github.mirageyep.personalagent.core.common
+
+import javax.inject.Qualifier
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/** Injected so tests are deterministic. */
+fun interface Clock {
+    fun now(): Long
+}
+
+object SystemClock : Clock {
+    override fun now(): Long = System.currentTimeMillis()
+}
+
+fun interface IdGenerator {
+    fun newId(): String
+}
+
+@OptIn(ExperimentalUuidApi::class)
+object UuidGenerator : IdGenerator {
+    override fun newId(): String = Uuid.random().toString()
+}
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class IoDispatcher
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class DefaultDispatcher
+
+/** A CoroutineScope that lives as long as the app (for work that must outlive a screen). */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ApplicationScope

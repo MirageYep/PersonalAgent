@@ -1,0 +1,689 @@
+package io.github.mirageyep.personalagent.feature.chat
+
+import android.content.ClipData
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Composer
+import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
+import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
+import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.KeyShortcut
+import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
+import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
+import io.github.mirageyep.personalagent.core.ui.rememberTextExport
+import io.github.mirageyep.personalagent.core.ui.shareText
+import io.github.mirageyep.personalagent.domain.memory.MemoryText
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.threads.MarkdownText
+import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
+import io.github.mirageyep.personalagent.feature.attachments.ImageUi
+import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
+import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.memory.MemoryEditorSheet
+import io.github.mirageyep.personalagent.feature.memory.MemoryUi
+import io.github.mirageyep.personalagent.feature.memory.RememberedActions
+import io.github.mirageyep.personalagent.feature.memory.UsedMemoriesContent
+import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
+import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
+import io.github.mirageyep.personalagent.feature.threads.RenameThreadDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+/** Everything the chat screen can ask for. Defaults do nothing, which keeps previews and tests short. */
+class ChatActions(
+    val onBack: () -> Unit = {},
+    val onSend: (String) -> Unit = {},
+    val onStop: () -> Unit = {},
+    val onModelClick: () -> Unit = {},
+    val onError: (ChatMessageUi, ErrorAction) -> Unit = { _, _ -> },
+    val onPickImages: () -> Unit = {},
+    val onRemoveImage: (String) -> Unit = {},
+    val onVariant: (String) -> Unit = {},
+    /** Copy, share and regenerate; the screen itself handles edit, details and delete. */
+    val onMessage: (ChatMessageUi, MessageAction) -> Unit = { _, _ -> },
+    val onEdit: (messageId: String, text: String) -> Unit = { _, _ -> },
+    val onDeleteMessage: (String) -> Unit = {},
+    val onRename: (String) -> Unit = {},
+    val onPin: (Boolean) -> Unit = {},
+    val onExport: () -> Unit = {},
+    val onDeleteThread: () -> Unit = {},
+    val onPersonaClick: () -> Unit = {},
+    val onIncognito: (Boolean) -> Unit = {},
+    val onRemember: (messageId: String, text: String, type: MemoryType) -> Unit = { _, _, _ -> },
+    val remembered: RememberedActions = RememberedActions(),
+    val onOpenMemory: () -> Unit = {}
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatRoute(
+    conversationId: String,
+    onBack: () -> Unit,
+    onOpenProviders: () -> Unit,
+    onEditProvider: (String) -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenMemory: () -> Unit,
+    focusMessageId: String? = null,
+    viewModel: ChatViewModel =
+        hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
+            it.create(conversationId, focusMessageId)
+        }
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var switching by rememberSaveable { mutableStateOf(false) }
+    var choosingPersona by rememberSaveable { mutableStateOf(false) }
+    var retryAfterPermission by rememberSaveable { mutableStateOf<String?>(null) }
+    val requestLan =
+        rememberLanPermissionRequest { granted ->
+            if (granted) retryAfterPermission?.let(viewModel::retry)
+            retryAfterPermission = null
+        }
+    LaunchedEffect(state.missing) { if (state.missing) onBack() }
+    OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
+    OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val exported = stringResource(R.string.thread_exported)
+    val exportFailed = stringResource(R.string.thread_export_failed)
+    val export =
+        rememberTextExport("text/markdown") { ok ->
+            scope.launch { snackbar.showSnackbar(if (ok) exported else exportFailed) }
+        }
+    val pickImages = rememberImagePicker(viewModel::addImages)
+
+    fun copy(text: String) {
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Cupcake", text))) }
+    }
+
+    ChatScreen(
+        state = state,
+        snackbar = snackbar,
+        focusMessageId = focusMessageId,
+        actions =
+            ChatActions(
+                onBack = onBack,
+                onSend = { viewModel.send(it) },
+                onStop = { viewModel.stop() },
+                onModelClick = { switching = true },
+                onError = { message, action ->
+                    when (action) {
+                        ErrorAction.RETRY -> viewModel.retry(message.id)
+
+                        ErrorAction.SWITCH_MODEL -> switching = true
+
+                        ErrorAction.EDIT_PROVIDER -> message.providerId?.let(onEditProvider)
+
+                        ErrorAction.ALLOW_LAN -> {
+                            retryAfterPermission = message.id
+                            requestLan()
+                        }
+                    }
+                },
+                onPickImages = pickImages,
+                onRemoveImage = viewModel::removeImage,
+                onVariant = { viewModel.showVariant(it) },
+                onMessage = { message, action ->
+                    when (action) {
+                        MessageAction.COPY ->
+                            copy(if (message.fromUser) message.text else MarkdownText.strip(message.text))
+
+                        MessageAction.COPY_MARKDOWN -> copy(message.text)
+
+                        MessageAction.SHARE ->
+                            context.shareText(if (message.fromUser) message.text else MarkdownText.strip(message.text))
+
+                        MessageAction.REGENERATE -> viewModel.retry(message.id)
+
+                        else -> Unit
+                    }
+                },
+                onEdit = { id, text -> viewModel.edit(id, text) },
+                onDeleteMessage = { viewModel.deleteMessage(it) },
+                onRename = { viewModel.rename(it) },
+                onPin = { viewModel.setPinned(it) },
+                onExport = { viewModel.export(export) },
+                onDeleteThread = viewModel::deleteThread,
+                onPersonaClick = { choosingPersona = true },
+                onIncognito = { viewModel.setIncognito(it) },
+                onRemember = { id, text, type -> viewModel.remember(id, text, type) },
+                remembered =
+                    RememberedActions(
+                        onUndo = { viewModel.undoMemory(it) },
+                        onKeep = { viewModel.keepMemory(it) },
+                        onDiscard = { viewModel.discardMemory(it) }
+                    ),
+                onOpenMemory = onOpenMemory
+            )
+    )
+    if (choosingPersona) {
+        ModalBottomSheet(onDismissRequest = { choosingPersona = false }, sheetState = rememberFullSheetState()) {
+            PersonaPickerContent(
+                personas = state.personas,
+                selectedId = state.persona?.id,
+                onSelect = {
+                    viewModel.setPersona(it)
+                    choosingPersona = false
+                },
+                onManage = {
+                    choosingPersona = false
+                    onOpenPersonas()
+                }
+            )
+        }
+    }
+    if (switching) {
+        ModalBottomSheet(onDismissRequest = { switching = false }, sheetState = rememberFullSheetState()) {
+            ModelSwitcherRoute(
+                conversationId = conversationId,
+                onDone = { switching = false },
+                onManageProviders = {
+                    switching = false
+                    onOpenProviders()
+                }
+            )
+        }
+    }
+}
+
+/** One conversation: messages as a page of text, with the composer below. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    state: ChatUiState,
+    actions: ChatActions,
+    modifier: Modifier = Modifier,
+    draft: TextFieldState = rememberTextFieldState(),
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    focusMessageId: String? = null
+) {
+    val scope = rememberCoroutineScope()
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf<ChatMessageUi?>(null) }
+    var viewing by remember { mutableStateOf<ImageUi?>(null) }
+    var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
+    var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
+    val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
+
+    // What was being written before "Edit" took over the field.
+    var parked by rememberSaveable { mutableStateOf("") }
+
+    fun stopEditing() {
+        editing = null
+        draft.setTextAndPlaceCursorAtEnd(parked)
+        parked = ""
+    }
+    BackHandler(enabled = editing != null) { stopEditing() }
+    val composerFocus = remember { FocusRequester() }
+    LaunchedEffect(editing) { if (editing != null) composerFocus.requestFocus() }
+
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            Column {
+                PaTopBar(
+                    title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
+                    onBack = actions.onBack,
+                    actions = { ThreadMenu(state, actions) }
+                )
+                Row(
+                    Modifier.padding(horizontal = Spacing.screenCompact),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ModelChip(state.modelName, actions.onModelClick, Modifier.weight(1f, fill = false))
+                    state.persona?.let {
+                        PersonaChip(it.name, actions.onPersonaClick, Modifier.widthIn(max = 160.dp))
+                    }
+                    if (state.incognito) {
+                        Icon(
+                            painterResource(R.drawable.ic_visibility_off),
+                            contentDescription = stringResource(R.string.incognito_on),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            Box(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+                contentAlignment = Alignment.Center
+            ) {
+                val pictures = state.draftImages
+                Composer(
+                    state = draft,
+                    onSend = {
+                        val text = draft.text.toString()
+                        val edited = editing
+                        if (edited != null) {
+                            actions.onEdit(edited, text)
+                            stopEditing()
+                        } else {
+                            actions.onSend(text)
+                            draft.clearText()
+                        }
+                    },
+                    canSend =
+                        state.modelName != null && pictures.loading == 0 && (state.vision || pictures.images.isEmpty()),
+                    generating = state.generating,
+                    onStop = actions.onStop,
+                    enterToSend = state.enterToSend,
+                    placeholder = stringResource(R.string.chat_composer_hint),
+                    focusRequester = composerFocus,
+                    hasAttachments = editing == null && pictures.images.isNotEmpty(),
+                    onAttach =
+                        if (editing != null) {
+                            null
+                        } else {
+                            {
+                                if (state.vision || state.modelName == null) {
+                                    actions.onPickImages()
+                                } else {
+                                    scope.launch { snackbar.showSnackbar(noVision) }
+                                }
+                            }
+                        },
+                    header = {
+                        if (editing != null) {
+                            EditingHeader(onCancel = ::stopEditing)
+                        } else {
+                            AttachmentStrip(
+                                pictures,
+                                actions.onRemoveImage,
+                                warning = noVision.takeIf { !state.vision && pictures.images.isNotEmpty() }
+                            )
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .widthIn(max = Spacing.contentMaxWidth)
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.m, vertical = Spacing.s)
+                )
+            }
+        }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            MessageList(
+                state = state,
+                actions = actions,
+                focusMessageId = focusMessageId,
+                onImage = { viewing = it },
+                onUsedMemories = { usedMemories = it },
+                onMessage = { message, action ->
+                    when (action) {
+                        MessageAction.EDIT -> {
+                            if (editing == null) parked = draft.text.toString()
+                            editing = message.id
+                            draft.setTextAndPlaceCursorAtEnd(message.text)
+                        }
+
+                        MessageAction.DETAILS -> details = message
+
+                        MessageAction.REMEMBER -> remembering = message
+
+                        MessageAction.DELETE -> deleting = message.id
+
+                        else -> actions.onMessage(message, action)
+                    }
+                }
+            )
+            CompletionAnnouncer(state.generating)
+        }
+    }
+
+    viewing?.let { ImageViewer(it) { viewing = null } }
+    details?.let { message ->
+        ModalBottomSheet(onDismissRequest = { details = null }, sheetState = rememberFullSheetState()) {
+            MessageDetailsContent(message)
+        }
+    }
+    remembering?.let { message ->
+        MemoryEditorSheet(
+            memory = null,
+            initialText = MemoryText.clean(MarkdownText.strip(message.text)),
+            onSave = { text, type -> actions.onRemember(message.id, text, type) },
+            onDismiss = { remembering = null }
+        )
+    }
+    usedMemories?.let { memories ->
+        ModalBottomSheet(onDismissRequest = { usedMemories = null }, sheetState = rememberFullSheetState()) {
+            UsedMemoriesContent(
+                memories,
+                onOpenMemory = {
+                    usedMemories = null
+                    actions.onOpenMemory()
+                }
+            )
+        }
+    }
+    deleting?.let { id ->
+        ConfirmDialog(
+            title = stringResource(R.string.message_delete_title),
+            text = stringResource(R.string.message_delete_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            destructive = true,
+            onConfirm = {
+                deleting = null
+                actions.onDeleteMessage(id)
+            },
+            onDismiss = { deleting = null }
+        )
+    }
+}
+
+@Composable
+private fun EditingHeader(onCancel: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Spacing.m),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(R.string.message_editing),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onCancel) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.message_editing_cancel),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
+    var open by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+
+    @Composable
+    fun item(label: Int, icon: Int, onClick: () -> Unit) = DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+        onClick = {
+            open = false
+            onClick()
+        }
+    )
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                painterResource(R.drawable.ic_more_vert),
+                contentDescription = stringResource(R.string.thread_options)
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            item(R.string.thread_rename, R.drawable.ic_edit) { renaming = true }
+            if (state.pinned) {
+                item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
+            } else {
+                item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
+            }
+            item(
+                if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
+                R.drawable.ic_visibility_off
+            ) { actions.onIncognito(!state.incognito) }
+            item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
+            item(R.string.action_delete, R.drawable.ic_delete) { deleting = true }
+        }
+    }
+    if (renaming) RenameThreadDialog(state.title, actions.onRename) { renaming = false }
+    if (deleting) {
+        ConfirmDialog(
+            title = stringResource(R.string.thread_delete_title),
+            text = stringResource(R.string.thread_delete_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            destructive = true,
+            onConfirm = {
+                deleting = false
+                actions.onDeleteThread()
+            },
+            onDismiss = { deleting = false }
+        )
+    }
+}
+
+@Composable
+private fun MessageList(
+    state: ChatUiState,
+    actions: ChatActions,
+    focusMessageId: String?,
+    onImage: (ImageUi) -> Unit,
+    onUsedMemories: (List<MemoryUi>) -> Unit,
+    onMessage: (ChatMessageUi, MessageAction) -> Unit
+) {
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // Follow the stream until the user scrolls up; resume when they return to the end.
+    var follow by rememberSaveable { mutableStateOf(focusMessageId == null) }
+    val detachOnScrollUp =
+        remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (source == NestedScrollSource.UserInput) {
+                        if (consumed.y > 0f) follow = false
+                        if (available.y < 0f || (consumed.y < 0f && !list.canScrollForward)) follow = true
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+    val last = state.messages.lastOrNull()
+    val end = state.messages.size // index of the trailing spacer
+    LaunchedEffect(last?.id) { if (last != null && last.streaming) follow = true }
+    val focusIndex = if (focusMessageId == null) -1 else state.messages.indexOfFirst { it.id == focusMessageId }
+    var focused by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(focusIndex) {
+        if (focusIndex >= 0 && !focused) {
+            focused = true
+            list.scrollToItem(focusIndex)
+        }
+    }
+    val currentEnd by rememberUpdatedState(end)
+    // Driven by layout rather than state: Markdown is parsed off the main thread, so the text grows a little later.
+    LaunchedEffect(follow) {
+        if (!follow) return@LaunchedEffect
+        snapshotFlow { list.layoutInfo }.collect {
+            if (!list.canScrollForward || list.isScrollInProgress) return@collect
+            try {
+                list.scrollToItem(currentEnd)
+            } catch (e: CancellationException) {
+                // A drag that starts now takes over the list; only stop if this effect itself was cancelled.
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize().nestedScroll(detachOnScrollUp),
+            contentPadding = PaddingValues(horizontal = Spacing.screenCompact, vertical = Spacing.m),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.l)
+        ) {
+            items(state.messages, key = { it.id }, contentType = { it.fromUser }) { message ->
+                Column(
+                    Modifier
+                        .widthIn(max = Spacing.contentMaxWidth)
+                        .fillMaxWidth()
+                        .highlightOnce(message.id == focusMessageId)
+                ) {
+                    if (message.id == state.windowStartId) WindowDivider(Modifier.padding(bottom = Spacing.l))
+                    if (message.fromUser) {
+                        UserMessage(
+                            message = message,
+                            textScale = state.textScale,
+                            generating = state.generating,
+                            canRemember = !state.incognito,
+                            onImage = onImage,
+                            onVariant = actions.onVariant,
+                            onAction = { onMessage(message, it) }
+                        )
+                    } else {
+                        AssistantMessage(
+                            message = message,
+                            showThinking = state.showThinking,
+                            showUsage = state.showUsage,
+                            textScale = state.textScale,
+                            latest = message.id == last?.id,
+                            generating = state.generating,
+                            canRemember = !state.incognito,
+                            remembered = actions.remembered,
+                            onUsedMemories = { onUsedMemories(message.usedMemories) },
+                            onError = { actions.onError(message, it) },
+                            onVariant = actions.onVariant,
+                            onAction = { onMessage(message, it) }
+                        )
+                    }
+                }
+            }
+            item(key = "end") { Spacer(Modifier.height(1.dp)) }
+        }
+        AnimatedVisibility(
+            visible = !follow && list.canScrollForward,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.s)
+        ) {
+            SmallFloatingActionButton(
+                onClick = {
+                    follow = true
+                    scope.launch { list.animateScrollToItem(end) }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_downward),
+                    contentDescription = stringResource(R.string.chat_jump_to_latest)
+                )
+            }
+        }
+    }
+}
+
+/** Tells screen readers once when a reply is done, instead of reading every token. */
+@Composable
+private fun CompletionAnnouncer(generating: Boolean) {
+    val done = stringResource(R.string.chat_response_complete)
+    var wasGenerating by remember { mutableStateOf(generating) }
+    var announcement by remember { mutableStateOf("") }
+    LaunchedEffect(generating) {
+        announcement = if (wasGenerating && !generating) done else ""
+        wasGenerating = generating
+    }
+    if (announcement.isNotEmpty()) {
+        Box(
+            Modifier.size(1.dp).semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = announcement
+            }
+        )
+    }
+}
+
+/** Tints a search result for a moment, so the eye finds it. */
+@Composable
+private fun Modifier.highlightOnce(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { alpha.animateTo(0f, tween(durationMillis = 1_500, delayMillis = 800)) }
+    val color = MaterialTheme.colorScheme.secondaryContainer
+    return drawBehind {
+        val inset = Spacing.s.toPx()
+        drawRoundRect(
+            color = color.copy(alpha = 0.6f * alpha.value),
+            topLeft = Offset(-inset, -inset),
+            size = Size(size.width + 2 * inset, size.height + 2 * inset),
+            cornerRadius = CornerRadius(Spacing.m.toPx())
+        )
+    }
+}

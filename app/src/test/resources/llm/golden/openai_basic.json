@@ -1,0 +1,27 @@
+{
+  "model": "gpt-6.2-sol",
+  "messages": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Hi"
+    },
+    {
+      "role": "assistant",
+      "content": "Hello!"
+    },
+    {
+      "role": "user",
+      "content": "Tell me a joke"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "max_completion_tokens": 4096,
+  "reasoning_effort": "high"
+}

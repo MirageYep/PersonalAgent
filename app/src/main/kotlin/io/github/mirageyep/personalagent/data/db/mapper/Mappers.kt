@@ -1,0 +1,317 @@
+package io.github.mirageyep.personalagent.data.db.mapper
+
+import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
+import io.github.mirageyep.personalagent.data.db.entity.MessageWithParts
+import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
+import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
+import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
+import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
+import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryEvent
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ProviderOptions
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/** Lenient JSON for values stored in the database (unknown keys from newer versions are ignored). */
+val DbJson =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+private val headerListSerializer = ListSerializer(HeaderSpec.serializer())
+
+// ---- Provider ----
+
+/** Secret header values are always dropped before storage. */
+fun Provider.toEntity(): ProviderEntity = ProviderEntity(
+    id = id,
+    name = name,
+    presetId = presetId,
+    apiFormat = apiFormat,
+    baseUrl = baseUrl,
+    authScheme = authScheme,
+    authHeaderName = authHeaderName,
+    headersJson = DbJson.encodeToString(
+        headerListSerializer,
+        headers.map {
+            if (it.secret) it.copy(value = null) else it
+        }
+    ),
+    optionsJson = DbJson.encodeToString(ProviderOptions.serializer(), options),
+    extraBodyJson = extraBody?.let { DbJson.encodeToString(JsonObject.serializer(), it) },
+    enabled = enabled,
+    sortOrder = sortOrder,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    lastTestStatus = lastTest?.status,
+    lastTestLatencyMs = lastTest?.latencyMs,
+    lastTestAt = lastTest?.at,
+    lastTestMessage = lastTest?.message,
+    lastTestModelsFound = lastTest?.modelsFound
+)
+
+fun ProviderEntity.toDomain(hasApiKey: Boolean): Provider = Provider(
+    id = id,
+    name = name,
+    presetId = presetId,
+    apiFormat = apiFormat,
+    baseUrl = baseUrl,
+    authScheme = authScheme,
+    authHeaderName = authHeaderName,
+    headers = runCatching { DbJson.decodeFromString(headerListSerializer, headersJson) }.getOrDefault(emptyList()),
+    options = runCatching {
+        DbJson.decodeFromString(ProviderOptions.serializer(), optionsJson)
+    }.getOrDefault(ProviderOptions()),
+    extraBody = extraBodyJson?.let {
+        runCatching { DbJson.decodeFromString(JsonObject.serializer(), it) }.getOrNull()
+    },
+    enabled = enabled,
+    sortOrder = sortOrder,
+    hasApiKey = hasApiKey,
+    lastTest =
+        if (lastTestStatus != null && lastTestAt != null) {
+            ConnectionTestResult(
+                lastTestStatus,
+                lastTestLatencyMs,
+                lastTestModelsFound,
+                null,
+                null,
+                lastTestMessage.orEmpty(),
+                lastTestAt
+            )
+        } else {
+            null
+        },
+    createdAt = createdAt,
+    updatedAt = updatedAt
+)
+
+// ---- Model ----
+
+fun ModelConfig.toEntity(): ModelEntity = ModelEntity(
+    id = id,
+    providerId = providerId,
+    modelId = modelId,
+    displayName = displayName,
+    contextWindow = contextWindow,
+    maxOutputTokens = maxOutputTokens,
+    capVision = capabilities.vision,
+    capPdf = capabilities.pdf,
+    capTools = capabilities.tools,
+    capReasoning = capabilities.reasoning,
+    reasoningEfforts = capabilities.reasoningEfforts.joinToString(",") { it.name },
+    capDisableReasoning = capabilities.canDisableReasoning,
+    capTemperature = capabilities.temperature,
+    capStructured = capabilities.structuredOutput,
+    priceIn = pricing?.inputPerMTok,
+    priceOut = pricing?.outputPerMTok,
+    priceCacheRead = pricing?.cacheReadPerMTok,
+    priceCacheWrite = pricing?.cacheWritePerMTok,
+    defMaxTokens = defaults.maxOutputTokens,
+    defTemperature = defaults.temperature,
+    defEffort = defaults.reasoningEffort,
+    defShowThinking = defaults.showThinking,
+    favorite = favorite,
+    enabled = enabled,
+    source = source,
+    sortOrder = sortOrder,
+    createdAt = createdAt,
+    updatedAt = updatedAt
+)
+
+fun ModelEntity.toDomain(): ModelConfig = ModelConfig(
+    id = id,
+    providerId = providerId,
+    modelId = modelId,
+    displayName = displayName,
+    capabilities =
+        ModelCapabilities(
+            vision = capVision,
+            pdf = capPdf,
+            tools = capTools,
+            reasoning = capReasoning,
+            reasoningEfforts = csvToEfforts(reasoningEfforts),
+            canDisableReasoning = capDisableReasoning,
+            temperature = capTemperature,
+            structuredOutput = capStructured
+        ),
+    contextWindow = contextWindow,
+    maxOutputTokens = maxOutputTokens,
+    pricing =
+        if (listOf(priceIn, priceOut, priceCacheRead, priceCacheWrite).all { it == null }) {
+            null
+        } else {
+            ModelPricing(priceIn, priceOut, priceCacheRead, priceCacheWrite)
+        },
+    defaults = GenerationDefaults(defMaxTokens, defTemperature, defEffort, defShowThinking),
+    favorite = favorite,
+    enabled = enabled,
+    source = source,
+    sortOrder = sortOrder,
+    createdAt = createdAt,
+    updatedAt = updatedAt
+)
+
+private fun csvToEfforts(csv: String): List<ReasoningEffort> =
+    csv.split(',').filter { it.isNotBlank() }.mapNotNull { n -> ReasoningEffort.entries.firstOrNull { it.name == n } }
+
+// ---- Persona ----
+
+fun Persona.toEntity() = PersonaEntity(
+    id, name, glyph, accentArgb, systemPrompt, preferredModelRef, defaultEffort, usesMemory, greeting,
+    isBuiltin, isDefault, sortOrder, createdAt, updatedAt
+)
+
+fun PersonaEntity.toDomain() = Persona(
+    id, name, glyph, accentArgb, systemPrompt, preferredModelRef, defaultEffort, usesMemory, greeting,
+    isBuiltin, isDefault, sortOrder, createdAt, updatedAt
+)
+
+// ---- Conversation ----
+
+fun Conversation.toEntity(summary: String? = null, summaryThroughId: String? = null) = ConversationEntity(
+    id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
+    memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
+    summary, summaryThroughId
+)
+
+fun ConversationEntity.toDomain() = Conversation(
+    id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
+    memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd
+)
+
+// ---- Message ----
+
+fun Message.toEntity() = MessageEntity(
+    id = id,
+    conversationId = conversationId,
+    parentId = parentId,
+    seq = seq,
+    role = role,
+    status = status,
+    providerId = providerId,
+    modelRef = modelRef,
+    modelIdSnapshot = modelIdSnapshot,
+    providerNameSnapshot = providerNameSnapshot,
+    personaIdSnapshot = personaIdSnapshot,
+    createdAt = createdAt,
+    completedAt = completedAt,
+    ttftMs = ttftMs,
+    durationMs = durationMs,
+    inTokens = usage?.inputTokens,
+    outTokens = usage?.outputTokens,
+    cacheReadTokens = usage?.cacheReadTokens,
+    cacheWriteTokens = usage?.cacheWriteTokens,
+    reasoningTokens = usage?.reasoningTokens,
+    reportedCostUsd = usage?.reportedCostUsd,
+    costUsd = costUsd,
+    stopReason = stopReason,
+    errorCode = errorCode,
+    errorMessage = errorMessage,
+    memoryIdsUsed = memoryIdsUsed.joinToString(",")
+)
+
+fun MessagePart.toEntity() = MessagePartEntity(
+    id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson
+)
+
+fun MessagePartEntity.toDomain() = MessagePart(
+    id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson
+)
+
+fun MessageWithParts.toDomain(): Message {
+    val m = message
+    val hasUsage = listOf(
+        m.inTokens,
+        m.outTokens,
+        m.cacheReadTokens,
+        m.cacheWriteTokens,
+        m.reasoningTokens,
+        m.reportedCostUsd
+    ).any {
+        it !=
+            null
+    }
+    return Message(
+        id = m.id,
+        conversationId = m.conversationId,
+        parentId = m.parentId,
+        seq = m.seq,
+        role = m.role,
+        status = m.status,
+        providerId = m.providerId,
+        modelRef = m.modelRef,
+        modelIdSnapshot = m.modelIdSnapshot,
+        providerNameSnapshot = m.providerNameSnapshot,
+        personaIdSnapshot = m.personaIdSnapshot,
+        createdAt = m.createdAt,
+        completedAt = m.completedAt,
+        ttftMs = m.ttftMs,
+        durationMs = m.durationMs,
+        usage =
+            if (hasUsage) {
+                TokenUsage(
+                    m.inTokens,
+                    m.outTokens,
+                    m.cacheReadTokens,
+                    m.cacheWriteTokens,
+                    m.reasoningTokens,
+                    m.reportedCostUsd
+                )
+            } else {
+                null
+            },
+        costUsd = m.costUsd,
+        stopReason = m.stopReason,
+        errorCode = m.errorCode,
+        errorMessage = m.errorMessage,
+        memoryIdsUsed = m.memoryIdsUsed.split(',').filter { it.isNotBlank() },
+        parts = parts.sortedBy { it.idx }.map { it.toDomain() }
+    )
+}
+
+// ---- Memory ----
+
+fun Memory.toEntity() = MemoryEntity(
+    id, content, type, importance.coerceIn(1, 5), status, pinned, sensitive, source, sourceConversationId,
+    sourceMessageId, supersededById, createdAt, updatedAt, lastUsedAt, useCount
+)
+
+fun MemoryEntity.toDomain() = Memory(
+    id, content, type, importance, status, pinned, sensitive, source, sourceConversationId, sourceMessageId,
+    supersededById, createdAt, updatedAt, lastUsedAt, useCount
+)
+
+fun MemoryEvent.toEntity() = MemoryEventEntity(id, memoryId, action, oldContent, newContent, conversationId, at)
+
+fun MemoryEventEntity.toDomain() = MemoryEvent(id, memoryId, action, oldContent, newContent, conversationId, at)
+
+// ---- Usage ----
+
+fun UsageEvent.toEntity() = UsageEventEntity(
+    id, at, purpose, providerId, modelIdSnapshot, conversationId, usage.inputTokens, usage.outputTokens,
+    usage.cacheReadTokens, usage.cacheWriteTokens, usage.reasoningTokens, costUsd
+)

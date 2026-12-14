@@ -1,0 +1,125 @@
+package io.github.mirageyep.personalagent.feature.providers
+
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import io.github.mirageyep.personalagent.HiltTestActivity
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.llm.RemoteModel
+import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
+import io.github.mirageyep.personalagent.navigation.CupcakeApp
+import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.FakeSecretStore
+import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Acceptance (PLAN §9, Phase 4): add a provider, test it, fetch models, set the default and switch, with a fake gateway. */
+@HiltAndroidTest
+@RunWith(AndroidJUnit4::class)
+@Config(application = HiltTestApplication::class, qualifiers = "w411dp-h891dp")
+class ProvidersFlowTest {
+    @get:Rule(order = 0)
+    val hilt = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<HiltTestActivity>()
+
+    @Inject lateinit var gateway: FakeLlmGateway
+
+    @Inject lateinit var secrets: FakeSecretStore
+
+    @Inject lateinit var providers: ProviderRepository
+
+    @Before
+    fun setUp() {
+        hilt.inject()
+        gateway.models =
+            listOf("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-preview-x").map {
+                RemoteModel(it, null, null, null, null, null)
+            }
+        rule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
+    }
+
+    private fun text(t: String, substring: Boolean = false) = rule.onNodeWithText(t, substring = substring)
+
+    /** Room and DataStore flows emit off the main thread, so wait for the UI to catch up before asserting. */
+    private fun await(matcher: SemanticsMatcher) =
+        rule.waitUntil(10_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun awaitText(t: String, substring: Boolean = false) = await(hasText(t, substring = substring))
+
+    private fun awaitGone(t: String) =
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isEmpty() }
+
+    private fun back() = rule.onNodeWithContentDescription("Back").performClick()
+
+    @Test
+    fun `add, test, fetch, set default and switch`() {
+        // Today → Providers (empty) → add sheet → Anthropic preset.
+        awaitText("Add a provider")
+        text("Add a provider").performScrollTo().performClick()
+        awaitText("No providers yet")
+        text("Add a provider").performClick()
+        awaitText("Anthropic")
+        text("Anthropic").performScrollTo().performClick()
+
+        // Editor: the key is required; enter it and save.
+        awaitText("Save and choose models")
+        text("Save and choose models").performScrollTo().performClick()
+        awaitText("Required")
+        rule.onNode(hasSetTextAction() and hasText("API key")).performTextInput("sk-test-flow-1234")
+        text("Save and choose models").performScrollTo().performClick()
+
+        // Models screen with the preset's suggestions; the key went to the SecretStore only.
+        awaitText("Claude Opus 5.5")
+        val provider = runBlocking { providers.observeProviders().first().single() }
+        assertThat(secrets.snapshot).containsEntry("provider_key:${provider.id}", "sk-test-flow-1234")
+        assertThat(provider.toString()).doesNotContain("sk-test-flow-1234")
+
+        // Fetch: the new id appears unselected; select it and save.
+        text("Fetch").performClick()
+        awaitText("claude-preview-x")
+        text("claude-preview-x").performClick()
+        text("Save (5 selected)").performClick()
+        awaitGone("Choose models")
+        awaitText("claude-preview-x")
+        assertThat(gateway.listed.single().apiKey).isEqualTo("sk-test-flow-1234")
+
+        // Back to the list: active card, then test the connection.
+        back()
+        awaitText("Active")
+        text("Test").performClick()
+        awaitText("Connected", substring = true)
+        assertThat(gateway.tested.single().provider.id).isEqualTo(provider.id)
+
+        // Today shows the preset default; switch to Opus from the sheet.
+        back()
+        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        rule.onNodeWithContentDescription("Model: Claude Sonnet 5.5").performClick()
+        awaitText("Switch model")
+        awaitText("Claude Opus 5.5")
+        text("Claude Opus 5.5").performScrollTo().performClick()
+        awaitGone("Switch model")
+        await(hasContentDescription("Model: Claude Opus 5.5"))
+        rule.onNodeWithContentDescription("Model: Claude Opus 5.5").assertIsDisplayed()
+    }
+}

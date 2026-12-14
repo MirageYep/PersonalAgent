@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026.12.13",
+  "presets": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "category": "official",
+      "apiFormat": "ANTHROPIC_MESSAGES",
+      "baseUrl": "https://api.anthropic.com",
+      "auth": {
+        "scheme": "X_API_KEY"
+      },
+      "options": {
+        "anthropicVersion": "2026-10-21"
+      },
+      "keyHelpUrl": "https://platform.claude.com/",
+      "docsUrl": "https://platform.claude.com/docs",
+      "defaultModelId": "claude-sonnet-5-5",
+      "utilityModelId": "claude-haiku-5-5",
+      "suggestedModels": [
+        {
+          "modelId": "claude-sonnet-5-5",
+          "displayName": "Claude Sonnet 5.5",
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "capabilities": {
+            "vision": true,
+            "pdf": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "XHIGH",
+              "MAX"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false,
+            "structuredOutput": true
+          },
+          "pricing": {
+            "inputPerMTok": 2,
+            "outputPerMTok": 10,
+            "cacheReadPerMTok": 0.1
+          }
+        },
+        {
+          "modelId": "claude-opus-5-5",
+          "displayName": "Claude Opus 5.5",
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "capabilities": {
+            "vision": true,
+            "pdf": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "XHIGH",
+              "MAX"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false,
+            "structuredOutput": true
+          },
+          "pricing": {
+            "inputPerMTok": 4,
+            "outputPerMTok": 20,
+            "cacheReadPerMTok": 0.2
+          }
+        },
+        {
+          "modelId": "claude-haiku-5-5",
+          "displayName": "Claude Haiku 5.5",
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "capabilities": {
+            "vision": true,
+            "pdf": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "XHIGH",
+              "MAX"
+            ],
+            "canDisableReasoning": true,
+            "temperature": false,
+            "structuredOutput": true
+          },
+          "pricing": {
+            "inputPerMTok": 0.1,
+            "outputPerMTok": 0.5
+          }
+        },
+        {
+          "modelId": "claude-fable-5-2",
+          "displayName": "Claude Fable 5.2",
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "capabilities": {
+            "vision": true,
+            "pdf": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "XHIGH",
+              "MAX"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false,
+            "structuredOutput": true
+          },
+          "pricing": {
+            "inputPerMTok": 8,
+            "outputPerMTok": 40,
+            "cacheReadPerMTok": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "category": "official",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "https://api.openai.com/v1",
+      "auth": {
+        "scheme": "BEARER"
+      },
+      "options": {
+        "systemRole": "developer",
+        "maxTokensField": "max_completion_tokens"
+      },
+      "keyHelpUrl": "https://platform.openai.com/api-keys",
+      "docsUrl": "https://platform.openai.com/docs",
+      "defaultModelId": "gpt-6.2-sol",
+      "utilityModelId": "gpt-6-luna",
+      "suggestedModels": [
+        {
+          "modelId": "gpt-6.2-sol",
+          "displayName": "GPT-6.2 Sol",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          },
+          "pricing": {
+            "inputPerMTok": 2,
+            "outputPerMTok": 10
+          }
+        },
+        {
+          "modelId": "gpt-6.3-astra",
+          "displayName": "GPT-6.3 Astra",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": false
+          },
+          "pricing": {
+            "inputPerMTok": 8,
+            "outputPerMTok": 40
+          }
+        },
+        {
+          "modelId": "gpt-6-luna",
+          "displayName": "GPT-6 Luna",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          },
+          "pricing": {
+            "inputPerMTok": 0.1,
+            "outputPerMTok": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "gemini-openai",
+      "name": "Google Gemini",
+      "category": "official",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "auth": {
+        "scheme": "BEARER"
+      },
+      "keyHelpUrl": "https://aistudio.google.com/apikey",
+      "docsUrl": "https://ai.google.dev/gemini-api/docs/openai",
+      "defaultModelId": "gemini-3.8-flash",
+      "utilityModelId": "gemini-3.5-flash-lite",
+      "suggestedModels": [
+        {
+          "modelId": "gemini-3.8-flash",
+          "displayName": "Gemini 3.8 Flash",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          }
+        },
+        {
+          "modelId": "gemini-4-hydrogen",
+          "displayName": "Gemini 4 Hydrogen",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          }
+        },
+        {
+          "modelId": "gemini-4-carbon",
+          "displayName": "Gemini 4 Carbon",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          }
+        },
+        {
+          "modelId": "gemini-3.5-flash-lite",
+          "displayName": "Gemini 3.5 Flash-Lite",
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "category": "aggregator",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "auth": {
+        "scheme": "BEARER"
+      },
+      "options": {
+        "reasoningDialect": "OPENROUTER"
+      },
+      "headers": [
+        {
+          "name": "HTTP-Referer",
+          "value": "https://github.com/MirageYep/PersonalAgent",
+          "secret": false
+        },
+        {
+          "name": "X-Title",
+          "value": "Cupcake",
+          "secret": false
+        }
+      ],
+      "extraBody": {
+        "usage": {
+          "include": true
+        }
+      },
+      "keyHelpUrl": "https://openrouter.ai/keys",
+      "docsUrl": "https://openrouter.ai/docs",
+      "suggestedModels": []
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "category": "official",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "https://api.deepseek.com",
+      "auth": {
+        "scheme": "BEARER"
+      },
+      "keyHelpUrl": "https://platform.deepseek.com/api_keys",
+      "docsUrl": "https://api-docs.deepseek.com",
+      "defaultModelId": "deepseek-flash",
+      "utilityModelId": "deepseek-flash",
+      "suggestedModels": [
+        {
+          "modelId": "deepseek-flash",
+          "displayName": "DeepSeek Flash",
+          "capabilities": {
+            "vision": false,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          }
+        },
+        {
+          "modelId": "deepseek-v4-pro",
+          "displayName": "DeepSeek V4 Pro",
+          "capabilities": {
+            "vision": false,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "temperature": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ollama-lan",
+      "name": "Ollama (LAN)",
+      "category": "local",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "http://192.168.1.2:11434/v1",
+      "auth": {
+        "scheme": "NONE"
+      },
+      "options": {
+        "sendStreamUsage": true
+      },
+      "requiresBaseUrlEdit": true,
+      "isLocal": true,
+      "docsUrl": "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+      "suggestedModels": []
+    },
+    {
+      "id": "lmstudio-lan",
+      "name": "LM Studio (LAN)",
+      "category": "local",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "http://192.168.1.2:1234/v1",
+      "auth": {
+        "scheme": "NONE"
+      },
+      "requiresBaseUrlEdit": true,
+      "isLocal": true,
+      "docsUrl": "https://lmstudio.ai/docs",
+      "suggestedModels": []
+    },
+    {
+      "id": "custom-openai",
+      "name": "Custom (OpenAI-compatible)",
+      "category": "custom",
+      "apiFormat": "OPENAI_CHAT",
+      "baseUrl": "",
+      "auth": {
+        "scheme": "BEARER"
+      },
+      "requiresBaseUrlEdit": true,
+      "suggestedModels": []
+    },
+    {
+      "id": "custom-anthropic",
+      "name": "Custom (Anthropic-compatible)",
+      "category": "custom",
+      "apiFormat": "ANTHROPIC_MESSAGES",
+      "baseUrl": "",
+      "auth": {
+        "scheme": "X_API_KEY"
+      },
+      "options": {
+        "anthropicVersion": "2023-06-01"
+      },
+      "requiresBaseUrlEdit": true,
+      "suggestedModels": []
+    }
+  ]
+}

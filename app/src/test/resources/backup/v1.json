@@ -1,0 +1,218 @@
+{
+    "type": "personalagent.backup",
+    "version": 1,
+    "exportedAt": "2026-12-14T10:00:00Z",
+    "appVersion": "0.1.0",
+    "providers": [
+        {
+            "id": "p1",
+            "config": {
+                "name": "Anthropic",
+                "apiFormat": "ANTHROPIC_MESSAGES",
+                "baseUrl": "https://api.anthropic.com",
+                "auth": {
+                    "scheme": "X_API_KEY"
+                },
+                "headers": [
+                    {
+                        "name": "X-Title",
+                        "value": "Cupcake",
+                        "secret": false
+                    },
+                    {
+                        "name": "X-Key",
+                        "secret": true
+                    }
+                ],
+                "options": {
+                    "anthropicVersion": "2026-10-21",
+                    "chatPath": "/chat/completions",
+                    "modelsPath": "/models",
+                    "systemRole": "system",
+                    "maxTokensField": "max_tokens",
+                    "sendStreamUsage": true,
+                    "reasoningDialect": "OPENAI_EFFORT",
+                    "geminiApiRevision": "2026-05-20",
+                    "allowInsecureHttp": false,
+                    "streamIdleTimeoutSec": 300
+                },
+                "models": []
+            },
+            "enabled": true,
+            "sortOrder": 0,
+            "createdAt": 0,
+            "updatedAt": 0
+        }
+    ],
+    "models": [
+        {
+            "id": "m1",
+            "providerId": "p1",
+            "modelId": "claude-sonnet-5-5",
+            "displayName": "Claude Sonnet 5.5",
+            "capabilities": {
+                "vision": false,
+                "pdf": false,
+                "tools": false,
+                "reasoning": false,
+                "reasoningEfforts": [],
+                "canDisableReasoning": true,
+                "temperature": true,
+                "structuredOutput": false
+            },
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "pricing": {
+                "inputPerMTok": 2.0,
+                "outputPerMTok": 10.0
+            },
+            "defaults": {
+                "showThinking": true
+            },
+            "favorite": false,
+            "enabled": true,
+            "source": "PRESET",
+            "sortOrder": 0,
+            "createdAt": 0,
+            "updatedAt": 0
+        }
+    ],
+    "personas": [
+        {
+            "id": "mine",
+            "name": "Fox",
+            "glyph": "🦊",
+            "systemPrompt": "Be a fox.",
+            "preferredModelRef": "m1",
+            "usesMemory": true,
+            "greeting": "Hi",
+            "isBuiltin": false,
+            "isDefault": false,
+            "sortOrder": 9,
+            "createdAt": 1,
+            "updatedAt": 2
+        }
+    ],
+    "threads": [
+        {
+            "id": "c1",
+            "title": "c1",
+            "titleSource": "AUTO",
+            "personaId": "mine",
+            "modelOverrideRef": "m1",
+            "activeLeafId": "b",
+            "pinned": false,
+            "archived": false,
+            "incognito": false,
+            "memoryCursorMessageId": "b",
+            "createdAt": 5,
+            "updatedAt": 5,
+            "lastMessageAt": 5,
+            "totalInTokens": 0,
+            "totalOutTokens": 0,
+            "totalCostUsd": 0.0
+        }
+    ],
+    "messages": [
+        {
+            "id": "a",
+            "conversationId": "c1",
+            "seq": 0,
+            "role": "USER",
+            "status": "COMPLETE",
+            "providerId": "p1",
+            "modelRef": "m1",
+            "createdAt": 100,
+            "memoryIdsUsed": [],
+            "parts": [
+                {
+                    "id": "a-0",
+                    "messageId": "a",
+                    "idx": 0,
+                    "type": "TEXT",
+                    "text": "Text a",
+                    "isError": false
+                },
+                {
+                    "id": "a-1",
+                    "messageId": "a",
+                    "idx": 1,
+                    "type": "IMAGE",
+                    "mimeType": "image/jpeg",
+                    "localPath": "pic.jpg",
+                    "width": 4,
+                    "height": 3,
+                    "isError": false
+                }
+            ]
+        },
+        {
+            "id": "b",
+            "conversationId": "c1",
+            "parentId": "a",
+            "seq": 1,
+            "role": "ASSISTANT",
+            "status": "COMPLETE",
+            "providerId": "p1",
+            "modelRef": "m1",
+            "createdAt": 101,
+            "usage": {
+                "inputTokens": 12,
+                "outputTokens": 3
+            },
+            "stopReason": "END_TURN",
+            "memoryIdsUsed": [
+                "k1"
+            ],
+            "parts": [
+                {
+                    "id": "b-0",
+                    "messageId": "b",
+                    "idx": 0,
+                    "type": "TEXT",
+                    "text": "Text b",
+                    "isError": false
+                }
+            ]
+        }
+    ],
+    "memories": [
+        {
+            "id": "k1",
+            "content": "User likes tea",
+            "type": "FACT",
+            "importance": 3,
+            "status": "ACTIVE",
+            "pinned": false,
+            "sensitive": false,
+            "source": "EXTRACTED",
+            "sourceConversationId": "c1",
+            "sourceMessageId": "a",
+            "createdAt": 0,
+            "updatedAt": 0,
+            "useCount": 0
+        }
+    ],
+    "profile": {
+        "preferredName": "Alex"
+    },
+    "settings": {
+        "activeModelRef": "m1",
+        "themeMode": "SYSTEM",
+        "dynamicColor": false,
+        "textScale": 1.0,
+        "enterToSend": false,
+        "showThinking": true,
+        "showUsage": true,
+        "defaultPersonaId": "mine",
+        "memoryEnabled": true,
+        "memoryReviewMode": "AUTO",
+        "memoryBudgetTokens": 800,
+        "incognitoDefault": false,
+        "secureScreen": false,
+        "onboardingDone": false,
+        "recentModelRefs": [
+            "m1"
+        ]
+    }
+}

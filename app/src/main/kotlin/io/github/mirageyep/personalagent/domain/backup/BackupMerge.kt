@@ -1,0 +1,176 @@
+package io.github.mirageyep.personalagent.domain.backup
+
+import io.github.mirageyep.personalagent.domain.memory.MemoryText
+import io.github.mirageyep.personalagent.domain.memory.SensitiveContentFilter
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.Provider
+
+/** What the database holds. */
+data class StoredData(
+    val providers: List<Provider> = emptyList(),
+    val models: List<ModelConfig> = emptyList(),
+    val personas: List<Persona> = emptyList(),
+    val threads: List<Conversation> = emptyList(),
+    val messages: List<Message> = emptyList(),
+    val memories: List<Memory> = emptyList()
+)
+
+/** Rows to add, in an order that satisfies every reference. */
+data class RestorePlan(
+    val add: StoredData,
+    /** Built-in personas the user never changed here, with the version from the backup. */
+    val replacePersonas: List<Persona>,
+    /** The backup's settings, pointing at models and personas that will exist. */
+    val settings: AppSettings
+) {
+    val images: Set<String>
+        get() = add.messages.flatMap { m -> m.parts.mapNotNull { it.localPath } }.toSet()
+}
+
+/**
+ * Restoring adds what is missing and never changes or deletes what is on the device. A file may be old, edited or
+ * damaged, so every reference is checked: unknown ones are cleared, and messages without their parent are left out.
+ */
+object BackupMerge {
+    fun plan(backup: Backup, device: StoredData): RestorePlan {
+        val providers = backup.providers.distinctBy { it.id }.newTo(device.providers.ids { it.id }) { it.id }
+        val providerIds = device.providers.ids { it.id } + providers.map { it.id }
+
+        // Model reference in the backup → reference on the device.
+        val refs = HashMap<String, String>()
+        val bySlot = device.models.associateTo(HashMap()) { (it.providerId to it.modelId) to it.id }
+        val deviceModels = device.models.ids { it.id }
+        val models =
+            backup.models.filter { m ->
+                val slot = m.providerId to m.modelId
+                when {
+                    m.id in refs -> false
+
+                    m.id in deviceModels -> {
+                        refs[m.id] = m.id
+                        false
+                    }
+
+                    m.providerId !in providerIds -> false
+
+                    slot in bySlot -> {
+                        refs[m.id] = bySlot.getValue(slot)
+                        false
+                    }
+
+                    else -> {
+                        refs[m.id] = m.id
+                        bySlot[slot] = m.id
+                        true
+                    }
+                }
+            }
+
+        val builtins = BuiltinPersonas.all(0).associateBy { it.id }
+        val cleanPersonas =
+            backup.personas.distinctBy { it.id }.map {
+                val builtin = builtins[it.id]
+                it.copy(
+                    preferredModelRef = refs[it.preferredModelRef],
+                    isBuiltin = builtin != null,
+                    isDefault = builtin?.isDefault == true
+                )
+            }
+        val devicePersonas = device.personas.associateBy { it.id }
+        val personas = cleanPersonas.filter { it.id !in devicePersonas }
+        val replaced =
+            cleanPersonas.filter { p ->
+                val here = devicePersonas[p.id]
+                here != null && here.isUntouchedBuiltin(builtins) && !p.isUntouchedBuiltin(builtins)
+            }
+        val personaIds = devicePersonas.keys + personas.map { it.id }
+
+        val messagesByThread = backup.messages.groupBy { it.conversationId }
+        val threads = ArrayList<Conversation>()
+        val messages = ArrayList<Message>()
+        val messageIds = device.messages.ids { it.id }.toMutableSet()
+        for (t in backup.threads.distinctBy { it.id }.newTo(device.threads.ids { it.id }) { it.id }) {
+            val kept = LinkedHashMap<String, Message>()
+            for (m in messagesByThread[t.id].orEmpty().sortedBy { it.seq }) {
+                if (m.id in messageIds || (m.parentId != null && m.parentId !in kept)) continue
+                messageIds += m.id
+                kept[m.id] = clean(m, providerIds, refs)
+            }
+            val newest = kept.keys.lastOrNull()
+            threads +=
+                t.copy(
+                    personaId = t.personaId?.takeIf { it in personaIds },
+                    modelOverrideRef = refs[t.modelOverrideRef],
+                    activeLeafId = t.activeLeafId?.takeIf { it in kept } ?: newest,
+                    // A cursor that is gone must not make old messages look unread.
+                    memoryCursorMessageId = t.memoryCursorMessageId?.let { if (it in kept) it else newest }
+                )
+            messages += kept.values
+        }
+
+        val threadIds = device.threads.ids { it.id } + threads.map { it.id }
+        val deviceMemories = device.memories.ids { it.id }
+        val known = device.memories.mapTo(HashSet()) { MemoryText.key(it.content) }
+        val newMemories =
+            backup.memories.distinctBy { it.id }.newTo(deviceMemories) { it.id }
+                .map { it.copy(content = MemoryText.clean(it.content)) }
+                .filter {
+                    val key = MemoryText.key(it.content)
+                    key.isNotEmpty() && !SensitiveContentFilter.isSensitive(it.content) && known.add(key)
+                }
+        val memoryIds = deviceMemories + newMemories.map { it.id }
+        val memories =
+            newMemories.map { m ->
+                m.copy(
+                    sourceConversationId = m.sourceConversationId?.takeIf { it in threadIds },
+                    sourceMessageId = m.sourceMessageId?.takeIf { it in messageIds },
+                    supersededById = m.supersededById?.takeIf { it in memoryIds && it != m.id }
+                )
+            }
+
+        val s = backup.settings
+        return RestorePlan(
+            add = StoredData(providers.map { it.toProvider() }, models, personas, threads, messages, memories),
+            replacePersonas = replaced,
+            settings =
+                s.copy(
+                    activeModelRef = refs[s.activeModelRef],
+                    utilityModelRef = refs[s.utilityModelRef],
+                    defaultPersonaId = s.defaultPersonaId?.takeIf { it in personaIds },
+                    recentModelRefs = s.recentModelRefs.mapNotNull { refs[it] }.distinct(),
+                    onboardingDone = true
+                )
+        )
+    }
+
+    private fun clean(m: Message, providers: Set<String>, refs: Map<String, String>) = m.copy(
+        status =
+            when (m.status) {
+                MessageStatus.PENDING, MessageStatus.STREAMING -> MessageStatus.INTERRUPTED
+                else -> m.status
+            },
+        providerId = m.providerId?.takeIf { it in providers },
+        modelRef = refs[m.modelRef],
+        parts =
+            m.parts.distinctBy { it.idx }.map { part ->
+                // Only plain file names: a path must never lead out of the image folder.
+                part.copy(messageId = m.id, localPath = part.localPath?.substringAfterLast('/'))
+            }
+    )
+
+    private fun Persona.isUntouchedBuiltin(builtins: Map<String, Persona>): Boolean {
+        val original = builtins[id] ?: return false
+        return original == copy(createdAt = original.createdAt, updatedAt = original.updatedAt)
+    }
+
+    private fun <T> List<T>.ids(id: (T) -> String): Set<String> = mapTo(HashSet(), id)
+
+    private fun <T> List<T>.newTo(existing: Set<String>, id: (T) -> String): List<T> = filter { id(it) !in existing }
+}

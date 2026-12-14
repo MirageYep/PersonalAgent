@@ -1,0 +1,73 @@
+package io.github.mirageyep.personalagent.domain.chat
+
+import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.LlmPart
+import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+/** Sliding window over the history: keeps as many recent messages as fit the model (PLAN §9, Phase 5). */
+object ContextWindowPlanner {
+    /** Assumed when a model's context window is unknown (typical for local servers). */
+    const val UNKNOWN_CONTEXT = 32_768
+    const val DEFAULT_MAX_OUTPUT = 16_000
+    const val IMAGE_TOKENS = 1_600
+    private const val PER_MESSAGE = 4
+    private const val CHARS_PER_TOKEN = 3.5
+    private const val SAFETY_MARGIN = 0.10
+
+    /** `ceil(chars / 3.5)`, except that CJK characters count as one token each. */
+    fun estimateText(text: String): Int {
+        val cjk = text.count(::isCjk)
+        return ceil((text.length - cjk) / CHARS_PER_TOKEN + cjk).toInt()
+    }
+
+    fun estimate(message: LlmMessage): Int = PER_MESSAGE + message.parts.sumOf { part ->
+        when (part) {
+            is LlmPart.Text -> estimateText(part.text)
+
+            is LlmPart.Image -> IMAGE_TOKENS
+
+            is LlmPart.Thinking -> 0
+
+            // not replayed (DEC-008)
+            is LlmPart.ToolCall -> estimateText(part.name + part.argumentsJson)
+
+            is LlmPart.ToolResult -> estimateText(part.content)
+        }
+    }
+
+    /** The user's setting or [DEFAULT_MAX_OUTPUT], within the model's limit; by default at most 1/4 of the context. */
+    fun maxOutputTokens(model: ModelConfig): Int {
+        val context = model.contextWindow ?: UNKNOWN_CONTEXT
+        val wanted = model.defaults.maxOutputTokens ?: min(DEFAULT_MAX_OUTPUT, max(1, context / 4))
+        return min(wanted, model.maxOutputTokens ?: Int.MAX_VALUE)
+    }
+
+    /**
+     * Index of the first message to send. The budget is context − output − 10% − system prompt. The newest message
+     * is always kept, and a trimmed window starts at a user message.
+     */
+    fun firstIncluded(messages: List<LlmMessage>, system: String, contextWindow: Int?, maxOutput: Int): Int {
+        if (messages.isEmpty()) return 0
+        val context = contextWindow ?: UNKNOWN_CONTEXT
+        var left = context - maxOutput - ceil(context * SAFETY_MARGIN).toInt() - estimateText(system)
+        var first = messages.size
+        while (first > 0) {
+            left -= estimate(messages[first - 1])
+            if (left < 0 && first < messages.size) break
+            first--
+        }
+        if (first == 0) return 0
+        while (first < messages.lastIndex && messages[first].role != LlmRole.USER) first++
+        return first
+    }
+
+    /** Kana, CJK ideographs (with extension A), Hangul syllables and compatibility ideographs. */
+    fun isCjk(c: Char): Boolean = when (c.code) {
+        in 0x3040..0x30FF, in 0x3400..0x9FFF, in 0xAC00..0xD7AF, in 0xF900..0xFAFF -> true
+        else -> false
+    }
+}

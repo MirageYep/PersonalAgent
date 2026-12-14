@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- targetPackage has to be literal, and debug builds have another id: keep src/main and src/debug in step. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_thread"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_thread"
+        android:shortcutShortLabel="@string/shortcut_new_thread">
+        <intent
+            android:action="io.github.mirageyep.personalagent.action.NEW_THREAD"
+            android:targetClass="io.github.mirageyep.personalagent.MainActivity"
+            android:targetPackage="io.github.mirageyep.personalagent.debug" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="switch_model"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_switch_model"
+        android:shortcutShortLabel="@string/shortcut_switch_model">
+        <intent
+            android:action="io.github.mirageyep.personalagent.action.SWITCH_MODEL"
+            android:targetClass="io.github.mirageyep.personalagent.MainActivity"
+            android:targetPackage="io.github.mirageyep.personalagent.debug" />
+    </shortcut>
+</shortcuts>

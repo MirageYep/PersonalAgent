@@ -30,3 +30,229 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - Lint `NewerVersionAvailable`/`GradleDependency` are ignored: versions are pinned on purpose (Kotlin 2.4.x for Dagger
   metadata, Coil 3.6.x for stdlib 2.4) and upgraded deliberately here.
 - Compose tests use `androidx.compose.ui.test.junit4.v2.createComposeRule` (the v1 rule is deprecated).
+
+## DEC-004: Phase 1 API choices (2026-12-13)
+
+- Material3 1.5 `NavigationSuiteScaffold`: the `navigationItems` + `NavigationSuiteItem` overload is used (the
+  scope-based `navigationSuiteItems` overload has no `navigationSuiteType` parameter). The bar is hidden
+  (`NavigationSuiteType.None`) on pushed screens such as Settings.
+- `currentWindowAdaptiveInfoV2()` (v1 is deprecated), `BasicTextField(state: TextFieldState)` (value/onValueChange
+  overload deprecated), and `ListItem { headline }` trailing-lambda overload (headlineContent overload deprecated).
+- Material Symbols path verified: `symbols/android/<name>/materialsymbolsrounded/<name>[_fill1]_24px.xml`. The
+  `android:tint` attribute is stripped so Compose `Icon` tints them. Only icons in use are committed.
+- Fonts verified in google/fonts: `Newsreader[opsz,wght].ttf`, `Inter[opsz,wght].ttf`, `JetBrainsMono[wght].ttf`.
+- Robolectric qualifier order: night mode comes before density (`w411dp-h891dp-night-xhdpi`).
+- Roborazzi goldens use `changeThreshold = 0.01` to tolerate cross-machine anti-aliasing.
+- Model chip uses the theme's `primaryContainer` while no model is set, so the next step stands out.
+
+## DEC-005: Phase 2 persistence choices (2026-12-13)
+
+- **Claude catalog data verified** against the Claude API reference (snapshot 2026-11-03): ids `claude-opus-5-5`,
+  `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`; 1M context, 128K output, efforts LOW–MAX; prices per
+  MTok in/out (cache read) Opus $4/$20 ($0.20), Sonnet $2/$10 ($0.10), Haiku $0.10/$0.50 up to 100K-token prompts
+  ($0.50/$2.50 beyond; the catalog stores the base tier), Fable $8/$40 ($0.20). Cache-write price is left null.
+  `anthropic-version: 2026-10-21` rejects `temperature`/`top_p`/`top_k`, so `temperature` is false for every Claude
+  model. Thinking can be disabled only on Haiku 5.5 (at effort high or below); Sonnet 5.5 offers `between_tools`
+  instead, which Phase 3 maps.
+- **Non-Anthropic model ids are unverified** plan snapshots (OpenAI, Gemini, DeepSeek). The app treats the catalog
+  only as a hint; live `/models` lists win (PLAN §4.4).
+- Built-in persona names and prompts are stored in English (the prompts are sent to models); the UI may localize
+  their display names later. Persona ids are `builtin:<name>`.
+- Enums are stored as TEXT names; list fields (reasoning efforts, memory ids used) as CSV; provider headers/options
+  as JSON. Secret header values are stripped from the JSON before storage.
+- `@Upsert` silently ignores a row that violates the `(provider_id, model_id)` unique index under a new id, so
+  model refreshes must reuse the existing row id (`ModelRepository.findModel`). Covered by a test.
+- Raw strings (`"""..."""`) for every `LIKE ... ESCAPE '\'` query: in a normal Kotlin string `'\'` collapses to `''`.
+- Secrets DataStore stores Base64 ciphertext under `s:<name>`; a Keystore failure is reported as
+  `SecretValue.Unavailable` and blocks writes rather than falling back to plaintext.
+- Tests: Robolectric DAO tests use `@Config(application = Application::class)` so the Hilt app's startup work does
+  not run; secret store tests use an in-memory Tink keyset (`KeysetProvider`).
+
+## DEC-006: Phase 3 LLM core choices (2026-12-13)
+
+- **Raw HTTP via Ktor, not an SDK.** One gateway serves several wire formats with shared retry, error, URL and
+  LAN policies; the official SDKs are per-vendor and JVM-heavy. Anthropic request details were checked against the
+  Claude API reference (2026-11-03 snapshot).
+- **Anthropic thinking:**
+  - adaptive models get `thinking: {type: "adaptive", display: "summarized"}`, because `display` defaults to
+    `"omitted"` on current models and would stream empty thinking; `"omitted"` is sent when the user hides
+    thinking;
+  - models before Opus 4.7 (`claude-*-4-[0-6]`) get no `display`;
+  - effort goes in `output_config.effort`, only when listed in the model's capabilities.
+- **Turning thinking off:** `{type: "disabled"}` is sent only when `canDisableReasoning` (Haiku 5.5). Elsewhere
+  effort NONE becomes the lowest supported effort with thinking left on: Opus 5.5 and Fable reject `disabled`.
+  Sonnet 5.5's `between_tools` mode is not used in the MVP.
+- **Sampling parameters:** `temperature` is sent to Anthropic only with an `anthropic-version` older than
+  `2026-10-21`, a model that allows it, and thinking off.
+- **Usage normalization:** `TokenUsage.inputTokens` is the total prompt, including cached tokens. Anthropic's
+  `input_tokens` excludes cache reads and writes, so the adapter adds them back.
+- **Haiku 5.5 tiered pricing** (higher above 100K-token prompts) is not modeled; costs use the base tier and
+  under-report very long prompts.
+- **Replayed history:**
+  - OpenAI-compatible requests never resend thinking: Chat Completions has no field for it, and DeepSeek rejects
+    `reasoning_content`.
+  - Tool calls from another format or model are flattened to text, together with their results.
+  - A 400 mentioning a thinking signature triggers one resend with `replayThinking = false`.
+- **OpenRouter:** `reasoning: {enabled: false}` for effort NONE and `reasoning: {exclude: true}` to hide thinking
+  are **unverified** (their docs were unreachable during planning); check them with a live key in Phase 4.
+- **LAN checks:** the gateway checks the LAN permission before connecting, instead of waiting for a timeout.
+  `ACCESS_LOCAL_NETWORK` was confirmed in the API 37 SDK; the runtime request UI comes in Phase 4.
+- **Timeouts:** Ktor wraps engine timeouts in its own exception type, so `ErrorMapper` checks the cause chain.
+  This was found by the real-socket integration test.
+- **Lint:** `NewApi` caught `ByteArrayOutputStream.toString(Charset)` (API 33) in the SSE parser; it now uses
+  `String(bytes, UTF_8)`.
+- **Connection test probe:** 64 max tokens, not 16, so models that think before answering can still reply.
+
+## DEC-007: Phase 4 providers UI choices (2026-12-13)
+
+- **Model ref:** `AppSettings.activeModelRef` (and later `Conversation.modelRef`) is the `ModelConfig` row id, a
+  stable UUID that survives renames and refetches. `AppSettings.recentModelRefs` (newest first, at most 5) is a new
+  DataStore key, `recentModelRefs`, stored comma-separated. It is additive, so no migration is needed.
+- **Capability precedence:** for each field, provider metadata wins over the bundled catalog, which wins over the
+  preset suggestion. Heuristics (only "vision" from `vl`/`vision`/`omni` in the id) apply only when nothing else is
+  known. Saved rows are never overwritten by a fetch, so user edits always win. Within the catalog, entries for the
+  provider's own preset win.
+- **Fetch-merge:** a successful fetch flags saved ids the provider no longer lists ("Not listed by provider"). They
+  stay enabled until the user acts. A failed fetch still opens the picker with saved and suggested models, plus the
+  error.
+- **Presets seed models:** a new provider from a preset gets the preset's suggested models, enabled. If no default
+  is set, the preset's `defaultModelId` becomes the default, so the first provider is usable straight away.
+- **Testing unsaved drafts:** "Test connection" in the editor builds the provider from the draft and uses stored
+  secrets for empty secret fields. The result is recorded only for saved providers.
+- **Formats offered in the editor:** only Anthropic Messages and OpenAI-compatible Chat Completions, the two
+  adapters that exist. Presets in other formats are hidden from the add sheet.
+- **Export:** the plan's single "Export" became a dialog with Save to file (SAF `CreateDocument`), Share (plain
+  JSON via `ACTION_SEND`) and Copy import link.
+  - Paste-import reads the clipboard only on an explicit tap.
+  - Opened files are read with a 64 KB cap.
+  - Deep links over 96 K characters are truncated, and the import screen reports them as too large.
+- **Imported providers are always added as new rows.** Nothing is merged into or overwrites existing providers.
+  They arrive without keys ("Needs a key"), and no default model is set from an import.
+- **`FLAG_SECURE`** is set while the provider editor is open and cleared when it closes; the global "secure screen"
+  setting (Phase 8) will need to keep it set app-wide. Verified on the emulator: screenshots of the editor are black.
+- **"Apply to this thread"** in the switcher is hidden until threads exist (Phase 5). The effort selector writes
+  `AppSettings.defaultEffort`, and its choices are the active model's `reasoningEfforts`.
+- **Hilt in tests:**
+  - `hilt-android-testing`, plus a debug-only `HiltTestActivity` (in `src/debug`, so absent from release builds).
+  - `@TestInstallIn` modules replace the database (in-memory), the DataStores (a fresh temp file per component), the
+    SecretStore (in memory) and the gateway (a scriptable fake).
+  - `CupcakeAppTest` now runs as a `@HiltAndroidTest`.
+- **API updates (Material3 1.5 / Compose 1.13):**
+  - `rememberModalBottomSheetState` → `rememberBottomSheetState(Hidden, {Hidden, Expanded})`, wrapped as
+    `rememberFullSheetState()`;
+  - `ListItem` uses its trailing content-lambda overload;
+  - password fields use `OutlinedSecureTextField`, behind a value/onValueChange adapter (`SecureTextField`);
+  - `ExposedDropdownMenu` is now a top-level extension and needs an explicit import.
+- **Build note:** KSP sometimes fails with "Number of loaded files in snapshots differs" after dependency changes;
+  `./gradlew clean` fixes it.
+- **Still unverified from DEC-006:** OpenRouter's `reasoning` toggles and the non-Anthropic model ids. Both need a
+  live key, which this phase did not use (the fake gateway covers the UI flow).
+
+## DEC-008: Phase 5 chat choices (2026-12-14)
+
+- **No clock in the system prompt** (PLAN §4.11 has a "Now: …" line). The system prompt stays the same for a whole
+  thread, and each user turn carries `<sent_at>…</sent_at>` from its `createdAt`. A changing system prompt would
+  defeat provider prompt caches. Phase 7 memories should follow the same rule.
+- **Thinking is not replayed** in plain chat; signatures are still stored. Revisit for tool loops (Phase 10), where
+  providers need it back.
+- **Failures become replies.** A missing key, no model or a network error is stored on the assistant message and
+  shown as an error card. Retry replaces a failed reply that has no text; one with partial text is kept next to the
+  new one. Retry is offered on the last message only until variants arrive in Phase 6.
+- **New error code `connection_lost`** for a connection that drops during a reply; `network` means it never connected.
+- **Titles** are generated in the app scope, not WorkManager. The model is the utility model from settings, then the
+  same provider's small model, then the chat model. The plan's "cheapest favorite" could have sent the text to another
+  provider without the user choosing that.
+- **Token estimate:** 3.5 characters per token, CJK characters one token each. Unknown context is taken as 32,768.
+  The "not sent" divider is in memory only and is lost when the app restarts.
+- **Markdown:** the library's incremental streaming parser replaces the plan's plain-text fallback above 8k
+  characters.
+  - Its default size animation is off: it clipped the newest line while streaming (`MarkdownMessageTest`).
+  - Remote images are never loaded, since a reply could leak chat content through an image URL. Links open only for
+    http, https and mailto.
+- **Follow scrolling** reacts to list layout, not to state, because parsing finishes after the state changes.
+- **Interrupted replies:** only messages created before this process started are marked, so a reply sent during launch
+  is safe.
+- **Persona chip** hidden on Today until personas can be chosen (Phase 7).
+- **`ksp.incremental=false`:** replaces the `clean` workaround from DEC-007. The snapshot error came back several times
+  a day.
+- **Emulator check** (`api36`, fake server): streaming, Stop, Retry, HTTP 529, a dropped connection, a killed process
+  and the per-thread model all worked. Frame times while streaming (median about 70 ms) match scrolling finished text
+  (65 ms) on this software-rendered debug setup, so smoothness still has to be judged on a real phone.
+- **Not verified:** any real provider. That needs a live key.
+
+## DEC-009: Phase 6 threads and image choices (2026-12-14)
+
+- **Deleting a thread** hides it at once and deletes it when the Undo snackbar is over (10 seconds, or longer when the
+  accessibility settings ask for it). If the app dies first, the thread comes back rather than being lost. Deleting
+  from inside a chat asks first and has no Undo.
+- **Variants** are sibling messages. Regenerate works on any reply; editing a question reuses its images. Branches
+  cannot change while a reply is streaming.
+- **Deleting a message** deletes what follows it in that version, then shows another version if there is one. An image
+  file is deleted only when no message uses it, and unused files older than a day are swept at startup.
+- **Sending into an archived thread** moves it back to Threads.
+- **Images** are stored as JPEG (quality 85, long edge at most 1,568 px) from fresh pixels, so no metadata survives.
+  At most 8 per message and the 20 newest per request. If a model has no vision or a file is gone, the message says
+  "[1 image not included]" instead.
+- **Search** uses `LIKE`, not FTS: FTS tokenizers do not split Chinese text. No schema change.
+- **Not done here:** the model glyph in thread rows (providers have no glyphs), and "Remember this" and the persona per
+  thread, which come with Phase 7.
+- **Rename dialog has no UI test.** Robolectric measures any text field in an `AlertDialog` forever. On the emulator
+  the dialog draws no frames at rest, so this is the test environment and not the app.
+- **Emulator check** (`api36`, fake server): picker, sending an image, regenerate, edit, versions, delete, details,
+  rename, swipe with Undo, archive, pin, search and export. No crashes. Real providers are still unverified.
+
+## DEC-010: Phase 7 memory and persona choices (2026-12-14)
+
+- **Where memories go in the prompt:** the first question of a thread picks the memories for the system prompt, and they
+  stay there, so the prompt remains a stable prefix (DEC-008). Later turns add only newly relevant ones inside that
+  user turn (at most a quarter of the budget per turn, twice the budget in total). Everything is rebuilt from the
+  memory ids stored on each reply. Edited memories are sent in their current form; deleted ones disappear.
+- **Dates** next to memories are absolute, because relative ones would change the prompt from day to day.
+- **The prompt says whether the app learns from this chat**, so the model does not promise to remember when it will not.
+- **"Learn from chats" off** stops learning only. Existing memories are still used. Incognito, or a persona with memory
+  off, does neither; incognito also leaves out the profile.
+- **What may be learned** is tracked per thread by message position. Messages sent while learning was not allowed are
+  marked as read, so turning incognito off never exposes them.
+- **A request to forget** archives the memory (it can be undone), also in review mode, because the user asked for it.
+  Discarded, undone and archived statements are not learned again.
+- **A change in review mode** waits as a proposal next to the old statement. Approving it archives the old one.
+- **Background work** has no network constraint: WorkManager counts only validated internet access, which a phone using
+  a model on the local network may not have. Failures retry with growing delays, at most 4 times.
+- **The helper model** defaults to the chat's provider, so text never reaches another provider unless the user picks
+  one. The setting says so.
+- **Kept small:** at most 40 known memories, 30 messages and 10 changes per run. No embeddings. No schema change.
+- **Not done:** persona accent colors (stored, not used). Built-in persona names and instructions are English only.
+- **No UI test for dialogs and sheets with a text field** (DEC-009); their contents and the logic are tested instead.
+- **Emulator check** (`api36`, fake server): learning through WorkManager, also after the emulator was restarted; undo,
+  update, forget, review, source link, pin, delete with Undo, adding, profile, incognito, personas, helper model list
+  and "Forget everything". No crashes. The emulator froze once while memory on the computer was low; after a restart the
+  same steps worked. What a real model extracts is still unverified.
+- **Known noise:** a full test run prints one empty "Exception in thread" line. It comes from Robolectric's image decoder
+  in the `ImageProcessorTest` case with a deliberately unreadable picture, and is harmless.
+
+## DEC-011: Phase 8 backup, first-run and settings choices (2026-12-14)
+
+- **Backup format:** `personalagent.backup` version 1, as JSON. With images it is a ZIP holding the same JSON as
+  `backup.json` plus `images/<name>`. The domain classes are serialized as they are; a stored version 1 file in the
+  tests fails when a change would make old files unreadable.
+- **In the file:** providers, models, personas, threads (incognito ones too), messages, memories, profile, settings.
+  **Not in it:** API keys, secret header values, connection test results, usage statistics and the memory change log.
+- **Not encrypted.** The export row says so. A password option is a candidate for later.
+- **Importing merges.** Items whose id exists on the device are kept, whole threads included, so importing the same file
+  twice changes nothing. Settings and profile are replaced only with the switch, which is on by default only when the
+  app is empty. Built-in personas are replaced only if they were not edited here.
+- **A file can be damaged or manipulated,** so unknown references are cleared, image names are reduced to safe names,
+  memories pass the secret filter, sizes are limited, and the hosts chats would go to are shown before importing.
+  The database part is all or nothing.
+- **"Delete everything"** needs a typed word, stops running replies and memory work, and returns to the first-run steps.
+- **First-run steps** show only when nothing is set up. Skipping counts as done.
+- **Theme** also goes to `UiModeManager.setApplicationNightMode`, so the splash screen and system bars match.
+- **Shortcuts:** `targetPackage` must be literal, so debug builds have their own `shortcuts.xml`; a test compares them.
+- **Shared images** are taken only from `content://` addresses. A shared file path could name the app's own files.
+- **Not done from PLAN §2.8:** "density" (the font size setting and Android's display size cover it) and "clear
+  attachments cache" (unused files are already removed at every start). The default persona is set under Personas.
+- **`v0.1.0` is not tagged yet.** The tag belongs on `main`, and the phase branches are not merged.
+- **Emulator check** (`api36`, minified release build, fake server): a fresh install reached the first streamed reply in
+  83 seconds, driven by a script. Also: sharing from Photos, launcher shortcut intents, export with an image, delete
+  everything, restore, keyboard shortcuts, hidden screen, dark theme, text size, licenses, and learning in the
+  background. No crashes. Real providers, a real phone and TalkBack itself are still unverified.

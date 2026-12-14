@@ -4,7 +4,16 @@ A calm, private personal AI agent for Android. Bring your own models: connect An
 OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatible endpoint, and switch
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
-> **Status:** early development (Phase 0 of the [project plan](docs/PLAN.md)). Not usable yet.
+> **Status:** 0.1.0 is feature-complete (Phase 8 of the [project plan](docs/PLAN.md)) but not released yet. Chat,
+> threads, images, memory, personas and backups work; tools are not built yet.
+
+<p>
+  <img src="docs/screenshots/today.png" width="19%" alt="Today: greeting, composer, model chip, recent threads">
+  <img src="docs/screenshots/chat.png" width="19%" alt="A chat with a table and the memories that were used">
+  <img src="docs/screenshots/switcher.png" width="19%" alt="Switching the model of a thread">
+  <img src="docs/screenshots/memory.png" width="19%" alt="Everything Cupcake remembers">
+  <img src="docs/screenshots/chat_dark.png" width="19%" alt="The same chat in dark mode">
+</p>
 
 ## Principles
 
@@ -12,6 +21,16 @@ between them in two taps. Cupcake remembers what matters to you, and you can alw
 - **Any model.** A data-driven provider catalog with connection tests, model lists, and per-message cost.
 - **Transparent memory.** See what was remembered, undo it, review it, or turn it off.
 - **Calm by design.** Quiet visuals, no engagement bait. English and 简体中文.
+
+## Getting started
+
+On the first start, choose a provider, paste your API key, and you can chat. For a model on your own computer, choose
+Ollama or LM Studio and enter its address.
+
+- **Move or back up your data:** Settings → Your data. The file holds everything except API keys, and it is not
+  encrypted, so keep it somewhere safe.
+- **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
+- **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
 
 ## Build
 
@@ -21,6 +40,12 @@ Requirements: JDK 21 and the Android SDK with `platforms;android-37.2` and `buil
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug
 ./gradlew installDebug            # with a device or emulator attached
+```
+
+To try the minified release build on your own device, sign it with the local debug key. Do not publish that APK.
+
+```bash
+./gradlew assembleRelease -PlocalRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
 If lint fails with `Unable to create an instance of ...TypeDetails`, run `./scripts/fix-sdk-platform-xml.sh`

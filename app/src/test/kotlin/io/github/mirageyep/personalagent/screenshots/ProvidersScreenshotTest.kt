@@ -1,0 +1,392 @@
+package io.github.mirageyep.personalagent.screenshots
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.data.catalog.CatalogParser
+import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.RemoteModel
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.ProviderOptions
+import io.github.mirageyep.personalagent.domain.model.ProviderPreset
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.provider.CapabilityResolver
+import io.github.mirageyep.personalagent.domain.provider.DraftError
+import io.github.mirageyep.personalagent.domain.provider.DraftField
+import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
+import io.github.mirageyep.personalagent.domain.provider.ImportError
+import io.github.mirageyep.personalagent.domain.provider.ImportResult
+import io.github.mirageyep.personalagent.domain.provider.ModelMerge
+import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
+import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
+import io.github.mirageyep.personalagent.domain.provider.TransferCodec
+import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
+import io.github.mirageyep.personalagent.feature.providers.ImportScreen
+import io.github.mirageyep.personalagent.feature.providers.ImportUiState
+import io.github.mirageyep.personalagent.feature.providers.ModelPickerContent
+import io.github.mirageyep.personalagent.feature.providers.ModelRowUi
+import io.github.mirageyep.personalagent.feature.providers.ModelsScreen
+import io.github.mirageyep.personalagent.feature.providers.ModelsUiState
+import io.github.mirageyep.personalagent.feature.providers.PickerUi
+import io.github.mirageyep.personalagent.feature.providers.ProviderCardUi
+import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
+import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
+import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
+import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
+import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherContent
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherGroup
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherModel
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
+import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Goldens for the Phase 4 screens (models & providers, editor, switcher, import). */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = PHONE)
+class ProvidersScreenshotTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun snap(
+        name: String,
+        darkTheme: Boolean = false,
+        fontScale: Float? = null,
+        sheet: Boolean = false,
+        content: @Composable () -> Unit
+    ) {
+        composeRule.setContent {
+            CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
+                val body: @Composable () -> Unit = {
+                    if (sheet) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            content()
+                        }
+                    } else {
+                        content()
+                    }
+                }
+                if (fontScale == null) {
+                    body()
+                } else {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                        content = body
+                    )
+                }
+            }
+        }
+        composeRule.assertEverythingIsLabelled(name)
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
+    }
+
+    private val now = 1_765_620_000_000L
+    private val cards =
+        listOf(
+            ProviderCardUi(
+                "a", "Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "api.anthropic.com", true, 4, false,
+                ConnectionTestResult(ConnectionStatus.OK, 142, 9, null, null, "OK", now - 120_000), false
+            ),
+            ProviderCardUi(
+                "b", "Home Ollama", ApiFormat.OPENAI_CHAT, "192.168.1.20:11434", false, 3, false,
+                ConnectionTestResult(
+                    ConnectionStatus.UNREACHABLE,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "Connection refused",
+                    now - 3_600_000
+                ),
+                false
+            ),
+            ProviderCardUi("c", "OpenRouter", ApiFormat.OPENAI_CHAT, "openrouter.ai", false, 0, true, null, false)
+        )
+    private val providers =
+        ProvidersUiState(loading = false, cards = cards, defaultModelName = "Claude Sonnet 5.5", now = now)
+
+    @Composable
+    private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
+        state, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
+    )
+
+    @Test
+    fun providers_light() = snap("providers_light") { Providers() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun providers_dark() = snap("providers_dark", darkTheme = true) { Providers() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun providers_zh() = snap("providers_zh") { Providers() }
+
+    @Test
+    fun providers_font2x() = snap("providers_font2x", fontScale = 2f) { Providers() }
+
+    @Test
+    fun providers_empty() = snap("providers_empty") { Providers(ProvidersUiState(loading = false, now = now)) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1400dp-xhdpi")
+    fun add_provider_light() = snap("add_provider_light", sheet = true) {
+        val presets = CatalogParser.presets(File("src/main/assets/presets/providers.json").readText()).presets
+        AddProviderContent(presets, {}, {}, {}, {})
+    }
+
+    private val editor =
+        ProviderEditorUiState(
+            loading = false,
+            isNew = false,
+            presetName = "OpenRouter",
+            keyHelpUrl = "https://openrouter.ai/keys",
+            draft =
+                ProviderDraft(
+                    presetId = "openrouter",
+                    name = "OpenRouter",
+                    baseUrl = "https://openrouter.ai/api/v1",
+                    hasStoredKey = true,
+                    storedKeyLast4 = "3fa2",
+                    headers = listOf(
+                        HeaderDraft("X-Title", "Cupcake"),
+                        HeaderDraft("X-Team-Token", "", secret = true, hasStoredSecret = true)
+                    )
+                ),
+            testResult = ConnectionTestResult(ConnectionStatus.OK, 214, 366, null, null, "OK", now - 30_000),
+            now = now
+        )
+
+    @Composable
+    private fun Editor(state: ProviderEditorUiState = editor, advanced: Boolean = false) =
+        ProviderEditorScreen(state, {}, { _, _ -> }, {}, {}, {}, {}, {}, initiallyAdvanced = advanced)
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun editor_light() = snap("editor_light") { Editor() }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1900dp-night-xhdpi")
+    fun editor_advanced_dark() = snap("editor_advanced_dark", darkTheme = true) { Editor(advanced = true) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1200dp-xhdpi")
+    fun editor_zh() = snap("editor_zh") { Editor() }
+
+    @Test
+    fun editor_errors() = snap("editor_errors") {
+        Editor(
+            ProviderEditorUiState(
+                loading = false,
+                draft = ProviderDraft.custom(ApiFormat.OPENAI_CHAT).copy(baseUrl = "http://api.example.com/v1"),
+                errors = mapOf(
+                    DraftField.NAME to DraftError.REQUIRED,
+                    DraftField.BASE_URL to DraftError.INSECURE_HTTP,
+                    DraftField.API_KEY to DraftError.REQUIRED
+                ),
+                now = now
+            )
+        )
+    }
+
+    private fun model(
+        id: String,
+        name: String,
+        caps: ModelCapabilities,
+        ctx: Int?,
+        price: ModelPricing?,
+        order: Int,
+        fav: Boolean = false,
+        enabled: Boolean = true
+    ) = CapabilityResolver.newModel(
+        CapabilityResolver.resolve(
+            id
+        ).copy(displayName = name, capabilities = caps, contextWindow = ctx, pricing = price),
+        "m$order",
+        "a",
+        ModelSource.PRESET,
+        order,
+        0
+    )
+        .copy(favorite = fav, enabled = enabled)
+
+    private val vrt =
+        ModelCapabilities(
+            vision = true,
+            reasoning = true,
+            tools = true,
+            reasoningEfforts = listOf(
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.MAX
+            )
+        )
+    private val savedModels =
+        listOf(
+            model("claude-sonnet-5-5", "Claude Sonnet 5.5", vrt, 1_000_000, ModelPricing(2.0, 10.0), 0, fav = true),
+            model("claude-opus-5-5", "Claude Opus 5.5", vrt, 1_000_000, ModelPricing(4.0, 20.0), 1, fav = true),
+            model("claude-haiku-5-5", "Claude Haiku 5.5", vrt, 1_000_000, ModelPricing(0.1, 0.5), 2),
+            model(
+                "claude-legacy-4",
+                "Claude Legacy 4",
+                ModelCapabilities(tools = true),
+                200_000,
+                null,
+                3,
+                enabled = false
+            )
+        )
+
+    @Test
+    fun models_light() = snap("models_light") {
+        ModelsScreen(
+            ModelsUiState(
+                loading = false,
+                providerName = "Anthropic",
+                rows = savedModels.map {
+                    ModelRowUi(
+                        it,
+                        it.modelId == "claude-sonnet-5-5",
+                        it.modelId == "claude-legacy-4"
+                    )
+                }
+            ),
+            {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { _, _ -> }, {}, {}
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
+    fun picker_light() = snap("picker_light", sheet = true) {
+        val remote =
+            listOf(
+                RemoteModel("claude-sonnet-5-5", "Claude Sonnet 5.5", 1_000_000, 128_000, vrt, null),
+                RemoteModel("claude-opus-5-5", "Claude Opus 5.5", 1_000_000, 128_000, vrt, null),
+                RemoteModel("claude-fable-5-2", "Claude Fable 5.2", 1_000_000, 128_000, vrt, ModelPricing(8.0, 40.0))
+            )
+        val items = ModelMerge.buildPicker(savedModels.take(2) + savedModels.last(), remote, emptyList(), emptyList())
+        ModelPickerContent(
+            PickerUi(
+                loading = false,
+                items = items,
+                selected = items.filter {
+                    it.selected
+                }.map { it.modelId }.toSet()
+            ),
+            {},
+            { _, _ -> },
+            {}
+        )
+    }
+
+    private val switcher =
+        run {
+            fun sm(
+                ref: String,
+                name: String,
+                provider: String,
+                caps: ModelCapabilities,
+                ctx: Int?,
+                price: ModelPricing?
+            ) = SwitcherModel(ref, name, ref, provider, caps, ctx, price)
+            val sonnet = sm("s", "Claude Sonnet 5.5", "Anthropic", vrt, 1_000_000, ModelPricing(2.0, 10.0))
+            val opus = sm("o", "Claude Opus 5.5", "Anthropic", vrt, 1_000_000, ModelPricing(4.0, 20.0))
+            val haiku = sm("h", "Claude Haiku 5.5", "Anthropic", vrt, 1_000_000, ModelPricing(0.1, 0.5))
+            val qwen = sm("q", "qwen3-30b", "Home Ollama", ModelCapabilities(tools = true), 32_768, null)
+            SwitcherUiState(
+                loading = false,
+                favorites = listOf(sonnet, opus),
+                recents = listOf(qwen),
+                groups = listOf(
+                    SwitcherGroup("a", "Anthropic", listOf(opus, sonnet, haiku)),
+                    SwitcherGroup("b", "Home Ollama", listOf(qwen))
+                ),
+                default = SwitcherChoice("s", vrt.reasoningEfforts, ReasoningEffort.HIGH)
+            )
+        }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
+    fun switcher_light() = snap("switcher_light", sheet = true) {
+        ModelSwitcherContent(switcher, { _, _ -> }, { _, _ -> }, {})
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-night-xhdpi")
+    fun switcher_dark() = snap("switcher_dark", darkTheme = true, sheet = true) {
+        ModelSwitcherContent(switcher, { _, _ -> }, { _, _ -> }, {})
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
+    fun switcher_thread() = snap("switcher_thread", sheet = true) {
+        val inThread = switcher.copy(thread = SwitcherChoice("o", vrt.reasoningEfforts, null))
+        ModelSwitcherContent(inThread, { _, _ -> }, { _, _ -> }, {})
+    }
+
+    @Test
+    fun switcher_empty() = snap("switcher_empty", sheet = true) {
+        ModelSwitcherContent(SwitcherUiState(loading = false), { _, _ -> }, { _, _ -> }, {})
+    }
+
+    @Test
+    fun import_light() = snap("import_light") {
+        val openRouter =
+            ProviderValidator.toProvider(
+                ProviderDraft.fromPreset(
+                    ProviderPreset(
+                        "openrouter",
+                        "OpenRouter",
+                        "aggregator",
+                        ApiFormat.OPENAI_CHAT,
+                        "https://openrouter.ai/api/v1",
+                        PresetAuth(AuthScheme.BEARER)
+                    )
+                ),
+                "p",
+                0,
+                0,
+                0
+            )
+        val ollama =
+            openRouter.copy(
+                name = "Home Ollama",
+                baseUrl = "http://192.168.1.20:11434/v1",
+                authScheme = AuthScheme.NONE,
+                options = ProviderOptions()
+            )
+        val json = TransferCodec.export(
+            listOf(openRouter to savedModels.take(2), ollama to emptyList()),
+            "2026-12-13T10:00:00Z"
+        )
+        ImportScreen(ImportUiState(TransferCodec.parse(json)), {}, {})
+    }
+
+    @Test
+    fun import_failed() = snap("import_failed") {
+        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {})
+    }
+}
+
+private val Options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))

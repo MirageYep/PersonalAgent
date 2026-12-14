@@ -1,0 +1,250 @@
+package io.github.mirageyep.personalagent.data.backup
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.db.AppDatabase
+import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
+import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
+import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
+import io.github.mirageyep.personalagent.domain.backup.Backup
+import io.github.mirageyep.personalagent.domain.backup.BackupError
+import io.github.mirageyep.personalagent.domain.backup.BackupManager
+import io.github.mirageyep.personalagent.domain.backup.BackupMerge
+import io.github.mirageyep.personalagent.domain.backup.OpenResult
+import io.github.mirageyep.personalagent.domain.backup.OpenedBackup
+import io.github.mirageyep.personalagent.domain.backup.StoredData
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
+import io.github.mirageyep.personalagent.domain.model.MessageRole
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ThemeMode
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.testing.ChatWorld
+import io.github.mirageyep.personalagent.testing.FakeSecretStore
+import io.github.mirageyep.personalagent.testing.MemProfile
+import io.github.mirageyep.personalagent.testing.MemSettings
+import io.github.mirageyep.personalagent.testing.testConversation
+import io.github.mirageyep.personalagent.testing.testMemory
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Export, import and "Delete everything" against a real database and real files. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class BackupManagerTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val folder = File(app.filesDir, "attachments")
+    private val devices = mutableListOf<Device>()
+    private val jpeg = ByteArray(50_000) { (it % 251).toByte() }
+
+    private inner class Device(scope: TestScope) {
+        val db =
+            Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).allowMainThreadQueries().build()
+        val clock = Clock { 5_000 }
+        val secrets = FakeSecretStore()
+        val providers = ProviderRepositoryImpl(db.providerDao(), secrets, clock)
+        val models = ModelRepositoryImpl(db.modelDao(), clock)
+        val personas = PersonaRepositoryImpl(db.personaDao(), clock)
+        val conversations = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        val memories = MemoryRepositoryImpl(db.memoryDao())
+        val settings = MemSettings(AppSettings())
+        val profile = MemProfile(UserProfile())
+        private val world = ChatWorld(scope) { 5_000 }
+        val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
+        val manager =
+            BackupManager(
+                storage,
+                settings,
+                profile,
+                personas,
+                FileAttachmentStore(app, { "new" }, Dispatchers.Unconfined),
+                world.coordinator,
+                world.scheduler,
+                clock
+            )
+
+        init {
+            devices += this
+        }
+
+        suspend fun fill() {
+            personas.ensureBuiltins()
+            providers.saveProvider(testProvider())
+            providers.setApiKey("p1", "sk-test-export-me-not")
+            models.saveModels(listOf(testModel()))
+            conversations.saveConversation(testConversation("c1", 5).copy(activeLeafId = "b"))
+            conversations.saveMessage(
+                message("a", null, 0, MessagePart("a0", "a", 0, PartType.IMAGE, localPath = "pic.jpg", width = 1))
+            )
+            conversations.saveMessage(message("b", "a", 1, MessagePart("b0", "b", 0, PartType.TEXT, text = "Nice")))
+            memories.saveMemory(testMemory("new", "User lives in Lyon", status = MemoryStatus.PENDING))
+            memories.saveMemory(testMemory("old", "User lives in Berlin").copy(supersededById = "new"))
+            settings.update { it.copy(activeModelRef = "m1", themeMode = ThemeMode.DARK) }
+            profile.update { UserProfile(preferredName = "Alex") }
+            folder.mkdirs()
+            File(folder, "pic.jpg").writeBytes(jpeg)
+        }
+
+        suspend fun export(images: Boolean) = ByteArrayOutputStream().also { manager.export(it, images, "0.1.0") }
+            .toByteArray()
+
+        suspend fun restore(file: ByteArray, replaceSettings: Boolean = true) =
+            manager.restore(open(file), replaceSettings) { ByteArrayInputStream(file) }
+
+        fun open(file: ByteArray): OpenedBackup = (manager.open(ByteArrayInputStream(file)) as OpenResult.Ok).opened
+    }
+
+    private fun message(id: String, parent: String?, seq: Int, part: MessagePart) = Message(
+        id,
+        "c1",
+        parent,
+        seq,
+        if (seq == 0) MessageRole.USER else MessageRole.ASSISTANT,
+        MessageStatus.COMPLETE,
+        providerId = "p1",
+        modelRef = "m1",
+        createdAt = 10L + seq,
+        parts = listOf(part)
+    )
+
+    @After
+    fun tearDown() = devices.forEach { it.db.close() }
+
+    @Test
+    fun `a full backup moves everything to another device, and twice changes nothing`() = runTest {
+        val old = Device(this).apply { fill() }
+        val file = old.export(images = true)
+        assertThat(String(file, Charsets.ISO_8859_1)).doesNotContain("sk-test")
+        File(folder, "pic.jpg").delete()
+
+        val new = Device(this)
+        new.personas.ensureBuiltins()
+        assertThat(new.open(file).images).isEqualTo(1)
+        new.restore(file)
+        assertThat(new.storage.read()).isEqualTo(old.storage.read())
+        assertThat(new.settings.settings.value.themeMode).isEqualTo(ThemeMode.DARK)
+        assertThat(new.settings.settings.value.activeModelRef).isEqualTo("m1")
+        assertThat(new.profile.profile.first().preferredName).isEqualTo("Alex")
+        assertThat(File(folder, "pic.jpg").readBytes()).isEqualTo(jpeg)
+        assertThat(new.providers.observeProviders().first().single().hasApiKey).isFalse()
+
+        val before = new.storage.read()
+        val again = new.restore(file)
+        assertThat(again.add.threads).isEmpty()
+        assertThat(new.storage.read()).isEqualTo(before)
+    }
+
+    @Test
+    fun `without images the file is JSON, and settings here are kept when asked`() = runTest {
+        val file = Device(this).apply { fill() }.export(images = false)
+        assertThat(file.decodeToString()).startsWith("{")
+        val new = Device(this)
+        new.settings.update { it.copy(themeMode = ThemeMode.LIGHT) }
+        new.profile.update { UserProfile(preferredName = "Sam") }
+        new.restore(file, replaceSettings = false)
+        assertThat(new.settings.settings.value.themeMode).isEqualTo(ThemeMode.LIGHT)
+        assertThat(new.settings.settings.value.activeModelRef).isEqualTo("m1") // there was none
+        assertThat(new.profile.profile.first().preferredName).isEqualTo("Sam")
+    }
+
+    @Test
+    fun `a failing restore leaves nothing behind`() = runTest {
+        val device = Device(this)
+        val broken = message("x", "missing-parent", 0, MessagePart("x0", "x", 0, PartType.TEXT, text = "x"))
+        runCatching {
+            device.storage.restore { stored ->
+                val plan =
+                    BackupMerge.plan(
+                        Backup(exportedAt = "", appVersion = ""),
+                        stored
+                    )
+                plan.copy(add = plan.add.copy(providers = listOf(testProvider()), messages = listOf(broken)))
+            }
+        }.also { assertThat(it.isFailure).isTrue() }
+        assertThat(device.providers.observeProviders().first()).isEmpty()
+    }
+
+    @Test
+    fun `unreadable files are reported`() = runTest {
+        val manager = Device(this).manager
+
+        fun error(bytes: ByteArray) = (manager.open(ByteArrayInputStream(bytes)) as OpenResult.Failed).error
+        assertThat(error(ByteArray(0))).isEqualTo(BackupError.NOT_A_BACKUP)
+        assertThat(error(jpeg)).isEqualTo(BackupError.NOT_A_BACKUP)
+        val otherZip =
+            ByteArrayOutputStream().also { out ->
+                ZipOutputStream(out).use {
+                    it.putNextEntry(ZipEntry("readme.txt"))
+                    it.write(1)
+                }
+            }.toByteArray()
+        assertThat(error(otherZip)).isEqualTo(BackupError.NOT_A_BACKUP)
+        val bomb =
+            ByteArrayOutputStream().also { out ->
+                ZipOutputStream(out).use { zip ->
+                    zip.putNextEntry(ZipEntry(BackupManager.JSON_ENTRY))
+                    val zeros = ByteArray(1024 * 1024)
+                    repeat(BackupManager.MAX_JSON_BYTES / zeros.size + 1) { zip.write(zeros) }
+                }
+            }.toByteArray()
+        assertThat(error(bomb)).isEqualTo(BackupError.TOO_LARGE)
+        val gone =
+            object : InputStream() {
+                override fun read(): Int = throw IOException("gone")
+            }
+        assertThat((manager.open(gone) as OpenResult.Failed).error).isEqualTo(BackupError.UNREADABLE)
+    }
+
+    @Test
+    fun `stored names and sizes of images are checked`() = runTest {
+        val store = FileAttachmentStore(app, { "n" }, Dispatchers.Unconfined)
+
+        suspend fun add(name: String, max: Long = 100) = store.addFile(name, ByteArrayInputStream(ByteArray(10)), max)
+        assertThat(add("good-1.jpg")).isTrue()
+        assertThat(add("../bad.jpg")).isFalse()
+        assertThat(add("bad.so")).isFalse()
+        assertThat(add("big.jpg", max = 5)).isFalse()
+        assertThat(folder.list()!!.toList()).containsExactly("good-1.jpg")
+    }
+
+    @Test
+    fun `delete everything leaves a fresh app`() = runTest {
+        val device = Device(this).apply { fill() }
+        device.manager.deleteEverything()
+        val left = device.storage.read()
+        assertThat(left.copy(personas = emptyList()))
+            .isEqualTo(StoredData())
+        assertThat(left.personas.all { it.isBuiltin }).isTrue()
+        assertThat(left.personas).hasSize(4)
+        assertThat(device.secrets.snapshot).isEmpty()
+        assertThat(device.settings.settings.value).isEqualTo(AppSettings())
+        assertThat(device.profile.profile.first()).isEqualTo(UserProfile())
+        assertThat(folder.list()!!.toList()).isEmpty()
+    }
+}

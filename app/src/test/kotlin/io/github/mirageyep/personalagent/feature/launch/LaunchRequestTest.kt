@@ -1,0 +1,109 @@
+package io.github.mirageyep.personalagent.feature.launch
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.view.KeyEvent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.ui.KeyShortcut
+import io.github.mirageyep.personalagent.core.ui.KeyShortcuts
+import java.io.File
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class LaunchRequestTest {
+    private fun send(type: String, text: String? = null, subject: String? = null, vararg streams: String) =
+        Intent(if (streams.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).setType(type).apply {
+            text?.let { putExtra(Intent.EXTRA_TEXT, it) }
+            subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+            val uris = streams.map { Uri.parse(it) }
+            if (uris.size > 1) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0])
+        }
+
+    private fun share(intent: Intent) = LaunchRequest.of(intent) as LaunchRequest.Share?
+
+    @Test
+    fun `ordinary starts ask for nothing`() {
+        assertThat(LaunchRequest.of(null)).isNull()
+        assertThat(LaunchRequest.of(Intent(Intent.ACTION_MAIN))).isNull()
+        assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")))).isNull()
+        assertThat(LaunchRequest.of(send("text/plain", "  "))).isNull()
+    }
+
+    @Test
+    fun `links and launcher shortcuts`() {
+        val link = "personalagent://import?v=1&data=abc"
+        assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
+            .isEqualTo(LaunchRequest.ImportProviders(link))
+        assertThat(LaunchRequest.of(Intent(LaunchRequest.ACTION_NEW_THREAD))).isEqualTo(LaunchRequest.NewThread)
+        assertThat(LaunchRequest.of(Intent(LaunchRequest.ACTION_SWITCH_MODEL))).isEqualTo(LaunchRequest.SwitchModel)
+    }
+
+    @Test
+    fun `the old intent from the recents list is ignored`() {
+        val intent = send("text/plain", "Hello").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertThat(LaunchRequest.of(intent)).isNull()
+    }
+
+    @Test
+    fun `shared text keeps the title and is cut when huge`() {
+        assertThat(
+            share(send("text/plain", "https://a.example", "A page"))!!.text
+        ).isEqualTo("A page\nhttps://a.example")
+        assertThat(share(send("text/plain", "A page https://a.example", "A page"))!!.text)
+            .isEqualTo("A page https://a.example")
+        val long = share(send("text/plain", "x".repeat(500_000)))!!
+        assertThat(long.text).hasLength(LaunchRequest.MAX_SHARED_CHARS)
+    }
+
+    @Test
+    fun `only images from content providers are taken`() {
+        val one = "content://photos/1"
+        assertThat(share(send("image/png", null, null, one))!!.images).containsExactly(one)
+        assertThat(share(send("image/*", "Look", null, one, "file:///data/data/x/files/keys", "content://photos/2"))!!)
+            .isEqualTo(LaunchRequest.Share("Look", listOf(one, "content://photos/2")))
+        assertThat(LaunchRequest.of(send("image/png", null, null, "file:///data/x"))).isNull()
+        assertThat(LaunchRequest.of(send("text/plain", null, null, one))).isNull()
+    }
+
+    /** `targetPackage` cannot use a placeholder, so there are two files. */
+    @Test
+    fun `shortcut files differ only in the package`() {
+        fun file(variant: String) = File("src/$variant/res/xml/shortcuts.xml").readText()
+        val id = "io.github.mirageyep.personalagent"
+        assertThat(
+            file("debug").replace("targetPackage=\"$id.debug\"", "targetPackage=\"$id\"")
+        ).isEqualTo(file("main"))
+        assertThat(file("main")).contains(LaunchRequest.ACTION_NEW_THREAD)
+        assertThat(file("main")).contains(LaunchRequest.ACTION_SWITCH_MODEL)
+    }
+
+    @Test
+    fun `keyboard shortcuts`() {
+        fun key(code: Int, meta: Int = 0, action: Int = KeyEvent.ACTION_DOWN, repeat: Int = 0) =
+            KeyShortcut.of(KeyEvent(0, 0, action, code, repeat, meta))
+        val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        assertThat(key(KeyEvent.KEYCODE_N, ctrl)).isEqualTo(KeyShortcut.NewThread)
+        assertThat(key(KeyEvent.KEYCODE_K, ctrl)).isEqualTo(KeyShortcut.SwitchModel)
+        assertThat(key(KeyEvent.KEYCODE_ESCAPE)).isEqualTo(KeyShortcut.Stop)
+        assertThat(key(KeyEvent.KEYCODE_N)).isNull()
+        assertThat(key(KeyEvent.KEYCODE_K, ctrl or KeyEvent.META_SHIFT_ON)).isNull()
+        assertThat(key(KeyEvent.KEYCODE_N, ctrl, KeyEvent.ACTION_UP)).isNull()
+        assertThat(key(KeyEvent.KEYCODE_N, ctrl, repeat = 1)).isNull()
+
+        val shortcuts = KeyShortcuts()
+        val calls = mutableListOf<String>()
+        shortcuts.register(KeyShortcut.SwitchModel) { calls += "app" }
+        val leave = shortcuts.register(KeyShortcut.SwitchModel) { calls += "chat" }
+        assertThat(shortcuts.dispatch(KeyShortcut.Stop)).isFalse()
+        shortcuts.dispatch(KeyShortcut.SwitchModel)
+        leave()
+        shortcuts.dispatch(KeyShortcut.SwitchModel)
+        assertThat(calls).containsExactly("chat", "app").inOrder()
+    }
+}

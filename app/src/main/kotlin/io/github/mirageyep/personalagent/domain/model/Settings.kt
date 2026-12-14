@@ -1,0 +1,52 @@
+package io.github.mirageyep.personalagent.domain.model
+
+import kotlinx.serialization.Serializable
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** AUTO applies memory changes and shows "Remembered" chips with Undo; ASK puts them in the review inbox. */
+enum class MemoryReviewMode { AUTO, ASK }
+
+@Serializable
+data class AppSettings(
+    /** Global default model (model ref). */
+    val activeModelRef: String? = null,
+    /** Cheap model for titles and memory extraction. */
+    val utilityModelRef: String? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    /** Chat text size, 0.85–1.30. */
+    val textScale: Float = 1f,
+    val enterToSend: Boolean = false,
+    val showThinking: Boolean = true,
+    val showUsage: Boolean = true,
+    val defaultPersonaId: String? = null,
+    val defaultEffort: ReasoningEffort? = null,
+    val memoryEnabled: Boolean = true,
+    val memoryReviewMode: MemoryReviewMode = MemoryReviewMode.AUTO,
+    /** 200–3000. */
+    val memoryBudgetTokens: Int = 800,
+    val incognitoDefault: Boolean = false,
+    val secureScreen: Boolean = false,
+    val onboardingDone: Boolean = false,
+    /** Most recently chosen models (model refs), newest first. */
+    val recentModelRefs: List<String> = emptyList()
+) {
+    /** Makes [ref] the default model and moves it to the front of the recents. */
+    fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
+
+    /** Moves [ref] to the front of the recents without changing the default. */
+    fun withRecentModel(ref: String): AppSettings = copy(
+        recentModelRefs = (
+            listOf(ref) + recentModelRefs.filter {
+                it != ref
+            }
+            ).take(MAX_RECENTS)
+    )
+
+    companion object {
+        val TEXT_SCALE_RANGE = 0.85f..1.30f
+        val MEMORY_BUDGET_RANGE = 200..3000
+        const val MAX_RECENTS = 5
+    }
+}

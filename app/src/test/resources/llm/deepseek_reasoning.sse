@@ -1,0 +1,10 @@
+data: {"id":"ds-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":"Think"},"finish_reason":null}]}
+
+data: {"id":"ds-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"ing..."},"finish_reason":null}]}
+
+data: {"id":"ds-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":"Answer","reasoning_content":null},"finish_reason":null}]}
+
+data: {"id":"ds-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":""},"finish_reason":"length"}],"usage":{"prompt_tokens":50,"completion_tokens":40,"prompt_cache_hit_tokens":32,"prompt_cache_miss_tokens":18,"completion_tokens_details":{"reasoning_tokens":30}}}
+
+data: [DONE]
+
