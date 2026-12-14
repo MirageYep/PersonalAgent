@@ -91,34 +91,35 @@ object TransferCodec {
             ProviderExport(
                 exportedAt = exportedAt,
                 providers =
-                    providers.map { (p, models) ->
-                        ExportedProvider(
-                            name = p.name,
-                            presetId = p.presetId,
-                            apiFormat = p.apiFormat,
-                            baseUrl = p.baseUrl,
-                            auth = PresetAuth(p.authScheme, p.authHeaderName),
-                            headers = p.headers.map { if (it.secret) it.copy(value = null) else it },
-                            options = p.options,
-                            extraBody = p.extraBody,
-                            models =
-                                models.map {
-                                    ExportedModel(
-                                        it.modelId,
-                                        it.displayName,
-                                        it.favorite,
-                                        it.enabled,
-                                        it.capabilities,
-                                        it.pricing,
-                                        it.contextWindow,
-                                        it.maxOutputTokens
-                                    )
-                                }
-                        )
-                    }
+                    providers.map { (p, models) -> exported(p, models) }
             )
         return json.encodeToString(ProviderExport.serializer(), export)
     }
+
+    /** One provider without its key and secret header values. */
+    fun exported(p: Provider, models: List<ModelConfig>) = ExportedProvider(
+        name = p.name,
+        presetId = p.presetId,
+        apiFormat = p.apiFormat,
+        baseUrl = p.baseUrl,
+        auth = PresetAuth(p.authScheme, p.authHeaderName),
+        headers = p.headers.map { if (it.secret) it.copy(value = null) else it },
+        options = p.options,
+        extraBody = p.extraBody,
+        models =
+            models.map {
+                ExportedModel(
+                    it.modelId,
+                    it.displayName,
+                    it.favorite,
+                    it.enabled,
+                    it.capabilities,
+                    it.pricing,
+                    it.contextWindow,
+                    it.maxOutputTokens
+                )
+            }
+    )
 
     /** Parses a pasted or opened payload: either export JSON or a `personalagent://import` link. */
     fun parseAny(text: String): ImportResult {

@@ -39,6 +39,8 @@ import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -279,6 +281,13 @@ class FakeAttachmentStore : AttachmentStore {
     override suspend fun delete(paths: Collection<String>) {
         deleted += paths
     }
+
+    override suspend fun copyTo(path: String, out: OutputStream): Boolean {
+        out.write("jpeg:$path".toByteArray())
+        return path !in missing
+    }
+
+    override suspend fun addFile(path: String, input: InputStream, maxBytes: Long) = true
 
     override suspend fun deleteUnused(used: Set<String>, olderThan: Long) = 0
 }

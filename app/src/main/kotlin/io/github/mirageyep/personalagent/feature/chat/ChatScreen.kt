@@ -83,6 +83,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.KeyShortcut
+import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
@@ -155,6 +157,8 @@ fun ChatRoute(
             retryAfterPermission = null
         }
     LaunchedEffect(state.missing) { if (state.missing) onBack() }
+    OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
+    OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()

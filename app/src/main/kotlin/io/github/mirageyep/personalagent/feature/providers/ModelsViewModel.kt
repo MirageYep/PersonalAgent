@@ -154,7 +154,7 @@ constructor(
 
     fun applyPicker() = viewModelScope.launch {
         val p = picker.value ?: return@launch
-        models.saveModels(ModelMerge.apply(p.items, p.selected, providerId, clock.now(), ids::newId))
+        add(ModelMerge.apply(p.items, p.selected, providerId, clock.now(), ids::newId))
         picker.value = null
     }
 
@@ -164,7 +164,7 @@ constructor(
         if (id.isEmpty()) return@launch
         val existing = models.observeModels(providerId).first()
         existing.firstOrNull { it.modelId == id }?.let {
-            models.saveModels(listOf(it.copy(enabled = true, updatedAt = clock.now())))
+            add(listOf(it.copy(enabled = true, updatedAt = clock.now())))
             return@launch
         }
         val (presetModels, cat) = hints()
@@ -177,9 +177,16 @@ constructor(
             }
         )
         val order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        models.saveModels(
+        add(
             listOf(CapabilityResolver.newModel(info, ids.newId(), providerId, ModelSource.MANUAL, order, clock.now()))
         )
+    }
+
+    /** Saves models the user picked. The first one becomes the default when there is none, so chatting can start. */
+    private suspend fun add(rows: List<ModelConfig>) {
+        models.saveModels(rows)
+        val first = rows.filter { it.enabled }.minByOrNull { it.sortOrder } ?: return
+        settings.update { s -> if (s.activeModelRef == null) s.withActiveModel(first.id) else s }
     }
 
     fun setEnabled(model: ModelConfig, enabled: Boolean) = viewModelScope.launch {

@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.data.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import io.github.mirageyep.personalagent.data.db.dao.BackupDao
 import io.github.mirageyep.personalagent.data.db.dao.ConversationDao
 import io.github.mirageyep.personalagent.data.db.dao.MemoryDao
 import io.github.mirageyep.personalagent.data.db.dao.MessageDao
@@ -48,6 +49,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
 
     abstract fun usageDao(): UsageDao
+
+    abstract fun backupDao(): BackupDao
 
     companion object {
         const val NAME = "cupcake.db"

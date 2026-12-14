@@ -1,7 +1,10 @@
 package io.github.mirageyep.personalagent.domain.model
 
+import kotlinx.serialization.Serializable
+
 enum class TitleSource { AUTO, USER }
 
+@Serializable
 data class Conversation(
     val id: String,
     val title: String?,

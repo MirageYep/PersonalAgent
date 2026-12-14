@@ -196,6 +196,14 @@ constructor(
     /** Stops the running reply, keeping what has arrived. */
     suspend fun stop(conversationId: String) = lock.withLock { jobs[conversationId] }?.cancel() ?: Unit
 
+    /** Stops every running reply and waits until the last of them has been saved. */
+    suspend fun stopAll() {
+        val running = lock.withLock { jobs.values.toList() }
+        running.forEach { it.cancel() }
+        running.forEach { it.join() }
+        _live.value = emptyMap()
+    }
+
     /** Shows another variant of a message, with its newest continuation. False while a reply is running. */
     suspend fun showVariant(conversationId: String, siblingId: String): Boolean = whenIdle(conversationId) { _, all ->
         if (all.none { it.id == siblingId }) return@whenIdle false

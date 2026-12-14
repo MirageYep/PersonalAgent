@@ -9,6 +9,8 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - One test class: `./gradlew testDebugUnitTest --tests "*.ArchitectureTest"`
 - Screenshots: `./gradlew recordRoborazziDebug` (then look at `app/src/test/screenshots/*.png`),
   `./gradlew verifyRoborazziDebug` (also runs in CI)
+- Minified release for local tries: `./gradlew assembleRelease -PlocalRelease` (debug key; never publish it)
+- After changing dependencies: `./scripts/update-licenses.py`
 - Secret scan: `./scripts/check-secrets.sh`
 - Optional live API test (never in CI): `PA_LIVE_ANTHROPIC_KEY=... ./gradlew testDebugUnitTest --tests "*AnthropicLiveTest"`
 - SDK descriptor workaround (if lint can't parse the SDK): `./scripts/fix-sdk-platform-xml.sh`
@@ -46,6 +48,10 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Memory: `ChatMemory` picks what a chat is sent, `MemoryExtractor` learns (run by `MemoryExtractionWorker`),
   `MemoryManager` makes every change and logs it. Everything stored or sent for extraction passes
   `SensitiveContentFilter`. `testing/ChatWorld` wires chat and memory on in-memory storage for tests.
+- Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files
+  people already have: `BackupTest` guards version 1. New settings and columns need a default value.
+- Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
+- `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.
 - Compose tests that depend on line wrapping need `@GraphicsMode(NATIVE)`. `waitUntil` does not deliver state written
   by the test; call `waitForIdle()` first.

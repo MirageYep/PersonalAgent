@@ -1,5 +1,7 @@
 package io.github.mirageyep.personalagent.feature.providers
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -27,8 +29,10 @@ import io.github.mirageyep.personalagent.testing.FakeSecretStore
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -71,15 +75,23 @@ class ProviderViewModelsTest {
         Dispatchers.setMain(Dispatchers.Default)
     }
 
+    private val viewModels = mutableListOf<ViewModel>()
+
+    private fun <T : ViewModel> T.tracked(): T = also { viewModels += it }
+
+    /** Waits for the view models to end: anything still running would meet the next test's main dispatcher. */
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        runBlocking { viewModels.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     private fun <T> Flow<T>.await(predicate: (T) -> Boolean): T = runBlocking {
         withTimeout(5_000) { first(predicate) }
     }
 
     private fun editor(target: EditorTarget) =
-        ProviderEditorViewModel(target, providers, models, settings, catalog, gateway, clock, ids)
+        ProviderEditorViewModel(target, providers, models, settings, catalog, gateway, clock, ids).tracked()
 
     private fun ProviderEditorViewModel.saveAndWait(): EditorEvent.Saved {
         state.await { !it.loading }
@@ -180,7 +192,7 @@ class ProviderViewModelsTest {
                 RemoteModel("deepseek-flash", null, 128_000, null, null, null),
                 RemoteModel("deepseek-r9", "DeepSeek R9", null, null, null, null)
             )
-        val vm = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids)
+        val vm = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids).tracked()
         val collector = vm.state // keep it hot while asserting
         vm.fetch()
         val picker = collector.await { it.picker?.loading == false }.picker!!
@@ -204,6 +216,21 @@ class ProviderViewModelsTest {
     }
 
     @Test
+    fun `the first model added becomes the default, later ones do not`() {
+        val ed = editor(EditorTarget(presetId = "openrouter"))
+        ed.state.await { !it.loading }
+        ed.edit { it.copy(apiKeyInput = "sk-test-or-key") }
+        val id = ed.saveAndWait().providerId
+        val mv = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids).tracked()
+        mv.addManual("vendor/first")
+        val ref = settings.settings.await { it.activeModelRef != null }.activeModelRef
+        assertThat(models.observeModels(id).await { it.isNotEmpty() }.single().id).isEqualTo(ref)
+        mv.addManual("vendor/second")
+        models.observeModels(id).await { it.size == 2 }
+        assertThat(runBlocking { settings.settings.first() }.activeModelRef).isEqualTo(ref)
+    }
+
+    @Test
     fun `export then import equals the original minus keys`() {
         val ed = editor(EditorTarget(presetId = "openrouter"))
         ed.state.await { !it.loading }
@@ -215,18 +242,18 @@ class ProviderViewModelsTest {
             )
         }
         val id = ed.saveAndWait().providerId
-        val mv = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids)
+        val mv = ModelsViewModel(id, providers, models, settings, catalog, gateway, clock, ids).tracked()
         mv.addManual("anthropic/claude-sonnet-5-5")
         val original = models.observeModels(id).await { it.isNotEmpty() }
         runBlocking { models.setFavorite(original.single().id, true) }
         models.observeModels(id).await { it.single().favorite }
 
-        val list = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids)
+        val list = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids).tracked()
         list.export(id)
         val json = (runBlocking { withTimeout(5_000) { list.eventFlow.first() } } as ProvidersEvent.Export).json
         assertThat(json).doesNotContain("sk-test")
 
-        val imp = ImportViewModel(json, providers, models, clock, ids)
+        val imp = ImportViewModel(json, providers, models, clock, ids).tracked()
         imp.confirm()
         runBlocking { withTimeout(5_000) { imp.doneFlow.first() } }
         val all = runBlocking { providers.observeProviders().first() }
@@ -261,7 +288,7 @@ class ProviderViewModelsTest {
         val id = ed.saveAndWait().providerId
         settings.settings.await { it.activeModelRef != null }
 
-        val vm = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids)
+        val vm = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids).tracked()
         vm.duplicate(id, "Anthropic (copy)")
         val dup = providers.observeProviders().await { it.size == 2 }.single { it.id != id }
         assertThat(dup.name).isEqualTo("Anthropic (copy)")

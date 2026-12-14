@@ -251,6 +251,56 @@ interface UsageDao {
     fun observeCostSince(since: Long): Flow<Double>
 }
 
+/** Whole tables, for backups. Inserting skips rows that exist, so restoring can never overwrite anything. */
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM providers ORDER BY sort_order, created_at")
+    suspend fun providers(): List<ProviderEntity>
+
+    @Query("SELECT * FROM models ORDER BY provider_id, sort_order")
+    suspend fun models(): List<ModelEntity>
+
+    @Query("SELECT * FROM personas ORDER BY sort_order, created_at")
+    suspend fun personas(): List<PersonaEntity>
+
+    @Query("SELECT * FROM conversations ORDER BY created_at")
+    suspend fun conversations(): List<ConversationEntity>
+
+    @Transaction
+    @Query("SELECT * FROM messages ORDER BY conversation_id, seq")
+    suspend fun messages(): List<MessageWithParts>
+
+    @Query("SELECT * FROM memories ORDER BY created_at")
+    suspend fun memories(): List<MemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addProviders(rows: List<ProviderEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addModels(rows: List<ModelEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addPersonas(rows: List<PersonaEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addConversations(rows: List<ConversationEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMessages(rows: List<MessageEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addParts(rows: List<MessagePartEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMemories(rows: List<MemoryEntity>)
+
+    @Upsert
+    suspend fun replacePersonas(rows: List<PersonaEntity>)
+
+    @Upsert
+    suspend fun replaceMemories(rows: List<MemoryEntity>)
+}
+
 /** Builds a `%…%` LIKE pattern that matches [query] literally (use with `ESCAPE '\'`). */
 fun likeContains(query: String): String =
     "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

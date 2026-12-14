@@ -1,5 +1,7 @@
 package io.github.mirageyep.personalagent.domain.model
 
+import kotlinx.serialization.Serializable
+
 enum class MemoryType { FACT, PREFERENCE, PERSON, GOAL, EVENT, INSTRUCTION }
 
 enum class MemoryStatus { ACTIVE, PENDING, ARCHIVED, REJECTED }
@@ -9,6 +11,7 @@ enum class MemorySource { EXTRACTED, USER, IMPORTED }
 enum class MemoryAction { CREATED, UPDATED, DELETED, APPROVED, REJECTED, RESTORED }
 
 /** One atomic, third-person statement about the user (at most 200 characters). */
+@Serializable
 data class Memory(
     val id: String,
     val content: String,

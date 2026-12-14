@@ -24,6 +24,7 @@ data class ModelPricing(
     val cacheWritePerMTok: Double? = null
 )
 
+@Serializable
 data class GenerationDefaults(
     val maxOutputTokens: Int? = null,
     val temperature: Double? = null,
@@ -34,6 +35,7 @@ data class GenerationDefaults(
 enum class ModelSource { FETCHED, MANUAL, PRESET, IMPORTED }
 
 /** A model enabled under a provider. [id] is the local row id ("model ref"); [modelId] is the provider's id. */
+@Serializable
 data class ModelConfig(
     val id: String,
     val providerId: String,

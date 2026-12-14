@@ -93,14 +93,24 @@ fun Composer(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 13.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    if (state.text.isEmpty()) {
-                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                    }
                     BasicTextField(
                         state = state,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                         cursorBrush = SolidColor(colors.primary),
                         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                        // Inside the field, so screen readers announce it as the field's hint.
+                        decorator = { field ->
+                            Box {
+                                if (state.text.isEmpty()) {
+                                    Text(
+                                        placeholder,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                                field()
+                            }
+                        },
                         modifier =
                             Modifier
                                 .fillMaxWidth()

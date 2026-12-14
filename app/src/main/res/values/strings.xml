@@ -474,7 +474,6 @@
     <string name="memory_forget_title">Forget everything?</string>
     <string name="memory_forget_body">Every memory is deleted from this device. This cannot be undone. Earlier messages will not be learned from again.</string>
     <string name="memory_forget_word">FORGET</string>
-    <string name="memory_forget_type">Type %1$s to confirm</string>
     <string name="memory_forgotten">Everything was forgotten</string>
 
     <!-- About you -->
@@ -539,4 +538,139 @@
     <string name="helper_title">Helper model</string>
     <string name="helper_automatic">Automatic</string>
     <string name="helper_summary">Names threads and finds things to remember. Automatic stays with the chat\'s provider; a model you choose here receives text from all chats.</string>
+
+    <!-- Phase 8: shortcuts -->
+    <string name="shortcut_new_thread">New thread</string>
+    <string name="shortcut_switch_model">Switch model</string>
+
+    <!-- Settings -->
+    <string name="settings_section_privacy">Privacy and data</string>
+    <string name="settings_appearance_summary">Theme, colors, chat text size</string>
+    <string name="settings_chat_summary">Enter key, thinking, usage, effort</string>
+    <string name="settings_secure">Hide screen contents</string>
+    <string name="settings_secure_summary">Blocks screenshots and hides Cupcake in the list of recent apps</string>
+    <string name="settings_data_summary">Export, import, delete everything</string>
+    <string name="settings_privacy_summary">What is stored, and what leaves this device</string>
+
+    <!-- Appearance -->
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="theme_system">Same as the system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="appearance_wallpaper">Wallpaper colors</string>
+    <string name="appearance_wallpaper_summary">Use your wallpaper\'s colors instead of Cupcake\'s own</string>
+    <string name="appearance_text_size">Chat text size</string>
+    <string name="appearance_text_size_value">%1$d%% of the normal size</string>
+    <string name="appearance_text_sample">Messages in chats will look like this.</string>
+
+    <!-- Chat settings -->
+    <string name="chat_settings_title">Chat</string>
+    <string name="chat_settings_enter">Enter sends the message</string>
+    <string name="chat_settings_enter_summary">For the on-screen keyboard. On a hardware keyboard Enter always sends, and Shift+Enter starts a new line.</string>
+    <string name="chat_settings_thinking">Show thinking</string>
+    <string name="chat_settings_thinking_summary">When the model shares it. You open it with a tap.</string>
+    <string name="chat_settings_usage">Show usage</string>
+    <string name="chat_settings_usage_summary">Tokens and estimated cost under each reply</string>
+    <string name="chat_settings_effort">Default effort</string>
+    <string name="chat_settings_effort_summary">For models that support it, unless the thread or persona says otherwise</string>
+
+    <!-- Data -->
+    <string name="data_title">Your data</string>
+    <string name="data_working">Working…</string>
+    <string name="data_backup">Backup</string>
+    <string name="data_export">Export everything</string>
+    <string name="data_export_summary">Chats, memories, personas, providers and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_images">Include images</string>
+    <string name="data_images_summary">Saves a ZIP file, which can get large</string>
+    <string name="data_import">Import a backup</string>
+    <string name="data_import_summary">Adds what is missing. Nothing on this device is deleted.</string>
+    <string name="data_delete_section">Delete</string>
+    <string name="data_delete">Delete everything</string>
+    <string name="data_delete_summary">Back to a fresh install</string>
+    <string name="data_delete_title">Delete everything?</string>
+    <string name="data_delete_body">All chats, images, memories, personas, providers, API keys and settings are deleted from this device. This cannot be undone. Exported files stay where you saved them.</string>
+    <string name="data_delete_word">delete</string>
+    <string name="confirm_type_word">Type “%1$s” to confirm</string>
+
+    <!-- Backup results -->
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_restored">Added %1$s and %2$s</string>
+    <string name="backup_restore_failed">Couldn\'t import the backup. Nothing was changed.</string>
+    <string name="backup_error_other">This file is not a Cupcake backup</string>
+    <string name="backup_error_newer">This backup comes from a newer version of Cupcake. Update the app first.</string>
+    <string name="backup_error_damaged">This backup is damaged and can\'t be read</string>
+    <string name="backup_error_large">This backup is too large to open</string>
+    <string name="backup_error_unreadable">Couldn\'t read the file</string>
+    <string name="restore_title">Import this backup?</string>
+    <string name="restore_date">Saved on %1$s</string>
+    <string name="restore_providers">Providers in this backup</string>
+    <string name="restore_keys">Only import backups you trust: chats are sent to these addresses. You will need to enter the API keys again.</string>
+    <string name="restore_settings">Also use its settings and “About you”</string>
+    <string name="restore_settings_summary">Replaces the ones on this device</string>
+    <string name="restore_keeps">Chats, memories and providers that are already on this device stay as they are.</string>
+    <string name="restore_confirm">Import</string>
+
+    <!-- Privacy statement -->
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_local_title">On this device</string>
+    <string name="privacy_local_body">Cupcake has no account and no server of its own. Chats, images, memories and settings are stored only on this device and are left out of Android\'s cloud backup and device transfer.</string>
+    <string name="privacy_sent_title">What is sent</string>
+    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads and finds things to remember; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
+    <string name="privacy_keys_title">API keys</string>
+    <string name="privacy_keys_body">Keys are encrypted with a key held by Android\'s keystore. They are sent only to the provider they belong to and are never part of an export.</string>
+    <string name="privacy_memory_title">Memory</string>
+    <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them.</string>
+    <string name="privacy_images_title">Images</string>
+    <string name="privacy_images_body">Pictures you attach are made smaller and lose their location and camera details before they are stored or sent.</string>
+    <string name="privacy_control_title">Your control</string>
+    <string name="privacy_control_body">Under “Your data” you can export everything or delete everything. Content that was already sent to a provider can only be deleted there.</string>
+
+    <!-- Licenses -->
+    <string name="licenses_title">Open-source licenses</string>
+    <string name="licenses_body">Cupcake is open source under the Apache License 2.0 and is built with the following software, fonts and icons.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_step">Step %1$d of %2$d</string>
+    <string name="onboarding_skip">Skip setup</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_later">Not now</string>
+    <string name="onboarding_start">Start</string>
+    <string name="onboarding_welcome_title">Hello, I\'m Cupcake.</string>
+    <string name="onboarding_welcome_body">A companion for thinking, planning and everyday questions.</string>
+    <string name="onboarding_point_models">Your models</string>
+    <string name="onboarding_point_models_body">Use the AI providers you choose, with your own keys, and switch at any time.</string>
+    <string name="onboarding_point_memory">Memory you can see</string>
+    <string name="onboarding_point_memory_body">Cupcake remembers what matters. You can change or delete all of it.</string>
+    <string name="onboarding_point_privacy">Private</string>
+    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device; messages go only to your providers.</string>
+    <string name="onboarding_privacy">Read more about privacy</string>
+    <string name="onboarding_restore">I have a backup</string>
+    <string name="onboarding_connect_title">Connect a model</string>
+    <string name="onboarding_connect_body">Choose a provider and paste your API key. Keys stay on this device and go only to that provider.</string>
+    <string name="onboarding_added">Added: %1$s</string>
+    <string name="onboarding_default_model">New threads use %1$s.</string>
+    <string name="onboarding_no_default">No default model yet. You can choose one on the Today screen.</string>
+    <string name="onboarding_add_another">Add another</string>
+    <string name="onboarding_local">Runs on a computer in your network</string>
+    <string name="onboarding_more">Something else</string>
+    <string name="onboarding_more_summary">Custom address, or import from a file or link</string>
+    <string name="onboarding_about_body">Optional. It is sent along with your chats, so replies can suit you. You can change it later under Memory.</string>
+
+    <plurals name="backup_threads">
+        <item quantity="one">%d thread</item>
+        <item quantity="other">%d threads</item>
+    </plurals>
+    <plurals name="backup_memories">
+        <item quantity="one">%d memory</item>
+        <item quantity="other">%d memories</item>
+    </plurals>
+    <plurals name="backup_personas">
+        <item quantity="one">%d own persona</item>
+        <item quantity="other">%d own personas</item>
+    </plurals>
+    <plurals name="backup_images">
+        <item quantity="one">%d image</item>
+        <item quantity="other">%d images</item>
+    </plurals>
 </resources>

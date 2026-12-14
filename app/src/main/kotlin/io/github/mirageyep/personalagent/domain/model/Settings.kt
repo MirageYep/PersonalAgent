@@ -1,10 +1,13 @@
 package io.github.mirageyep.personalagent.domain.model
 
+import kotlinx.serialization.Serializable
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** AUTO applies memory changes and shows "Remembered" chips with Undo; ASK puts them in the review inbox. */
 enum class MemoryReviewMode { AUTO, ASK }
 
+@Serializable
 data class AppSettings(
     /** Global default model (model ref). */
     val activeModelRef: String? = null,

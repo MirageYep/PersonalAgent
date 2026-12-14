@@ -30,6 +30,7 @@ import io.github.mirageyep.personalagent.feature.chat.Variants
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
+import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +61,9 @@ class ChatScreenshotTest {
         }
     }
 
-    private fun capture(name: String) = composeRule.onRoot().captureRoboImage(
+    private fun capture(name: String) = composeRule.also {
+        it.assertEverythingIsLabelled(name)
+    }.onRoot().captureRoboImage(
         "src/test/screenshots/$name.png",
         roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
     )

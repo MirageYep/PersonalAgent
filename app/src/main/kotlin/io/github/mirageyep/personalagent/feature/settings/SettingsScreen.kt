@@ -27,6 +27,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
+import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.feature.personas.ChoiceRow
 
@@ -36,7 +37,8 @@ data class SettingsUiState(
     /** Per-app language settings exist from Android 13. */
     val canChangeLanguage: Boolean,
     val versionName: String,
-    val helper: HelperModelState = HelperModelState()
+    val helper: HelperModelState = HelperModelState(),
+    val secureScreen: Boolean = false
 )
 
 @Composable
@@ -45,10 +47,16 @@ fun SettingsRoute(
     onOpenProviders: () -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenChatSettings: () -> Unit,
+    onOpenData: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenLicenses: () -> Unit,
     onOpenGallery: (() -> Unit)?,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val helper by viewModel.helper.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val state =
         remember(context) {
@@ -59,13 +67,19 @@ fun SettingsRoute(
             )
         }
     SettingsScreen(
-        state = state.copy(helper = helper),
+        state = state.copy(helper = helper, secureScreen = settings?.secureScreen == true),
         onBack = onBack,
         onProvidersClick = onOpenProviders,
         onHelperModel = { viewModel.setHelper(it) },
         onPersonasClick = onOpenPersonas,
         onMemoryClick = onOpenMemory,
         onLanguageClick = { context.openAppLanguageSettings() },
+        onAppearanceClick = onOpenAppearance,
+        onChatClick = onOpenChatSettings,
+        onSecureScreen = { on -> viewModel.edit { it.copy(secureScreen = on) } },
+        onDataClick = onOpenData,
+        onPrivacyClick = onOpenPrivacy,
+        onLicensesClick = onOpenLicenses,
         onOpenGallery = onOpenGallery
     )
 }
@@ -80,7 +94,13 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onHelperModel: (String?) -> Unit = {},
     onPersonasClick: () -> Unit = {},
-    onMemoryClick: () -> Unit = {}
+    onMemoryClick: () -> Unit = {},
+    onAppearanceClick: () -> Unit = {},
+    onChatClick: () -> Unit = {},
+    onSecureScreen: (Boolean) -> Unit = {},
+    onDataClick: () -> Unit = {},
+    onPrivacyClick: () -> Unit = {},
+    onLicensesClick: () -> Unit = {}
 ) {
     Scaffold(modifier = modifier, topBar = {
         PaTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
@@ -121,13 +141,55 @@ fun SettingsScreen(
             )
             SectionHeader(stringResource(R.string.settings_section_general), Modifier.padding(horizontal = Spacing.l))
             ListRow(
+                title = stringResource(R.string.appearance_title),
+                supporting = stringResource(R.string.settings_appearance_summary),
+                leadingIcon = R.drawable.ic_palette,
+                trailing = { Chevron() },
+                onClick = onAppearanceClick
+            )
+            ListRow(
+                title = stringResource(R.string.chat_settings_title),
+                supporting = stringResource(R.string.settings_chat_summary),
+                leadingIcon = R.drawable.ic_forum,
+                trailing = { Chevron() },
+                onClick = onChatClick
+            )
+            ListRow(
                 title = stringResource(R.string.settings_language),
                 supporting = state.appLanguage ?: stringResource(R.string.settings_language_system),
                 leadingIcon = R.drawable.ic_language,
                 trailing = if (state.canChangeLanguage) ({ Chevron() }) else null,
                 onClick = if (state.canChangeLanguage) onLanguageClick else null
             )
+            SectionHeader(stringResource(R.string.settings_section_privacy), Modifier.padding(horizontal = Spacing.l))
+            SwitchRow(
+                title = stringResource(R.string.settings_secure),
+                supporting = stringResource(R.string.settings_secure_summary),
+                leadingIcon = R.drawable.ic_visibility_off,
+                checked = state.secureScreen,
+                onChange = onSecureScreen
+            )
+            ListRow(
+                title = stringResource(R.string.data_title),
+                supporting = stringResource(R.string.settings_data_summary),
+                leadingIcon = R.drawable.ic_archive,
+                trailing = { Chevron() },
+                onClick = onDataClick
+            )
             SectionHeader(stringResource(R.string.settings_section_about), Modifier.padding(horizontal = Spacing.l))
+            ListRow(
+                title = stringResource(R.string.privacy_title),
+                supporting = stringResource(R.string.settings_privacy_summary),
+                leadingIcon = R.drawable.ic_lock,
+                trailing = { Chevron() },
+                onClick = onPrivacyClick
+            )
+            ListRow(
+                title = stringResource(R.string.licenses_title),
+                leadingIcon = R.drawable.ic_description,
+                trailing = { Chevron() },
+                onClick = onLicensesClick
+            )
             ListRow(
                 title = stringResource(R.string.settings_version),
                 supporting = state.versionName,
@@ -141,7 +203,7 @@ fun SettingsScreen(
                 ListRow(
                     title = stringResource(R.string.settings_gallery),
                     supporting = stringResource(R.string.settings_gallery_summary),
-                    leadingIcon = R.drawable.ic_palette,
+                    leadingIcon = R.drawable.ic_visibility,
                     trailing = { Chevron() },
                     onClick = onOpenGallery
                 )

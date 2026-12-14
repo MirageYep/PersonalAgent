@@ -1,5 +1,10 @@
 package io.github.mirageyep.personalagent.navigation
 
+import android.net.Uri
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
@@ -9,15 +14,26 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.backup.BackupManager
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
+import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @HiltAndroidTest
@@ -30,11 +46,86 @@ class CupcakeAppTest {
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<HiltTestActivity>()
 
+    @Inject lateinit var settings: SettingsRepository
+
+    @Inject lateinit var backups: BackupManager
+
+    @Inject lateinit var gateway: FakeLlmGateway
+
     private fun launch() {
         hilt.inject()
         composeRule.setContent {
             CupcakeTheme(reduceMotion = true) { CupcakeApp() }
         }
+    }
+
+    private fun await(text: String) = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** What the app was told about being set up, each time it was drawn. */
+    private val seenFresh = mutableListOf<Boolean?>()
+
+    /** The app as the activity shows it, with its own view of whether anything is set up. */
+    private fun launchFresh() {
+        hilt.inject()
+        composeRule.setContent {
+            val app by hiltViewModel<AppViewModel>().state.collectAsStateWithLifecycle()
+            val fresh = app?.fresh
+            SideEffect { seenFresh += fresh }
+            CupcakeTheme(reduceMotion = true) { app?.let { CupcakeApp(onboarding = it.fresh) } }
+        }
+        await("Hello, I'm Cupcake.")
+    }
+
+    @Test
+    fun `first run leads through the steps to Today, and deleting everything brings it back`() {
+        launchFresh()
+        composeRule.onNodeWithText("Next").performClick()
+        await("Connect a model")
+        await("OpenRouter")
+        composeRule.onNodeWithText("OpenRouter").performScrollTo().performClick()
+        await("Base URL")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        await("Connect a model")
+        composeRule.onNodeWithText("Not now").performClick()
+        await("About you")
+        composeRule.onNodeWithText("Start").performClick()
+        await("What's on your mind?")
+        composeRule.waitUntil(10_000) { runBlocking { settings.settings.first().onboardingDone } }
+
+        // Deleting takes several screens, so the app has long noticed that it is set up.
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            seenFresh.last() == false
+        }
+        runBlocking { backups.deleteEverything() }
+        await("Hello, I'm Cupcake.")
+        composeRule.onNodeWithText("Skip setup").performClick()
+        await("What's on your mind?")
+    }
+
+    @Test
+    fun `a share waits in the composer and is not sent`() {
+        hilt.inject()
+        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.Share("A page\nhttps://a.example", emptyList()))
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+        await("A page\nhttps://a.example")
+        assertThat(request).isNull()
+        assertThat(gateway.streamed).isEmpty()
+        // A picture without text adds nothing to what is there.
+        val broken = Uri.parse("content://nowhere/1")
+        shadowOf(composeRule.activity.contentResolver).registerInputStream(broken, "no image".byteInputStream())
+        request = LaunchRequest.Share("", listOf(broken.toString()))
+        composeRule.waitUntil(10_000) { request == null }
+        composeRule.onNodeWithText("A page\nhttps://a.example").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Memory").performClick()
+        request = LaunchRequest.SwitchModel
+        composeRule.waitForIdle()
+        await("No models to switch to")
     }
 
     @Test

@@ -1,5 +1,8 @@
 package io.github.mirageyep.personalagent.domain.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class Persona(
     val id: String,
     val name: String,

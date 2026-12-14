@@ -5,6 +5,23 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Phase 8 first run, settings, backups and polish:
+  - First-run steps: welcome and privacy, connect a model, about you. Each can be skipped, and a backup can be restored
+    right there.
+  - "Your data": export everything to one file (optionally with images), import a backup, and delete everything. API
+    keys are never exported. An import shows what is in the file first, adds what is missing and deletes nothing.
+  - Settings for theme, wallpaper colors, chat text size, Enter to send, thinking, usage and default effort.
+  - "Hide screen contents" blocks screenshots and hides the app in the recents list.
+  - Privacy statement and open-source licenses.
+  - Launcher shortcuts "New thread" and "Switch model".
+  - Text and images shared from other apps wait in the composer on Today. Nothing is sent by itself.
+  - Keyboard shortcuts: Ctrl+N, Ctrl+K, and Esc to stop a reply.
+  - The first model added becomes the default, so a local or custom provider can be used right away.
+  - Screen readers now name the message field and the model switches.
+  - `./gradlew assembleRelease -PlocalRelease` builds an installable minified app; `scripts/update-licenses.py` lists
+    the licenses of what it ships.
+- Tests: backup format with a stored version 1 file, merging, damaged and oversized files, real database round trip,
+  first-run steps, share and shortcut intents, a label check on every screenshot, and 17 new goldens.
 - Phase 7 memory and personas:
   - Cupcake learns lasting facts from chats. About 90 seconds after a chat goes quiet, the helper model looks for things
     worth remembering. Passwords, keys, card numbers and IBANs are removed before anything is sent or stored.

@@ -2,11 +2,13 @@ package io.github.mirageyep.personalagent.domain.model
 
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import kotlinx.serialization.Serializable
 
 enum class MessageRole { USER, ASSISTANT, TOOL }
 
 enum class MessageStatus { PENDING, STREAMING, COMPLETE, CANCELLED, ERROR, INTERRUPTED }
 
+@Serializable
 data class Message(
     val id: String,
     val conversationId: String,
@@ -36,6 +38,7 @@ data class Message(
 
 enum class PartType { TEXT, THINKING, IMAGE, TOOL_CALL, TOOL_RESULT }
 
+@Serializable
 data class MessagePart(
     val id: String,
     val messageId: String,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -57,9 +59,12 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberFullSheetState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.KeyShortcut
+import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
@@ -105,6 +110,8 @@ fun TodayRoute(
     onOpenChat: (String) -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
+    request: LaunchRequest? = null,
+    onRequestConsumed: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel()
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -117,6 +124,28 @@ fun TodayRoute(
     LaunchedEffect(viewModel) { viewModel.startedFlow.collect { currentOpenChat(it) } }
     var switching by rememberSaveable { mutableStateOf(false) }
     var choosingPersona by rememberSaveable { mutableStateOf(false) }
+    val text = rememberTextFieldState()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(request) {
+        when (request) {
+            null, is LaunchRequest.ImportProviders -> return@LaunchedEffect
+
+            LaunchRequest.NewThread -> focus.requestFocus()
+
+            LaunchRequest.SwitchModel -> switching = true
+
+            is LaunchRequest.Share -> {
+                if (request.images.isNotEmpty()) viewModel.addImages(request.images)
+                // What was already typed stays.
+                if (request.text.isNotEmpty()) {
+                    text.edit { append(if (length == 0) request.text else "\n" + request.text) }
+                }
+                focus.requestFocus()
+            }
+        }
+        onRequestConsumed()
+    }
+    OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
     val base =
         remember(locale) {
             val now = LocalDateTime.now()
@@ -149,7 +178,9 @@ fun TodayRoute(
         onOpenChat = onOpenChat,
         onPersonaClick = { choosingPersona = true },
         onIncognito = viewModel::setIncognito,
-        onOpenMemory = onOpenMemory
+        onOpenMemory = onOpenMemory,
+        draft = text,
+        focusRequester = focus
     )
     if (choosingPersona) {
         ModalBottomSheet(onDismissRequest = { choosingPersona = false }, sheetState = rememberFullSheetState()) {
@@ -194,13 +225,14 @@ fun TodayScreen(
     onOpenChat: (String) -> Unit = {},
     onPersonaClick: () -> Unit = {},
     onIncognito: (Boolean) -> Unit = {},
-    onOpenMemory: () -> Unit = {}
+    onOpenMemory: () -> Unit = {},
+    draft: TextFieldState = rememberTextFieldState(),
+    focusRequester: FocusRequester? = null
 ) {
     val focus = LocalFocusManager.current
     val pictures = state.draftImages
     // Tapping the image button with a model that cannot see images explains why nothing opens.
     var explainVision by remember(state.modelName) { mutableStateOf(false) }
-    val draft = rememberTextFieldState()
     Surface(modifier = modifier.fillMaxSize()) {
         Box(contentAlignment = Alignment.TopCenter) {
             Column(
@@ -263,6 +295,7 @@ fun TodayScreen(
                         AttachmentStrip(pictures, onRemoveImage, warning = noVision.takeIf { blocked })
                     },
                     enterToSend = state.enterToSend,
+                    focusRequester = focusRequester,
                     modifier = Modifier.fillMaxWidth()
                 )
                 FlowRow(

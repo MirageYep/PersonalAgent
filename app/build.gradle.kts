@@ -32,6 +32,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Trying out the minified build locally: ./gradlew assembleRelease -PlocalRelease
+            // Without it the APK stays unsigned. Never publish one signed with the debug key.
+            if (providers.gradleProperty("localRelease").isPresent) signingConfig = signingConfigs.getByName("debug")
         }
     }
 

@@ -227,5 +227,32 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   update, forget, review, source link, pin, delete with Undo, adding, profile, incognito, personas, helper model list
   and "Forget everything". No crashes. The emulator froze once while memory on the computer was low; after a restart the
   same steps worked. What a real model extracts is still unverified.
-- **Known noise:** a full test run prints one empty "Exception in thread" line. Phase 6 prints it too, no test fails,
-  and the cause is not found.
+- **Known noise:** a full test run prints one empty "Exception in thread" line. It comes from Robolectric's image decoder
+  in the `ImageProcessorTest` case with a deliberately unreadable picture, and is harmless.
+
+## DEC-011: Phase 8 backup, first-run and settings choices (2026-12-14)
+
+- **Backup format:** `personalagent.backup` version 1, as JSON. With images it is a ZIP holding the same JSON as
+  `backup.json` plus `images/<name>`. The domain classes are serialized as they are; a stored version 1 file in the
+  tests fails when a change would make old files unreadable.
+- **In the file:** providers, models, personas, threads (incognito ones too), messages, memories, profile, settings.
+  **Not in it:** API keys, secret header values, connection test results, usage statistics and the memory change log.
+- **Not encrypted.** The export row says so. A password option is a candidate for later.
+- **Importing merges.** Items whose id exists on the device are kept, whole threads included, so importing the same file
+  twice changes nothing. Settings and profile are replaced only with the switch, which is on by default only when the
+  app is empty. Built-in personas are replaced only if they were not edited here.
+- **A file can be damaged or manipulated,** so unknown references are cleared, image names are reduced to safe names,
+  memories pass the secret filter, sizes are limited, and the hosts chats would go to are shown before importing.
+  The database part is all or nothing.
+- **"Delete everything"** needs a typed word, stops running replies and memory work, and returns to the first-run steps.
+- **First-run steps** show only when nothing is set up. Skipping counts as done.
+- **Theme** also goes to `UiModeManager.setApplicationNightMode`, so the splash screen and system bars match.
+- **Shortcuts:** `targetPackage` must be literal, so debug builds have their own `shortcuts.xml`; a test compares them.
+- **Shared images** are taken only from `content://` addresses. A shared file path could name the app's own files.
+- **Not done from PLAN §2.8:** "density" (the font size setting and Android's display size cover it) and "clear
+  attachments cache" (unused files are already removed at every start). The default persona is set under Personas.
+- **`v0.1.0` is not tagged yet.** The tag belongs on `main`, and the phase branches are not merged.
+- **Emulator check** (`api36`, minified release build, fake server): a fresh install reached the first streamed reply in
+  83 seconds, driven by a script. Also: sharing from Photos, launcher shortcut intents, export with an image, delete
+  everything, restore, keyboard shortcuts, hidden screen, dark theme, text size, licenses, and learning in the
+  background. No crashes. Real providers, a real phone and TalkBack itself are still unverified.

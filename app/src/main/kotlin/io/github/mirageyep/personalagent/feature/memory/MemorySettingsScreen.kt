@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -18,7 +16,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +34,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
+import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
@@ -134,7 +132,11 @@ fun MemorySettingsScreen(
         }
     }
     if (forgetting) {
-        ForgetDialog(
+        TypedConfirmDialog(
+            title = stringResource(R.string.memory_forget_title),
+            text = stringResource(R.string.memory_forget_body),
+            word = stringResource(R.string.memory_forget_word),
+            confirmLabel = stringResource(R.string.memory_forget),
             onConfirm = {
                 forgetting = false
                 actions.onForget()
@@ -167,36 +169,6 @@ private fun BudgetRow(tokens: Int, onChange: (Int) -> Unit) {
 }
 
 private const val BUDGET_STEP = 100f
-
-/** Deleting everything needs a typed word, so it cannot happen with two quick taps. */
-@Composable
-private fun ForgetDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val word = stringResource(R.string.memory_forget_word)
-    var typed by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.memory_forget_title), style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                Text(stringResource(R.string.memory_forget_body), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.memory_forget_type, word)) }
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = typed.trim().equals(word, ignoreCase = true),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) { Text(stringResource(R.string.memory_forget)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
-    )
-}
 
 @Composable
 fun ProfileRoute(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {

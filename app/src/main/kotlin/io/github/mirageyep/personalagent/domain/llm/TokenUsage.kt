@@ -1,10 +1,13 @@
 package io.github.mirageyep.personalagent.domain.llm
 
+import kotlinx.serialization.Serializable
+
 /**
  * Token counts reported by a provider for one response, normalized across APIs:
  * [inputTokens] is the **total** prompt size including cached tokens (Anthropic's `input_tokens` excludes cache
  * reads/writes, so its adapter adds them back); [reasoningTokens] are already included in [outputTokens].
  */
+@Serializable
 data class TokenUsage(
     val inputTokens: Int? = null,
     val outputTokens: Int? = null,

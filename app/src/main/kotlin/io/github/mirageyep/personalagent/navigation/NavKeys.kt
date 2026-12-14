@@ -18,6 +18,26 @@ data object MemoryKey : NavKey
 @Serializable
 data object SettingsKey : NavKey
 
+/** The first-run steps. */
+@Serializable
+data object OnboardingKey : NavKey
+
+@Serializable
+data object AppearanceKey : NavKey
+
+@Serializable
+data object ChatSettingsKey : NavKey
+
+/** Export, import, delete everything. */
+@Serializable
+data object DataKey : NavKey
+
+@Serializable
+data object PrivacyKey : NavKey
+
+@Serializable
+data object LicensesKey : NavKey
+
 /** One conversation, optionally opened at a message (search results). */
 @Serializable
 data class ChatKey(val conversationId: String, val messageId: String? = null) : NavKey

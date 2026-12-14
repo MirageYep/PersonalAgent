@@ -53,6 +53,7 @@ import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherGroup
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
+import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -96,6 +97,7 @@ class ProvidersScreenshotTest {
                 }
             }
         }
+        composeRule.assertEverythingIsLabelled(name)
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
     }
 

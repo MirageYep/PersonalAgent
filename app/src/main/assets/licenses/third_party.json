@@ -1,0 +1,414 @@
+[
+ {
+  "name": "Accompanist",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.accompanist:accompanist-drawablepainter"
+  ]
+ },
+ {
+  "name": "AndroidX and Jetpack Compose",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "androidx.activity:activity",
+   "androidx.activity:activity-compose",
+   "androidx.activity:activity-ktx",
+   "androidx.annotation:annotation",
+   "androidx.annotation:annotation-experimental",
+   "androidx.annotation:annotation-jvm",
+   "androidx.appcompat:appcompat-resources",
+   "androidx.arch.core:core-common",
+   "androidx.arch.core:core-runtime",
+   "androidx.autofill:autofill",
+   "androidx.collection:collection",
+   "androidx.collection:collection-jvm",
+   "androidx.collection:collection-ktx",
+   "androidx.compose.animation:animation",
+   "androidx.compose.animation:animation-android",
+   "androidx.compose.animation:animation-core",
+   "androidx.compose.animation:animation-core-android",
+   "androidx.compose.foundation:foundation",
+   "androidx.compose.foundation:foundation-android",
+   "androidx.compose.foundation:foundation-layout",
+   "androidx.compose.foundation:foundation-layout-android",
+   "androidx.compose.material3.adaptive:adaptive",
+   "androidx.compose.material3.adaptive:adaptive-android",
+   "androidx.compose.material3:material3",
+   "androidx.compose.material3:material3-adaptive-navigation-suite",
+   "androidx.compose.material3:material3-adaptive-navigation-suite-android",
+   "androidx.compose.material3:material3-android",
+   "androidx.compose.material3:material3-ripple",
+   "androidx.compose.material3:material3-ripple-android",
+   "androidx.compose.material:material-ripple",
+   "androidx.compose.material:material-ripple-android",
+   "androidx.compose.runtime:runtime",
+   "androidx.compose.runtime:runtime-android",
+   "androidx.compose.runtime:runtime-annotation",
+   "androidx.compose.runtime:runtime-annotation-android",
+   "androidx.compose.runtime:runtime-retain",
+   "androidx.compose.runtime:runtime-retain-android",
+   "androidx.compose.runtime:runtime-saveable",
+   "androidx.compose.runtime:runtime-saveable-android",
+   "androidx.compose.ui:ui",
+   "androidx.compose.ui:ui-android",
+   "androidx.compose.ui:ui-geometry",
+   "androidx.compose.ui:ui-geometry-android",
+   "androidx.compose.ui:ui-graphics",
+   "androidx.compose.ui:ui-graphics-android",
+   "androidx.compose.ui:ui-text",
+   "androidx.compose.ui:ui-text-android",
+   "androidx.compose.ui:ui-tooling-preview",
+   "androidx.compose.ui:ui-tooling-preview-android",
+   "androidx.compose.ui:ui-unit",
+   "androidx.compose.ui:ui-unit-android",
+   "androidx.compose.ui:ui-util",
+   "androidx.compose.ui:ui-util-android",
+   "androidx.compose:compose-bom",
+   "androidx.concurrent:concurrent-futures",
+   "androidx.concurrent:concurrent-futures-ktx",
+   "androidx.core:core",
+   "androidx.core:core-ktx",
+   "androidx.core:core-splashscreen",
+   "androidx.core:core-viewtree",
+   "androidx.customview:customview",
+   "androidx.customview:customview-poolingcontainer",
+   "androidx.datastore:datastore",
+   "androidx.datastore:datastore-android",
+   "androidx.datastore:datastore-core",
+   "androidx.datastore:datastore-core-android",
+   "androidx.datastore:datastore-core-okio",
+   "androidx.datastore:datastore-core-okio-jvm",
+   "androidx.datastore:datastore-preferences",
+   "androidx.datastore:datastore-preferences-android",
+   "androidx.datastore:datastore-preferences-core",
+   "androidx.datastore:datastore-preferences-core-android",
+   "androidx.datastore:datastore-preferences-proto",
+   "androidx.emoji2:emoji2",
+   "androidx.exifinterface:exifinterface",
+   "androidx.fragment:fragment",
+   "androidx.graphics:graphics-path",
+   "androidx.graphics:graphics-shapes",
+   "androidx.graphics:graphics-shapes-android",
+   "androidx.hilt:hilt-common",
+   "androidx.hilt:hilt-lifecycle-viewmodel",
+   "androidx.hilt:hilt-lifecycle-viewmodel-compose",
+   "androidx.hilt:hilt-work",
+   "androidx.interpolator:interpolator",
+   "androidx.lifecycle:lifecycle-common",
+   "androidx.lifecycle:lifecycle-common-java8",
+   "androidx.lifecycle:lifecycle-common-jvm",
+   "androidx.lifecycle:lifecycle-livedata",
+   "androidx.lifecycle:lifecycle-livedata-core",
+   "androidx.lifecycle:lifecycle-livedata-core-ktx",
+   "androidx.lifecycle:lifecycle-process",
+   "androidx.lifecycle:lifecycle-runtime",
+   "androidx.lifecycle:lifecycle-runtime-android",
+   "androidx.lifecycle:lifecycle-runtime-compose",
+   "androidx.lifecycle:lifecycle-runtime-compose-android",
+   "androidx.lifecycle:lifecycle-runtime-ktx",
+   "androidx.lifecycle:lifecycle-runtime-ktx-android",
+   "androidx.lifecycle:lifecycle-service",
+   "androidx.lifecycle:lifecycle-viewmodel",
+   "androidx.lifecycle:lifecycle-viewmodel-android",
+   "androidx.lifecycle:lifecycle-viewmodel-compose",
+   "androidx.lifecycle:lifecycle-viewmodel-compose-android",
+   "androidx.lifecycle:lifecycle-viewmodel-ktx",
+   "androidx.lifecycle:lifecycle-viewmodel-navigation3",
+   "androidx.lifecycle:lifecycle-viewmodel-navigation3-android",
+   "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+   "androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
+   "androidx.loader:loader",
+   "androidx.navigation3:navigation3-runtime",
+   "androidx.navigation3:navigation3-runtime-android",
+   "androidx.navigation3:navigation3-ui",
+   "androidx.navigation3:navigation3-ui-android",
+   "androidx.navigationevent:navigationevent",
+   "androidx.navigationevent:navigationevent-android",
+   "androidx.navigationevent:navigationevent-compose",
+   "androidx.navigationevent:navigationevent-compose-android",
+   "androidx.profileinstaller:profileinstaller",
+   "androidx.room:room-common",
+   "androidx.room:room-common-jvm",
+   "androidx.room:room-ktx",
+   "androidx.room:room-runtime",
+   "androidx.room:room-runtime-android",
+   "androidx.savedstate:savedstate",
+   "androidx.savedstate:savedstate-android",
+   "androidx.savedstate:savedstate-compose",
+   "androidx.savedstate:savedstate-compose-android",
+   "androidx.savedstate:savedstate-ktx",
+   "androidx.sqlite:sqlite",
+   "androidx.sqlite:sqlite-android",
+   "androidx.sqlite:sqlite-framework",
+   "androidx.sqlite:sqlite-framework-android",
+   "androidx.startup:startup-runtime",
+   "androidx.tracing:tracing",
+   "androidx.tracing:tracing-android",
+   "androidx.tracing:tracing-ktx",
+   "androidx.vectordrawable:vectordrawable",
+   "androidx.vectordrawable:vectordrawable-animated",
+   "androidx.versionedparcelable:versionedparcelable",
+   "androidx.viewpager:viewpager",
+   "androidx.window:window",
+   "androidx.window:window-core",
+   "androidx.window:window-core-android",
+   "androidx.work:work-runtime",
+   "androidx.work:work-runtime-ktx"
+  ]
+ },
+ {
+  "name": "Coil",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "io.coil-kt.coil3:coil",
+   "io.coil-kt.coil3:coil-android",
+   "io.coil-kt.coil3:coil-compose",
+   "io.coil-kt.coil3:coil-compose-android",
+   "io.coil-kt.coil3:coil-compose-core",
+   "io.coil-kt.coil3:coil-compose-core-android",
+   "io.coil-kt.coil3:coil-core",
+   "io.coil-kt.coil3:coil-core-android"
+  ]
+ },
+ {
+  "name": "Compose Multiplatform",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "org.jetbrains.androidx.lifecycle:lifecycle-common",
+   "org.jetbrains.androidx.lifecycle:lifecycle-runtime",
+   "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose",
+   "org.jetbrains.androidx.savedstate:savedstate",
+   "org.jetbrains.androidx.savedstate:savedstate-compose",
+   "org.jetbrains.compose.animation:animation",
+   "org.jetbrains.compose.animation:animation-android",
+   "org.jetbrains.compose.animation:animation-core",
+   "org.jetbrains.compose.animation:animation-core-android",
+   "org.jetbrains.compose.foundation:foundation",
+   "org.jetbrains.compose.foundation:foundation-android",
+   "org.jetbrains.compose.foundation:foundation-layout",
+   "org.jetbrains.compose.foundation:foundation-layout-android",
+   "org.jetbrains.compose.runtime:runtime",
+   "org.jetbrains.compose.runtime:runtime-android",
+   "org.jetbrains.compose.runtime:runtime-saveable",
+   "org.jetbrains.compose.runtime:runtime-saveable-android",
+   "org.jetbrains.compose.ui:ui",
+   "org.jetbrains.compose.ui:ui-android",
+   "org.jetbrains.compose.ui:ui-geometry",
+   "org.jetbrains.compose.ui:ui-geometry-android",
+   "org.jetbrains.compose.ui:ui-graphics",
+   "org.jetbrains.compose.ui:ui-graphics-android",
+   "org.jetbrains.compose.ui:ui-text",
+   "org.jetbrains.compose.ui:ui-text-android",
+   "org.jetbrains.compose.ui:ui-unit",
+   "org.jetbrains.compose.ui:ui-unit-android",
+   "org.jetbrains.compose.ui:ui-util",
+   "org.jetbrains.compose.ui:ui-util-android"
+  ]
+ },
+ {
+  "name": "Dagger and Hilt",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.dagger:dagger",
+   "com.google.dagger:dagger-lint-aar",
+   "com.google.dagger:hilt-android",
+   "com.google.dagger:hilt-core"
+  ]
+ },
+ {
+  "name": "Gson",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.code.gson:gson"
+  ]
+ },
+ {
+  "name": "Guava and Java annotations",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.code.findbugs:jsr305",
+   "com.google.errorprone:error_prone_annotations",
+   "com.google.guava:listenablefuture"
+  ]
+ },
+ {
+  "name": "Highlights",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "dev.snipme:highlights",
+   "dev.snipme:highlights-jvm"
+  ]
+ },
+ {
+  "name": "Inter",
+  "license": "OFL-1.1",
+  "file": "OFL-inter.txt",
+  "components": [
+   "font"
+  ]
+ },
+ {
+  "name": "Jakarta and javax Inject",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "jakarta.inject:jakarta.inject-api",
+   "javax.inject:javax.inject"
+  ]
+ },
+ {
+  "name": "JetBrains Mono",
+  "license": "OFL-1.1",
+  "file": "OFL-jetbrainsmono.txt",
+  "components": [
+   "font"
+  ]
+ },
+ {
+  "name": "JSpecify",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "org.jspecify:jspecify"
+  ]
+ },
+ {
+  "name": "Kotlin",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "org.jetbrains.kotlin:kotlin-stdlib",
+   "org.jetbrains:annotations",
+   "org.jetbrains:markdown",
+   "org.jetbrains:markdown-jvm"
+  ]
+ },
+ {
+  "name": "Kotlin libraries (kotlinx)",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "org.jetbrains.kotlinx:atomicfu",
+   "org.jetbrains.kotlinx:atomicfu-jvm",
+   "org.jetbrains.kotlinx:kotlinx-collections-immutable",
+   "org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm",
+   "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+   "org.jetbrains.kotlinx:kotlinx-coroutines-bom",
+   "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+   "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+   "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j",
+   "org.jetbrains.kotlinx:kotlinx-io-bytestring",
+   "org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm",
+   "org.jetbrains.kotlinx:kotlinx-io-core",
+   "org.jetbrains.kotlinx:kotlinx-io-core-jvm",
+   "org.jetbrains.kotlinx:kotlinx-serialization-bom",
+   "org.jetbrains.kotlinx:kotlinx-serialization-core",
+   "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+   "org.jetbrains.kotlinx:kotlinx-serialization-json",
+   "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm"
+  ]
+ },
+ {
+  "name": "Ktor",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "io.ktor:ktor-client-core",
+   "io.ktor:ktor-client-core-jvm",
+   "io.ktor:ktor-client-okhttp",
+   "io.ktor:ktor-client-okhttp-jvm",
+   "io.ktor:ktor-events",
+   "io.ktor:ktor-events-jvm",
+   "io.ktor:ktor-http",
+   "io.ktor:ktor-http-cio",
+   "io.ktor:ktor-http-cio-jvm",
+   "io.ktor:ktor-http-jvm",
+   "io.ktor:ktor-io",
+   "io.ktor:ktor-io-jvm",
+   "io.ktor:ktor-network",
+   "io.ktor:ktor-network-jvm",
+   "io.ktor:ktor-serialization",
+   "io.ktor:ktor-serialization-jvm",
+   "io.ktor:ktor-sse",
+   "io.ktor:ktor-sse-jvm",
+   "io.ktor:ktor-utils",
+   "io.ktor:ktor-utils-jvm",
+   "io.ktor:ktor-websocket-serialization",
+   "io.ktor:ktor-websocket-serialization-jvm",
+   "io.ktor:ktor-websockets",
+   "io.ktor:ktor-websockets-jvm"
+  ]
+ },
+ {
+  "name": "Material Symbols",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "icons"
+  ]
+ },
+ {
+  "name": "Multiplatform Markdown Renderer",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.mikepenz:multiplatform-markdown-renderer",
+   "com.mikepenz:multiplatform-markdown-renderer-android",
+   "com.mikepenz:multiplatform-markdown-renderer-code",
+   "com.mikepenz:multiplatform-markdown-renderer-code-android",
+   "com.mikepenz:multiplatform-markdown-renderer-m3",
+   "com.mikepenz:multiplatform-markdown-renderer-m3-android"
+  ]
+ },
+ {
+  "name": "Newsreader",
+  "license": "OFL-1.1",
+  "file": "OFL-newsreader.txt",
+  "components": [
+   "font"
+  ]
+ },
+ {
+  "name": "OkHttp and Okio",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.squareup.okhttp3:okhttp",
+   "com.squareup.okhttp3:okhttp-android",
+   "com.squareup.okio:okio",
+   "com.squareup.okio:okio-jvm"
+  ]
+ },
+ {
+  "name": "Protocol Buffers",
+  "license": "BSD-3-Clause",
+  "file": "BSD-3-Clause-protobuf.txt",
+  "components": [
+   "inside DataStore and Tink"
+  ]
+ },
+ {
+  "name": "SLF4J",
+  "license": "MIT",
+  "file": "MIT-slf4j.txt",
+  "components": [
+   "org.slf4j:slf4j-api"
+  ]
+ },
+ {
+  "name": "Tink",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.crypto.tink:tink-android"
+  ]
+ }
+]

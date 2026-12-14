@@ -11,12 +11,19 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
+import io.github.mirageyep.personalagent.feature.backup.DataScreen
+import io.github.mirageyep.personalagent.feature.backup.RestoreContent
+import io.github.mirageyep.personalagent.feature.backup.RestorePreview
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
@@ -28,19 +35,30 @@ import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
 import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingActions
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingScreen
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingStep
+import io.github.mirageyep.personalagent.feature.onboarding.OnboardingUiState
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorScreen
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorState
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
 import io.github.mirageyep.personalagent.feature.personas.PersonasActions
 import io.github.mirageyep.personalagent.feature.personas.PersonasData
 import io.github.mirageyep.personalagent.feature.personas.PersonasScreen
+import io.github.mirageyep.personalagent.feature.settings.AppearanceScreen
+import io.github.mirageyep.personalagent.feature.settings.ChatSettingsScreen
+import io.github.mirageyep.personalagent.feature.settings.LicensesScreen
+import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
+import io.github.mirageyep.personalagent.feature.settings.ThirdParty
 import io.github.mirageyep.personalagent.feature.threads.HitUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
+import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
+import java.time.Instant
 import java.time.ZoneId
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +95,7 @@ class ScreenshotTest {
                 }
             }
         }
+        composeRule.assertEverythingIsLabelled(name)
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
     }
 
@@ -243,6 +262,122 @@ class ScreenshotTest {
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun settings_zh() = snap("settings_zh") {
         SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    fun settings_fontScale2() = snap("settings_font2x", fontScale = 2f) {
+        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    fun memory_fontScale2() = snap("memory_font2x", fontScale = 2f) { MemoryScreen(memories, MemoryActions()) }
+
+    @Test
+    fun threads_fontScale2() = snap("threads_font2x", fontScale = 2f) { ThreadsScreen(threadList, ThreadsActions()) }
+
+    @Test
+    fun appearance() = snap("appearance") { AppearanceScreen(AppSettings(textScale = 1.15f), {}, {}) }
+
+    @Test
+    fun chat_settings() = snap("chat_settings") { ChatSettingsScreen(AppSettings(), {}, {}) }
+
+    @Test
+    fun data_light() = snap("data_light") { DataScreen(false, true, {}, {}, {}, {}, {}) }
+
+    private val backup =
+        RestorePreview(
+            exportedAt = Instant.parse("2026-12-13T18:30:00Z"),
+            threads = 12,
+            memories = 1,
+            personas = 2,
+            images = 0,
+            providers = listOf("Anthropic" to "api.anthropic.com", "Ollama" to "192.168.1.20:11434"),
+            replaceSettings = true
+        )
+
+    @Test
+    fun restore_light() = snap("restore_light") {
+        Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun restore_zh() = snap("restore_zh") { Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) } }
+
+    @Test
+    fun restore_fontScale2() = snap("restore_font2x", fontScale = 2f) {
+        Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) }
+    }
+
+    @Test
+    fun privacy() = snap("privacy") { PrivacyScreen(onBack = {}) }
+
+    @Test
+    fun licenses() = snap("licenses") {
+        LicensesScreen(
+            listOf(
+                ThirdParty("AndroidX and Jetpack Compose", "Apache-2.0", "Apache-2.0.txt", emptyList()),
+                ThirdParty("Inter", "OFL-1.1", "OFL-inter.txt", emptyList())
+            ),
+            text = null,
+            onOpen = {},
+            onBack = {}
+        )
+    }
+
+    private fun preset(name: String, url: String, local: Boolean = false) = ProviderPreset(
+        id = name,
+        name = name,
+        category = "",
+        apiFormat = ApiFormat.OPENAI_CHAT,
+        baseUrl = url,
+        auth = PresetAuth(AuthScheme.BEARER),
+        isLocal = local
+    )
+
+    private val connect =
+        OnboardingUiState(
+            step = OnboardingStep.CONNECT,
+            presets =
+                listOf(
+                    preset("Anthropic", "https://api.anthropic.com"),
+                    preset("OpenAI", "https://api.openai.com/v1"),
+                    preset("Ollama (LAN)", "http://192.168.1.10:11434/v1", local = true)
+                )
+        )
+
+    @Test
+    fun onboarding_welcome() = snap("onboarding_welcome") { OnboardingScreen(OnboardingUiState(), OnboardingActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun onboarding_welcome_zh() = snap("onboarding_welcome_zh") {
+        OnboardingScreen(OnboardingUiState(), OnboardingActions())
+    }
+
+    @Test
+    fun onboarding_welcome_fontScale2() = snap("onboarding_welcome_font2x", fontScale = 2f) {
+        OnboardingScreen(OnboardingUiState(), OnboardingActions())
+    }
+
+    @Test
+    fun onboarding_connect() = snap("onboarding_connect") { OnboardingScreen(connect, OnboardingActions()) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun onboarding_connected_dark() = snap("onboarding_connected_dark", darkTheme = true) {
+        OnboardingScreen(
+            connect.copy(connected = listOf("Anthropic"), defaultModel = "Claude Sonnet 5.5"),
+            OnboardingActions()
+        )
+    }
+
+    @Test
+    fun onboarding_about() = snap("onboarding_about") {
+        OnboardingScreen(
+            OnboardingUiState(step = OnboardingStep.ABOUT, profile = UserProfile(preferredName = "Alex")),
+            OnboardingActions()
+        )
     }
 
     @Test
