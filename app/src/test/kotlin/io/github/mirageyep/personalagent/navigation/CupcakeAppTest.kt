@@ -1,0 +1,68 @@
+package io.github.mirageyep.personalagent.navigation
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+class CupcakeAppTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun launch() = composeRule.setContent {
+        CupcakeTheme(reduceMotion = true) { CupcakeApp() }
+    }
+
+    @Test
+    fun `opens on Today with the composer and model chip`() {
+        launch()
+        composeRule.onNodeWithText("Today").assertIsSelected()
+        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
+    }
+
+    @Test
+    fun `tabs switch screens`() {
+        launch()
+        composeRule.onNodeWithText("Threads").performClick()
+        composeRule.onNodeWithText("No conversations yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Memory").performClick()
+        composeRule.onNodeWithText("Nothing remembered yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Today").performClick()
+        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings opens from Today and back returns`() {
+        launch()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithText("Language").assertIsDisplayed()
+        composeRule.onNodeWithText("Component gallery").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `chinese labels`() {
+        launch()
+        composeRule.onNodeWithText("今天").assertIsSelected()
+        composeRule.onNodeWithText("在想些什么？").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [37])
+    fun `runs on sdk 37`() {
+        launch()
+        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+    }
+}

@@ -1,0 +1,114 @@
+package io.github.mirageyep.personalagent.screenshots
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
+import io.github.mirageyep.personalagent.feature.home.Greeting
+import io.github.mirageyep.personalagent.feature.home.TodayScreen
+import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
+import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
+import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
+import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Roborazzi goldens in app/src/test/screenshots/. Record with `./gradlew recordRoborazziDebug`,
+ * check with `./gradlew verifyRoborazziDebug`. Look at the PNGs after recording.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = PHONE)
+class ScreenshotTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun snap(
+        name: String,
+        darkTheme: Boolean = false,
+        fontScale: Float? = null,
+        content: @Composable () -> Unit
+    ) {
+        composeRule.setContent {
+            CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
+                if (fontScale == null) {
+                    content()
+                } else {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                        content = content
+                    )
+                }
+            }
+        }
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
+    }
+
+    private val today = TodayUiState(dateText = "Sat, Dec 13", greeting = Greeting.Evening)
+    private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
+
+    @Test
+    fun today_light() = snap("today_light") { TodayScreen(today, onOpenSettings = {}) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun today_dark() = snap("today_dark", darkTheme = true) { TodayScreen(today, onOpenSettings = {}) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_zh() = snap("today_zh") { TodayScreen(today.copy(dateText = "12月13日 周六"), onOpenSettings = {}) }
+
+    @Test
+    fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { TodayScreen(today, onOpenSettings = {}) }
+
+    @Test
+    fun threads_light() = snap("threads_light") { ThreadsScreen() }
+
+    @Test
+    fun memory_light() = snap("memory_light") { MemoryScreen() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun memory_dark() = snap("memory_dark", darkTheme = true) { MemoryScreen() }
+
+    @Test
+    fun settings_light() = snap("settings_light") {
+        SettingsScreen(settings, onBack = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun settings_zh() = snap("settings_zh") {
+        SettingsScreen(settings, onBack = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xhdpi")
+    fun gallery_light() = snap("gallery_light") { GalleryScreen(onBack = {}) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-night-xhdpi")
+    fun gallery_dark() = snap("gallery_dark", darkTheme = true) { GalleryScreen(onBack = {}) }
+}
+
+/** Tolerate tiny anti-aliasing differences between machines (PLAN §9.1). */
+private val Options =
+    RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
+
+/** Pixel-class phone at xhdpi, to keep goldens readable but small. */
+const val PHONE = "w411dp-h891dp-xhdpi"
+
+/** Same phone in dark mode (resource qualifier order puts night before density). */
+const val PHONE_NIGHT = "w411dp-h891dp-night-xhdpi"

@@ -1,4 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="placeholder_tagline">你的私人助理，由你做主。</string>
+    <!-- Common actions -->
+    <string name="action_back">返回</string>
+    <string name="action_cancel">取消</string>
+
+    <!-- Navigation -->
+    <string name="nav_today">今天</string>
+    <string name="nav_threads">对话</string>
+    <string name="nav_memory">记忆</string>
+
+    <!-- Today -->
+    <string name="greeting_morning">早上好。</string>
+    <string name="greeting_afternoon">下午好。</string>
+    <string name="greeting_evening">晚上好。</string>
+    <string name="greeting_night">还没睡吗？</string>
+    <string name="today_prompt">在想些什么？</string>
+    <string name="today_empty_title">连接一个模型即可开始</string>
+    <string name="today_empty_body">使用你自己的 API 密钥添加模型服务商。密钥只保存在这台设备上，并且只会发送给你选择的服务商。</string>
+
+    <!-- Composer and chips -->
+    <string name="composer_hint">写点什么，或者问我…</string>
+    <string name="composer_attach">添加附件</string>
+    <string name="composer_send">发送</string>
+    <string name="model_chip_none">选择模型</string>
+    <string name="model_chip_cd">模型：%1$s</string>
+    <string name="model_chip_action">切换模型</string>
+    <string name="persona_default">伙伴</string>
+    <string name="persona_chip_cd">角色：%1$s</string>
+    <string name="persona_chip_action">更换角色</string>
+
+    <!-- Threads and memory -->
+    <string name="threads_empty_title">还没有对话</string>
+    <string name="threads_empty_body">你的对话会显示在这里，最新的排在最前面。</string>
+    <string name="memory_empty_title">还没有记住任何事</string>
+    <string name="memory_empty_body">聊天时，Cupcake 会记下值得记住的事。你可以在这里查看、编辑或删除每一条记忆。</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_general">通用</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_version">版本</string>
+    <string name="settings_section_developer">开发者</string>
+    <string name="settings_gallery">组件库</string>
+    <string name="settings_gallery_summary">预览设计系统组件</string>
 </resources>

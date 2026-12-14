@@ -30,3 +30,17 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - Lint `NewerVersionAvailable`/`GradleDependency` are ignored: versions are pinned on purpose (Kotlin 2.4.x for Dagger
   metadata, Coil 3.6.x for stdlib 2.4) and upgraded deliberately here.
 - Compose tests use `androidx.compose.ui.test.junit4.v2.createComposeRule` (the v1 rule is deprecated).
+
+## DEC-004: Phase 1 API choices (2026-12-13)
+
+- Material3 1.5 `NavigationSuiteScaffold`: the `navigationItems` + `NavigationSuiteItem` overload is used (the
+  scope-based `navigationSuiteItems` overload has no `navigationSuiteType` parameter). The bar is hidden
+  (`NavigationSuiteType.None`) on pushed screens such as Settings.
+- `currentWindowAdaptiveInfoV2()` (v1 is deprecated), `BasicTextField(state: TextFieldState)` (value/onValueChange
+  overload deprecated), and `ListItem { headline }` trailing-lambda overload (headlineContent overload deprecated).
+- Material Symbols path verified: `symbols/android/<name>/materialsymbolsrounded/<name>[_fill1]_24px.xml`. The
+  `android:tint` attribute is stripped so Compose `Icon` tints them. Only icons in use are committed.
+- Fonts verified in google/fonts: `Newsreader[opsz,wght].ttf`, `Inter[opsz,wght].ttf`, `JetBrainsMono[wght].ttf`.
+- Robolectric qualifier order: night mode comes before density (`w411dp-h891dp-night-xhdpi`).
+- Roborazzi goldens use `changeThreshold = 0.01` to tolerate cross-machine anti-aliasing.
+- Model chip uses the theme's `primaryContainer` while no model is set, so the next step stands out.

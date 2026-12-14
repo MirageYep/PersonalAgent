@@ -41,8 +41,8 @@ jobs:
       - name: Format and lint
         run: ./gradlew spotlessCheck lintDebug --stacktrace
 
-      - name: Unit and Robolectric tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+      - name: Unit, Robolectric and screenshot tests
+        run: ./gradlew testDebugUnitTest verifyRoborazziDebug --stacktrace
 
       - name: Assemble
         run: ./gradlew assembleDebug --stacktrace
@@ -54,4 +54,5 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            app/build/outputs/roborazzi/
           retention-days: 7

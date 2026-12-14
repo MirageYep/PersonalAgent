@@ -7,6 +7,8 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Full check (Definition of Done): `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug`
 - Auto-format: `./gradlew spotlessApply`
 - One test class: `./gradlew testDebugUnitTest --tests "*.ArchitectureTest"`
+- Screenshots: `./gradlew recordRoborazziDebug` (then look at `app/src/test/screenshots/*.png`),
+  `./gradlew verifyRoborazziDebug` (also runs in CI)
 - Secret scan: `./scripts/check-secrets.sh`
 - SDK descriptor workaround (if lint can't parse the SDK): `./scripts/fix-sdk-platform-xml.sh`
 - Emulator: reuse the existing `api36` AVD (disk is tight; do not create new AVDs):
@@ -19,6 +21,10 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Every user-facing string goes in both `values/strings.xml` and `values-zh-rCN/strings.xml` (parity test enforced).
   The brand name "Cupcake" is `translatable="false"`.
 - No Google Play services dependencies (sideloaded, public repo).
+- UI: use `CupcakeTheme` tokens (`MaterialTheme.colorScheme/typography/shapes`, `Spacing`, `Durations`), components in
+  `core/designsystem/component`, icons as `res/drawable/ic_<name>.xml` (Material Symbols Rounded, tint stripped).
+  Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
+- Respect `LocalReduceMotion` for any looping animation.
 - Compose tests: `androidx.compose.ui.test.junit4.v2.createComposeRule`; Robolectric default SDK 36.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.
 - Never commit real API keys; test fixtures use `sk-test-...`.

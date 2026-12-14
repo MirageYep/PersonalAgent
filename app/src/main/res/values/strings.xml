@@ -1,5 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Cupcake</string>
-    <string name="placeholder_tagline">Your personal agent, on your terms.</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Navigation -->
+    <string name="nav_today">Today</string>
+    <string name="nav_threads">Threads</string>
+    <string name="nav_memory">Memory</string>
+
+    <!-- Today -->
+    <string name="greeting_morning">Good morning.</string>
+    <string name="greeting_afternoon">Good afternoon.</string>
+    <string name="greeting_evening">Good evening.</string>
+    <string name="greeting_night">Still up?</string>
+    <string name="today_prompt">What\'s on your mind?</string>
+    <string name="today_empty_title">Connect a model to begin</string>
+    <string name="today_empty_body">Add a model provider with your own API key. Keys stay on this device and go only to the provider you choose.</string>
+
+    <!-- Composer and chips -->
+    <string name="composer_hint">Write or ask…</string>
+    <string name="composer_attach">Attach</string>
+    <string name="composer_send">Send</string>
+    <string name="model_chip_none">Choose a model</string>
+    <string name="model_chip_cd">Model: %1$s</string>
+    <string name="model_chip_action">Switch model</string>
+    <string name="persona_default">Companion</string>
+    <string name="persona_chip_cd">Persona: %1$s</string>
+    <string name="persona_chip_action">Change persona</string>
+
+    <!-- Threads and memory -->
+    <string name="threads_empty_title">No conversations yet</string>
+    <string name="threads_empty_body">Your chats will appear here, newest first.</string>
+    <string name="memory_empty_title">Nothing remembered yet</string>
+    <string name="memory_empty_body">As you chat, Cupcake notes things worth remembering. You can review, edit or delete every memory here.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">Follows system</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_gallery">Component gallery</string>
+    <string name="settings_gallery_summary">Preview design-system components</string>
 </resources>
