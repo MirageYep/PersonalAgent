@@ -69,8 +69,11 @@ object PromptBuilder {
             }
         )
         append(
-            "Format: concise, warm, plain language; Markdown only when it helps (lists, tables, code). " +
-                "Reply in the language the user writes in."
+            "Style: concise, warm, plain language. Reply in the language the user writes in.\n" +
+                "Format: the app renders Markdown, so use it to make replies easy to scan: headings for longer " +
+                "answers, numbered lists for steps, bullet lists for options, **bold** for key points, tables for " +
+                "comparisons and fenced code blocks with a language tag for code. Keep a short conversational reply " +
+                "as a sentence or two."
         )
     }
 

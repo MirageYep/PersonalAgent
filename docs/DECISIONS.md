@@ -288,3 +288,13 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - **Emulator check** (`api36`): upgrade from 0.1.0 with data, tab and back gestures in slow motion, landscape, Chinese,
   keyboard, and a photo sent to a local stand-in that applies DeepSeek's documented rules for images. DeepSeek itself is
   still unverified, because that needs a key.
+
+## DEC-013: Ask models for Markdown (2026-12-14)
+
+- **Problem:** replies came back as plain prose, although the chat renders Markdown (headings, lists, tables, code). The
+  system prompt said "plain language; Markdown only when it helps", and most models read that as "no Markdown".
+- **Change:** the prompt now says the app renders Markdown and names what to use it for (headings for longer answers,
+  lists for steps and options, bold for key points, tables for comparisons, fenced code with a language tag). The voice
+  stays concise and warm, and short conversational replies stay a sentence or two.
+- Existing threads get the new prompt on their next message. That changes the system prompt once inside those threads,
+  which costs one prompt-cache miss; it is not repeated.
