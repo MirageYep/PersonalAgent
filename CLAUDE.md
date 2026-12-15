@@ -30,8 +30,12 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
 - Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
   `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
-- Tabs live in `TabHost`, which owns the navigation bar and the Settings button. Their pages use `TabTopBar`, and their
-  goldens are recorded inside `TabHost`. Transitions are in `theme/Slides.kt`.
+- Tabs (Today, Tasks, Memory) live in `TabHost`, which owns the navigation bar (hidden while the keyboard is up) and the
+  chats drawer; Settings opens from the drawer's bottom corner. Pages use `TabTopBar`, and their goldens are recorded
+  inside `TabHost`. Transitions are in `theme/Slides.kt`.
+- Quick choices next to a control are a `BubbleMenu` (`BubbleChoice`/`BubbleSwitch`/`BubbleAction`), such as the model,
+  effort and **+** in the `Composer`; anything bigger belongs on a Settings page. Popup goldens use
+  `captureScreenRoboImage`.
 - Respect `LocalReduceMotion` for any looping animation.
 - Persistence: Room schema JSON in `app/schemas` is committed; once a version ships, every entity change needs a
   migration (`data/db/Migrations.kt`) and a test (`MigrationTest` builds old databases from those files). `LIKE`
@@ -60,6 +64,8 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   exactly one result (`ToolTranscript`). Keep the `<workspace>` block and the tool list stable within a thread.
 - Emulator: after a cold boot Wi-Fi may be on but not connected; run
   `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`.
+- Text files sent with a message are `PartType.FILE` parts (`fileName`, contents in `text`); `Message.text()` excludes
+  them. Memories are written in `UserProfile.language` (`MemoryExtractor.language`).
 - Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files
   people already have: `BackupTest` guards version 1. New settings and columns need a default value.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).

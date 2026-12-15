@@ -4,6 +4,27 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Tasks tab** (replaces Threads in the navigation bar): every chat with terminal mode on, whether it is done, needs
+  your approval, still runs or stopped, and its latest commands. Tap one to go back to it.
+- **Text files in messages:** **+** → File attaches code, notes or data (up to 5 files, 200 KB each). The model gets
+  their contents; the chat shows their names. Database version 4.
+- **Terminal mode from Home:** **+** → Terminal mode starts the next chat with coding tools on.
+- **Your language** in About you. Memories are written in it, by default in the device's language, so they are easy to
+  read and manage.
+- Settings → Default model.
+
+### Changed
+- **Home is calmer:** a greeting (with your name) in the middle, and a taller composer right above the navigation bar:
+  text on top; the model, how hard it thinks, **+** and Send below. Recent threads and "remembered today" moved to the
+  drawer and the Memory tab.
+- **Chats are in a drawer** that slides in from the left over three quarters of the screen (☰ or a swipe on Home). Long
+  press a chat to pin, rename, archive, export or delete it. Settings is in the drawer's bottom corner.
+- The button at the top right of Home starts a new chat. The navigation bar hides while the keyboard is up.
+- Choosing a model or effort is a small bubble in the composer instead of a full sheet; adding providers and models
+  stays in Settings. In a chat, the bubbles change that chat only.
+- In a chat, the model and the persona moved from below the title into the composer and its **+**.
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

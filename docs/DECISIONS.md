@@ -358,3 +358,28 @@ have; if they reject tools, the error card shows it.
 - The build signs release APKs only when that file exists (or `-PcupcakeKeystore=` names another); CI builds stay
   unsigned. Moving the key into GitHub Actions secrets (PLAN §10) is left for later.
 - Releases go to GitHub Releases with the APK and its SHA-256.
+
+## DEC-016: Home redesign, drawer, Tasks tab and text files (2026-12-15)
+
+Asked for by the user after 1.0.0; it changes the shell described in PLAN §6 (D3 "Home = Today screen" stays).
+
+- **Navigation:** the bar is Today · Tasks · Memory. Threads moved into a modal drawer on Home (¾ of the width, at most
+  360 dp), opened by ☰ or a swipe on Home; it holds search, the archive and, in its bottom corner, Settings. The
+  top-right button of Home starts a new chat. The fixed Settings button of the tab host is gone. Rows in the drawer
+  have no swipe actions: a swipe there closes the drawer, so archive and delete are in the long-press menu (and in the
+  accessibility actions). Material3 moves focus into an opening drawer; the drawer's title takes it, so search does
+  not bring up the keyboard. A closed drawer is hidden from screen readers.
+- **Tasks** is a view over threads with tools on (newest 30, not archived): state from the active branch's last reply
+  and the coordinator's live reply and tool activity; the latest four calls. No new storage.
+- **Composer:** two halves (text; model, effort, +, Send). The navigation bar hides while the keyboard is up, so the
+  composer sits on the keyboard. **+** is a bubble with Image, File, Terminal mode, and on Home also Persona and
+  Incognito; a switch closes it and the composer shows what is on as chips.
+- **Model and effort are bubbles** (`BubbleMenu`) instead of the switcher sheet, which is removed. On Home a choice
+  applies to the next chat (thread override) and also becomes the default, as the last choice usually is; in a chat it
+  applies to that chat only. Settings gets "Default model".
+- **Text files** are a new part type `FILE` with a `file_name` column (schema 4, `MIGRATION_3_4`). Only UTF-8 text,
+  at most 5 files of 200 KB; contents go before the user's text as `<file name="…">` blocks. `Message.text()` leaves
+  them out, so titles, memory extraction and search use only what the user wrote. Backups carry them as they are.
+- **Language:** `UserProfile.language` ("About you"). The memory extractor writes and updates memories in it, or in the
+  device language (its English name) when empty; chats get it as "Native language" in the profile lines.
+
