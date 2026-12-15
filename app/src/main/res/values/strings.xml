@@ -681,4 +681,65 @@
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
     </plurals>
+
+    <!-- Coding tools in chat (Phase 10a) -->
+    <string name="tool_list_dir">List folder</string>
+    <string name="tool_read_file">Read file</string>
+    <string name="tool_search_text">Search in files</string>
+    <string name="tool_edit_file">Edit file</string>
+    <string name="tool_write_file">Write file</string>
+    <string name="tool_run_shell">Run command</string>
+    <string name="tool_preparing">Preparing…</string>
+    <string name="tool_running">Running… %1$d s</string>
+    <string name="tool_waiting">Waiting for your approval</string>
+    <string name="tool_done">Done</string>
+    <string name="tool_exit">Exit %1$d</string>
+    <string name="tool_failed">Failed</string>
+    <string name="tool_timed_out">Timed out</string>
+    <string name="tool_denied">Denied</string>
+    <string name="tool_unknown">Result unknown</string>
+    <string name="tool_stopped">Stopped</string>
+    <string name="tool_not_run">Not run</string>
+    <string name="tool_skipped">Skipped</string>
+    <string name="tool_changes" translatable="false">+%1$d −%2$d</string>
+    <string name="tool_show_output">Show output of %1$s</string>
+    <string name="tool_hide_output">Hide output of %1$s</string>
+    <string name="tool_show_all">Show all</string>
+    <string name="tool_copy_output">Copy output</string>
+    <string name="tool_thoughts">Thoughts</string>
+    <string name="tool_approve_run">Run this command?</string>
+    <string name="tool_approve_edit">Change this file?</string>
+    <string name="tool_approve_create">Create this file?</string>
+    <string name="tool_approve_read">Allow this?</string>
+    <string name="tool_approve_where">in %1$s · stops after %2$d s</string>
+    <plurals name="tool_new_file">
+        <item quantity="one">New file · %d line</item>
+        <item quantity="other">New file · %d lines</item>
+    </plurals>
+    <string name="tool_diff_summary">Too large to show line by line: %1$d lines added, %2$d removed</string>
+    <string name="tool_diff_truncated">More changes are not shown</string>
+    <string name="tool_crlf">Windows line endings</string>
+    <string name="tool_risk_deletes">Deletes files</string>
+    <string name="tool_risk_installs">Installs packages</string>
+    <string name="tool_risk_network">Uses the network</string>
+    <string name="tool_risk_secret">Looks like a secret</string>
+    <string name="tool_allow">Allow</string>
+    <string name="tool_deny">Deny</string>
+    <string name="tool_dont_ask">Don\'t ask again for %1$s in this thread</string>
+    <plurals name="chat_paused_steps">
+        <item quantity="one">Paused after %d step</item>
+        <item quantity="other">Paused after %d steps</item>
+    </plurals>
+    <string name="chat_paused_setup">Paused: Termux could not run the last step</string>
+    <string name="chat_continue">Continue</string>
+    <string name="chat_regenerate_tools_title">Regenerate this reply?</string>
+    <string name="chat_regenerate_tools_body">Changes this reply made to files are not undone.</string>
+    <string name="tools_block_model">Coding tools can\'t run: this model can\'t use tools</string>
+    <string name="tools_block_off">Coding tools can\'t run: every tool is turned off</string>
+    <string name="tools_block_not_installed">Coding tools can\'t run: Termux is not installed</string>
+    <string name="tools_block_unsupported">Coding tools can\'t run: this Termux build is not supported</string>
+    <string name="tools_block_too_old">Coding tools can\'t run: Termux needs an update</string>
+    <string name="tools_block_permission">Coding tools can\'t run: Cupcake may not run commands in Termux yet</string>
+    <string name="tools_action_setup">Set up Termux</string>
+    <string name="tools_action_settings">Tool settings</string>
 </resources>

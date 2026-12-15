@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
@@ -88,9 +89,11 @@ import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
+import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
+import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
@@ -129,7 +132,10 @@ class ChatActions(
     val onIncognito: (Boolean) -> Unit = {},
     val onRemember: (messageId: String, text: String, type: MemoryType) -> Unit = { _, _, _ -> },
     val remembered: RememberedActions = RememberedActions(),
-    val onOpenMemory: () -> Unit = {}
+    val onOpenMemory: () -> Unit = {},
+    val onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
+    val onContinue: (messageId: String) -> Unit = {},
+    val onToolBanner: (ToolBlock) -> Unit = {}
 )
 
 @Composable
@@ -141,6 +147,8 @@ fun ChatRoute(
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
     focusMessageId: String? = null,
+    onOpenToolSettings: () -> Unit = {},
+    onSetUpTermux: () -> Unit = {},
     viewModel: ChatViewModel =
         hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
             it.create(conversationId, focusMessageId)
@@ -156,6 +164,11 @@ fun ChatRoute(
             retryAfterPermission = null
         }
     LaunchedEffect(state.missing) { if (state.missing) onBack() }
+    // Termux may have been installed or allowed while Cupcake was in the background.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshTools()
+        onPauseOrDispose {}
+    }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
     OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
     val context = LocalContext.current
@@ -231,7 +244,16 @@ fun ChatRoute(
                         onKeep = { viewModel.keepMemory(it) },
                         onDiscard = { viewModel.discardMemory(it) }
                     ),
-                onOpenMemory = onOpenMemory
+                onOpenMemory = onOpenMemory,
+                onDecide = { callId, decision -> viewModel.decide(callId, decision) },
+                onContinue = { viewModel.continueReply(it) },
+                onToolBanner = { block ->
+                    when (block) {
+                        ToolBlock.MODEL_HAS_NO_TOOLS -> switching = true
+                        ToolBlock.ALL_TOOLS_OFF -> onOpenToolSettings()
+                        else -> onSetUpTermux()
+                    }
+                }
             )
     )
     if (choosingPersona) {
@@ -281,6 +303,7 @@ fun ChatScreen(
     var viewing by remember { mutableStateOf<ImageUi?>(null) }
     var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
+    var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
     val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
     val switchModel = stringResource(R.string.model_chip_action)
 
@@ -328,10 +351,11 @@ fun ChatScreen(
             }
         },
         bottomBar = {
-            Box(
+            Column(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                state.toolBlock?.let { ToolsBanner(it, actions.onToolBanner) }
                 val pictures = state.draftImages
                 Composer(
                     state = draft,
@@ -415,6 +439,10 @@ fun ChatScreen(
 
                         MessageAction.DELETE -> deleting = message.id
 
+                        // Tools may have changed files; a new answer does not undo that.
+                        MessageAction.REGENERATE ->
+                            if (message.changedThings) regenerating = message else actions.onMessage(message, action)
+
                         else -> actions.onMessage(message, action)
                     }
                 }
@@ -445,6 +473,18 @@ fun ChatScreen(
                 }
             )
         }
+    }
+    regenerating?.let { message ->
+        ConfirmDialog(
+            title = stringResource(R.string.chat_regenerate_tools_title),
+            text = stringResource(R.string.chat_regenerate_tools_body),
+            confirmLabel = stringResource(R.string.message_regenerate),
+            onConfirm = {
+                regenerating = null
+                actions.onMessage(message, MessageAction.REGENERATE)
+            },
+            onDismiss = { regenerating = null }
+        )
     }
     deleting?.let { id ->
         ConfirmDialog(
@@ -627,7 +667,9 @@ private fun MessageList(
                             onUsedMemories = { onUsedMemories(message.usedMemories) },
                             onError = { actions.onError(message, it) },
                             onVariant = actions.onVariant,
-                            onAction = { onMessage(message, it) }
+                            onAction = { onMessage(message, it) },
+                            onDecide = actions.onDecide,
+                            onContinue = { actions.onContinue(message.id) }
                         )
                     }
                 }

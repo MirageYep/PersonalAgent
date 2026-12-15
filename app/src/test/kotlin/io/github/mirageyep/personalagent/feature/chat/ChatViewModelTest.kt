@@ -117,6 +117,7 @@ class ChatViewModelTest {
         store,
         memories,
         MemoryManager(memories, conversations, scheduler, { currentTime }, { "e${memories.events.value.size}" }),
+        CodingToolExecutor(FakeShellRunner(), { "t" }, { currentTime }),
         dispatcher
     )
 

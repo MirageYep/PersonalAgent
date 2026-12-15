@@ -666,4 +666,62 @@
     <plurals name="backup_images">
         <item quantity="other">%d 张图片</item>
     </plurals>
+
+    <!-- Coding tools in chat (Phase 10a) -->
+    <string name="tool_list_dir">列出文件夹</string>
+    <string name="tool_read_file">读取文件</string>
+    <string name="tool_search_text">在文件中搜索</string>
+    <string name="tool_edit_file">编辑文件</string>
+    <string name="tool_write_file">写入文件</string>
+    <string name="tool_run_shell">运行命令</string>
+    <string name="tool_preparing">准备中…</string>
+    <string name="tool_running">正在运行… %1$d 秒</string>
+    <string name="tool_waiting">等待你的批准</string>
+    <string name="tool_done">完成</string>
+    <string name="tool_exit">退出码 %1$d</string>
+    <string name="tool_failed">失败</string>
+    <string name="tool_timed_out">已超时</string>
+    <string name="tool_denied">已拒绝</string>
+    <string name="tool_unknown">结果未知</string>
+    <string name="tool_stopped">已停止</string>
+    <string name="tool_not_run">未运行</string>
+    <string name="tool_skipped">已跳过</string>
+    <string name="tool_show_output">显示「%1$s」的输出</string>
+    <string name="tool_hide_output">隐藏「%1$s」的输出</string>
+    <string name="tool_show_all">显示全部</string>
+    <string name="tool_copy_output">复制输出</string>
+    <string name="tool_thoughts">思考</string>
+    <string name="tool_approve_run">运行此命令？</string>
+    <string name="tool_approve_edit">修改此文件？</string>
+    <string name="tool_approve_create">创建此文件？</string>
+    <string name="tool_approve_read">允许此操作？</string>
+    <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
+    <plurals name="tool_new_file">
+        <item quantity="other">新文件 · %d 行</item>
+    </plurals>
+    <string name="tool_diff_summary">内容过多，无法逐行显示：新增 %1$d 行，删除 %2$d 行</string>
+    <string name="tool_diff_truncated">其余更改未显示</string>
+    <string name="tool_crlf">Windows 换行符</string>
+    <string name="tool_risk_deletes">会删除文件</string>
+    <string name="tool_risk_installs">会安装软件包</string>
+    <string name="tool_risk_network">会使用网络</string>
+    <string name="tool_risk_secret">疑似包含密钥</string>
+    <string name="tool_allow">允许</string>
+    <string name="tool_deny">拒绝</string>
+    <string name="tool_dont_ask">此对话中不再询问「%1$s」</string>
+    <plurals name="chat_paused_steps">
+        <item quantity="other">已运行 %d 步，已暂停</item>
+    </plurals>
+    <string name="chat_paused_setup">已暂停：Termux 无法运行上一步</string>
+    <string name="chat_continue">继续</string>
+    <string name="chat_regenerate_tools_title">重新生成此回复？</string>
+    <string name="chat_regenerate_tools_body">此回复对文件所做的更改不会撤销。</string>
+    <string name="tools_block_model">编程工具无法运行：此模型不支持工具</string>
+    <string name="tools_block_off">编程工具无法运行：所有工具均已关闭</string>
+    <string name="tools_block_not_installed">编程工具无法运行：未安装 Termux</string>
+    <string name="tools_block_unsupported">编程工具无法运行：不支持此 Termux 版本</string>
+    <string name="tools_block_too_old">编程工具无法运行：Termux 需要更新</string>
+    <string name="tools_block_permission">编程工具无法运行：Cupcake 尚无在 Termux 中运行命令的权限</string>
+    <string name="tools_action_setup">设置 Termux</string>
+    <string name="tools_action_settings">工具设置</string>
 </resources>

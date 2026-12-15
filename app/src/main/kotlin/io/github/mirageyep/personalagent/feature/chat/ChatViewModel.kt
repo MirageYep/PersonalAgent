@@ -7,6 +7,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
+import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
@@ -15,6 +16,8 @@ import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.MemoryAction
@@ -28,6 +31,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
@@ -36,6 +40,10 @@ import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
+import io.github.mirageyep.personalagent.domain.tools.ToolBlock
+import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
+import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
+import io.github.mirageyep.personalagent.domain.tools.shell.ShellStatus
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentDraft
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
@@ -77,7 +85,16 @@ data class ChatMessageUi(
     /** Memories that were sent along and still exist. */
     val usedMemories: List<MemoryUi> = emptyList(),
     /** What the app learned because of this exchange. */
-    val remembered: List<RememberedUi> = emptyList()
+    val remembered: List<RememberedUi> = emptyList(),
+    /** Replies that used tools, in order; empty for plain replies. */
+    val blocks: List<ReplyBlock> = emptyList(),
+    val paused: PauseReason? = null,
+    /** The reply can go on where it stopped ([GenerationCoordinator.continueReply]). */
+    val canContinue: Boolean = false,
+    /** Model calls this reply made. */
+    val steps: Int = 1,
+    /** A tool of this reply changed files or ran a command; regenerating does not undo that. */
+    val changedThings: Boolean = false
 ) {
     val streaming: Boolean get() = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
 }
@@ -117,7 +134,11 @@ data class ChatUiState(
     val showThinking: Boolean = true,
     val showUsage: Boolean = true,
     val enterToSend: Boolean = false,
-    val textScale: Float = 1f
+    val textScale: Float = 1f,
+    /** Coding tools are on in this thread. */
+    val toolsOn: Boolean = false,
+    /** Why they cannot be used right now, if they cannot. */
+    val toolBlock: ToolBlock? = null
 )
 
 @HiltViewModel(assistedFactory = ChatViewModel.Factory::class)
@@ -137,6 +158,7 @@ constructor(
     private val attachments: AttachmentStore,
     memories: MemoryRepository,
     private val memory: MemoryManager,
+    private val tools: ToolExecutor,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -183,10 +205,14 @@ constructor(
 
     private val draft = AttachmentDraft(attachments, viewModelScope)
 
+    private val termux = MutableStateFlow<ShellStatus?>(null)
+
+    private val replies = combine(coordinator.live, coordinator.toolActivity, termux, ::Triple)
+
     private val chat =
-        combine(thread, coordinator.live, coordinator.windowStart, catalog, settings.settings) {
+        combine(thread, replies, coordinator.windowStart, catalog, settings.settings) {
                 t,
-                live,
+                (live, activities, shell),
                 window,
                 c,
                 s
@@ -196,6 +222,7 @@ constructor(
             val names = c.models.associate { it.id to it.displayName }
             val persona = c.personas.firstOrNull { it.id == conversation.personaId } ?: c.personas.defaultFor(s)
             val model = TargetSelection.pickModel(conversation, persona, s, c.models, c.providers)
+            val activity = activities[conversationId]
             ChatUiState(
                 loading = false,
                 title = conversation.title.orEmpty(),
@@ -211,6 +238,11 @@ constructor(
                         val stale = saved.status == MessageStatus.STREAMING || saved.status == MessageStatus.PENDING
                         val shown = if (stale && reply?.id == saved.id) reply else saved
                         shown.toUi(names, t.variants[saved.id] ?: Variants()).copy(
+                            blocks = shown.toolBlocks(activity?.takeIf { it.messageId == saved.id }),
+                            paused = shown.pauseReason(),
+                            canContinue = shown.canContinue(),
+                            steps = shown.stepCount(),
+                            changedThings = shown.didChangeThings(),
                             usedMemories =
                                 shown.memoryIdsUsed.mapNotNull { id ->
                                     t.memories[id]?.takeIf { it.status != MemoryStatus.REJECTED }
@@ -224,9 +256,35 @@ constructor(
                 showThinking = s.showThinking,
                 showUsage = s.showUsage,
                 enterToSend = s.enterToSend,
-                textScale = s.textScale
+                textScale = s.textScale,
+                toolsOn = conversation.toolsEnabled,
+                toolBlock = if (conversation.toolsEnabled) toolBlock(model, s, shell) else null
             )
         }.flowOn(dispatcher)
+
+    private fun toolBlock(model: ModelConfig?, s: AppSettings, shell: ShellStatus?): ToolBlock? = when {
+        model?.capabilities?.tools != true -> ToolBlock.MODEL_HAS_NO_TOOLS
+
+        CodingTools.names.all { CodingTools.policy(s, it) == ToolPolicy.OFF } -> ToolBlock.ALL_TOOLS_OFF
+
+        else ->
+            when (shell?.readiness) {
+                ShellReadiness.NOT_INSTALLED -> ToolBlock.TERMUX_NOT_INSTALLED
+                ShellReadiness.UNSUPPORTED_BUILD -> ToolBlock.TERMUX_UNSUPPORTED
+                ShellReadiness.TOO_OLD -> ToolBlock.TERMUX_TOO_OLD
+                ShellReadiness.NEEDS_PERMISSION -> ToolBlock.TERMUX_PERMISSION
+                ShellReadiness.READY, null -> null
+            }
+    }
+
+    /** Termux may have been installed or allowed in the meantime; called when the screen resumes. */
+    fun refreshTools() = viewModelScope.launch { termux.value = tools.status() }
+
+    fun decide(callId: String, decision: ApprovalDecision) = coordinator.decide(conversationId, callId, decision)
+
+    fun continueReply(messageId: String) = viewModelScope.launch {
+        coordinator.continueReply(conversationId, messageId)
+    }
 
     val state: StateFlow<ChatUiState> =
         combine(chat, draft.state) { c, images ->
