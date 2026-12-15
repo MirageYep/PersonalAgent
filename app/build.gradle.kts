@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -19,9 +21,26 @@ android {
         applicationId = "io.github.mirageyep.personalagent"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The release key lives outside the repo (D2): ~/.config/cupcake/keystore.properties, or the file named by
+    // -PcupcakeKeystore=... Without it, release APKs stay unsigned (as in CI).
+    val keystoreFile =
+        providers.gradleProperty("cupcakeKeystore").orNull?.let(::file)
+            ?: file("${System.getProperty("user.home")}/.config/cupcake/keystore.properties")
+    if (keystoreFile.isFile) {
+        val keys = Properties().apply { keystoreFile.inputStream().use(::load) }
+        signingConfigs {
+            create("release") {
+                storeFile = file(keys.getProperty("storeFile"))
+                storePassword = keys.getProperty("storePassword")
+                keyAlias = keys.getProperty("keyAlias")
+                keyPassword = keys.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -34,7 +53,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Trying out the minified build locally: ./gradlew assembleRelease -PlocalRelease
             // Without it the APK stays unsigned. Never publish one signed with the debug key.
-            if (providers.gradleProperty("localRelease").isPresent) signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                when {
+                    providers.gradleProperty("localRelease").isPresent -> signingConfigs.getByName("debug")
+                    else -> signingConfigs.findByName("release")
+                }
         }
     }
 

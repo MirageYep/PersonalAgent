@@ -346,3 +346,15 @@ have; if they reject tools, the error card shows it.
 - **Notifications for approvals that wait in the background** and a foreground service for long loops stay out of 10a,
   as planned. A loop keeps running in the app scope; if Android kills Cupcake, the reply is Interrupted and Continue
   goes on.
+
+## DEC-015: Version 1.0.0 and release signing (2026-12-15)
+
+- **The first published release is 1.0.0** (versionCode 2), not 0.2.0 as §9.2 proposed: the user's choice. It contains
+  Phases 0–8 and 10a. 0.1.0 was tagged but never published as an APK.
+- **Release signing:** an RSA 4096 key in a PKCS12 keystore (alias `cupcake`, certificate `CN=Cupcake, O=Cupcake`,
+  valid until 2126), kept outside the repo in `~/.config/cupcake/` with its passwords in `keystore.properties` (both
+  mode 600). Every later release must be signed with this key, or installs cannot update; back both files up.
+  Certificate SHA-256: `4A:75:C2:21:08:91:EE:28:13:9A:83:59:8E:2C:2E:A8:B7:1D:92:15:5B:CF:79:0F:04:0C:91:CA:3F:E7:D7:16`.
+- The build signs release APKs only when that file exists (or `-PcupcakeKeystore=` names another); CI builds stay
+  unsigned. Moving the key into GitHub Actions secrets (PLAN §10) is left for later.
+- Releases go to GitHub Releases with the APK and its SHA-256.

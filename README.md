@@ -4,8 +4,9 @@ A calm, private personal AI agent for Android. Bring your own models: connect An
 OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatible endpoint, and switch
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
-> **Status:** 0.1.0 plus coding tools (Phase 10a of the [project plan](docs/PLAN.md), not released yet). Chat, threads,
-> images, memory, personas, backups and coding with Termux work. There is no ready-made APK: build it yourself, see below.
+> **Status:** 1.0.0 (Phases 0–8 and 10a of the [project plan](docs/PLAN.md)). Chat, threads, images, memory, personas,
+> backups and coding with Termux work. Download the APK from [Releases](https://github.com/MirageYep/PersonalAgent/releases)
+> or build it yourself, see below.
 
 <p>
   <img src="docs/screenshots/today.png" width="19%" alt="Today: greeting, composer, model chip, recent threads">
@@ -59,7 +60,9 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew installDebug            # with a device or emulator attached
 ```
 
-To try the minified release build on your own device, sign it with the local debug key. Do not publish that APK.
+Release APKs are signed with a key that is not in the repo; the build reads it from
+`~/.config/cupcake/keystore.properties` when present (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). To try
+the minified release build on your own device without it, sign it with the local debug key. Do not publish that APK.
 
 ```bash
 ./gradlew assembleRelease -PlocalRelease   # app/build/outputs/apk/release/app-release.apk
