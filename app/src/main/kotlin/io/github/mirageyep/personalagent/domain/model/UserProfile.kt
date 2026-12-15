@@ -13,10 +13,22 @@ data class UserProfile(
     val occupation: String? = null,
     val interests: String? = null,
     val responseStyle: String? = null,
-    val anythingElse: String? = null
+    val anythingElse: String? = null,
+    /** The user's own language, in their words ("中文", "Deutsch"). Memories are written in it; null: the device's. */
+    val language: String? = null
 ) {
     val isEmpty: Boolean
         get() =
-            listOf(preferredName, pronouns, location, timeZoneId, occupation, interests, responseStyle, anythingElse)
+            listOf(
+                preferredName,
+                pronouns,
+                location,
+                timeZoneId,
+                occupation,
+                interests,
+                responseStyle,
+                anythingElse,
+                language
+            )
                 .all { it.isNullOrBlank() }
 }

@@ -11,10 +11,12 @@ import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
+import io.github.mirageyep.personalagent.domain.chat.files
 import io.github.mirageyep.personalagent.domain.chat.images
 import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
@@ -45,7 +47,9 @@ import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellStatus
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentDraft
+import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
+import io.github.mirageyep.personalagent.feature.attachments.FileDraft
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.toUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
@@ -79,6 +83,8 @@ data class ChatMessageUi(
     val errorCode: String? = null,
     val errorMessage: String? = null,
     val images: List<ImageUi> = emptyList(),
+    /** Names of the text files sent with a user message. */
+    val files: List<String> = emptyList(),
     val variants: Variants = Variants(),
     /** Replies only. */
     val details: MessageDetails? = null,
@@ -127,6 +133,7 @@ data class ChatUiState(
     /** Whether that model accepts images. */
     val vision: Boolean = false,
     val draftImages: DraftImages = DraftImages(),
+    val draftFiles: DraftFiles = DraftFiles(),
     val messages: List<ChatMessageUi> = emptyList(),
     /** Older messages than this one were not sent with the last request. */
     val windowStartId: String? = null,
@@ -161,6 +168,7 @@ constructor(
     private val coordinator: GenerationCoordinator,
     private val threads: ThreadActions,
     private val attachments: AttachmentStore,
+    textFiles: TextFileReader,
     memories: MemoryRepository,
     private val memory: MemoryManager,
     private val tools: ToolExecutor,
@@ -209,6 +217,7 @@ constructor(
         combine(providers.observeProviders(), models.observeModels(), personas.observePersonas(), ::Catalog)
 
     private val draft = AttachmentDraft(attachments, viewModelScope)
+    private val fileDraft = FileDraft(textFiles, viewModelScope)
 
     private val termux = MutableStateFlow<ShellStatus?>(null)
 
@@ -302,8 +311,8 @@ constructor(
     }
 
     val state: StateFlow<ChatUiState> =
-        combine(chat, draft.state) { c, images ->
-            c.copy(draftImages = images)
+        combine(chat, draft.state, fileDraft.state) { c, images, files ->
+            c.copy(draftImages = images, draftFiles = files)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
     init {
@@ -320,10 +329,18 @@ constructor(
 
     fun send(text: String) = viewModelScope.launch {
         val images = draft.take()
-        if (!coordinator.send(conversationId, text, images)) draft.restore(images)
+        val files = fileDraft.take()
+        if (!coordinator.send(conversationId, text, images, files)) {
+            draft.restore(images)
+            fileDraft.restore(files)
+        }
     }
 
     fun addImages(uris: List<String>) = draft.add(uris)
+
+    fun addFiles(uris: List<String>) = fileDraft.add(uris)
+
+    fun removeFile(index: Int) = fileDraft.remove(index)
 
     fun removeImage(path: String) = draft.remove(path)
 
@@ -428,6 +445,7 @@ constructor(
         errorCode = errorCode,
         errorMessage = errorMessage,
         images = images().map { it.toUi(attachments) },
+        files = files().map { it.name },
         variants = variants,
         details =
             if (role == MessageRole.USER) {

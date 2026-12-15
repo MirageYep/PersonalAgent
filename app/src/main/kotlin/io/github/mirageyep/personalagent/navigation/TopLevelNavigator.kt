@@ -4,7 +4,7 @@ import androidx.navigation3.runtime.NavKey
 
 /**
  * Back-stack rules for the tabbed shell. The stack always starts with [TodayKey]:
- * - selecting Threads or Memory gives `[Today, tab]`; selecting Today gives `[Today]`;
+ * - selecting Tasks or Memory gives `[Today, tab]`; selecting Today gives `[Today]`;
  *   re-selecting a tab pops it back to its root;
  * - Back pops one entry; on `[Today]` it returns false so the system can leave the app.
  *

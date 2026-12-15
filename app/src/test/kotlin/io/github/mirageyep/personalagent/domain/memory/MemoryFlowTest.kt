@@ -10,8 +10,10 @@ import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testMemory
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -70,6 +72,19 @@ class MemoryFlowTest {
         assertThat(lastRequest.system).contains("- User trains for a half marathon [goal, 1970-01-01]")
         assertThat(lastRequest.system).contains("- User does long runs on Sunday [fact, 1970-01-01]")
         assertThat(w.memories.active.map { it.useCount }).containsExactly(1, 1)
+    }
+
+    @Test
+    fun `memories are written in the language from About you, or else the device's`() = memoryTest {
+        w.profile.update { it.copy(language = "中文") }
+        val id = say("I like tea")
+        assertThat(lastRequest.system).contains("Native language: 中文")
+        answer(add("用户喜欢喝茶"))
+        w.extractor.run(id)
+        assertThat(w.gateway.completed.last().second.system).contains("written in 中文")
+        assertThat(w.gateway.completed.last().second.system).doesNotContain("{language}")
+        assertThat(MemoryExtractor.language(UserProfile(), Locale.GERMANY)).isEqualTo("German (Germany)")
+        assertThat(MemoryExtractor.language(UserProfile(language = "  "), Locale.GERMANY)).isEqualTo("German (Germany)")
     }
 
     @Test

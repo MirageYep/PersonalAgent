@@ -62,6 +62,7 @@ import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
+import io.github.mirageyep.personalagent.feature.attachments.SentFiles
 import io.github.mirageyep.personalagent.feature.attachments.Thumbnail
 import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
@@ -117,6 +118,7 @@ internal fun UserMessage(
             verticalArrangement = Arrangement.spacedBy(Spacing.s)
         ) {
             if (message.images.isNotEmpty()) UserImages(message.images, maxBubble, onImage)
+            SentFiles(message.files)
             Box {
                 if (message.text.isNotBlank()) {
                     Surface(

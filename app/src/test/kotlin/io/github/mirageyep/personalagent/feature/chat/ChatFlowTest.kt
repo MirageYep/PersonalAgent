@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.feature.chat
 
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -94,11 +95,12 @@ class ChatFlowTest {
         rule.onNodeWithText("Retry").performClick()
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Hello there.")).fetchSemanticsNodes().size == 2 }
 
-        // The thread is listed on Today and in Threads.
+        // The thread is listed in the drawer on Home.
         click("Back")
+        click("Chats")
         awaitText("A short title")
-        rule.onNodeWithText("Threads").performClick()
-        awaitText("A short title")
+        // Opening the drawer does not bring up the keyboard for search.
+        rule.onNode(hasSetTextAction() and hasText("Search threads and messages")).assertIsNotFocused()
         rule.onNodeWithText("A short title").performClick()
         awaitText("And the weekend?")
         rule.onNodeWithText("Plan my week").performScrollTo()

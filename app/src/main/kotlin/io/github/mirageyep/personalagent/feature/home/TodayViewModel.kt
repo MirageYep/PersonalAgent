@@ -3,31 +3,28 @@ package io.github.mirageyep.personalagent.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
-import io.github.mirageyep.personalagent.domain.model.Conversation
-import io.github.mirageyep.personalagent.domain.model.MemorySource
+import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.model.Persona
-import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
+import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
-import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentDraft
+import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
+import io.github.mirageyep.personalagent.feature.attachments.FileDraft
 import io.github.mirageyep.personalagent.feature.personas.defaultFor
-import java.time.Instant
-import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,16 +32,24 @@ import kotlinx.coroutines.launch
 
 data class TodayData(
     val modelName: String? = null,
+    /** The model the next chat uses (model ref). */
+    val modelRef: String? = null,
     /** True when there is a model to choose, even if none is the default yet. */
     val hasModels: Boolean = false,
     val vision: Boolean = false,
+    /** Efforts the model accepts; empty hides the choice. */
+    val efforts: List<ReasoningEffort> = emptyList(),
+    /** Null follows the default. */
+    val effort: ReasoningEffort? = null,
     val enterToSend: Boolean = false,
     val personas: List<Persona> = emptyList(),
     /** Who answers the next thread. */
     val persona: Persona? = null,
     val incognito: Boolean = false,
-    /** Memories learned since midnight. */
-    val rememberedToday: Int = 0,
+    /** Terminal mode: the coding tools, in Termux. */
+    val terminal: Boolean = false,
+    /** What to call the user, from "About you". */
+    val userName: String? = null,
     val loading: Boolean = true
 )
 
@@ -55,15 +60,22 @@ constructor(
     providers: ProviderRepository,
     models: ModelRepository,
     personas: PersonaRepository,
-    settings: SettingsRepository,
-    threads: ThreadActions,
-    attachments: AttachmentStore,
-    memories: MemoryRepository,
-    private val clock: Clock,
+    profile: ProfileRepository,
+    private val settings: SettingsRepository,
+    private val attachments: AttachmentStore,
+    textFiles: TextFileReader,
     private val coordinator: GenerationCoordinator
 ) : ViewModel() {
-    /** Choices for the next thread only; null follows the settings. */
-    private data class Choice(val personaId: String? = null, val incognito: Boolean? = null)
+    /** Choices for the next thread only; null follows the persona and the settings. */
+    private data class Choice(
+        val personaId: String? = null,
+        val incognito: Boolean? = null,
+        val modelRef: String? = null,
+        /** Set once an effort was chosen here, "Default" included. */
+        val effortChosen: Boolean = false,
+        val effort: ReasoningEffort? = null,
+        val terminal: Boolean? = null
+    )
 
     private val choice = MutableStateFlow(Choice())
 
@@ -71,7 +83,27 @@ constructor(
 
     fun setIncognito(on: Boolean) = choice.update { it.copy(incognito = on) }
 
-    /** The model a new thread will use: the default persona's preference, then the global default. */
+    fun setTerminal(on: Boolean) = choice.update { it.copy(terminal = on) }
+
+    /** Also the default for later chats, as the last choice usually is. */
+    fun setModel(ref: String) {
+        choice.update { it.copy(modelRef = ref, effortChosen = false, effort = null) }
+        viewModelScope.launch { settings.update { it.withActiveModel(ref) } }
+    }
+
+    /** Also the default for later chats. */
+    fun setEffort(effort: ReasoningEffort?) {
+        choice.update { it.copy(effortChosen = true, effort = effort) }
+        viewModelScope.launch { settings.update { it.copy(defaultEffort = effort) } }
+    }
+
+    /** Starts over: nothing chosen, nothing attached. */
+    fun reset() {
+        choice.value = Choice()
+        images.take().let { if (it.isNotEmpty()) viewModelScope.launch { attachments.delete(it.map { a -> a.path }) } }
+        files.take()
+    }
+
     val data: StateFlow<TodayData> =
         combine(
             providers.observeProviders(),
@@ -82,27 +114,27 @@ constructor(
         ) { ps, ms, people, s, c ->
             val persona = people.firstOrNull { it.id == c.personaId } ?: people.defaultFor(s)
             val usable = ps.filter { it.enabled }.map { it.id }.toSet()
-            val model = TargetSelection.pickModel(null, persona, s, ms, ps)
+            val model =
+                ms.firstOrNull { it.id == c.modelRef && it.enabled && it.providerId in usable }
+                    ?: TargetSelection.pickModel(null, persona, s, ms, ps)
+            val caps = model?.capabilities
             TodayData(
                 modelName = model?.displayName,
-                vision = model?.capabilities?.vision == true,
+                modelRef = model?.id,
+                vision = caps?.vision == true,
+                efforts = if (caps?.reasoning == true) caps.reasoningEfforts else emptyList(),
+                effort = if (c.effortChosen) c.effort else persona?.defaultEffort ?: s.defaultEffort,
                 hasModels = ms.any { it.enabled && it.providerId in usable },
                 enterToSend = s.enterToSend,
                 personas = people,
                 persona = persona,
                 incognito = c.incognito ?: s.incognitoDefault,
+                terminal = c.terminal ?: (persona?.toolsEnabled == true),
                 loading = false
             )
-        }.combine(memories.observeMemories()) { data, known ->
-            val midnight =
-                Instant.ofEpochMilli(clock.now()).atZone(ZoneId.systemDefault()).toLocalDate()
-                    .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            data.copy(rememberedToday = known.count { it.source == MemorySource.EXTRACTED && it.createdAt >= midnight })
+        }.combine(profile.profile) { data, about ->
+            data.copy(userName = about.preferredName?.trim()?.takeIf { it.isNotEmpty() })
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayData())
-
-    val recent: StateFlow<List<Conversation>> =
-        threads.observe().map { it.take(RECENT_COUNT) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val started = Channel<String>(Channel.BUFFERED)
 
@@ -110,28 +142,43 @@ constructor(
     val startedFlow = started.receiveAsFlow()
 
     private var starting = false
-    private val draft = AttachmentDraft(attachments, viewModelScope)
-    val draftImages: StateFlow<DraftImages> = draft.state
+    private val images = AttachmentDraft(attachments, viewModelScope)
+    val draftImages: StateFlow<DraftImages> = images.state
+    private val files = FileDraft(textFiles, viewModelScope)
+    val draftFiles: StateFlow<DraftFiles> = files.state
 
-    fun addImages(uris: List<String>) = draft.add(uris)
+    fun addImages(uris: List<String>) = images.add(uris)
 
-    fun removeImage(path: String) = draft.remove(path)
+    fun removeImage(path: String) = images.remove(path)
+
+    fun addFiles(uris: List<String>) = files.add(uris)
+
+    fun removeFile(index: Int) = files.remove(index)
 
     fun start(text: String) {
-        if (starting || (text.isBlank() && draft.state.value.images.isEmpty())) return
+        if (starting || (text.isBlank() && images.state.value.images.isEmpty() && files.state.value.files.isEmpty())) {
+            return
+        }
         starting = true
         viewModelScope.launch {
             try {
                 val c = choice.value
-                started.send(coordinator.startConversation(text, draft.take(), c.personaId, c.incognito))
+                val id =
+                    coordinator.startConversation(
+                        text,
+                        images.take(),
+                        c.personaId,
+                        c.incognito,
+                        files = files.take(),
+                        modelRef = c.modelRef,
+                        effort = c.effort.takeIf { c.effortChosen },
+                        toolsEnabled = c.terminal
+                    )
+                started.send(id)
                 choice.value = Choice() // the next thread starts from the settings again
             } finally {
                 starting = false
             }
         }
-    }
-
-    private companion object {
-        const val RECENT_COUNT = 4
     }
 }

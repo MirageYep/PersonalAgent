@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
@@ -27,6 +28,7 @@ import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
@@ -126,7 +128,13 @@ constructor(
         text: String,
         images: List<Attachment> = emptyList(),
         personaId: String? = null,
-        incognito: Boolean? = null
+        incognito: Boolean? = null,
+        files: List<TextFile> = emptyList(),
+        /** A model ref for this thread only; null follows the persona and the settings. */
+        modelRef: String? = null,
+        effort: ReasoningEffort? = null,
+        /** Coding tools; null follows the persona. */
+        toolsEnabled: Boolean? = null
     ): String = withContext(NonCancellable) {
         val s = settings.settings.first()
         val now = clock.now()
@@ -134,11 +142,11 @@ constructor(
         val conversation =
             Conversation(
                 id = ids.newId(),
-                title = TitleGenerator.fallback(text).ifEmpty { null },
+                title = TitleGenerator.fallback(text).ifEmpty { files.firstOrNull()?.name },
                 titleSource = TitleSource.AUTO,
                 personaId = chosenPersona,
-                modelOverrideRef = null,
-                effortOverride = null,
+                modelOverrideRef = modelRef,
+                effortOverride = effort,
                 activeLeafId = null,
                 pinned = false,
                 archived = false,
@@ -148,16 +156,21 @@ constructor(
                 updatedAt = now,
                 lastMessageAt = now,
                 // A persona such as Coder starts its threads with coding tools on.
-                toolsEnabled = resolver.persona(chosenPersona, s)?.toolsEnabled == true
+                toolsEnabled = toolsEnabled ?: (resolver.persona(chosenPersona, s)?.toolsEnabled == true)
             )
         conversations.saveConversation(conversation)
-        send(conversation.id, text, images)
+        send(conversation.id, text, images, files)
         conversation.id
     }
 
     /** Adds a user message to the active branch and starts the reply. False when a reply is already running. */
-    suspend fun send(conversationId: String, text: String, images: List<Attachment> = emptyList()): Boolean {
-        if (text.isBlank() && images.isEmpty()) return false
+    suspend fun send(
+        conversationId: String,
+        text: String,
+        images: List<Attachment> = emptyList(),
+        files: List<TextFile> = emptyList()
+    ): Boolean {
+        if (text.isBlank() && images.isEmpty() && files.isEmpty()) return false
         return begin(conversationId) { conversation, all ->
             val id = ids.newId()
             conversations.saveMessage(
@@ -169,14 +182,19 @@ constructor(
                     role = MessageRole.USER,
                     status = MessageStatus.COMPLETE,
                     createdAt = clock.now(),
-                    parts = userParts(id, text, images)
+                    parts = userParts(id, text, images, files)
                 )
             )
             Turn(parentId = id)
         }
     }
 
-    private fun userParts(messageId: String, text: String, images: List<Attachment>): List<MessagePart> {
+    private fun userParts(
+        messageId: String,
+        text: String,
+        images: List<Attachment>,
+        files: List<TextFile>
+    ): List<MessagePart> {
         val pictures =
             images.mapIndexed { i, it ->
                 MessagePart(
@@ -190,15 +208,28 @@ constructor(
                     height = it.height
                 )
             }
-        if (text.isBlank()) return pictures
-        return pictures + MessagePart(ids.newId(), messageId, pictures.size, PartType.TEXT, text.trim())
+        val attached =
+            files.mapIndexed { i, it ->
+                MessagePart(
+                    ids.newId(),
+                    messageId,
+                    pictures.size + i,
+                    PartType.FILE,
+                    text = it.text,
+                    mimeType = it.mimeType,
+                    fileName = it.name
+                )
+            }
+        val before = pictures + attached
+        if (text.isBlank()) return before
+        return before + MessagePart(ids.newId(), messageId, before.size, PartType.TEXT, text.trim())
     }
 
     /** Asks again with a changed question. The old question and its replies stay as another variant. */
     suspend fun edit(conversationId: String, messageId: String, text: String): Boolean =
         begin(conversationId) { _, all ->
             val old = all.firstOrNull { it.id == messageId && it.role == MessageRole.USER } ?: return@begin null
-            if (text.isBlank() && old.images().isEmpty()) return@begin null
+            if (text.isBlank() && old.images().isEmpty() && old.files().isEmpty()) return@begin null
             val id = ids.newId()
             conversations.saveMessage(
                 Message(
@@ -209,7 +240,7 @@ constructor(
                     role = MessageRole.USER,
                     status = MessageStatus.COMPLETE,
                     createdAt = clock.now(),
-                    parts = userParts(id, text, old.images())
+                    parts = userParts(id, text, old.images(), old.files())
                 )
             )
             Turn(parentId = id)
@@ -579,13 +610,21 @@ constructor(
             )
             // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user turn).
             val entries =
-                path.filter { it.text().isNotBlank() || it.images().isNotEmpty() || ToolTranscript.hasToolParts(it) }
+                path.filter {
+                    it.text().isNotBlank() || it.images().isNotEmpty() || it.files().isNotEmpty() ||
+                        ToolTranscript.hasToolParts(it)
+                }
                     .flatMap { m ->
                         when {
                             m.role == MessageRole.USER -> listOf(
                                 m to userMessage(
                                     m,
-                                    PromptBuilder.userTurn(m.text(), m.createdAt, zone, known.turns[m.id].orEmpty()),
+                                    PromptBuilder.userTurn(
+                                        PromptBuilder.withFiles(m.text(), m.files()),
+                                        m.createdAt,
+                                        zone,
+                                        known.turns[m.id].orEmpty()
+                                    ),
                                     model
                                 )
                             )
@@ -853,6 +892,10 @@ constructor(
 
 /** The visible answer (or question) text, without thinking. */
 fun Message.text(): String = parts.filter { it.type == PartType.TEXT }.joinToString("\n\n") { it.text.orEmpty() }
+
+/** Text files attached to a user message, in order. */
+fun Message.files(): List<TextFile> = parts.filter { it.type == PartType.FILE && it.text != null }.sortedBy { it.idx }
+    .map { TextFile(it.fileName ?: "file", it.mimeType ?: "text/plain", it.text!!) }
 
 /** Images attached to a message. */
 fun Message.images(): List<Attachment> = parts.filter { it.type == PartType.IMAGE && it.localPath != null }

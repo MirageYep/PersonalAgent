@@ -104,3 +104,11 @@ class FakeLlmGateway : LlmGateway {
         )
     }
 }
+
+/** Hands out the files it was given, by uri; anything else cannot be read. */
+class FakeTextFileReader(
+    private val files: Map<String, io.github.mirageyep.personalagent.domain.media.TextFileReader.Result> = emptyMap()
+) : io.github.mirageyep.personalagent.domain.media.TextFileReader {
+    override suspend fun read(uri: String) =
+        files[uri] ?: io.github.mirageyep.personalagent.domain.media.TextFileReader.Result.Unreadable
+}

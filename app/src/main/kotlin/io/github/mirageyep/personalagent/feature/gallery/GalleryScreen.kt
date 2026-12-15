@@ -35,13 +35,13 @@ import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIn
 import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
+import io.github.mirageyep.personalagent.core.designsystem.component.ComposerPlusButton
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.EffortChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
-import io.github.mirageyep.personalagent.core.designsystem.component.IncognitoChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
-import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
@@ -95,8 +95,7 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 ModelChip(modelName = null, onClick = {})
                 ModelChip(modelName = "Claude Sonnet 5.5", onClick = {})
-                PersonaChip(personaName = "Companion", onClick = {})
-                IncognitoChip(on = true, onChange = {})
+                EffortChip(label = "High", onClick = {})
                 ChoiceChip("High", selected = true, onClick = {})
                 ChoiceChip("Low", selected = false, onClick = {})
             }
@@ -147,7 +146,12 @@ fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
 
             SectionHeader("Composer and search")
-            Composer(state = draft, onSend = { draft.clearText() }, onAttach = {}, modifier = Modifier.fillMaxWidth())
+            Composer(
+                state = draft,
+                onSend = { draft.clearText() },
+                more = { ComposerPlusButton(onClick = {}) },
+                modifier = Modifier.fillMaxWidth()
+            )
             SearchField(query, { query = it }, "Find something", Modifier.padding(top = Spacing.s))
 
             SectionHeader("Buttons")

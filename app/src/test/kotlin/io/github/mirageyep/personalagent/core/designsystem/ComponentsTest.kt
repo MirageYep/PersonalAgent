@@ -45,20 +45,26 @@ class ComponentsTest {
     private val field get() = rule.onNode(hasSetTextAction())
 
     @Test
-    fun `composer and search are one touch target high, and the composer grows with its lines`() {
+    fun `the composer keeps its height for Chinese, grows with its lines, and search is one touch target high`() {
         rule.setContent {
             CupcakeTheme {
                 Column(Modifier.width(380.dp)) {
-                    Composer(rememberTextFieldState(), {}, Modifier.testTag("composer"), onAttach = {})
+                    Composer(rememberTextFieldState(), {}, Modifier.testTag("composer"), minLines = 1)
                     // Chinese text is taller than Latin text in the same style.
-                    Composer(rememberTextFieldState("今天天气怎么样？"), {}, Modifier.testTag("chinese"), onAttach = {})
-                    Composer(rememberTextFieldState("a\nb\nc"), {}, Modifier.testTag("lines"), onAttach = {})
+                    Composer(rememberTextFieldState("今天天气怎么样？"), {}, Modifier.testTag("chinese"), minLines = 1)
+                    Composer(rememberTextFieldState("a\nb\nc"), {}, Modifier.testTag("lines"), minLines = 1)
+                    Composer(rememberTextFieldState(), {}, Modifier.testTag("two"), minLines = 2)
                     SearchField("", {}, "Search", Modifier.testTag("search"))
                 }
             }
         }
-        listOf("composer", "chinese", "search").forEach { rule.onNodeWithTag(it).assertHeightIsEqualTo(48.dp) }
-        assertThat(rule.onNodeWithTag("lines").getUnclippedBoundsInRoot().height).isGreaterThan(80.dp)
+        fun height(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height
+        // A line of text above a row of controls as high as a touch target.
+        assertThat(height("composer")).isGreaterThan(48.dp + 20.dp)
+        assertThat(height("chinese").value).isWithin(1f).of(height("composer").value)
+        assertThat(height("lines")).isGreaterThan(height("composer") + 32.dp)
+        assertThat(height("two")).isGreaterThan(height("composer") + 16.dp)
+        rule.onNodeWithTag("search").assertHeightIsEqualTo(48.dp)
     }
 
     @Test

@@ -21,13 +21,10 @@
 
     <!-- Composer and chips -->
     <string name="composer_hint">写点什么，或者问我…</string>
-    <string name="composer_attach">添加图片</string>
     <string name="composer_send">发送</string>
     <string name="model_chip_none">选择模型</string>
     <string name="model_chip_cd">模型：%1$s</string>
     <string name="model_chip_action">切换模型</string>
-    <string name="persona_chip_cd">角色：%1$s</string>
-    <string name="persona_chip_action">更换角色</string>
 
     <!-- Threads and memory -->
     <string name="threads_empty_title">还没有对话</string>
@@ -237,15 +234,9 @@
 
     <!-- Model switcher -->
     <string name="switcher_title">切换模型</string>
-    <string name="switcher_search">查找模型</string>
-    <string name="switcher_apply_thread">此对话</string>
-    <string name="switcher_apply_default">默认</string>
     <string name="switcher_effort">推理强度</string>
     <string name="switcher_favorites">收藏</string>
-    <string name="switcher_recent">最近</string>
-    <string name="switcher_show_all">显示全部 %1$d 个</string>
-    <string name="switcher_manage">管理服务商</string>
-    <string name="switcher_model_with_provider">%1$s（%2$s）</string>
+    <string name="switcher_manage">管理模型</string>
     <string name="switcher_empty_title">没有可切换的模型</string>
     <string name="effort_default">默认</string>
     <string name="effort_none">关闭</string>
@@ -303,7 +294,6 @@
     <string name="chat_note_empty">模型返回了空回复。</string>
     <string name="code_block_label">代码</string>
     <string name="code_block_copy">复制代码</string>
-    <string name="today_recent">最近</string>
     <string name="thread_untitled">新对话</string>
 
     <!-- Chat errors -->
@@ -342,7 +332,7 @@
     <string name="threads_archived">已归档</string>
     <string name="threads_show_archived">查看已归档的对话</string>
     <string name="threads_archived_empty">没有已归档的对话</string>
-    <string name="threads_archived_empty_body">向右滑动对话即可归档。</string>
+    <string name="threads_archived_empty_body">长按对话并选择“归档”。</string>
     <string name="thread_options">对话选项</string>
     <string name="thread_title_label">标题</string>
     <string name="thread_rename">重命名</string>
@@ -442,9 +432,6 @@
     </plurals>
     <plurals name="memories_used">
         <item quantity="other">使用了 %1$d 条记忆</item>
-    </plurals>
-    <plurals name="today_remembered">
-        <item quantity="other">今天记住了 %1$d 件事</item>
     </plurals>
     <string name="memories_used_title">使用的记忆</string>
     <string name="memories_used_body">这些内容随你的消息一起发送给了模型。</string>
@@ -805,4 +792,53 @@
     <string name="persona_tools_summary">使用此角色的新对话可以处理文件并在 Termux 中运行命令</string>
     <string name="privacy_tools_title">编程工具</string>
     <string name="privacy_tools_body">开启编程工具后，模型在 Termux 中读取的文件和命令输出会发送给对话所用的服务商。命令在本设备的 Termux 中运行。命令本身可能会使用网络（例如安装软件包），但只有在你允许之后才会运行。</string>
+    <!-- 首页、抽屉与任务（DEC-016） -->
+    <string name="nav_tasks">任务</string>
+    <string name="greeting_morning_name">早上好，%1$s。</string>
+    <string name="greeting_afternoon_name">下午好，%1$s。</string>
+    <string name="greeting_evening_name">晚上好，%1$s。</string>
+    <string name="greeting_night_name">%1$s，还没睡？</string>
+    <string name="sessions_open">对话</string>
+    <string name="sessions_title">对话</string>
+    <string name="new_chat">新对话</string>
+    <string name="composer_more">添加到消息</string>
+    <string name="effort_chip_cd">思考强度：%1$s</string>
+    <string name="effort_chip_action">更改思考强度</string>
+    <string name="effort_default_summary">使用模型或角色自己的设置</string>
+    <string name="plus_image">图片</string>
+    <string name="plus_file">文件</string>
+    <string name="plus_file_summary">文本文件，例如代码、笔记或数据</string>
+    <string name="plus_terminal">终端模式</string>
+    <string name="plus_terminal_summary">经你批准后，在 Termux 中读写文件并运行命令</string>
+    <string name="plus_persona">角色</string>
+    <string name="plus_incognito_summary">不使用也不添加记忆</string>
+    <string name="terminal_on_turn_off">终端模式已开启。点按关闭</string>
+    <string name="file_too_large">%1$s 超过 %2$d KB。</string>
+    <string name="file_not_text">%1$s 不是文本文件。</string>
+    <string name="file_unreadable">无法读取该文件。</string>
+    <string name="file_remove">移除 %1$s</string>
+    <plurals name="file_chars">
+        <item quantity="other">%1$d 个字符</item>
+    </plurals>
+    <string name="tasks_title">终端任务</string>
+    <string name="tasks_empty_title">还没有终端任务</string>
+    <string name="tasks_empty_body">在对话中点按 + 开启终端模式。它运行的命令和是否完成都会显示在这里。</string>
+    <plurals name="tasks_steps">
+        <item quantity="other">%1$d 步</item>
+    </plurals>
+    <string name="tasks_state_running">运行中</string>
+    <string name="tasks_state_waiting">等你处理</string>
+    <string name="tasks_state_done">已完成</string>
+    <string name="tasks_state_stopped">已停止</string>
+    <string name="tasks_state_failed">失败</string>
+    <string name="tasks_state_idle">尚无命令</string>
+    <string name="tasks_command_waiting">等待批准</string>
+    <string name="tasks_command_running">运行中</string>
+    <string name="tasks_command_ok">成功</string>
+    <string name="tasks_command_not_run">未运行</string>
+    <string name="tasks_command_failed">失败</string>
+    <string name="settings_default_model">默认模型</string>
+    <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型也会更改它。</string>
+    <string name="profile_language">你的语言</string>
+    <string name="profile_language_hint">记忆会用这种语言记录。留空则使用此设备的语言：%1$s</string>
 </resources>

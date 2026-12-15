@@ -1,16 +1,27 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
@@ -35,6 +46,7 @@ import io.github.mirageyep.personalagent.domain.provider.ModelMerge
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
+import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
 import io.github.mirageyep.personalagent.feature.providers.ImportUiState
@@ -48,7 +60,8 @@ import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
 import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
-import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherContent
+import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
+import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherGroup
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherModel
@@ -326,28 +339,59 @@ class ProvidersScreenshotTest {
             )
         }
 
+    /** A bubble opens in its own window, so the whole screen is captured. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun snapBubble(name: String, darkTheme: Boolean = false, content: @Composable () -> Unit) {
+        composeRule.setContent {
+            CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomStart) { content() }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.assertEverythingIsLabelled(name)
+        captureScreenRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
+    }
+
+    @Composable
+    private fun Models(state: SwitcherUiState, selected: String? = "s", name: String? = "Claude Sonnet 5.5") =
+        ModelPicker(state, selected, name, expanded = true, onExpandedChange = {}, onSelect = {}, onManage = {})
+
     @Test
-    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
-    fun switcher_light() = snap("switcher_light", sheet = true) {
-        ModelSwitcherContent(switcher, { _, _ -> }, { _, _ -> }, {})
+    fun model_bubble_light() = snapBubble("model_bubble_light") { Models(switcher) }
+
+    @Test
+    fun model_bubble_dark() = snapBubble("model_bubble_dark", darkTheme = true) { Models(switcher) }
+
+    @Test
+    fun model_bubble_empty() =
+        snapBubble("model_bubble_empty") { Models(SwitcherUiState(loading = false), selected = null, name = null) }
+
+    @Test
+    fun effort_bubble() = snapBubble("effort_bubble") {
+        EffortPicker(vrt.reasoningEfforts, ReasoningEffort.HIGH, expanded = true, onExpandedChange = {}, onSelect = {})
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1000dp-night-xhdpi")
-    fun switcher_dark() = snap("switcher_dark", darkTheme = true, sheet = true) {
-        ModelSwitcherContent(switcher, { _, _ -> }, { _, _ -> }, {})
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
-    fun switcher_thread() = snap("switcher_thread", sheet = true) {
-        val inThread = switcher.copy(thread = SwitcherChoice("o", vrt.reasoningEfforts, null))
-        ModelSwitcherContent(inThread, { _, _ -> }, { _, _ -> }, {})
-    }
-
-    @Test
-    fun switcher_empty() = snap("switcher_empty", sheet = true) {
-        ModelSwitcherContent(SwitcherUiState(loading = false), { _, _ -> }, { _, _ -> }, {})
+    fun plus_bubble() {
+        snapBubble("plus_bubble_closed") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
+                PlusMenu(
+                    onImage = {},
+                    onFile = {},
+                    terminal = true,
+                    onTerminal = {},
+                    personaName = "Coder",
+                    incognito = false
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Add to message").performClick()
+        composeRule.waitForIdle()
+        composeRule.assertEverythingIsLabelled("plus_bubble")
+        @OptIn(ExperimentalRoborazziApi::class)
+        captureScreenRoboImage("src/test/screenshots/plus_bubble.png", roborazziOptions = Options)
     }
 
     @Test

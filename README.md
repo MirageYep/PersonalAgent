@@ -9,9 +9,10 @@ between them in two taps. Cupcake remembers what matters to you, and you can alw
 > or build it yourself, see below.
 
 <p>
-  <img src="docs/screenshots/today.png" width="19%" alt="Today: greeting, composer, model chip, recent threads">
+  <img src="docs/screenshots/today.png" width="19%" alt="Home: a greeting, and the composer with model, thinking and plus">
   <img src="docs/screenshots/chat.png" width="19%" alt="A chat with a table and the memories that were used">
-  <img src="docs/screenshots/switcher.png" width="19%" alt="Switching the model of a thread">
+  <img src="docs/screenshots/chats.png" width="19%" alt="The chats in the drawer, with Settings in the corner">
+  <img src="docs/screenshots/tasks.png" width="19%" alt="Terminal tasks: what each chat ran and whether it is done">
   <img src="docs/screenshots/memory.png" width="19%" alt="Everything Cupcake remembers">
   <img src="docs/screenshots/chat_dark.png" width="19%" alt="The same chat in dark mode">
 </p>
@@ -30,6 +31,10 @@ Ollama or LM Studio and enter its address.
 
 - **Move or back up your data:** Settings → Your data. The file holds everything except API keys, and it is not
   encrypted, so keep it somewhere safe.
+- **Home:** your chats are in the drawer behind ☰ (Settings is in its bottom corner); the pencil starts over. Choose the
+  model and how hard it thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode,
+  a persona or incognito for the next chat.
+- **Your language:** set it in Memory → About you. Memories are written in it (by default, your device's language).
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
 
@@ -44,8 +49,9 @@ you allow it, and you see the exact command or diff first.
 2. Open it once and wait for the `$` prompt.
 3. In Cupcake: Settings → Coding tools → Set up Termux. Allow Cupcake to run commands, copy the line shown into Termux,
    and tap Test.
-4. Start a thread with the Coder persona, or turn on coding tools in a thread's menu, with a model that has the Tools
-   capability. Files live in `~/cupcake` in Termux; each thread can use a project folder inside it.
+4. Turn on **Terminal mode** with **+** in the composer (or start with the Coder persona), with a model that has the
+   Tools capability. Files live in `~/cupcake` in Termux; each thread can use a project folder inside it. The **Tasks**
+   tab lists these chats with the commands they ran and whether they are done, waiting for you or still running.
 
 Install the tools you want the model to use in Termux, for example `pkg install -y python git nodejs`. File contents the
 model reads and command output are sent to the chat's provider.

@@ -219,7 +219,8 @@ data class MessagePartEntity(
     @ColumnInfo(name = "replay_format") val replayFormat: ApiFormat?,
     @ColumnInfo(name = "replay_model_id") val replayModelId: String?,
     @ColumnInfo(name = "replay_json") val replayJson: String?,
-    @ColumnInfo(name = "tool_status") val toolStatus: ToolRunStatus? = null
+    @ColumnInfo(name = "tool_status") val toolStatus: ToolRunStatus? = null,
+    @ColumnInfo(name = "file_name") val fileName: String? = null
 )
 
 data class MessageWithParts(

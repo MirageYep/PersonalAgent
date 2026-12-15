@@ -112,7 +112,7 @@ class MigrationTest {
         }
         val db =
             Room.databaseBuilder(context, AppDatabase::class.java, file.path)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .allowMainThreadQueries()
                 .build()
         val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
@@ -194,16 +194,25 @@ class MigrationTest {
     @Test
     fun `2 to 3 adds the tool columns and keeps every thread`() = runTest {
         create(version = 2) { addThread() }
-        val db = open(MIGRATION_1_2, MIGRATION_2_3)
+        val db = open(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         assertThreadKept(db)
         db.close()
     }
 
     @Test
-    fun `1 to 3 runs both migrations`() = runTest {
+    fun `1 to 4 runs every migration`() = runTest {
         create(version = 1) { addThread() }
-        val db = open(MIGRATION_1_2, MIGRATION_2_3)
+        val db = open(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         assertThreadKept(db)
+        db.close()
+    }
+
+    @Test
+    fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
+        create(version = 3) { addThread() }
+        val db = open(MIGRATION_3_4)
+        assertThreadKept(db)
+        assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
         db.close()
     }
 }

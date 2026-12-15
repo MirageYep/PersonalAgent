@@ -16,7 +16,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class HelperModelState(val models: List<ModelChoice> = emptyList(), val selectedRef: String? = null)
+data class HelperModelState(
+    val models: List<ModelChoice> = emptyList(),
+    val selectedRef: String? = null,
+    /** The model new chats start with. */
+    val defaultRef: String? = null
+)
 
 @HiltViewModel
 class SettingsViewModel
@@ -27,7 +32,9 @@ constructor(
     private val store: SettingsRepository
 ) : ViewModel() {
     val helper: StateFlow<HelperModelState> =
-        combine(modelChoices(models, providers), store.settings) { m, s -> HelperModelState(m, s.utilityModelRef) }
+        combine(modelChoices(models, providers), store.settings) { m, s ->
+            HelperModelState(m, s.utilityModelRef, s.activeModelRef)
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HelperModelState())
 
     /** Null until loaded. */
@@ -38,4 +45,6 @@ constructor(
 
     /** Null picks one automatically. */
     fun setHelper(ref: String?) = edit { it.copy(utilityModelRef = ref) }
+
+    fun setDefaultModel(ref: String) = edit { it.withActiveModel(ref) }
 }

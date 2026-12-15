@@ -25,8 +25,8 @@ class TopLevelNavigatorTest {
 
     @Test
     fun `selecting tabs keeps Today at the root`() {
-        nav.selectTab(ThreadsKey)
-        assertThat(stack).containsExactly(TodayKey, ThreadsKey).inOrder()
+        nav.selectTab(TasksKey)
+        assertThat(stack).containsExactly(TodayKey, TasksKey).inOrder()
         nav.selectTab(MemoryKey)
         assertThat(stack).containsExactly(TodayKey, MemoryKey).inOrder()
         assertThat(nav.currentTab).isEqualTo(MemoryKey)
@@ -36,7 +36,7 @@ class TopLevelNavigatorTest {
 
     @Test
     fun `back goes to Today, then signals exit`() {
-        nav.selectTab(ThreadsKey)
+        nav.selectTab(TasksKey)
         assertThat(nav.back()).isTrue()
         assertThat(stack).containsExactly(TodayKey)
         assertThat(nav.back()).isFalse()
@@ -45,18 +45,18 @@ class TopLevelNavigatorTest {
 
     @Test
     fun `pushed screens cover the tabs and keep the tab`() {
-        nav.selectTab(ThreadsKey)
+        nav.selectTab(TasksKey)
         // Changing the tab changes nothing about the screens, so only the pages move.
         assertThat(nav.screens).containsExactly(TabsKey)
         nav.navigate(SettingsKey)
         assertThat(nav.screens).containsExactly(TabsKey, SettingsKey).inOrder()
-        assertThat(nav.currentTab).isEqualTo(ThreadsKey)
+        assertThat(nav.currentTab).isEqualTo(TasksKey)
         nav.navigate(GalleryKey)
-        assertThat(stack).containsExactly(TodayKey, ThreadsKey, SettingsKey, GalleryKey).inOrder()
+        assertThat(stack).containsExactly(TodayKey, TasksKey, SettingsKey, GalleryKey).inOrder()
         nav.back()
         nav.back()
         assertThat(nav.screens).containsExactly(TabsKey)
-        assertThat(nav.currentTab).isEqualTo(ThreadsKey)
+        assertThat(nav.currentTab).isEqualTo(TasksKey)
     }
 
     @Test
@@ -70,8 +70,8 @@ class TopLevelNavigatorTest {
     @Test
     fun `navigate to a tab key behaves like selecting it`() {
         nav.navigate(SettingsKey)
-        nav.navigate(ThreadsKey)
-        assertThat(stack).containsExactly(TodayKey, ThreadsKey).inOrder()
+        nav.navigate(TasksKey)
+        assertThat(stack).containsExactly(TodayKey, TasksKey).inOrder()
     }
 
     @Test

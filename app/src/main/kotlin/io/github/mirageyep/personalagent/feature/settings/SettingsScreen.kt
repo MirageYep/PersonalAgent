@@ -68,6 +68,7 @@ fun SettingsRoute(
         onBack = onBack,
         onProvidersClick = onOpenProviders,
         onHelperModel = { viewModel.setHelper(it) },
+        onDefaultModel = { viewModel.setDefaultModel(it) },
         onPersonasClick = onOpenPersonas,
         onMemoryClick = onOpenMemory,
         onLanguageClick = { context.openAppLanguageSettings() },
@@ -91,6 +92,7 @@ fun SettingsScreen(
     onOpenGallery: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onHelperModel: (String?) -> Unit = {},
+    onDefaultModel: (String) -> Unit = {},
     onPersonasClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
@@ -114,6 +116,20 @@ fun SettingsScreen(
                     trailing = { Chevron() },
                     onClick = onProvidersClick
                 )
+                if (state.helper.models.isNotEmpty()) {
+                    val none = Choice<String?>(null, stringResource(R.string.model_chip_none))
+                    val known = state.helper.models.any { it.ref == state.helper.defaultRef }
+                    ChoiceRow(
+                        title = stringResource(R.string.settings_default_model),
+                        choices = (if (known) emptyList() else listOf(none)) + state.helper.models.map {
+                            it.toChoice()
+                        },
+                        selected = state.helper.defaultRef.takeIf { known },
+                        onSelect = { ref -> ref?.let(onDefaultModel) },
+                        about = stringResource(R.string.settings_default_model_summary),
+                        leadingIcon = R.drawable.ic_forum
+                    )
+                }
                 val automatic =
                     Choice(
                         null,

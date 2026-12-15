@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.media.Attachment
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -26,6 +27,7 @@ import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
@@ -136,6 +138,48 @@ class GenerationCoordinatorTest {
         assertThat(conversation.title).isEqualTo("A short title")
         assertThat(usage.events.single().purpose).isEqualTo(UsagePurpose.CHAT)
         assertThat(usage.events.single().conversationId).isEqualTo(id)
+    }
+
+    @Test
+    fun `files go to the model before the text, stay out of the text and come back with an edit`() = runTest {
+        val c = coordinator()
+        val file = TextFile("plan.md", "text/markdown", "# Week 12\nLong run 18 km\n")
+        val id = c.startConversation("Check this", files = listOf(file))
+        advanceUntilIdle()
+        val sent = gateway.streamed.last().second.messages.first().parts.filterIsInstance<LlmPart.Text>().single()
+        assertThat(sent.text).endsWith("<file name=\"plan.md\">\n# Week 12\nLong run 18 km\n</file>\nCheck this")
+        val question = conversations.messagesOf(id).first { it.role == MessageRole.USER }
+        assertThat(question.text()).isEqualTo("Check this")
+        assertThat(question.files()).containsExactly(file)
+
+        assertThat(c.edit(id, question.id, "Shorter, please")).isTrue()
+        advanceUntilIdle()
+        val edited = conversations.messagesOf(id).last { it.role == MessageRole.USER }
+        assertThat(edited.files()).containsExactly(file)
+        assertThat(gateway.streamed.last().second.messages.first().parts.filterIsInstance<LlmPart.Text>().single().text)
+            .contains("</file>\nShorter, please")
+    }
+
+    @Test
+    fun `a file alone is enough to start, and names the thread`() = runTest {
+        gateway.completion = null // no title from the model
+        val c = coordinator()
+        val id = c.startConversation("", files = listOf(TextFile("notes.txt", "text/plain", "milk")))
+        advanceUntilIdle()
+        assertThat(conversations.getConversation(id)!!.title).isEqualTo("notes.txt")
+        assertThat(gateway.streamed).hasSize(1)
+    }
+
+    @Test
+    fun `choices made on Home belong to the new thread`() = runTest {
+        val c = coordinator()
+        val id = c.startConversation("hi", modelRef = "m1", effort = ReasoningEffort.HIGH, toolsEnabled = true)
+        val thread = conversations.getConversation(id)!!
+        assertThat(listOf(thread.modelOverrideRef, thread.effortOverride, thread.toolsEnabled))
+            .containsExactly("m1", ReasoningEffort.HIGH, true).inOrder()
+        val plain = conversations.getConversation(c.startConversation("hi"))!!
+        assertThat(listOf(plain.modelOverrideRef, plain.effortOverride, plain.toolsEnabled))
+            .containsExactly(null, null, false).inOrder()
     }
 
     @Test

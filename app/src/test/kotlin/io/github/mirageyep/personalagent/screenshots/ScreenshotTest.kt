@@ -1,7 +1,9 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -15,19 +17,26 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheetContent
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
+import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.backup.DataScreen
 import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
+import io.github.mirageyep.personalagent.feature.chat.ToolState
+import io.github.mirageyep.personalagent.feature.chat.ToolUi
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
@@ -58,6 +67,10 @@ import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
 import io.github.mirageyep.personalagent.feature.settings.ThirdParty
+import io.github.mirageyep.personalagent.feature.tasks.TaskState
+import io.github.mirageyep.personalagent.feature.tasks.TaskUi
+import io.github.mirageyep.personalagent.feature.tasks.TasksScreen
+import io.github.mirageyep.personalagent.feature.tasks.TasksUiState
 import io.github.mirageyep.personalagent.feature.threads.HitUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
@@ -65,7 +78,7 @@ import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
 import io.github.mirageyep.personalagent.navigation.MemoryKey
 import io.github.mirageyep.personalagent.navigation.TabHost
-import io.github.mirageyep.personalagent.navigation.ThreadsKey
+import io.github.mirageyep.personalagent.navigation.TasksKey
 import io.github.mirageyep.personalagent.navigation.TodayKey
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.time.Instant
@@ -109,16 +122,24 @@ class ScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
     }
 
-    /** A tab as the app shows it: with the navigation bar and the Settings button, which are not part of the page. */
+    /** A tab as the app shows it: with the navigation bar, which is not part of the page. */
     @Composable
-    private fun InTabs(tab: NavKey, page: @Composable () -> Unit) =
-        TabHost(current = tab, onSelect = {}, onOpenSettings = {}) { page() }
+    private fun InTabs(tab: NavKey, page: @Composable () -> Unit) = TabHost(current = tab, onSelect = {}) { page() }
 
     @Composable
     private fun Today(state: TodayUiState) = InTabs(TodayKey) { TodayScreen(state) }
 
+    /** The chats as the app shows them: in the open drawer, over Home. */
     @Composable
-    private fun Threads(state: ThreadsUiState) = InTabs(ThreadsKey) { ThreadsScreen(state, ThreadsActions()) }
+    private fun Threads(state: ThreadsUiState) = TabHost(
+        current = TodayKey,
+        onSelect = {},
+        drawerState = rememberDrawerState(DrawerValue.Open),
+        drawer = { ThreadsScreen(state, ThreadsActions()) }
+    ) { TodayScreen(today.copy(modelName = "Claude Sonnet 5.5", needsProvider = false)) }
+
+    @Composable
+    private fun Tasks(state: TasksUiState) = InTabs(TasksKey) { TasksScreen(state, {}) }
 
     @Composable
     private fun Memory(state: MemoryUiState) = InTabs(MemoryKey) { MemoryScreen(state, MemoryActions()) }
@@ -183,20 +204,106 @@ class ScreenshotTest {
     @Test
     fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { Today(today) }
 
+    private val ready =
+        today.copy(
+            userName = "Alex",
+            modelName = "Claude Sonnet 5.5",
+            efforts = listOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH),
+            effort = ReasoningEffort.HIGH,
+            personaName = "Companion",
+            needsProvider = false
+        )
+
     @Test
-    fun today_recent() = snap("today_recent") {
+    fun today_ready() = snap("today_ready") { Today(ready) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun today_ready_dark() = snap("today_ready_dark", darkTheme = true) { Today(ready) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_ready_zh() = snap("today_ready_zh") { Today(ready.copy(dateText = "12月13日 周六", userName = "小林")) }
+
+    @Test
+    fun today_busy() = snap("today_busy") {
         Today(
-            today.copy(
-                modelName = "Claude Sonnet 5.5",
-                personaName = "Companion",
+            ready.copy(
                 personaGreeting = "How did the run go?",
-                needsProvider = false,
                 incognito = true,
-                rememberedToday = 2,
-                recent = threads
+                terminal = true,
+                draftFiles = DraftFiles(listOf(TextFile("plan.md", "text/markdown", "# Week 12\n".repeat(40))))
             )
         )
     }
+
+    private val tasks =
+        TasksUiState(
+            loading = false,
+            tasks =
+                listOf(
+                    TaskUi(
+                        "1",
+                        "Fix the failing tests",
+                        "~/cupcake/todo-app",
+                        TaskState.WAITING,
+                        steps = 6,
+                        recent =
+                            listOf(
+                                tool("a", CodingTools.READ_FILE, "src/app.ts", ToolState.DONE, ToolRunStatus.OK),
+                                tool("b", CodingTools.EDIT_FILE, "src/app.ts", ToolState.DONE, ToolRunStatus.OK),
+                                tool("c", CodingTools.RUN_SHELL, "npm test", ToolState.DONE, ToolRunStatus.OK, 1),
+                                tool("d", CodingTools.RUN_SHELL, "npm install --save-dev vitest", ToolState.WAITING)
+                            ),
+                        activeAt = 0
+                    ),
+                    TaskUi(
+                        "2",
+                        "整理照片文件夹",
+                        "~/cupcake/photos",
+                        TaskState.DONE,
+                        steps = 3,
+                        recent =
+                            listOf(
+                                tool("e", CodingTools.LIST_DIR, ".", ToolState.DONE, ToolRunStatus.OK),
+                                tool(
+                                    "f",
+                                    CodingTools.RUN_SHELL,
+                                    "mkdir -p 2026/12 && mv IMG_* 2026/12/",
+                                    ToolState.DONE,
+                                    ToolRunStatus.OK,
+                                    0
+                                ),
+                                tool("g", CodingTools.RUN_SHELL, "rm -rf old", ToolState.DONE, ToolRunStatus.DENIED)
+                            ),
+                        activeAt = 0
+                    ),
+                    TaskUi("3", null, "~/cupcake", TaskState.IDLE, steps = 0, recent = emptyList(), activeAt = 0)
+                )
+        )
+
+    private fun tool(
+        id: String,
+        name: String,
+        target: String,
+        state: ToolState,
+        status: ToolRunStatus? = null,
+        exit: Int? = null
+    ) = ToolUi(id, name, CodingTools.kinds.getValue(name), target, state, status, exitCode = exit)
+
+    @Test
+    fun tasks_empty() = snap("tasks_empty") { Tasks(TasksUiState(loading = false)) }
+
+    @Test
+    fun tasks_list() = snap("tasks_list") { Tasks(tasks) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun tasks_dark() = snap("tasks_dark", darkTheme = true) { Tasks(tasks) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun tasks_zh() = snap("tasks_zh") { Tasks(tasks) }
 
     @Test
     fun threads_light() = snap("threads_light") { Threads(ThreadsUiState()) }

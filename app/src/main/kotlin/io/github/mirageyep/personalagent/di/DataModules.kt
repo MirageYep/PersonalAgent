@@ -22,6 +22,8 @@ import io.github.mirageyep.personalagent.data.datastore.SettingsRepositoryImpl
 import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.data.db.MIGRATION_1_2
 import io.github.mirageyep.personalagent.data.db.MIGRATION_2_3
+import io.github.mirageyep.personalagent.data.db.MIGRATION_3_4
+import io.github.mirageyep.personalagent.data.media.ContentTextFileReader
 import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
@@ -33,6 +35,7 @@ import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
@@ -68,7 +71,8 @@ object DatabaseModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).addMigrations(
             MIGRATION_1_2,
-            MIGRATION_2_3
+            MIGRATION_2_3,
+            MIGRATION_3_4
         ).build()
 
     @Provides fun providerDao(db: AppDatabase) = db.providerDao()
@@ -152,6 +156,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun attachments(impl: FileAttachmentStore): AttachmentStore
+
+    @Binds
+    abstract fun textFiles(impl: ContentTextFileReader): TextFileReader
 
     @Binds @Singleton
     abstract fun usage(impl: UsageRepositoryImpl): UsageRepository

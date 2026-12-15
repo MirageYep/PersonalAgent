@@ -139,10 +139,10 @@ class CupcakeAppTest {
     @Test
     fun `tabs switch screens`() {
         launch()
-        composeRule.onNodeWithText("Threads").performClick()
+        composeRule.onNodeWithText("Tasks").performClick()
         // Shown once the database has answered.
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("No conversations yet").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("No terminal tasks yet").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Memory").performClick()
         composeRule.waitUntil(10_000) {
@@ -153,9 +153,11 @@ class CupcakeAppTest {
     }
 
     @Test
-    fun `settings opens from Today and back returns`() {
+    fun `the chats drawer opens from Today and leads to Settings, and back returns`() {
         launch()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await("No conversations yet")
+        composeRule.onNodeWithText("Settings").performClick()
         composeRule.onNodeWithText("Language").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Models & providers").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Component gallery").performScrollTo().assertIsDisplayed()

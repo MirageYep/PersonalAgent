@@ -1,8 +1,6 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,10 +61,7 @@ fun PaTopBar(
     )
 }
 
-/**
- * Top bar of a tab. Its [actions] end one button before the corner: the Settings button there belongs to the tab host,
- * which keeps it in place while the pages slide.
- */
+/** Top bar of a tab, which slides with its page. */
 @Composable
 fun TabTopBar(
     title: String,
@@ -74,7 +69,4 @@ fun TabTopBar(
     onBack: (() -> Unit)? = null,
     quiet: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
-) = PaTopBar(title, modifier, onBack, quiet) {
-    actions()
-    Spacer(Modifier.size(Spacing.minTouchTarget))
-}
+) = PaTopBar(title, modifier, onBack, quiet, actions)

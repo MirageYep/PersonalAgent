@@ -242,10 +242,17 @@ class ChatScreenTest {
         assertThat(log).containsExactly("delete q")
     }
 
+    /** From the plus next to Send. */
+    private fun addImage() {
+        rule.onNodeWithContentDescription("Add to message").performClick()
+        rule.onNodeWithText("Image").performClick()
+        rule.waitForIdle()
+    }
+
     @Test
     fun `images need a model that can see them`() {
         launch()
-        rule.onNodeWithContentDescription("Add image").performClick()
+        addImage()
         rule.onNodeWithText("Sonnet is listed as text only.", substring = true).assertIsDisplayed()
         assertThat(log).isEmpty()
         rule.onNodeWithText("Switch model").performClick()
@@ -253,7 +260,7 @@ class ChatScreenTest {
         assertThat(log).containsExactly("model")
         log.clear()
         state = state.copy(vision = true, draftImages = DraftImages(listOf(ImageUi("1.jpg", "/none/1.jpg"))))
-        rule.onNodeWithContentDescription("Add image").performClick()
+        addImage()
         assertThat(log).containsExactly("pick")
         rule.onNodeWithContentDescription("Image 1").assertExists()
         send.assertIsEnabled() // an image alone is a message
