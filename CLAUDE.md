@@ -53,6 +53,13 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Memory: `ChatMemory` picks what a chat is sent, `MemoryExtractor` learns (run by `MemoryExtractionWorker`),
   `MemoryManager` makes every change and logs it. Everything stored or sent for extraction passes
   `SensitiveContentFilter`. `testing/ChatWorld` wires chat and memory on in-memory storage for tests.
+- Tools: framework in `domain/tools` (pure Kotlin), Termux bridge in `data/termux` (RUN_COMMAND intent). Every file tool
+  is an op of `src/main/resources/termux/cupcake.sh`, which `TermuxScriptTest` runs with real bash; confinement to the
+  workspace happens there. Tests use `FakeShellRunner` (`testing/ShellRunners.kt`). Tools never touch `SecretStore`
+  (`ArchitectureTest`). One reply is one message whose parts hold every step's calls and results; every call gets
+  exactly one result (`ToolTranscript`). Keep the `<workspace>` block and the tool list stable within a thread.
+- Emulator: after a cold boot Wi-Fi may be on but not connected; run
+  `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`.
 - Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files
   people already have: `BackupTest` guards version 1. New settings and columns need a default value.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).

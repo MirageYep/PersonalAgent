@@ -4,8 +4,8 @@ A calm, private personal AI agent for Android. Bring your own models: connect An
 OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatible endpoint, and switch
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
-> **Status:** 0.1.0, the first version (Phases 0–8 of the [project plan](docs/PLAN.md)). Chat, threads, images, memory,
-> personas and backups work; tools are not built yet. There is no ready-made APK: build it yourself, see below.
+> **Status:** 0.1.0 plus coding tools (Phase 10a of the [project plan](docs/PLAN.md), not released yet). Chat, threads,
+> images, memory, personas, backups and coding with Termux work. There is no ready-made APK: build it yourself, see below.
 
 <p>
   <img src="docs/screenshots/today.png" width="19%" alt="Today: greeting, composer, model chip, recent threads">
@@ -31,6 +31,23 @@ Ollama or LM Studio and enter its address.
   encrypted, so keep it somewhere safe.
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
+
+## Coding with Termux
+
+Cupcake can work on small coding tasks on your phone: it reads and changes files and runs commands in
+[Termux](https://termux.dev), which you install yourself. Nothing that changes a file or runs a command happens before
+you allow it, and you see the exact command or diff first.
+
+1. Install Termux from [F-Droid](https://f-droid.org/packages/com.termux/) or
+   [GitHub](https://github.com/termux/termux-app/releases) (0.118 or newer; the Google Play build does not work).
+2. Open it once and wait for the `$` prompt.
+3. In Cupcake: Settings → Coding tools → Set up Termux. Allow Cupcake to run commands, copy the line shown into Termux,
+   and tap Test.
+4. Start a thread with the Coder persona, or turn on coding tools in a thread's menu, with a model that has the Tools
+   capability. Files live in `~/cupcake` in Termux; each thread can use a project folder inside it.
+
+Install the tools you want the model to use in Termux, for example `pkg install -y python git nodejs`. File contents the
+model reads and command output are sent to the chat's provider.
 
 ## Build
 

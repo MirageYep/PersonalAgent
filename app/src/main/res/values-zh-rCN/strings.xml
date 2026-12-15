@@ -803,4 +803,6 @@
     <string name="chat_tools_indicator">编程工具已开启。打开此对话的工具设置</string>
     <string name="persona_tools">编程工具</string>
     <string name="persona_tools_summary">使用此角色的新对话可以处理文件并在 Termux 中运行命令</string>
+    <string name="privacy_tools_title">编程工具</string>
+    <string name="privacy_tools_body">开启编程工具后，模型在 Termux 中读取的文件和命令输出会发送给对话所用的服务商。命令在本设备的 Termux 中运行。命令本身可能会使用网络（例如安装软件包），但只有在你允许之后才会运行。</string>
 </resources>

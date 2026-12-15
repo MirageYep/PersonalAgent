@@ -827,4 +827,6 @@
     <string name="chat_tools_indicator">Coding tools on. Open tool settings for this thread</string>
     <string name="persona_tools">Coding tools</string>
     <string name="persona_tools_summary">New threads with this persona can work on files and run commands in Termux</string>
+    <string name="privacy_tools_title">Coding tools</string>
+    <string name="privacy_tools_body">With coding tools on, files the model reads in Termux and the output of commands are sent to the chat\'s provider. Commands run on this device, in Termux. A command may use the network itself, for example to install packages, but only after you allow it.</string>
 </resources>

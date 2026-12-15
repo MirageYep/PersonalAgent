@@ -2210,6 +2210,8 @@ Branch `phase/10a-coding-tools`. Add commit scope `tools` to §10. Each commit k
 6. Keep Cupcake alive with a foreground service while a tool loop runs? [Not in 10a; revisit after real use]
 7. Add "Open in Termux" to run a command in a visible session (needs "Display over other apps")? [Later]
 
+Status (2026-12-15): built on `phase/10a-coding-tools`; emulator results and deviations are in DEC-014.
+
 #### 9.2.15 Where deviations go
 
 - `docs/DECISIONS.md` **DEC-014 "Phase 10a coding tools choices"**. It covers:
