@@ -1,16 +1,20 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -22,70 +26,79 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
+import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 
-/** The always-visible model chip. Tapping opens the model switcher. */
+/** The model for the next message, in the composer. Tapping opens a bubble with the models to choose from. */
 @Composable
 fun ModelChip(modelName: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = modelName ?: stringResource(R.string.model_chip_none)
-    val description = stringResource(R.string.model_chip_cd, label)
-    val actionLabel = stringResource(R.string.model_chip_action)
-    PillChip(
+    QuietChip(
         label = label,
-        trailingIcon = R.drawable.ic_expand_more,
+        description = stringResource(R.string.model_chip_cd, label),
+        actionLabel = stringResource(R.string.model_chip_action),
         onClick = onClick,
-        modifier =
-            modifier.clearAndSetSemantics {
-                contentDescription = description
-                role = Role.Button
-                onClick(label = actionLabel) {
-                    onClick()
-                    true
-                }
-            },
+        modifier = modifier,
         emphasized = modelName == null
     )
 }
 
-/** Shows the persona used for the next message. */
+/** How hard the model thinks, in the composer. [label] is the effort's name. */
 @Composable
-fun PersonaChip(personaName: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val description = stringResource(R.string.persona_chip_cd, personaName)
-    val actionLabel = stringResource(R.string.persona_chip_action)
-    PillChip(
-        label = personaName,
-        trailingIcon = R.drawable.ic_expand_more,
-        onClick = onClick,
-        modifier =
-            modifier.clearAndSetSemantics {
-                contentDescription = description
-                role = Role.Button
-                onClick(label = actionLabel) {
-                    onClick()
-                    true
-                }
-            }
-    )
-}
+fun EffortChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) = QuietChip(
+    label = label,
+    description = stringResource(R.string.effort_chip_cd, label),
+    actionLabel = stringResource(R.string.effort_chip_action),
+    onClick = onClick,
+    modifier = modifier,
+    leadingIcon = R.drawable.ic_lightbulb
+)
 
-/**
- * Turns incognito on or off for the next thread. Only an icon, so it fits next to the model and the persona; the screen
- * says in words that it is on.
- */
+/** A small text button with a caret: a choice that opens a bubble. It shrinks before the composer does. */
 @Composable
-fun IncognitoChip(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    FilterChip(
-        selected = on,
-        onClick = { onChange(!on) },
-        label = {
-            Icon(
-                painterResource(R.drawable.ic_visibility_off),
-                contentDescription = stringResource(R.string.incognito),
-                modifier = Modifier.size(18.dp)
-            )
-        },
+private fun QuietChip(
+    label: String,
+    description: String,
+    actionLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes leadingIcon: Int? = null,
+    emphasized: Boolean = false
+) {
+    val colors = MaterialTheme.colorScheme
+    val content = if (emphasized) colors.onPrimaryContainer else colors.onSurfaceVariant
+    Surface(
+        onClick = onClick,
         shape = PillShape,
-        modifier = modifier
-    )
+        color = if (emphasized) colors.primaryContainer else Color.Transparent,
+        contentColor = content,
+        // Surface keeps the touch target at full size around the smaller pill.
+        modifier =
+            modifier
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    onClick(label = actionLabel) {
+                        onClick()
+                        true
+                    }
+                }
+    ) {
+        Row(
+            Modifier.heightIn(min = 36.dp).padding(horizontal = Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (leadingIcon != null) Icon(painterResource(leadingIcon), null, Modifier.size(18.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(18.dp))
+        }
+    }
 }
 
 /** One of a few options that stay visible: a filter, a kind, an effort. */
@@ -97,30 +110,5 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         shape = PillShape,
         modifier = modifier
-    )
-}
-
-@Composable
-private fun PillChip(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    @DrawableRes trailingIcon: Int? = null,
-    emphasized: Boolean = false
-) {
-    val colors = MaterialTheme.colorScheme
-    AssistChip(
-        onClick = onClick,
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = modifier,
-        trailingIcon = trailingIcon?.let { { Icon(painterResource(it), null, Modifier.size(18.dp)) } },
-        shape = PillShape,
-        colors =
-            AssistChipDefaults.assistChipColors(
-                containerColor = if (emphasized) colors.primaryContainer else colors.surfaceContainerLow,
-                labelColor = if (emphasized) colors.onPrimaryContainer else colors.onSurface,
-                trailingIconContentColor = if (emphasized) colors.onPrimaryContainer else colors.onSurfaceVariant
-            ),
-        border = BorderStroke(1.dp, if (emphasized) colors.primaryContainer else colors.outlineVariant)
     )
 }

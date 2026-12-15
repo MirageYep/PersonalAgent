@@ -8,8 +8,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object TodayKey : NavKey
 
+/** Chats with terminal mode on, and what they ran. */
 @Serializable
-data object ThreadsKey : NavKey
+data object TasksKey : NavKey
 
 @Serializable
 data object MemoryKey : NavKey
@@ -90,4 +91,4 @@ data object TermuxSetupKey : NavKey
 @Serializable
 data object GalleryKey : NavKey
 
-val TopLevelKeys: List<NavKey> = listOf(TodayKey, ThreadsKey, MemoryKey)
+val TopLevelKeys: List<NavKey> = listOf(TodayKey, TasksKey, MemoryKey)

@@ -80,9 +80,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
-import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
-import io.github.mirageyep.personalagent.core.designsystem.component.PersonaChip
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
@@ -92,19 +90,26 @@ import io.github.mirageyep.personalagent.core.ui.shareText
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
+import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
+import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
 import io.github.mirageyep.personalagent.feature.memory.MemoryEditorSheet
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.UsedMemoriesContent
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
-import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherRoute
+import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
+import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
+import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.feature.threads.RenameThreadDialog
+import io.github.mirageyep.personalagent.feature.tools.termuxStatusText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -119,6 +124,11 @@ class ChatActions(
     val onError: (ChatMessageUi, ErrorAction) -> Unit = { _, _ -> },
     val onPickImages: () -> Unit = {},
     val onRemoveImage: (String) -> Unit = {},
+    val onPickFiles: () -> Unit = {},
+    val onRemoveFile: (Int) -> Unit = {},
+    val onSelectModel: (String) -> Unit = {},
+    val onEffort: (ReasoningEffort?) -> Unit = {},
+    val onManageModels: () -> Unit = {},
     val onVariant: (String) -> Unit = {},
     /** Copy, share and regenerate; the screen itself handles edit, details and delete. */
     val onMessage: (ChatMessageUi, MessageAction) -> Unit = { _, _ -> },
@@ -157,9 +167,14 @@ fun ChatRoute(
     viewModel: ChatViewModel =
         hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
             it.create(conversationId, focusMessageId)
+        },
+    switcher: ModelSwitcherViewModel =
+        hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:$conversationId") {
+            it.create(conversationId)
         }
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val models by switcher.state.collectAsStateWithLifecycle()
     var switching by rememberSaveable { mutableStateOf(false) }
     var choosingPersona by rememberSaveable { mutableStateOf(false) }
     var retryAfterPermission by rememberSaveable { mutableStateOf<String?>(null) }
@@ -187,6 +202,7 @@ fun ChatRoute(
             scope.launch { snackbar.showSnackbar(if (ok) exported else exportFailed) }
         }
     val pickImages = rememberImagePicker(viewModel::addImages)
+    val pickFiles = rememberFilePicker(viewModel::addFiles)
 
     fun copy(text: String) {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Cupcake", text))) }
@@ -196,6 +212,9 @@ fun ChatRoute(
         state = state,
         snackbar = snackbar,
         focusMessageId = focusMessageId,
+        models = models,
+        modelMenuOpen = switching,
+        onModelMenu = { switching = it },
         actions =
             ChatActions(
                 onBack = onBack,
@@ -218,6 +237,11 @@ fun ChatRoute(
                 },
                 onPickImages = pickImages,
                 onRemoveImage = viewModel::removeImage,
+                onPickFiles = pickFiles,
+                onRemoveFile = viewModel::removeFile,
+                onSelectModel = { switcher.select(it, forThread = true) },
+                onEffort = { switcher.setEffort(it, forThread = true) },
+                onManageModels = onOpenProviders,
                 onVariant = { viewModel.showVariant(it) },
                 onMessage = { message, action ->
                     when (action) {
@@ -282,18 +306,6 @@ fun ChatRoute(
             )
         }
     }
-    if (switching) {
-        CupcakeSheet(onDismiss = { switching = false }) { close ->
-            ModelSwitcherRoute(
-                conversationId = conversationId,
-                onDone = close,
-                onManageProviders = {
-                    switching = false
-                    onOpenProviders()
-                }
-            )
-        }
-    }
 }
 
 /** One conversation: messages as a page of text, with the composer below. */
@@ -304,9 +316,14 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     draft: TextFieldState = rememberTextFieldState(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    focusMessageId: String? = null
+    focusMessageId: String? = null,
+    /** Every model there is to choose from, and this thread's choice. */
+    models: SwitcherUiState = SwitcherUiState(),
+    modelMenuOpen: Boolean = false,
+    onModelMenu: (Boolean) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    var effortOpen by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<ChatMessageUi?>(null) }
@@ -315,6 +332,12 @@ fun ChatScreen(
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
     var toolsSheet by rememberSaveable { mutableStateOf(false) }
+
+    // Turning terminal mode on shows its sheet: whether Termux is ready, and the project folder.
+    fun setTools(on: Boolean) {
+        actions.onToolsEnabled(on)
+        if (on) toolsSheet = true
+    }
     val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
     val switchModel = stringResource(R.string.model_chip_action)
 
@@ -334,51 +357,30 @@ fun ChatScreen(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Column {
-                PaTopBar(
-                    title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
-                    onBack = actions.onBack,
-                    actions = {
-                        ThreadMenu(state, actions) {
-                            if (state.toolsOn) {
-                                actions.onToolsEnabled(false)
-                            } else {
-                                actions.onToolsEnabled(true)
-                                toolsSheet = true
-                            }
+            PaTopBar(
+                title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
+                onBack = actions.onBack,
+                actions = {
+                    if (state.toolsOn) {
+                        IconButton(onClick = { toolsSheet = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_terminal),
+                                contentDescription = stringResource(R.string.chat_tools_indicator),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
-                    }
-                )
-                Row(
-                    // Lower than a touch target, which still reaches over the edges of this row.
-                    Modifier.padding(horizontal = Spacing.screenCompact).height(40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ModelChip(state.modelName, actions.onModelClick, Modifier.weight(1f, fill = false))
-                    state.persona?.let {
-                        PersonaChip(it.name, actions.onPersonaClick, Modifier.widthIn(max = 160.dp))
                     }
                     if (state.incognito) {
                         Icon(
                             painterResource(R.drawable.ic_visibility_off),
                             contentDescription = stringResource(R.string.incognito_on),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.padding(horizontal = Spacing.xs).size(20.dp)
                         )
                     }
-                    if (state.toolsOn) {
-                        IconButton(onClick = { toolsSheet = true }) {
-                            Icon(
-                                painterResource(R.drawable.ic_terminal),
-                                contentDescription = stringResource(R.string.chat_tools_indicator),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    ThreadMenu(state, actions) { setTools(!state.toolsOn) }
                 }
-            }
+            )
         },
         bottomBar = {
             Column(
@@ -387,6 +389,7 @@ fun ChatScreen(
             ) {
                 state.toolBlock?.let { ToolsBanner(it, actions.onToolBanner) }
                 val pictures = state.draftImages
+                val files = state.draftFiles
                 Composer(
                     state = draft,
                     onSend = {
@@ -401,32 +404,15 @@ fun ChatScreen(
                         }
                     },
                     canSend =
-                        state.modelName != null && pictures.loading == 0 && (state.vision || pictures.images.isEmpty()),
+                        state.modelName != null && pictures.loading == 0 && files.loading == 0 &&
+                            (state.vision || pictures.images.isEmpty()),
                     generating = state.generating,
                     onStop = actions.onStop,
                     enterToSend = state.enterToSend,
                     placeholder = stringResource(R.string.chat_composer_hint),
                     focusRequester = composerFocus,
-                    hasAttachments = editing == null && pictures.images.isNotEmpty(),
-                    onAttach =
-                        if (editing != null) {
-                            null
-                        } else {
-                            {
-                                if (state.vision || state.modelName == null) {
-                                    actions.onPickImages()
-                                } else {
-                                    scope.launch {
-                                        val result = snackbar.showSnackbar(
-                                            noVision,
-                                            switchModel,
-                                            duration = SnackbarDuration.Long
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) actions.onModelClick()
-                                    }
-                                }
-                            }
-                        },
+                    hasAttachments = editing == null && (pictures.images.isNotEmpty() || files.files.isNotEmpty()),
+                    minLines = 1,
                     header = {
                         if (editing != null) {
                             EditingHeader(onCancel = ::stopEditing)
@@ -434,10 +420,63 @@ fun ChatScreen(
                             AttachmentStrip(
                                 pictures,
                                 actions.onRemoveImage,
-                                warning = noVision.takeIf { !state.vision && pictures.images.isNotEmpty() }
+                                warning = noVision.takeIf { !state.vision && pictures.images.isNotEmpty() },
+                                files = files,
+                                onRemoveFile = actions.onRemoveFile
                             )
                         }
                     },
+                    controls = {
+                        ModelPicker(
+                            models = models,
+                            selectedRef = models.thread?.ref,
+                            modelName = state.modelName,
+                            expanded = modelMenuOpen,
+                            onExpandedChange = onModelMenu,
+                            onSelect = actions.onSelectModel,
+                            onManage = actions.onManageModels,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        val efforts = models.thread?.efforts.orEmpty()
+                        if (efforts.isNotEmpty()) {
+                            EffortPicker(
+                                efforts = efforts,
+                                selected = models.thread?.effort,
+                                expanded = effortOpen,
+                                onExpandedChange = { effortOpen = it },
+                                onSelect = actions.onEffort
+                            )
+                        }
+                    },
+                    more =
+                        if (editing != null) {
+                            null
+                        } else {
+                            {
+                                PlusMenu(
+                                    onImage = {
+                                        if (state.vision || state.modelName == null) {
+                                            actions.onPickImages()
+                                        } else {
+                                            scope.launch {
+                                                val result = snackbar.showSnackbar(
+                                                    noVision,
+                                                    switchModel,
+                                                    duration = SnackbarDuration.Long
+                                                )
+                                                if (result == SnackbarResult.ActionPerformed) actions.onModelClick()
+                                            }
+                                        }
+                                    },
+                                    onFile = actions.onPickFiles,
+                                    terminal = state.toolsOn,
+                                    onTerminal = ::setTools,
+                                    terminalStatus = termuxStatusText(state.termux).takeIf { state.toolsOn },
+                                    personaName = state.persona?.name,
+                                    onPersona = actions.onPersonaClick
+                                )
+                            }
+                        },
                     modifier =
                         Modifier
                             .widthIn(max = Spacing.contentMaxWidth)

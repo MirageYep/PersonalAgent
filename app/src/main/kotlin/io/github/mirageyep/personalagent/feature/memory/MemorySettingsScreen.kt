@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -200,6 +201,12 @@ fun ProfileScreen(
             )
             ProfileField(R.string.profile_name, profile.preferredName) { onChange(profile.copy(preferredName = it)) }
             ProfileField(R.string.profile_pronouns, profile.pronouns) { onChange(profile.copy(pronouns = it)) }
+            val device = LocalConfiguration.current.locales[0]
+            ProfileField(
+                R.string.profile_language,
+                profile.language,
+                hint = stringResource(R.string.profile_language_hint, device.getDisplayLanguage(device))
+            ) { onChange(profile.copy(language = it)) }
             ProfileField(R.string.profile_location, profile.location) { onChange(profile.copy(location = it)) }
             val zone = profile.timeZoneId?.trim().orEmpty()
             // PromptBuilder falls back to the device for anything it cannot read.

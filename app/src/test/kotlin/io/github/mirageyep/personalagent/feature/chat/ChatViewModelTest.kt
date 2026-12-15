@@ -32,6 +32,7 @@ import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
 import io.github.mirageyep.personalagent.testing.FakeShellRunner
+import io.github.mirageyep.personalagent.testing.FakeTextFileReader
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
@@ -115,6 +116,7 @@ class ChatViewModelTest {
         c,
         ThreadActions(conversations, c, store, this),
         store,
+        FakeTextFileReader(),
         memories,
         MemoryManager(memories, conversations, scheduler, { currentTime }, { "e${memories.events.value.size}" }),
         CodingToolExecutor(FakeShellRunner(), { "t" }, { currentTime }),

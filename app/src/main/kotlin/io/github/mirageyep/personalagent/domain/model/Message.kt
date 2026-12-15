@@ -36,7 +36,8 @@ data class Message(
     val parts: List<MessagePart> = emptyList()
 )
 
-enum class PartType { TEXT, THINKING, IMAGE, TOOL_CALL, TOOL_RESULT }
+/** [FILE] is a text file attached to a user message: its contents in `text`, its name in `fileName`. */
+enum class PartType { TEXT, THINKING, IMAGE, TOOL_CALL, TOOL_RESULT, FILE }
 
 @Serializable
 data class MessagePart(
@@ -60,5 +61,7 @@ data class MessagePart(
     val replayModelId: String? = null,
     val replayJson: String? = null,
     /** For [PartType.TOOL_RESULT]: what became of the call. */
-    val toolStatus: ToolRunStatus? = null
+    val toolStatus: ToolRunStatus? = null,
+    /** For [PartType.FILE]: the name the file had on the device. */
+    val fileName: String? = null
 )

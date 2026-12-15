@@ -23,13 +23,10 @@
 
     <!-- Composer and chips -->
     <string name="composer_hint">Write or ask…</string>
-    <string name="composer_attach">Add image</string>
     <string name="composer_send">Send</string>
     <string name="model_chip_none">Choose a model</string>
     <string name="model_chip_cd">Model: %1$s</string>
     <string name="model_chip_action">Switch model</string>
-    <string name="persona_chip_cd">Persona: %1$s</string>
-    <string name="persona_chip_action">Change persona</string>
 
     <!-- Threads and memory -->
     <string name="threads_empty_title">No conversations yet</string>
@@ -243,15 +240,9 @@
 
     <!-- Model switcher -->
     <string name="switcher_title">Switch model</string>
-    <string name="switcher_search">Find a model</string>
-    <string name="switcher_apply_thread">This thread</string>
-    <string name="switcher_apply_default">Default</string>
     <string name="switcher_effort">Effort</string>
     <string name="switcher_favorites">Favorites</string>
-    <string name="switcher_recent">Recent</string>
-    <string name="switcher_show_all">Show all %1$d</string>
-    <string name="switcher_manage">Manage providers</string>
-    <string name="switcher_model_with_provider">%1$s (%2$s)</string>
+    <string name="switcher_manage">Manage models</string>
     <string name="switcher_empty_title">No models to switch to</string>
     <string name="effort_default">Default</string>
     <string name="effort_none">Off</string>
@@ -311,7 +302,6 @@
     <string name="chat_note_empty">The model returned an empty reply.</string>
     <string name="code_block_label">Code</string>
     <string name="code_block_copy">Copy code</string>
-    <string name="today_recent">Recent</string>
     <string name="thread_untitled">New chat</string>
 
     <!-- Chat errors -->
@@ -350,7 +340,7 @@
     <string name="threads_archived">Archived</string>
     <string name="threads_show_archived">Show archived threads</string>
     <string name="threads_archived_empty">Nothing archived</string>
-    <string name="threads_archived_empty_body">Swipe a thread to the right to archive it.</string>
+    <string name="threads_archived_empty_body">Long press a chat and choose Archive.</string>
     <string name="thread_options">Thread options</string>
     <string name="thread_title_label">Title</string>
     <string name="thread_rename">Rename</string>
@@ -452,10 +442,6 @@
     <plurals name="memories_used">
         <item quantity="one">Used %1$d memory</item>
         <item quantity="other">Used %1$d memories</item>
-    </plurals>
-    <plurals name="today_remembered">
-        <item quantity="one">Remembered %1$d thing today</item>
-        <item quantity="other">Remembered %1$d things today</item>
     </plurals>
     <string name="memories_used_title">Memories used</string>
     <string name="memories_used_body">These were sent to the model along with your message.</string>
@@ -829,4 +815,55 @@
     <string name="persona_tools_summary">New threads with this persona can work on files and run commands in Termux</string>
     <string name="privacy_tools_title">Coding tools</string>
     <string name="privacy_tools_body">With coding tools on, files the model reads in Termux and the output of commands are sent to the chat\'s provider. Commands run on this device, in Termux. A command may use the network itself, for example to install packages, but only after you allow it.</string>
+    <!-- Home, drawer and tasks (DEC-016) -->
+    <string name="nav_tasks">Tasks</string>
+    <string name="greeting_morning_name">Good morning, %1$s.</string>
+    <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
+    <string name="greeting_evening_name">Good evening, %1$s.</string>
+    <string name="greeting_night_name">Still up, %1$s?</string>
+    <string name="sessions_open">Chats</string>
+    <string name="sessions_title">Chats</string>
+    <string name="new_chat">New chat</string>
+    <string name="composer_more">Add to message</string>
+    <string name="effort_chip_cd">Thinking: %1$s</string>
+    <string name="effort_chip_action">Change how hard it thinks</string>
+    <string name="effort_default_summary">The model\'s or persona\'s own setting</string>
+    <string name="plus_image">Image</string>
+    <string name="plus_file">File</string>
+    <string name="plus_file_summary">A text file, such as code, notes or data</string>
+    <string name="plus_terminal">Terminal mode</string>
+    <string name="plus_terminal_summary">Read and change files and run commands in Termux, after your approval</string>
+    <string name="plus_persona">Persona</string>
+    <string name="plus_incognito_summary">No memories are used or added</string>
+    <string name="terminal_on_turn_off">Terminal mode on. Turn off</string>
+    <string name="file_too_large">%1$s is larger than %2$d KB.</string>
+    <string name="file_not_text">%1$s is not a text file.</string>
+    <string name="file_unreadable">The file could not be read.</string>
+    <string name="file_remove">Remove %1$s</string>
+    <plurals name="file_chars">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <string name="tasks_title">Terminal tasks</string>
+    <string name="tasks_empty_title">No terminal tasks yet</string>
+    <string name="tasks_empty_body">Turn on Terminal mode with + in a chat. Its commands and whether it is done show up here.</string>
+    <plurals name="tasks_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <string name="tasks_state_running">Running</string>
+    <string name="tasks_state_waiting">Needs you</string>
+    <string name="tasks_state_done">Done</string>
+    <string name="tasks_state_stopped">Stopped</string>
+    <string name="tasks_state_failed">Failed</string>
+    <string name="tasks_state_idle">No commands yet</string>
+    <string name="tasks_command_waiting">Waiting for approval</string>
+    <string name="tasks_command_running">Running</string>
+    <string name="tasks_command_ok">Succeeded</string>
+    <string name="tasks_command_not_run">Not run</string>
+    <string name="tasks_command_failed">Failed</string>
+    <string name="settings_default_model">Default model</string>
+    <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too.</string>
+    <string name="profile_language">Your language</string>
+    <string name="profile_language_hint">Memories are written in it. Leave empty to use this device\'s: %1$s</string>
 </resources>

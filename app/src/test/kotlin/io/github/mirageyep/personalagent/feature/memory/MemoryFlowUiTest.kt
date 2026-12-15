@@ -87,24 +87,26 @@ class MemoryFlowUiTest {
         await(hasText("Remembered: User trains for a half marathon"))
 
         rule.onNodeWithContentDescription("Back").performClick()
-        await(hasText("Remembered 1 thing today"))
-        // Incognito first: nothing is sent along.
-        rule.onNodeWithContentDescription("Incognito").performClick()
-        await(hasText("Incognito on"))
+        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        // Incognito first, from the plus: nothing is sent along.
+        rule.onNodeWithContentDescription("Add to message").performClick()
+        rule.onNodeWithText("Incognito").performClick()
+        await(hasContentDescription("Turn off incognito"))
         send("Half marathon tips?")
         await(hasContentDescription("Incognito on"))
         rule.waitUntil(10_000) { gateway.streamed.size == 2 }
         assertThat(gateway.streamed.last().second.system).doesNotContain("half marathon")
 
+        // The next chat starts from the settings again.
         rule.onNodeWithContentDescription("Back").performClick()
-        await(hasContentDescription("Incognito"))
+        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        assertThat(rule.onAllNodes(hasContentDescription("Turn off incognito")).fetchSemanticsNodes()).isEmpty()
         send("What should I eat?")
         await(hasText("Used 1 memory"))
         assertThat(gateway.streamed.last().second.system).contains("- User trains for a half marathon [goal, ")
 
         rule.onNodeWithContentDescription("Back").performClick()
-        await(hasText("Remembered 1 thing today"))
-        rule.onNodeWithText("Remembered 1 thing today").performClick()
+        rule.onNodeWithText("Memory").performClick()
         await(hasText("User trains for a half marathon"))
     }
 }

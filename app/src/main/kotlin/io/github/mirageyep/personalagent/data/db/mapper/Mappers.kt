@@ -235,12 +235,12 @@ fun Message.toEntity() = MessageEntity(
 
 fun MessagePart.toEntity() = MessagePartEntity(
     id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
-    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus, fileName
 )
 
 fun MessagePartEntity.toDomain() = MessagePart(
     id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
-    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus, fileName
 )
 
 fun MessageWithParts.toDomain(): Message {

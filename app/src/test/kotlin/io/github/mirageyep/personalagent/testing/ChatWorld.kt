@@ -59,6 +59,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             memories,
             personas,
             this.settings,
+            profile,
             resolver,
             utility,
             gateway,

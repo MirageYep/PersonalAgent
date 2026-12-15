@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,17 +40,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.domain.media.TextFiles
 import java.io.File
 
 /** Opens the system photo picker, which needs no storage permission. */
@@ -63,17 +69,32 @@ fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit {
 
 private val THUMBNAIL = 64.dp
 
-/** Thumbnails above the composer. [warning] explains why the message cannot be sent as it is. */
+/** Opens the system file picker for text files (code, notes, data), which needs no storage permission. */
+@Composable
+fun rememberFilePicker(onPicked: (List<String>) -> Unit): () -> Unit {
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) onPicked(uris.map { it.toString() })
+        }
+    // Many text files have no text/ type (JSON, YAML, source code), so anything can be picked and is checked after.
+    return { launcher.launch(arrayOf("*/*")) }
+}
+
+/**
+ * Thumbnails and files above the composer. [warning] explains why the message cannot be sent as it is.
+ */
 @Composable
 fun AttachmentStrip(
     draft: DraftImages,
     onRemove: (String) -> Unit,
     modifier: Modifier = Modifier,
-    warning: String? = null
+    warning: String? = null,
+    files: DraftFiles = DraftFiles(),
+    onRemoveFile: (Int) -> Unit = {}
 ) {
-    if (draft.isEmpty && !draft.failed && warning == null) return
+    if (draft.isEmpty && !draft.failed && warning == null && files.isEmpty && files.problem == null) return
     Column(modifier.fillMaxWidth()) {
-        if (!draft.isEmpty) {
+        if (!draft.isEmpty || !files.isEmpty) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(Spacing.s),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s)
@@ -97,7 +118,8 @@ fun AttachmentStrip(
                         }
                     }
                 }
-                repeat(draft.loading) {
+                files.files.forEachIndexed { i, file -> FileChip(file.name, file.text.length) { onRemoveFile(i) } }
+                repeat(draft.loading + files.loading) {
                     Box(
                         Modifier
                             .size(THUMBNAIL)
@@ -108,7 +130,12 @@ fun AttachmentStrip(
                 }
             }
         }
-        val message = if (draft.failed) stringResource(R.string.image_failed) else warning
+        val message =
+            when {
+                draft.failed -> stringResource(R.string.image_failed)
+                files.problem != null -> files.problem.text()
+                else -> warning
+            }
         if (message != null) {
             Text(
                 message,
@@ -184,6 +211,80 @@ fun ImageViewer(image: ImageUi, onClose: () -> Unit) {
                 modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(Spacing.m)
             ) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileProblem.text(): String = when (this) {
+    is FileProblem.TooLarge -> stringResource(R.string.file_too_large, name, TextFiles.MAX_BYTES / 1024)
+    is FileProblem.NotText -> stringResource(R.string.file_not_text, name)
+    FileProblem.Unreadable -> stringResource(R.string.file_unreadable)
+}
+
+/** A picked file: its name and size, with a button to take it out again. */
+@Composable
+private fun FileChip(name: String, chars: Int, onRemove: () -> Unit) {
+    Row(
+        Modifier
+            .height(THUMBNAIL)
+            .widthIn(max = 220.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = Spacing.m),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_description),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(Modifier.weight(1f, fill = false).padding(start = Spacing.s)) {
+            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                pluralStringResource(R.plurals.file_chars, chars, chars),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.file_remove, name),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/** Files sent with a message, under it. */
+@Composable
+fun SentFiles(names: List<String>, modifier: Modifier = Modifier) {
+    if (names.isEmpty()) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs), horizontalAlignment = Alignment.End) {
+        names.forEach { name ->
+            Row(
+                Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = Spacing.m, vertical = Spacing.s),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_description),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = Spacing.s).widthIn(max = 240.dp)
+                )
             }
         }
     }

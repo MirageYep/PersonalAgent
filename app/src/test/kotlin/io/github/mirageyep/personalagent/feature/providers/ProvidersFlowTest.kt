@@ -111,14 +111,14 @@ class ProvidersFlowTest {
         awaitText("Connected", substring = true)
         assertThat(gateway.tested.single().provider.id).isEqualTo(provider.id)
 
-        // Today shows the preset default; switch to Opus from the sheet.
+        // Today shows the preset default; switch to Opus from the bubble.
         back()
         await(hasContentDescription("Model: Claude Sonnet 5.5"))
         rule.onNodeWithContentDescription("Model: Claude Sonnet 5.5").performClick()
-        awaitText("Switch model")
+        awaitText("Manage models")
         awaitText("Claude Opus 5.5")
         text("Claude Opus 5.5").performScrollTo().performClick()
-        awaitGone("Switch model")
+        awaitGone("Manage models")
         await(hasContentDescription("Model: Claude Opus 5.5"))
         rule.onNodeWithContentDescription("Model: Claude Opus 5.5").assertIsDisplayed()
     }

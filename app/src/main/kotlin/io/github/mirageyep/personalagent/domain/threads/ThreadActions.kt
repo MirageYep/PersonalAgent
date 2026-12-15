@@ -134,12 +134,14 @@ object ThreadMarkdown {
         appendLine("# ${conversation.title ?: "Cupcake"}")
         for (m in path) {
             val images = m.parts.count { it.type == PartType.IMAGE }
-            if (m.text().isBlank() && images == 0) continue
+            val files = m.parts.filter { it.type == PartType.FILE }.map { it.fileName ?: "file" }
+            if (m.text().isBlank() && images == 0 && files.isEmpty()) continue
             val who = if (m.role == MessageRole.USER) "You" else m.modelIdSnapshot ?: "Assistant"
             appendLine()
             appendLine("## $who · ${time.format(Instant.ofEpochMilli(m.createdAt).atZone(zone))}")
             appendLine()
             repeat(images) { appendLine("_[image]_") }
+            files.forEach { appendLine("_[file: $it]_") }
             if (m.text().isNotBlank()) appendLine(m.text())
         }
     }

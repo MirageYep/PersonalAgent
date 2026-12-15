@@ -5,18 +5,27 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +37,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +53,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -132,6 +143,7 @@ private fun MessageHit.toUi(context: Context, query: String) = HitUi(
 @Composable
 fun ThreadsRoute(
     onOpenChat: (conversationId: String, messageId: String?) -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: ThreadsViewModel = hiltViewModel()
 ) {
     val data by viewModel.state.collectAsStateWithLifecycle()
@@ -183,6 +195,7 @@ fun ThreadsRoute(
     ThreadsScreen(
         state = state,
         snackbar = snackbar,
+        onOpenSettings = onOpenSettings,
         actions =
             ThreadsActions(
                 onOpen = onOpenChat,
@@ -203,73 +216,106 @@ fun ThreadsRoute(
     )
 }
 
-/** Conversations by date, with search over titles and messages. */
+/**
+ * The chats, in the drawer that slides in from Home: by date, with search over titles and messages, the archive, and
+ * Settings in the bottom corner. Long press a chat for everything else.
+ */
 @Composable
 fun ThreadsScreen(
     state: ThreadsUiState,
     actions: ThreadsActions,
     modifier: Modifier = Modifier,
-    snackbar: SnackbarHostState = remember { SnackbarHostState() }
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    onOpenSettings: () -> Unit = {}
 ) {
     var renaming by remember { mutableStateOf<ThreadRowUi?>(null) }
     BackHandler(enabled = state.query.isNotEmpty() || state.archived) {
         if (state.query.isNotEmpty()) actions.onSearch("") else actions.onShowArchived(false)
     }
-    Scaffold(
-        modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            if (state.archived) {
-                TabTopBar(
-                    title = stringResource(R.string.threads_archived),
-                    onBack = { actions.onShowArchived(false) }
-                )
-            } else {
-                TabTopBar(
-                    title = stringResource(R.string.nav_threads),
-                    actions = {
-                        IconButton(onClick = { actions.onShowArchived(true) }) {
-                            Icon(
-                                painterResource(R.drawable.ic_archive),
-                                contentDescription = stringResource(R.string.threads_show_archived)
-                            )
-                        }
-                    }
-                )
-            }
-        }
-    ) { padding ->
+    Box(modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().padding(padding),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
+                )
         ) {
+            DrawerHeader(state.archived, actions.onShowArchived)
             val nothingYet = state.groups.isEmpty() && state.query.isEmpty()
             if (!nothingYet) {
                 SearchField(
                     state.query,
                     actions.onSearch,
                     stringResource(R.string.threads_search),
-                    Modifier
-                        .widthIn(max = Spacing.contentMaxWidth)
-                        .padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)
+                    Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs)
                 )
             }
-            when {
-                state.loading -> Unit
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    state.loading -> Unit
 
-                state.query.isNotBlank() -> SearchList(state, actions)
+                    state.query.isNotBlank() -> SearchList(state, actions)
 
-                nothingYet ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (state.archived) ArchiveEmptyState() else ThreadsEmptyState()
-                    }
+                    nothingYet ->
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (state.archived) ArchiveEmptyState() else ThreadsEmptyState()
+                        }
 
-                else -> GroupedList(state.groups, actions) { renaming = it }
+                    else -> GroupedList(state.groups, actions) { renaming = it }
+                }
+            }
+            HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onOpenSettings) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = null, Modifier.size(20.dp))
+                    Text(stringResource(R.string.settings_title), Modifier.padding(start = Spacing.s))
+                }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.xxl))
     }
     renaming?.let { row ->
         RenameThreadDialog(row.title, { actions.onRename(row.id, it) }) { renaming = null }
+    }
+}
+
+@Composable
+private fun DrawerHeader(archived: Boolean, onShowArchived: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(Spacing.topBarHeight).padding(start = Spacing.xs, end = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (archived) {
+            IconButton(onClick = { onShowArchived(false) }) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = stringResource(R.string.action_back)
+                )
+            }
+        }
+        Text(
+            stringResource(if (archived) R.string.threads_archived else R.string.sessions_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(start = if (archived) Spacing.xs else Spacing.m)
+                    .semantics { heading() }
+                    // The drawer moves focus into itself when it opens; here, not to search and its keyboard.
+                    .focusable()
+        )
+        if (!archived) {
+            IconButton(onClick = { onShowArchived(true) }) {
+                Icon(
+                    painterResource(R.drawable.ic_archive),
+                    contentDescription = stringResource(R.string.threads_show_archived),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -293,28 +339,13 @@ private fun GroupedList(
     actions: ThreadsActions,
     onRename: (ThreadRowUi) -> Unit
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Spacing.xxl),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.l)) {
         groups.forEach { (group, rows) ->
             item(key = group.name, contentType = "header") {
-                SectionHeader(
-                    stringResource(group.labelRes()),
-                    Modifier
-                        .widthIn(max = Spacing.contentMaxWidth)
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.screenCompact)
-                )
+                SectionHeader(stringResource(group.labelRes()), Modifier.padding(horizontal = Spacing.l))
             }
             items(rows, key = { it.id }, contentType = { "thread" }) { row ->
-                SwipeableThread(
-                    row,
-                    actions,
-                    onRename = { onRename(row) },
-                    modifier = Modifier.animateItem().widthIn(max = Spacing.contentMaxWidth)
-                )
+                ThreadItem(row, actions, onRename = { onRename(row) }, modifier = Modifier.animateItem())
             }
         }
     }
@@ -328,94 +359,50 @@ private fun ThreadGroup.labelRes() = when (this) {
     ThreadGroup.OLDER -> R.string.threads_older
 }
 
-/** Swipe right to archive, left to delete; long press for everything. */
+/** Tap to open; long press for everything else, which screen readers also offer as actions. */
 @Composable
-private fun SwipeableThread(
-    row: ThreadRowUi,
-    actions: ThreadsActions,
-    onRename: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val swipe = rememberSwipeToDismissBoxState()
-    val scope = rememberCoroutineScope()
+private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, onRename: () -> Unit, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     val archiveLabel = stringResource(if (row.archived) R.string.thread_unarchive else R.string.thread_archive)
     val deleteLabel = stringResource(R.string.action_delete)
-    val colors = MaterialTheme.colorScheme
-    SwipeToDismissBox(
-        state = swipe,
-        modifier =
-            modifier.semantics {
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(archiveLabel) {
-                            actions.onArchive(row.id, !row.archived)
-                            true
-                        },
-                        CustomAccessibilityAction(deleteLabel) {
-                            actions.onDelete(row.id)
-                            true
-                        }
-                    )
-            },
-        onDismiss = { direction ->
-            if (direction == SwipeToDismissBoxValue.StartToEnd) {
-                actions.onArchive(row.id, !row.archived)
-            } else {
-                actions.onDelete(row.id)
-            }
-            // The row may come back through Undo, and must not come back swiped away.
-            scope.launch { swipe.snapTo(SwipeToDismissBoxValue.Settled) }
-        },
-        backgroundContent = {
-            val deleting = swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .background(if (deleting) colors.errorContainer else colors.secondaryContainer)
-                    .padding(horizontal = Spacing.xxl),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (deleting) Arrangement.End else Arrangement.Start
-            ) {
-                Icon(
-                    painterResource(
-                        when {
-                            deleting -> R.drawable.ic_delete
-                            row.archived -> R.drawable.ic_unarchive
-                            else -> R.drawable.ic_archive
-                        }
-                    ),
-                    contentDescription = null,
-                    tint = if (deleting) colors.onErrorContainer else colors.onSecondaryContainer
+    Box(
+        modifier.semantics {
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(archiveLabel) {
+                        actions.onArchive(row.id, !row.archived)
+                        true
+                    },
+                    CustomAccessibilityAction(deleteLabel) {
+                        actions.onDelete(row.id)
+                        true
+                    }
                 )
-            }
         }
     ) {
-        Box(Modifier.background(colors.surface)) {
-            ThreadRow(row, { actions.onOpen(row.id, null) }, onLongClick = { menu = true })
-            ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.screenCompact, 0.dp)) {
-                @Composable
-                fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
-                    label = label,
-                    onClick = {
-                        menu = false
-                        onClick()
-                    },
-                    icon = icon,
-                    destructive = destructive
-                )
-                item(stringResource(R.string.thread_rename), R.drawable.ic_edit, onClick = onRename)
-                if (row.pinned) {
-                    item(stringResource(R.string.thread_unpin), R.drawable.ic_keep_off) { actions.onPin(row.id, false) }
-                } else {
-                    item(stringResource(R.string.thread_pin), R.drawable.ic_keep) { actions.onPin(row.id, true) }
-                }
-                item(archiveLabel, if (row.archived) R.drawable.ic_unarchive else R.drawable.ic_archive) {
-                    actions.onArchive(row.id, !row.archived)
-                }
-                item(stringResource(R.string.thread_export), R.drawable.ic_download) { actions.onExport(row) }
-                item(deleteLabel, R.drawable.ic_delete, destructive = true) { actions.onDelete(row.id) }
+        ThreadRow(row, { actions.onOpen(row.id, null) }, inset = Spacing.l, onLongClick = { menu = true })
+        ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.l, 0.dp)) {
+            @Composable
+            fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+                label = label,
+                onClick = {
+                    menu = false
+                    onClick()
+                },
+                icon = icon,
+                destructive = destructive
+            )
+            item(stringResource(R.string.thread_rename), R.drawable.ic_edit, onClick = onRename)
+            if (row.pinned) {
+                item(stringResource(R.string.thread_unpin), R.drawable.ic_keep_off) { actions.onPin(row.id, false) }
+            } else {
+                item(stringResource(R.string.thread_pin), R.drawable.ic_keep) { actions.onPin(row.id, true) }
             }
+            item(archiveLabel, if (row.archived) R.drawable.ic_unarchive else R.drawable.ic_archive) {
+                actions.onArchive(row.id, !row.archived)
+            }
+            item(stringResource(R.string.thread_export), R.drawable.ic_download) { actions.onExport(row) }
+            item(deleteLabel, R.drawable.ic_delete, destructive = true) { actions.onDelete(row.id) }
         }
     }
 }
@@ -433,7 +420,7 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
         }
         return
     }
-    val rowWidth = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
+    val rowWidth = Modifier.fillMaxWidth()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Spacing.xxl),
@@ -443,18 +430,18 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
             item(key = "threads") {
                 SectionHeader(
                     stringResource(R.string.nav_threads),
-                    rowWidth.padding(horizontal = Spacing.screenCompact)
+                    rowWidth.padding(horizontal = Spacing.l)
                 )
             }
             items(threads, key = { "t" + it.id }) { row ->
-                ThreadRow(row, { actions.onOpen(row.id, null) }, rowWidth, highlight = state.query)
+                ThreadRow(row, { actions.onOpen(row.id, null) }, rowWidth, inset = Spacing.l, highlight = state.query)
             }
         }
         if (state.foundMessages.isNotEmpty()) {
             item(key = "messages") {
                 SectionHeader(
                     stringResource(R.string.threads_messages),
-                    rowWidth.padding(horizontal = Spacing.screenCompact)
+                    rowWidth.padding(horizontal = Spacing.l)
                 )
             }
             items(state.foundMessages, key = { "m" + it.messageId }) { hit ->
@@ -471,7 +458,8 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
                     },
                     timeText = hit.timeText,
                     onClick = { actions.onOpen(hit.conversationId, hit.messageId) },
-                    modifier = rowWidth
+                    modifier = rowWidth,
+                    inset = Spacing.l
                 )
             }
         }

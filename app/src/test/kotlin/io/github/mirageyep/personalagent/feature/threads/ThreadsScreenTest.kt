@@ -12,8 +12,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
@@ -51,15 +49,19 @@ class ThreadsScreenTest {
     private fun launch() = rule.setContent { CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions) } }
 
     @Test
-    fun `rows open, swipe to archive or delete, and settle again`() {
-        launch()
+    fun `rows open, long press archives or deletes, and Settings is in the corner`() {
+        var settings = 0
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions, onOpenSettings = { settings++ }) }
+        }
         rule.onNodeWithText("Sunday it is").performClick()
-        rule.onNodeWithText("Long run").performTouchInput { swipeRight() }
-        rule.waitForIdle()
-        rule.onNodeWithText("Gifts").performTouchInput { swipeLeft() }
-        rule.waitForIdle()
+        rule.onNodeWithText("Long run").performTouchInput { longClick() }
+        rule.onNodeWithText("Archive").performClick()
+        rule.onNodeWithText("Gifts").performTouchInput { longClick() }
+        rule.onNodeWithText("Delete").performClick()
         assertThat(log).containsExactly("open 1 null", "archive 1 true", "delete 2").inOrder()
-        rule.onNodeWithText("Long run").assertIsDisplayed() // still in the state, so shown unswiped
+        rule.onNodeWithText("Settings").performClick()
+        assertThat(settings).isEqualTo(1)
     }
 
     // "Rename" is not covered here: any text field in an AlertDialog is measured forever under Robolectric.

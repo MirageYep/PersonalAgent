@@ -1,12 +1,15 @@
 package io.github.mirageyep.personalagent.navigation
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -41,11 +44,16 @@ import io.github.mirageyep.personalagent.feature.settings.ChatSettingsRoute
 import io.github.mirageyep.personalagent.feature.settings.LicensesRoute
 import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
+import io.github.mirageyep.personalagent.feature.tasks.TasksRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
 import io.github.mirageyep.personalagent.feature.tools.TermuxSetupRoute
 import io.github.mirageyep.personalagent.feature.tools.ToolsSettingsRoute
+import kotlinx.coroutines.launch
 
-/** App shell: the three tabs at the bottom of the stack, and Navigation 3 for the screens pushed over them. */
+/**
+ * App shell: the three tabs at the bottom of the stack with the chats in a drawer, and Navigation 3 for the screens
+ * pushed over them.
+ */
 @Composable
 fun CupcakeApp(
     modifier: Modifier = Modifier,
@@ -77,6 +85,9 @@ fun CupcakeApp(
         }
         onRequestConsumed()
     }
+    // The chats slide in over the tabs from Home.
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     // Not where leaving would lose unsaved changes.
     val canLeave = backStack.last().let { it is ChatKey || it in TopLevelKeys || it == SettingsKey }
     OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave) {
@@ -106,13 +117,22 @@ fun CupcakeApp(
                         TabHost(
                             current = navigator.currentTab,
                             onSelect = { navigator.selectTab(it) },
-                            onOpenSettings = { navigator.navigate(SettingsKey) }
+                            drawerState = drawer,
+                            drawer = {
+                                ThreadsRoute(
+                                    onOpenChat = { id, messageId ->
+                                        navigator.navigate(ChatKey(id, messageId))
+                                        scope.launch { drawer.close() }
+                                    },
+                                    onOpenSettings = {
+                                        navigator.navigate(SettingsKey)
+                                        scope.launch { drawer.close() }
+                                    }
+                                )
+                            }
                         ) { tab ->
                             when (tab) {
-                                ThreadsKey ->
-                                    ThreadsRoute(
-                                        onOpenChat = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) }
-                                    )
+                                TasksKey -> TasksRoute(onOpenChat = { navigator.navigate(ChatKey(it)) })
 
                                 MemoryKey ->
                                     MemoryRoute(
@@ -126,7 +146,7 @@ fun CupcakeApp(
                                         onOpenProviders = { navigator.navigate(ProvidersKey) },
                                         onOpenChat = { navigator.navigate(ChatKey(it)) },
                                         onOpenPersonas = { navigator.navigate(PersonasKey) },
-                                        onOpenMemory = { navigator.selectTab(MemoryKey) },
+                                        onOpenSessions = { scope.launch { drawer.open() } },
                                         request = todayRequest,
                                         onRequestConsumed = { todayRequest = null }
                                     )

@@ -33,3 +33,11 @@ val MIGRATION_2_3 =
             db.execSQL("ALTER TABLE message_parts ADD COLUMN tool_status TEXT")
         }
     }
+
+/** Text files attached to a message (DEC-016): the file's name on a part of type FILE. */
+val MIGRATION_3_4 =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE message_parts ADD COLUMN file_name TEXT")
+        }
+    }

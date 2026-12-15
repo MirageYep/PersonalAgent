@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.domain.chat
 
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.DateText
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Persona
@@ -118,6 +119,17 @@ object PromptBuilder {
         return "- $content [${m.type.name.lowercase()}, ${DateText.day(m.updatedAt, zone)}]"
     }
 
+    /** Attached files before the message, each in a block the model can tell apart from what the user wrote. */
+    fun withFiles(text: String, files: List<TextFile>): String {
+        if (files.isEmpty()) return text
+        val blocks =
+            files.joinToString("") { f ->
+                val name = f.name.replace('"', '\'').replace('<', '‹').replace('>', '›')
+                "<file name=\"$name\">\n${f.text.trimEnd()}\n</file>\n"
+            }
+        return blocks + text
+    }
+
     /** Tells a model without vision (or with too many images) that something is missing, so it does not guess. */
     fun imagesOmitted(count: Int): String =
         if (count == 1) "[1 image not included]\n" else "[$count images not included]\n"
@@ -132,6 +144,7 @@ object PromptBuilder {
     private fun profileLines(p: UserProfile): List<String> = listOf(
         "Name" to p.preferredName,
         "Pronouns" to p.pronouns,
+        "Native language" to p.language,
         "Location" to p.location,
         "Occupation" to p.occupation,
         "Interests" to p.interests,
