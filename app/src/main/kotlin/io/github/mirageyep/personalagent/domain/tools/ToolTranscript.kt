@@ -1,0 +1,88 @@
+package io.github.mirageyep.personalagent.domain.tools
+
+import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.LlmPart
+import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
+import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
+import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+
+/**
+ * Turns one stored reply with tool parts into the assistant and tool messages a provider expects (PLAN §9.2.5).
+ * Every call is followed by exactly one result, in call order: providers reject a request with an unanswered call. A
+ * call that never ran gets [NOT_RUN], one that was running when the app closed [UNKNOWN]. These texts never change,
+ * so requests stay byte-stable.
+ */
+object ToolTranscript {
+    const val NOT_RUN = "Not run: the reply stopped before this call ran."
+    const val UNKNOWN =
+        "Result unknown: Cupcake closed while this call ran. Check the current state before continuing."
+
+    fun hasToolParts(message: Message): Boolean =
+        message.parts.any { it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT }
+
+    fun toLlmMessages(parts: List<MessagePart>, replayThinking: Boolean): List<LlmMessage> {
+        val sorted = parts.sortedBy { it.idx }
+        val results = sorted.filter { it.type == PartType.TOOL_RESULT && it.toolCallId != null }
+            .associateBy { it.toolCallId!! }
+        val out = ArrayList<LlmMessage>()
+        var assistant = ArrayList<LlmPart>()
+        var calls = ArrayList<MessagePart>()
+
+        fun flush() {
+            if (assistant.any { it !is LlmPart.Thinking }) out += LlmMessage(LlmRole.ASSISTANT, assistant)
+            if (calls.isNotEmpty()) out += LlmMessage(LlmRole.TOOL, calls.map { resultFor(it, results[it.toolCallId]) })
+            assistant = ArrayList()
+            calls = ArrayList()
+        }
+
+        // Results are saved after all calls of a step, so the first part after a result starts the next step. Thinking
+        // between calls of one step (Anthropic interleaves it) stays in that step.
+        var stepDone = false
+        for (part in sorted) {
+            if (part.type == PartType.TOOL_RESULT) {
+                if (calls.isNotEmpty()) stepDone = true
+                continue
+            }
+            if (part.type == PartType.IMAGE) continue
+            if (stepDone) {
+                flush()
+                stepDone = false
+            }
+            when (part.type) {
+                PartType.THINKING -> if (replayThinking) {
+                    assistant += LlmPart.Thinking(part.text.orEmpty(), part.signature, part.replay())
+                }
+
+                PartType.TEXT -> if (!part.text.isNullOrEmpty()) assistant += LlmPart.Text(part.text)
+
+                PartType.TOOL_CALL -> {
+                    val id = part.toolCallId ?: continue
+                    assistant +=
+                        LlmPart.ToolCall(id, part.toolName.orEmpty(), part.toolArgsJson ?: "{}", part.replay())
+                    calls += part
+                }
+
+                else -> Unit
+            }
+        }
+        flush()
+        return out
+    }
+
+    private fun resultFor(call: MessagePart, result: MessagePart?): LlmPart.ToolResult {
+        val id = call.toolCallId!!
+        return when {
+            result == null -> LlmPart.ToolResult(id, NOT_RUN, isError = true)
+            result.toolStatus == ToolRunStatus.RUNNING -> LlmPart.ToolResult(id, UNKNOWN, isError = true)
+            else -> LlmPart.ToolResult(id, result.text?.ifEmpty { null } ?: NOT_RUN, result.isError)
+        }
+    }
+
+    private fun MessagePart.replay(): ProviderReplay? {
+        val format = replayFormat ?: return null
+        return ProviderReplay(format, replayModelId.orEmpty(), replayJson.orEmpty())
+    }
+}
