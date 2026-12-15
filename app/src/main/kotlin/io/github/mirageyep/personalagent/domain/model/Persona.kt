@@ -23,12 +23,13 @@ data class Persona(
     val toolsEnabled: Boolean = false
 )
 
-/** The four built-in personas (PLAN §2.5). Ids are stable so user edits survive re-seeding. */
+/** The built-in personas (PLAN §2.5; Coder from Phase 10a). Ids are stable so user edits survive re-seeding. */
 object BuiltinPersonas {
     const val COMPANION_ID = "builtin:companion"
     const val ASSISTANT_ID = "builtin:assistant"
     const val COACH_ID = "builtin:coach"
     const val JOURNAL_ID = "builtin:journal"
+    const val CODER_ID = "builtin:coder"
 
     fun all(now: Long): List<Persona> = listOf(
         builtin(
@@ -67,6 +68,17 @@ object BuiltinPersonas {
                 "you advise. When asked, summarize the day in the user's own words.",
             sortOrder = 3,
             now = now
+        ),
+        builtin(
+            CODER_ID,
+            "Coder",
+            "🛠️",
+            "A careful pair programmer. Explain the plan in a sentence or two, make small changes, and show the " +
+                "important code. Prefer standard tools and simple solutions. When something fails, read the error " +
+                "and fix the cause.",
+            sortOrder = 4,
+            now = now,
+            toolsEnabled = true
         )
     )
 
@@ -77,7 +89,8 @@ object BuiltinPersonas {
         prompt: String,
         sortOrder: Int,
         now: Long,
-        isDefault: Boolean = false
+        isDefault: Boolean = false,
+        toolsEnabled: Boolean = false
     ) = Persona(
         id = id,
         name = name,
@@ -92,6 +105,7 @@ object BuiltinPersonas {
         isDefault = isDefault,
         sortOrder = sortOrder,
         createdAt = now,
-        updatedAt = now
+        updatedAt = now,
+        toolsEnabled = toolsEnabled
     )
 }

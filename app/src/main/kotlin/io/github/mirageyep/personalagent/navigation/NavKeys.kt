@@ -78,6 +78,14 @@ data object PersonasKey : NavKey
 @Serializable
 data class PersonaEditorKey(val personaId: String? = null) : NavKey
 
+/** Coding tools: Termux, approvals and limits. */
+@Serializable
+data object ToolsSettingsKey : NavKey
+
+/** Steps to install and allow Termux, with a test. */
+@Serializable
+data object TermuxSetupKey : NavKey
+
 /** Debug-only design-system gallery. */
 @Serializable
 data object GalleryKey : NavKey

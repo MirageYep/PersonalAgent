@@ -138,7 +138,12 @@ data class ChatUiState(
     /** Coding tools are on in this thread. */
     val toolsOn: Boolean = false,
     /** Why they cannot be used right now, if they cannot. */
-    val toolBlock: ToolBlock? = null
+    val toolBlock: ToolBlock? = null,
+    val termux: ShellStatus? = null,
+    val workspaceRoot: String = AppSettings.DEFAULT_WORKSPACE,
+    val workspaceDir: String? = null,
+    /** Tools allowed without asking in this thread. */
+    val toolGrants: List<String> = emptyList()
 )
 
 @HiltViewModel(assistedFactory = ChatViewModel.Factory::class)
@@ -258,7 +263,11 @@ constructor(
                 enterToSend = s.enterToSend,
                 textScale = s.textScale,
                 toolsOn = conversation.toolsEnabled,
-                toolBlock = if (conversation.toolsEnabled) toolBlock(model, s, shell) else null
+                toolBlock = if (conversation.toolsEnabled) toolBlock(model, s, shell) else null,
+                termux = shell,
+                workspaceRoot = s.termuxWorkspace,
+                workspaceDir = conversation.workspaceDir,
+                toolGrants = conversation.toolGrants
             )
         }.flowOn(dispatcher)
 
@@ -279,6 +288,12 @@ constructor(
 
     /** Termux may have been installed or allowed in the meantime; called when the screen resumes. */
     fun refreshTools() = viewModelScope.launch { termux.value = tools.status() }
+
+    fun setTools(on: Boolean) = viewModelScope.launch { threads.setTools(conversationId, on) }
+
+    fun setWorkspaceDir(dir: String) = viewModelScope.launch { threads.setWorkspaceDir(conversationId, dir) }
+
+    fun clearToolGrants() = viewModelScope.launch { threads.clearToolGrants(conversationId) }
 
     fun decide(callId: String, decision: ApprovalDecision) = coordinator.decide(conversationId, callId, decision)
 

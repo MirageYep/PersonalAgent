@@ -42,6 +42,8 @@ import io.github.mirageyep.personalagent.feature.settings.LicensesRoute
 import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
+import io.github.mirageyep.personalagent.feature.tools.TermuxSetupRoute
+import io.github.mirageyep.personalagent.feature.tools.ToolsSettingsRoute
 
 /** App shell: the three tabs at the bottom of the stack, and Navigation 3 for the screens pushed over them. */
 @Composable
@@ -147,9 +149,17 @@ fun CupcakeApp(
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
-                            onOpenMemory = { navigator.selectTab(MemoryKey) }
+                            onOpenMemory = { navigator.selectTab(MemoryKey) },
+                            onOpenToolSettings = { navigator.navigate(ToolsSettingsKey) },
+                            onSetUpTermux = { navigator.navigate(TermuxSetupKey) }
                         )
                     }
+                    entry<ToolsSettingsKey> {
+                        ToolsSettingsRoute(onBack = {
+                            navigator.back()
+                        }, onOpenSetup = { navigator.navigate(TermuxSetupKey) })
+                    }
+                    entry<TermuxSetupKey> { TermuxSetupRoute(onBack = { navigator.back() }) }
                     entry<ProfileKey> { ProfileRoute(onBack = { navigator.back() }) }
                     entry<MemorySettingsKey> { MemorySettingsRoute(onBack = { navigator.back() }) }
                     entry<PersonasKey> {
@@ -169,6 +179,7 @@ fun CupcakeApp(
                             onOpenMemory = { navigator.navigate(MemorySettingsKey) },
                             onOpenAppearance = { navigator.navigate(AppearanceKey) },
                             onOpenChatSettings = { navigator.navigate(ChatSettingsKey) },
+                            onOpenTools = { navigator.navigate(ToolsSettingsKey) },
                             onOpenData = { navigator.navigate(DataKey) },
                             onOpenPrivacy = { navigator.navigate(PrivacyKey) },
                             onOpenLicenses = { navigator.navigate(LicensesKey) },

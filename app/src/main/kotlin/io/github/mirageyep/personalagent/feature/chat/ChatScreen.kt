@@ -135,7 +135,12 @@ class ChatActions(
     val onOpenMemory: () -> Unit = {},
     val onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
     val onContinue: (messageId: String) -> Unit = {},
-    val onToolBanner: (ToolBlock) -> Unit = {}
+    val onToolBanner: (ToolBlock) -> Unit = {},
+    val onToolsEnabled: (Boolean) -> Unit = {},
+    val onWorkspaceDir: (String) -> Unit = {},
+    val onClearToolGrants: () -> Unit = {},
+    val onSetUpTermux: () -> Unit = {},
+    val onOpenToolSettings: () -> Unit = {}
 )
 
 @Composable
@@ -247,6 +252,11 @@ fun ChatRoute(
                 onOpenMemory = onOpenMemory,
                 onDecide = { callId, decision -> viewModel.decide(callId, decision) },
                 onContinue = { viewModel.continueReply(it) },
+                onToolsEnabled = { viewModel.setTools(it) },
+                onWorkspaceDir = { viewModel.setWorkspaceDir(it) },
+                onClearToolGrants = { viewModel.clearToolGrants() },
+                onSetUpTermux = onSetUpTermux,
+                onOpenToolSettings = onOpenToolSettings,
                 onToolBanner = { block ->
                     when (block) {
                         ToolBlock.MODEL_HAS_NO_TOOLS -> switching = true
@@ -304,6 +314,7 @@ fun ChatScreen(
     var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
+    var toolsSheet by rememberSaveable { mutableStateOf(false) }
     val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
     val switchModel = stringResource(R.string.model_chip_action)
 
@@ -327,7 +338,16 @@ fun ChatScreen(
                 PaTopBar(
                     title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
                     onBack = actions.onBack,
-                    actions = { ThreadMenu(state, actions) }
+                    actions = {
+                        ThreadMenu(state, actions) {
+                            if (state.toolsOn) {
+                                actions.onToolsEnabled(false)
+                            } else {
+                                actions.onToolsEnabled(true)
+                                toolsSheet = true
+                            }
+                        }
+                    }
                 )
                 Row(
                     // Lower than a touch target, which still reaches over the edges of this row.
@@ -346,6 +366,16 @@ fun ChatScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                    if (state.toolsOn) {
+                        IconButton(onClick = { toolsSheet = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_terminal),
+                                contentDescription = stringResource(R.string.chat_tools_indicator),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -474,6 +504,24 @@ fun ChatScreen(
             )
         }
     }
+    if (toolsSheet) {
+        CupcakeSheet(onDismiss = { toolsSheet = false }) { close ->
+            ThreadToolsContent(
+                state = state,
+                onToolsEnabled = actions.onToolsEnabled,
+                onWorkspaceDir = actions.onWorkspaceDir,
+                onClearGrants = actions.onClearToolGrants,
+                onSetUpTermux = {
+                    close()
+                    actions.onSetUpTermux()
+                },
+                onOpenToolSettings = {
+                    close()
+                    actions.onOpenToolSettings()
+                }
+            )
+        }
+    }
     regenerating?.let { message ->
         ConfirmDialog(
             title = stringResource(R.string.chat_regenerate_tools_title),
@@ -524,7 +572,7 @@ private fun EditingHeader(onCancel: () -> Unit) {
 }
 
 @Composable
-private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
+private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -557,6 +605,11 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
                 if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
                 R.drawable.ic_visibility_off
             ) { actions.onIncognito(!state.incognito) }
+            item(
+                if (state.toolsOn) R.string.thread_menu_tools_off else R.string.thread_menu_tools_on,
+                R.drawable.ic_terminal,
+                onClick = onTools
+            )
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
             item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
         }

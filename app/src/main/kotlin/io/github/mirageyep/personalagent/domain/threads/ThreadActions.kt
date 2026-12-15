@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.tools.Workspace
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -62,6 +63,19 @@ constructor(
     /** Takes effect with the next message. */
     suspend fun setPersona(id: String, personaId: String) =
         conversations.updateConversation(id) { it.copy(personaId = personaId) }
+
+    /** Coding tools are offered in this thread from its next message on. */
+    suspend fun setTools(id: String, on: Boolean) = conversations.updateConversation(id) { it.copy(toolsEnabled = on) }
+
+    /** The project folder inside the workspace; blank is the workspace itself. Invalid names are ignored. */
+    suspend fun setWorkspaceDir(id: String, dir: String) {
+        val clean = dir.trim().trim('/')
+        if (clean.isNotEmpty() && !Workspace.isValidProject(clean)) return
+        conversations.updateConversation(id) { it.copy(workspaceDir = clean.ifEmpty { null }) }
+    }
+
+    /** Tools allowed without asking here ask again. */
+    suspend fun clearToolGrants(id: String) = conversations.updateConversation(id) { it.copy(toolGrants = emptyList()) }
 
     /** An incognito thread neither uses nor adds memories. What was said in it stays unlearned when it is turned off. */
     suspend fun setIncognito(id: String, incognito: Boolean) {
