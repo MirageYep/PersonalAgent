@@ -18,7 +18,9 @@ data class Persona(
     val isDefault: Boolean,
     val sortOrder: Int,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** New threads with this persona start with coding tools on. */
+    val toolsEnabled: Boolean = false
 )
 
 /** The four built-in personas (PLAN §2.5). Ids are stable so user edits survive re-seeding. */

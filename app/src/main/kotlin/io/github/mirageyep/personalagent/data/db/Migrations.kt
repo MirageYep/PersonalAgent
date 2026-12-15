@@ -21,3 +21,15 @@ val MIGRATION_1_2 =
             )
         }
     }
+
+/** Coding tools (Phase 10a): a tools switch on threads and personas, and what became of each tool call. */
+val MIGRATION_2_3 =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE conversations ADD COLUMN tools_enabled INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE conversations ADD COLUMN workspace_dir TEXT")
+            db.execSQL("ALTER TABLE conversations ADD COLUMN tool_grants TEXT")
+            db.execSQL("ALTER TABLE personas ADD COLUMN tools_enabled INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE message_parts ADD COLUMN tool_status TEXT")
+        }
+    }

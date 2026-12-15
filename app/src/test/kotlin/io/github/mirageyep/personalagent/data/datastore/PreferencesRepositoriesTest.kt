@@ -8,9 +8,11 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +79,35 @@ class PreferencesRepositoriesTest {
         assertThat(s.themeMode).isEqualTo(ThemeMode.SYSTEM)
         assertThat(s.defaultEffort).isNull()
         assertThat(s.textScale).isEqualTo(0.85f)
+    }
+
+    @Test
+    fun `tool settings persist, keeping only policies that differ from the default`() = runTest {
+        val repo = SettingsRepositoryImpl(store("tools"))
+        repo.update {
+            it.copy(
+                toolPolicies =
+                    mapOf(
+                        CodingTools.READ_FILE to ToolPolicy.AUTO,
+                        CodingTools.RUN_SHELL to ToolPolicy.AUTO,
+                        CodingTools.EDIT_FILE to ToolPolicy.OFF
+                    ),
+                toolMaxSteps = 24,
+                toolTimeoutSec = 600,
+                termuxWorkspace = "~/code"
+            )
+        }
+        val s = repo.settings.first()
+        assertThat(s.toolPolicies)
+            .containsExactly(CodingTools.RUN_SHELL, ToolPolicy.AUTO, CodingTools.EDIT_FILE, ToolPolicy.OFF)
+        assertThat(CodingTools.policy(s, CodingTools.READ_FILE)).isEqualTo(ToolPolicy.AUTO)
+        assertThat(CodingTools.policy(s, CodingTools.WRITE_FILE)).isEqualTo(ToolPolicy.ASK)
+        assertThat(listOf(s.toolMaxSteps, s.toolTimeoutSec)).containsExactly(24, 600).inOrder()
+        assertThat(s.termuxWorkspace).isEqualTo("~/code")
+
+        repo.update { it.copy(toolMaxSteps = 7, toolTimeoutSec = 9999) }
+        assertThat(repo.settings.first().toolMaxSteps).isEqualTo(12)
+        assertThat(repo.settings.first().toolTimeoutSec).isEqualTo(120)
     }
 
     @Test

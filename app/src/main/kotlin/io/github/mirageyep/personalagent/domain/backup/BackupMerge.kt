@@ -4,6 +4,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.memory.SensitiveContentFilter
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -11,6 +12,8 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ToolKind
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 
 /** What the database holds. */
 data class StoredData(
@@ -109,6 +112,8 @@ object BackupMerge {
                     personaId = t.personaId?.takeIf { it in personaIds },
                     modelOverrideRef = refs[t.modelOverrideRef],
                     activeLeafId = t.activeLeafId?.takeIf { it in kept } ?: newest,
+                    // Permission to skip approvals is given on this device only.
+                    toolGrants = emptyList(),
                     // A cursor that is gone must not make old messages look unread.
                     memoryCursorMessageId = t.memoryCursorMessageId?.let { if (it in kept) it else newest }
                 )
@@ -145,6 +150,7 @@ object BackupMerge {
                     utilityModelRef = refs[s.utilityModelRef],
                     defaultPersonaId = s.defaultPersonaId?.takeIf { it in personaIds },
                     recentModelRefs = s.recentModelRefs.mapNotNull { refs[it] }.distinct(),
+                    toolPolicies = importedPolicies(s.toolPolicies),
                     onboardingDone = true
                 )
         )
@@ -164,6 +170,12 @@ object BackupMerge {
                 part.copy(messageId = m.id, localPath = part.localPath?.substringAfterLast('/'))
             }
     )
+
+    /** A file can turn tools off or make them ask, but never let a tool change files or run commands unasked. */
+    private fun importedPolicies(policies: Map<String, ToolPolicy>): Map<String, ToolPolicy> =
+        policies.filterKeys { it in CodingTools.kinds }.mapValues { (name, policy) ->
+            if (policy == ToolPolicy.AUTO && CodingTools.kinds[name] != ToolKind.READ) ToolPolicy.ASK else policy
+        }
 
     private fun Persona.isUntouchedBuiltin(builtins: Map<String, Persona>): Boolean {
         val original = builtins[id] ?: return false

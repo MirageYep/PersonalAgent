@@ -25,5 +25,11 @@ data class Conversation(
     val lastMessageAt: Long?,
     val totalInTokens: Long = 0,
     val totalOutTokens: Long = 0,
-    val totalCostUsd: Double = 0.0
+    val totalCostUsd: Double = 0.0,
+    /** Coding tools (Phase 10a) are offered in this thread. */
+    val toolsEnabled: Boolean = false,
+    /** Project folder inside the workspace root, for example "demo"; null is the root itself. */
+    val workspaceDir: String? = null,
+    /** Tools the user allowed without asking in this thread. Never restored from a backup. */
+    val toolGrants: List<String> = emptyList()
 )

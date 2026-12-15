@@ -23,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 
 /*
@@ -110,7 +111,8 @@ data class PersonaEntity(
     @ColumnInfo(name = "is_default") val isDefault: Boolean,
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
-    @ColumnInfo(name = "updated_at") val updatedAt: Long
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "tools_enabled", defaultValue = "0") val toolsEnabled: Boolean = false
 )
 
 @Entity(
@@ -141,7 +143,11 @@ data class ConversationEntity(
     @ColumnInfo(name = "total_cost_usd") val totalCostUsd: Double,
     /** Post-MVP rolling summary. */
     val summary: String?,
-    @ColumnInfo(name = "summary_through_id") val summaryThroughId: String?
+    @ColumnInfo(name = "summary_through_id") val summaryThroughId: String?,
+    @ColumnInfo(name = "tools_enabled", defaultValue = "0") val toolsEnabled: Boolean = false,
+    @ColumnInfo(name = "workspace_dir") val workspaceDir: String? = null,
+    /** Comma-separated tool names; null is none. */
+    @ColumnInfo(name = "tool_grants") val toolGrants: String? = null
 )
 
 @Entity(
@@ -212,7 +218,8 @@ data class MessagePartEntity(
     val signature: String?,
     @ColumnInfo(name = "replay_format") val replayFormat: ApiFormat?,
     @ColumnInfo(name = "replay_model_id") val replayModelId: String?,
-    @ColumnInfo(name = "replay_json") val replayJson: String?
+    @ColumnInfo(name = "replay_json") val replayJson: String?,
+    @ColumnInfo(name = "tool_status") val toolStatus: ToolRunStatus? = null
 )
 
 data class MessageWithParts(

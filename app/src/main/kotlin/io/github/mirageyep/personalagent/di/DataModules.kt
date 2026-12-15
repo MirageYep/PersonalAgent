@@ -21,6 +21,7 @@ import io.github.mirageyep.personalagent.data.datastore.ProfileRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.SettingsRepositoryImpl
 import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.data.db.MIGRATION_1_2
+import io.github.mirageyep.personalagent.data.db.MIGRATION_2_3
 import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
@@ -65,7 +66,10 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).addMigrations(MIGRATION_1_2).build()
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).addMigrations(
+            MIGRATION_1_2,
+            MIGRATION_2_3
+        ).build()
 
     @Provides fun providerDao(db: AppDatabase) = db.providerDao()
 

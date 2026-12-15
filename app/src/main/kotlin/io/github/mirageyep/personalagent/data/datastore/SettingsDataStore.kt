@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -51,7 +53,13 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             incognitoDefault = this[Keys.incognitoDefault] ?: d.incognitoDefault,
             secureScreen = this[Keys.secureScreen] ?: d.secureScreen,
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
-            recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+            recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+            toolPolicies = decodePolicies(this[Keys.toolPolicies]),
+            toolMaxSteps = (this[Keys.toolMaxSteps] ?: d.toolMaxSteps).takeIf { it in AppSettings.TOOL_MAX_STEPS }
+                ?: d.toolMaxSteps,
+            toolTimeoutSec = (this[Keys.toolTimeoutSec] ?: d.toolTimeoutSec)
+                .takeIf { it in AppSettings.TOOL_TIMEOUTS_SEC } ?: d.toolTimeoutSec,
+            termuxWorkspace = this[Keys.termuxWorkspace]?.takeIf { it.isNotBlank() } ?: d.termuxWorkspace
         )
     }
 
@@ -73,7 +81,24 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.secureScreen] = s.secureScreen
         this[Keys.onboardingDone] = s.onboardingDone
         this[Keys.recentModelRefs] = s.recentModelRefs.take(AppSettings.MAX_RECENTS).joinToString(",")
+        setOrRemove(Keys.toolPolicies, encodePolicies(s.toolPolicies))
+        this[Keys.toolMaxSteps] = s.toolMaxSteps
+        this[Keys.toolTimeoutSec] = s.toolTimeoutSec
+        this[Keys.termuxWorkspace] = s.termuxWorkspace
     }
+
+    /** "name=POLICY,…"; entries that equal the default are left out. */
+    private fun encodePolicies(policies: Map<String, ToolPolicy>): String? = policies
+        .filter { (name, policy) -> CodingTools.kinds[name]?.let { CodingTools.defaultPolicy(it) } != policy }
+        .entries.sortedBy { it.key }
+        .joinToString(",") { "${it.key}=${it.value.name}" }
+        .ifEmpty { null }
+
+    private fun decodePolicies(raw: String?): Map<String, ToolPolicy> = raw.orEmpty().split(",").mapNotNull { entry ->
+        val name = entry.substringBefore('=', "").trim()
+        val policy = ToolPolicy.entries.firstOrNull { it.name == entry.substringAfter('=', "").trim() }
+        if (name.isEmpty() || policy == null) null else name to policy
+    }.toMap()
 
     private fun MutablePreferences.setOrRemove(key: Preferences.Key<String>, value: String?) {
         if (value == null) remove(key) else this[key] = value
@@ -101,6 +126,10 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val secureScreen = booleanPreferencesKey("secureScreen")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
         val recentModelRefs = stringPreferencesKey("recentModelRefs")
+        val toolPolicies = stringPreferencesKey("toolPolicies")
+        val toolMaxSteps = intPreferencesKey("toolMaxSteps")
+        val toolTimeoutSec = intPreferencesKey("toolTimeoutSec")
+        val termuxWorkspace = stringPreferencesKey("termuxWorkspace")
     }
 
     companion object {
