@@ -14,6 +14,19 @@ logs no message content. The last user message picks the behavior:
     prompt    reply with the system prompt and the last message, as received
 
 Memory: "I like X", "I live in X" / "I moved to X" and "forget X" are learned when the app asks for memory operations.
+
+Coding tools (only when the request offers tools; give the model the Tools capability):
+
+    demo coding          list_dir, write hello.sh, run it, then a short answer quoting its output
+    tool NAME {json}     one call with those arguments, then an answer
+    parallel             two reads in one step
+    loop                 list_dir forever (try the step limit and Continue)
+    badargs              invalid JSON arguments
+    slowtool             sleep 60 with a 90 s limit (try Stop)
+    think tool           reasoning, then a call
+
+Requests whose tool calls and results do not pair up get HTTP 400, as real providers do. With --require-reasoning, an
+assistant tool call without reasoning_content also gets 400 (as DeepSeek does).
 """
 
 import argparse
@@ -69,6 +82,20 @@ class Handler(BaseHTTPRequestHandler):
         # The app puts the send time and memories first; only the user's own words choose the behavior.
         prompt = re.split("</sent_at>|</memories>", last_user)[-1].strip().lower()
 
+        if body.get("tools"):
+            problem = pairing_problem(messages, self.server.require_reasoning)
+            if problem:
+                return self.send_json(400, {"error": {"message": problem, "code": "invalid_request"}})
+            words = re.split("</sent_at>|</memories>", last_user)[-1].strip()
+            step = len([m for m in after_last_user(messages) if m.get("role") == "tool"])
+            plan = tool_plan(prompt, words, step, last_tool_result(messages))
+            if plan is not None:
+                try:
+                    return self.stream_tools(body.get("model", MODELS[0]), *plan)
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+                    return
+
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
             code = int(failure.group(1))
@@ -123,6 +150,35 @@ class Handler(BaseHTTPRequestHandler):
         send({}, finish="stop", usage=usage)
         self.wfile.write(b"data: [DONE]\n\n")
 
+    def stream_tools(self, model, reasoning, text, calls):
+        """Streams like OpenAI: reasoning, text, then each call's id and name followed by argument fragments."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def send(delta, finish=None, **extra):
+            choice = {"index": 0, "delta": delta, "finish_reason": finish}
+            event = {"id": "fake", "object": "chat.completion.chunk", "model": model, "choices": [choice], **extra}
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+            self.wfile.flush()
+            time.sleep(0.02)
+
+        send({"role": "assistant", "content": ""})
+        for piece in chunks(reasoning):
+            send({"reasoning_content": piece})
+        for piece in chunks(text):
+            send({"content": piece})
+        for i, (name, arguments) in enumerate(calls):
+            call_id = f"call_{int(time.time() * 1000) % 100000}_{i}"
+            send({"tool_calls": [{"index": i, "id": call_id, "type": "function", "function": {"name": name, "arguments": ""}}]})
+            for j in range(0, len(arguments), 12):
+                send({"tool_calls": [{"index": i, "function": {"arguments": arguments[j : j + 12]}}]})
+        usage = {"prompt_tokens": 400, "completion_tokens": 20 + len(text) // 4}
+        send({}, finish="tool_calls" if calls else "stop", usage=usage)
+        self.wfile.write(b"data: [DONE]\n\n")
+
     def send_json(self, status, payload):
         data = json.dumps(payload).encode()
         self.send_response(status)
@@ -161,6 +217,85 @@ def memory_operations(request):
     return json.dumps({"operations": operations})
 
 
+HELLO = '#!/bin/sh\necho "Hello from Termux"\n'
+
+
+def tool_plan(prompt, words, step, last_result):
+    """(reasoning, text, [(tool, arguments json)]) for this step, or None for an ordinary reply."""
+
+    def call(name, **arguments):
+        return (name, json.dumps(arguments))
+
+    def answer(text):
+        return ("", text, [])
+
+    if prompt.startswith("demo coding"):
+        steps = [
+            ("", "I'll look at the folder first.", [call("list_dir")]),
+            ("", "Now the script.", [call("write_file", path="hello.sh", content=HELLO)]),
+            ("", "", [call("run_shell", command="sh hello.sh")]),
+        ]
+        if step < len(steps):
+            return steps[step]
+        output = re.search(r"stdout:\n(.*)", last_result or "")
+        return answer(f"Done. `hello.sh` printed **{output.group(1) if output else '?'}**. Run it with `sh hello.sh`.")
+    if prompt.startswith("tool "):
+        m = re.match(r"tool\s+(\w+)\s*(\{.*\})?\s*$", words, re.S | re.I)
+        if not m:
+            return answer("Write: tool NAME {json}")
+        if step == 0:
+            return ("", "", [(m.group(1), m.group(2) or "{}")])
+        return answer("Result: " + (last_result or "").split("\n")[0])
+    if prompt.startswith("parallel"):
+        if step == 0:
+            return ("", "Reading two things at once.", [call("read_file", path="hello.sh"), call("list_dir")])
+        return answer("Both are read.")
+    if prompt.startswith("loop"):
+        return ("", "", [call("list_dir")])
+    if prompt.startswith("badargs"):
+        if step == 0:
+            return ("", "", [("write_file", '{"path": "a.txt", "content": "cut')])
+        return answer("The arguments were broken.")
+    if prompt.startswith("slowtool"):
+        if step == 0:
+            return ("", "This takes a minute.", [call("run_shell", command="sleep 60; echo done", timeout_seconds=90)])
+        return answer("Finished waiting.")
+    if prompt.startswith("think tool"):
+        if step == 0:
+            return ("Look at the folder before answering. " * 3, "", [call("list_dir")])
+        return answer("Looked.")
+    return None
+
+
+def after_last_user(messages):
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
+    return messages[last + 1 :]
+
+
+def last_tool_result(messages):
+    return next((text_of(m) for m in reversed(after_last_user(messages)) if m.get("role") == "tool"), None)
+
+
+def pairing_problem(messages, require_reasoning):
+    """What real providers reject: calls without results, results without calls, missing reasoning."""
+    open_calls = []
+    for m in messages:
+        role = m.get("role")
+        if role == "tool":
+            if m.get("tool_call_id") not in open_calls:
+                return f"tool message {m.get('tool_call_id')} does not answer a preceding tool call"
+            open_calls.remove(m.get("tool_call_id"))
+            continue
+        if open_calls:
+            return f"tool calls {open_calls} have no result"
+        calls = m.get("tool_calls") or []
+        if role == "assistant" and calls:
+            if require_reasoning and "reasoning_content" not in m:
+                return "reasoning_content must be passed back to the API"
+            open_calls = [c.get("id") for c in calls]
+    return f"tool calls {open_calls} have no result" if open_calls else None
+
+
 def text_of(message):
     content = message.get("content") or ""
     if isinstance(content, list):
@@ -176,6 +311,9 @@ def chunks(text):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--require-reasoning", action="store_true", help="reject tool turns without reasoning_content")
     args = parser.parse_args()
     print(f"Fake LLM server on http://127.0.0.1:{args.port}/v1", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server.require_reasoning = args.require_reasoning
+    server.serve_forever()
