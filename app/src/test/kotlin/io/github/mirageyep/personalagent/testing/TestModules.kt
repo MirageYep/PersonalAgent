@@ -19,12 +19,14 @@ import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
+import io.github.mirageyep.personalagent.di.ToolsModule
 import io.github.mirageyep.personalagent.di.WorkModule
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.tools.shell.ShellRunner
 import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -108,4 +110,16 @@ object TestWorkModule {
     @Provides
     @Singleton
     fun scheduler(fake: FakeMemoryScheduler): MemoryScheduler = fake
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [ToolsModule::class])
+object TestToolsModule {
+    @Provides
+    @Singleton
+    fun fakeShell(): FakeShellRunner = FakeShellRunner()
+
+    @Provides
+    @Singleton
+    fun shellRunner(fake: FakeShellRunner): ShellRunner = fake
 }

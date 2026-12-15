@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 17+: needed to reach providers on the local network (Ollama, LM Studio). Requested at runtime. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Coding tools: run commands in the separately installed Termux app (PLAN §9.2.1). Requested at runtime. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+    <queries>
+        <!-- Package visibility: Termux's version and install source, and starting its RUN_COMMAND service. -->
+        <package android:name="com.termux" />
+    </queries>
 
     <application
         android:name=".App"
@@ -52,6 +59,11 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Results of commands run in Termux, delivered through a PendingIntent Cupcake creates. -->
+        <receiver
+            android:name=".data.termux.TermuxResultReceiver"
+            android:exported="false" />
 
         <!-- WorkManager is configured in App (Hilt creates the workers). -->
         <provider
