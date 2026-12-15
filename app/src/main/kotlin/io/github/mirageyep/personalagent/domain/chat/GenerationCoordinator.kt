@@ -12,9 +12,13 @@ import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.Redactor
+import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
+import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -24,16 +28,30 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.domain.tools.Prepared
+import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
+import io.github.mirageyep.personalagent.domain.tools.ToolContext
+import io.github.mirageyep.personalagent.domain.tools.ToolDecision
+import io.github.mirageyep.personalagent.domain.tools.ToolDetails
+import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
+import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
+import io.github.mirageyep.personalagent.domain.tools.ToolPolicies
+import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
+import io.github.mirageyep.personalagent.domain.tools.Workspace
+import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -48,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /**
  * Runs replies (PLAN §3.4). Work happens in the application scope, so leaving the chat screen does not stop it.
@@ -68,6 +87,8 @@ constructor(
     private val titles: TitleGenerator,
     private val attachments: AttachmentStore,
     private val memory: ChatMemory,
+    private val tools: ToolExecutor,
+    private val startup: StartupGate,
     private val clock: Clock,
     private val ids: IdGenerator,
     @param:ApplicationScope private val scope: CoroutineScope
@@ -88,6 +109,13 @@ constructor(
     /** Per conversation, the first message that still fit the model in the last request, when older ones were cut. */
     val windowStart: StateFlow<Map<String, String>> = _windowStart.asStateFlow()
 
+    private val _toolActivity = MutableStateFlow<Map<String, ToolActivity>>(emptyMap())
+
+    /** Per conversation, the tool call that waits for approval or runs right now. */
+    val toolActivity: StateFlow<Map<String, ToolActivity>> = _toolActivity.asStateFlow()
+
+    private val approvals = ConcurrentHashMap<String, CompletableDeferred<ApprovalDecision>>()
+
     private data class Turn(val parentId: String, val discardId: String? = null)
 
     /**
@@ -102,12 +130,13 @@ constructor(
     ): String = withContext(NonCancellable) {
         val s = settings.settings.first()
         val now = clock.now()
+        val chosenPersona = personaId ?: resolver.defaultPersona(s)?.id
         val conversation =
             Conversation(
                 id = ids.newId(),
                 title = TitleGenerator.fallback(text).ifEmpty { null },
                 titleSource = TitleSource.AUTO,
-                personaId = personaId ?: resolver.defaultPersona(s)?.id,
+                personaId = chosenPersona,
                 modelOverrideRef = null,
                 effortOverride = null,
                 activeLeafId = null,
@@ -117,7 +146,9 @@ constructor(
                 memoryCursorMessageId = null,
                 createdAt = now,
                 updatedAt = now,
-                lastMessageAt = now
+                lastMessageAt = now,
+                // A persona such as Coder starts its threads with coding tools on.
+                toolsEnabled = resolver.persona(chosenPersona, s)?.toolsEnabled == true
             )
         conversations.saveConversation(conversation)
         send(conversation.id, text, images)
@@ -186,12 +217,48 @@ constructor(
 
     /**
      * Answers the same user message again, for any reply in the thread. The old reply stays as a sibling variant,
-     * except a failed one without any text, which is replaced.
+     * except a failed one without any text or tool work, which is replaced.
      */
     suspend fun retry(conversationId: String, messageId: String): Boolean = begin(conversationId) { _, all ->
         val message = all.firstOrNull { it.id == messageId && it.role == MessageRole.ASSISTANT }
-        message?.parentId?.let { parent -> Turn(parent, discardId = messageId.takeIf { message.text().isBlank() }) }
+        message?.parentId?.let { parent ->
+            val empty = message.text().isBlank() && !ToolTranscript.hasToolParts(message)
+            Turn(parent, discardId = messageId.takeIf { empty })
+        }
     }
+
+    /**
+     * Goes on with a stopped, interrupted or paused reply that used tools ([canContinue]): open calls are asked about
+     * again, then the model is called. The same message grows.
+     */
+    suspend fun continueReply(conversationId: String, messageId: String): Boolean {
+        startup.await()
+        return withContext(NonCancellable) {
+            lock.withLock {
+                if (!awaitIdle(conversationId)) return@withLock false
+                val conversation = conversations.getConversation(conversationId) ?: return@withLock false
+                val message =
+                    conversations.observeMessages(conversationId).first().firstOrNull { it.id == messageId }
+                        ?: return@withLock false
+                if (conversation.activeLeafId != messageId || !canContinue(message)) return@withLock false
+                val resumed =
+                    message.copy(
+                        status = MessageStatus.STREAMING,
+                        errorCode = null,
+                        errorMessage = null,
+                        completedAt = null
+                    )
+                conversations.saveMessage(resumed)
+                _live.update { it + (conversationId to resumed) }
+                jobs[conversationId] = scope.launch { Reply(resumed, resumed = true).run() }
+                true
+            }
+        }
+    }
+
+    /** Answers the approval card of [callId]. False when nothing waits for it. */
+    fun decide(conversationId: String, callId: String, decision: ApprovalDecision): Boolean =
+        approvals[approvalKey(conversationId, callId)]?.complete(decision) == true
 
     /** Stops the running reply, keeping what has arrived. */
     suspend fun stop(conversationId: String) = lock.withLock { jobs[conversationId] }?.cancel() ?: Unit
@@ -202,6 +269,7 @@ constructor(
         running.forEach { it.cancel() }
         running.forEach { it.join() }
         _live.value = emptyMap()
+        _toolActivity.value = emptyMap()
     }
 
     /** Shows another variant of a message, with its newest continuation. False while a reply is running. */
@@ -291,8 +359,11 @@ constructor(
             }
         }
 
-    /** One running reply. */
-    private inner class Reply(private val placeholder: Message) {
+    /**
+     * One running reply. It takes one or more steps (model calls); between steps the tool calls the model asked for are
+     * run, after approval when their policy asks (PLAN §9.2.5). Every call gets exactly one result.
+     */
+    private inner class Reply(private val placeholder: Message, private val resumed: Boolean = false) {
         private val conversationId = placeholder.conversationId
         private val startedAt = clock.now()
         private val received = ResponseAccumulator(placeholder.id, ids)
@@ -303,14 +374,27 @@ constructor(
         private var userText = ""
         private var firstExchange = false
         private var finished = false
+        private var cost: Double? = if (resumed) placeholder.costUsd else null
+        private var steps = 0
+
+        private var template: ChatRequest? = null
+        private var history: List<LlmMessage> = emptyList()
+        private var budgetText = ""
+        private var toolContext: ToolContext? = null
+        private val grants = HashSet<String>()
+        private var maxSteps = AppSettings().toolMaxSteps
+
+        init {
+            if (resumed) received.seed(placeholder.parts, placeholder.usage)
+        }
 
         suspend fun run() {
             try {
-                val request = prepare()
+                prepare()
                 val target = checkNotNull(chat).target
                 coroutineScope {
                     val ticker = launch { publishWhileStreaming() }
-                    gateway.stream(target, request, UsagePurpose.CHAT).collect { received.add(it, clock.now()) }
+                    loop(target)
                     ticker.cancel()
                 }
                 finish(MessageStatus.COMPLETE)
@@ -324,11 +408,140 @@ constructor(
             }
         }
 
-        private suspend fun prepare(): ChatRequest {
+        private suspend fun loop(target: ResolvedTarget) {
+            // A continued reply first answers the calls it left open.
+            if (received.unansweredCalls().isNotEmpty() && !runCalls()) return
+            while (true) {
+                steps++
+                gateway.stream(target, request(), UsagePurpose.CHAT).collect { received.add(it, clock.now()) }
+                recordStep()
+                if (received.unansweredCalls().isEmpty()) return
+                if (!runCalls()) return
+                // Paused; Continue starts a fresh budget.
+                if (steps >= maxSteps) return
+            }
+        }
+
+        /** Runs the open calls in order. False when the reply must stop here (tools off, Termux unreachable). */
+        private suspend fun runCalls(): Boolean {
+            val calls = received.unansweredCalls()
+            val context = toolContext
+            if (context == null) {
+                calls.forEach { put(it, ToolOutcome.error(TOOLS_OFF)) }
+                persist(snapshot())
+                return false
+            }
+            val current = settings.settings.first()
+            var declined = false
+            for (call in calls) {
+                if (declined) {
+                    put(call, ToolOutcome(ToolRunStatus.SKIPPED, SKIPPED))
+                    continue
+                }
+                val prepared = tools.prepare(call, context)
+                if (prepared is Prepared.Invalid) {
+                    val cutOff =
+                        received.stopReason == StopReason.MAX_TOKENS && "not valid JSON" in prepared.outcome.content
+                    val outcome = if (cutOff) ToolOutcome(ToolRunStatus.NOT_RUN, CUT_OFF) else prepared.outcome
+                    put(call, outcome)
+                    persist(snapshot())
+                    if (outcome.details.failure != null) return false
+                    continue
+                }
+                val ready = prepared as Prepared.Ready
+                when (ToolPolicies.decide(CodingTools.policy(current, call.name), call.name in grants)) {
+                    ToolDecision.BLOCKED -> {
+                        put(call, ToolOutcome.error(TOOL_OFF))
+                        continue
+                    }
+
+                    ToolDecision.ASK -> when (awaitApproval(call, ready)) {
+                        ApprovalDecision.DENY -> {
+                            put(call, ToolOutcome(ToolRunStatus.DENIED, DENIED))
+                            declined = true
+                            persist(snapshot())
+                            continue
+                        }
+
+                        ApprovalDecision.ALLOW_IN_THREAD -> grant(call.name)
+
+                        ApprovalDecision.ALLOW_ONCE -> Unit
+                    }
+
+                    ToolDecision.RUN -> Unit
+                }
+                if (execute(call, ready).details.failure != null) return false
+            }
+            return true
+        }
+
+        private suspend fun awaitApproval(call: ToolCallRequest, ready: Prepared.Ready): ApprovalDecision {
+            val answer = CompletableDeferred<ApprovalDecision>()
+            val key = approvalKey(conversationId, call.callId)
+            approvals[key] = answer
+            showActivity(call, ready, ToolActivity.State.WAITING)
+            persist(snapshot())
+            try {
+                return answer.await()
+            } finally {
+                approvals.remove(key)
+                _toolActivity.update { it - conversationId }
+            }
+        }
+
+        private suspend fun execute(call: ToolCallRequest, ready: Prepared.Ready): ToolOutcome {
+            received.putResult(call, ToolRunStatus.RUNNING, "")
+            showActivity(call, ready, ToolActivity.State.RUNNING)
+            persist(snapshot())
+            val outcome =
+                try {
+                    ready.job.execute()
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        put(call, ready.job.stop())
+                        persist(snapshot())
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    ToolOutcome.error("the tool failed: ${e.message.orEmpty().take(MAX_ERROR_CHARS)}")
+                } finally {
+                    _toolActivity.update { it - conversationId }
+                }
+            put(call, outcome)
+            persist(snapshot())
+            return outcome
+        }
+
+        private fun showActivity(call: ToolCallRequest, ready: Prepared.Ready, state: ToolActivity.State) {
+            val activity =
+                ToolActivity(placeholder.id, call.callId, call.name, ready.kind, state, ready.preview, clock.now())
+            _toolActivity.update { it + (conversationId to activity) }
+        }
+
+        private fun put(call: ToolCallRequest, outcome: ToolOutcome) {
+            val details = outcome.details.takeIf { it != ToolDetails() }?.let { detailsJson.encodeToString(it) }
+            received.putResult(call, outcome.status, outcome.content, details)
+        }
+
+        private suspend fun grant(name: String) {
+            grants += name
+            conversations.updateConversation(conversationId) { it.copy(toolGrants = (it.toolGrants + name).distinct()) }
+        }
+
+        private suspend fun prepare() {
             val conversation = conversations.getConversation(conversationId) ?: throw LlmError.NoModel()
             val resolved = resolver.resolve(conversation)
             chat = resolved
             val model = resolved.target.model
+            val s = settings.settings.first()
+            maxSteps = s.toolMaxSteps
+            grants += conversation.toolGrants
+            val workspace = Workspace(s.termuxWorkspace, conversation.workspaceDir)
+            val specs = if (conversation.toolsEnabled && model.capabilities.tools) tools.specs(s) else emptyList()
+            val active = specs.isNotEmpty() && tools.status().readiness == ShellReadiness.READY
+            toolContext = if (active) ToolContext(conversationId, workspace, s.toolTimeoutSec) else null
+            val offered = if (active) specs else emptyList()
+
             val path =
                 ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
             val known = memory.plan(conversation, resolved.persona, path)
@@ -341,12 +554,12 @@ constructor(
                     providerNameSnapshot = resolved.target.provider.provider.name,
                     personaIdSnapshot = resolved.persona?.id
                 )
-            _live.update { it + (conversationId to base) }
+            _live.update { it + (conversationId to snapshot()) }
 
             memory.markUsed(known.added)
 
             userText = path.lastOrNull()?.text().orEmpty()
-            firstExchange = path.size == 1
+            firstExchange = path.size == 1 && !resumed
 
             val about = profile.profile.first()
             val zone = PromptBuilder.zone(about)
@@ -360,45 +573,80 @@ constructor(
                     locale,
                     conversation.incognito,
                     memories,
-                    known.learning
+                    known.learning,
+                    workspace.takeIf { active }
                 )
             )
-            val history =
-                path.filter { it.text().isNotBlank() || it.images().isNotEmpty() }.map { m ->
-                    m to
-                        if (m.role == MessageRole.USER) {
-                            userMessage(
-                                m,
-                                PromptBuilder.userTurn(m.text(), m.createdAt, zone, known.turns[m.id].orEmpty()),
-                                model
+            // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user turn).
+            val entries =
+                path.filter { it.text().isNotBlank() || it.images().isNotEmpty() || ToolTranscript.hasToolParts(it) }
+                    .flatMap { m ->
+                        when {
+                            m.role == MessageRole.USER -> listOf(
+                                m to userMessage(
+                                    m,
+                                    PromptBuilder.userTurn(m.text(), m.createdAt, zone, known.turns[m.id].orEmpty()),
+                                    model
+                                )
                             )
-                        } else {
-                            LlmMessage.assistant(m.text())
+
+                            ToolTranscript.hasToolParts(m) ->
+                                ToolTranscript.toLlmMessages(m.parts, replayThinking = active, replayCalls = active)
+                                    .map { m to it }
+
+                            else -> listOf(m to LlmMessage.assistant(m.text()))
                         }
-                }
+                    }
             val maxOutput = ContextWindowPlanner.maxOutputTokens(model)
+            val specsText = offered.joinToString("") { it.name + it.description + it.parametersJson }
             val first =
                 ContextWindowPlanner.firstIncluded(
-                    history.map { it.second },
-                    system(known.all), // an upper bound: memories of turns that are cut move to the system prompt
+                    entries.map { it.second },
+                    system(known.all) + specsText, // an upper bound: memories of cut turns move to the system prompt
                     model.contextWindow,
                     maxOutput
                 )
-            val cut = history.take(first).flatMap { known.turns[it.first.id].orEmpty() }
+            val cut = entries.take(first).flatMap { known.turns[it.first.id].orEmpty() }.distinctBy { it.id }
             _windowStart.update {
-                if (first > 0) it + (conversationId to history[first].first.id) else it - conversationId
+                if (first > 0) it + (conversationId to entries[first].first.id) else it - conversationId
             }
-            return ChatRequest(
-                modelId = model.modelId,
-                system = system(known.system + cut),
-                messages = mergeSameRole(loadImages(history.drop(first))),
-                maxOutputTokens = maxOutput,
-                temperature = model.defaults.temperature.takeIf { model.capabilities.temperature },
-                reasoningEffort = resolved.effort,
-                includeThinking = settings.settings.first().showThinking && model.defaults.showThinking,
-                // Allowed outside tool loops; keeps edits, trimming and persona changes from invalidating it (DEC-008).
-                replayThinking = false
-            )
+            history = mergeSameRole(loadImages(entries.drop(first)))
+            val systemText = system(known.system + cut)
+            budgetText = systemText + specsText
+            template =
+                ChatRequest(
+                    modelId = model.modelId,
+                    system = systemText,
+                    messages = history,
+                    maxOutputTokens = maxOutput,
+                    temperature = model.defaults.temperature.takeIf { model.capabilities.temperature },
+                    reasoningEffort = resolved.effort,
+                    includeThinking = s.showThinking && model.defaults.showThinking,
+                    tools = offered,
+                    // Tool loops need it (DEC-014). Plain chat leaves it out, so edits, trimming and persona changes do
+                    // not invalidate it (DEC-008).
+                    replayThinking = active
+                )
+        }
+
+        /** The history plus this reply so far. The current turn is never cut; old tool output is dropped if needed. */
+        private fun request(): ChatRequest {
+            val request = checkNotNull(template)
+            val active = toolContext != null
+            val current = ToolTranscript.toLlmMessages(received.parts(), replayThinking = active, replayCalls = active)
+            if (current.isEmpty()) return request
+            val model = checkNotNull(chat).target.model
+            val messages = history + current
+            val first =
+                ContextWindowPlanner.firstIncluded(
+                    messages,
+                    budgetText,
+                    model.contextWindow,
+                    request.maxOutputTokens,
+                    keepFrom = history.lastIndex.coerceAtLeast(0)
+                )
+            val budget = ContextWindowPlanner.budget(budgetText, model.contextWindow, request.maxOutputTokens)
+            return request.copy(messages = compactToolResults(messages.drop(first), budget))
         }
 
         /** Images as empty parts, which are enough to plan the window; [loadImages] fills in the ones that are sent. */
@@ -447,53 +695,61 @@ constructor(
             }
         }
 
-        private fun snapshot() =
-            base.copy(parts = received.parts(), ttftMs = received.firstTextAt?.let { it - startedAt })
+        private fun snapshot() = base.copy(
+            parts = received.parts(),
+            ttftMs = received.firstTextAt?.let { it - startedAt } ?: base.ttftMs,
+            usage = received.usage,
+            costUsd = cost
+        )
+
+        /** Usage of the step that just ended: one usage event per step, and the thread's totals. */
+        private suspend fun recordStep() {
+            val tokens = received.finishStep() ?: return
+            val target = chat?.target ?: return
+            val stepCost = CostCalculator.cost(tokens, target.model.pricing)
+            if (stepCost != null) cost = (cost ?: 0.0) + stepCost
+            usage.record(
+                UsageEvent(
+                    id = ids.newId(),
+                    at = clock.now(),
+                    purpose = UsagePurpose.CHAT,
+                    providerId = target.provider.provider.id,
+                    modelIdSnapshot = target.model.modelId,
+                    conversationId = conversationId,
+                    usage = tokens,
+                    costUsd = stepCost
+                )
+            )
+            conversations.updateConversation(conversationId) {
+                it.copy(
+                    totalInTokens = it.totalInTokens + (tokens.inputTokens ?: 0),
+                    totalOutTokens = it.totalOutTokens + (tokens.outputTokens ?: 0),
+                    totalCostUsd = it.totalCostUsd + (stepCost ?: 0.0)
+                )
+            }
+        }
 
         /** Runs once, to the end, even when the job was cancelled. */
         private suspend fun finish(status: MessageStatus, error: LlmError? = null) = withContext(NonCancellable) {
             if (finished) return@withContext
             finished = true
+            // A step cut short by Stop or an error still used tokens.
+            recordStep()
             val now = clock.now()
             val target = chat?.target
-            val tokens = received.usage
-            val cost = CostCalculator.cost(tokens, target?.model?.pricing)
             val message =
                 snapshot().copy(
                     status = status,
                     completedAt = now,
-                    durationMs = now - startedAt,
-                    usage = tokens,
-                    costUsd = cost,
+                    durationMs = (if (resumed) placeholder.durationMs ?: 0 else 0) + (now - startedAt),
                     stopReason = received.stopReason,
                     errorCode = error?.code,
                     errorMessage = error?.details?.providerMessage?.let { Redactor.redact(it).take(MAX_ERROR_CHARS) }
                 )
             persist(message)
             _live.update { it + (conversationId to message) }
-            if (tokens != null && target != null) {
-                usage.record(
-                    UsageEvent(
-                        id = ids.newId(),
-                        at = now,
-                        purpose = UsagePurpose.CHAT,
-                        providerId = target.provider.provider.id,
-                        modelIdSnapshot = target.model.modelId,
-                        conversationId = conversationId,
-                        usage = tokens,
-                        costUsd = cost
-                    )
-                )
-            }
-            conversations.updateConversation(conversationId) {
-                it.copy(
-                    lastMessageAt = now,
-                    updatedAt = now,
-                    totalInTokens = it.totalInTokens + (tokens?.inputTokens ?: 0),
-                    totalOutTokens = it.totalOutTokens + (tokens?.outputTokens ?: 0),
-                    totalCostUsd = it.totalCostUsd + (cost ?: 0.0)
-                )
-            }
+            _toolActivity.update { it - conversationId }
+            conversations.updateConversation(conversationId) { it.copy(lastMessageAt = now, updatedAt = now) }
             memory.afterReply(conversationId, message.id)
             val reply = message.text()
             if (status == MessageStatus.COMPLETE && firstExchange && target != null && reply.isNotBlank()) {
@@ -527,12 +783,62 @@ constructor(
         /** Newest images win; more would make requests slow and expensive. */
         const val MAX_IMAGES = 20
 
+        const val TOOLS_OFF = "tools are off in this thread, so this call was not run."
+        const val TOOL_OFF = "this tool is turned off by the user."
+        const val SKIPPED = "Skipped: the user declined an earlier call in this step."
+        const val DENIED = "The user declined this call. Do not retry it; ask the user how to proceed."
+        const val CUT_OFF =
+            "Not run: the arguments were cut off at the output limit. Use smaller steps, for example edit_file " +
+                "instead of rewriting a whole file."
+        const val OUTPUT_REMOVED = "[Output removed to save space. Run the tool again if you need it.]"
+
+        private val detailsJson = Json { explicitNulls = false }
+
+        private fun approvalKey(conversationId: String, callId: String) = "$conversationId/$callId"
+
+        /**
+         * A stopped, interrupted or paused reply whose last part is a tool call or result: it can go on where it
+         * ended.
+         */
+        fun canContinue(message: Message): Boolean {
+            if (message.role != MessageRole.ASSISTANT || !ToolTranscript.hasToolParts(message)) return false
+            if (message.status == MessageStatus.STREAMING || message.status == MessageStatus.PENDING) return false
+            val last = message.parts.maxByOrNull { it.idx } ?: return false
+            return last.type == PartType.TOOL_CALL || last.type == PartType.TOOL_RESULT
+        }
+
+        /**
+         * When the current turn alone does not fit, the oldest tool results in it are replaced by a short note. The
+         * last two steps are always kept whole.
+         */
+        internal fun compactToolResults(messages: List<LlmMessage>, budget: Int): List<LlmMessage> {
+            var total = messages.sumOf { ContextWindowPlanner.estimate(it) }
+            if (total <= budget) return messages
+            val out = messages.toMutableList()
+            val toolTurns = out.indices.filter { out[it].role == LlmRole.TOOL }.dropLast(2)
+            for (i in toolTurns) {
+                if (total <= budget) break
+                val before = ContextWindowPlanner.estimate(out[i])
+                out[i] =
+                    LlmMessage(
+                        LlmRole.TOOL,
+                        out[i].parts.map { p ->
+                            if (p is LlmPart.ToolResult) p.copy(content = OUTPUT_REMOVED) else p
+                        }
+                    )
+                total -= before - ContextWindowPlanner.estimate(out[i])
+            }
+            return out
+        }
+
+        private fun LlmMessage.isPlain() = parts.all { it is LlmPart.Text || it is LlmPart.Image }
+
         /** Failed replies leave user messages back to back; some local chat templates reject that. */
         private fun mergeSameRole(messages: List<LlmMessage>): List<LlmMessage> {
             val out = ArrayList<LlmMessage>()
             for (m in messages) {
                 val last = out.lastOrNull()
-                if (last != null && last.role == m.role && m.role != LlmRole.TOOL) {
+                if (last != null && last.role == m.role && m.role != LlmRole.TOOL && last.isPlain() && m.isPlain()) {
                     val text = (last.parts + m.parts).filterIsInstance<LlmPart.Text>().joinToString("\n\n") { it.text }
                     val rest = (last.parts + m.parts).filter { it !is LlmPart.Text }
                     out[out.lastIndex] = LlmMessage(m.role, rest + LlmPart.Text(text))

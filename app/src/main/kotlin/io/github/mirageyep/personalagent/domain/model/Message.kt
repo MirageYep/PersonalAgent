@@ -58,5 +58,7 @@ data class MessagePart(
     /** Opaque provider data that must be resent verbatim to the same API format and model. */
     val replayFormat: ApiFormat? = null,
     val replayModelId: String? = null,
-    val replayJson: String? = null
+    val replayJson: String? = null,
+    /** For [PartType.TOOL_RESULT]: what became of the call. */
+    val toolStatus: ToolRunStatus? = null
 )

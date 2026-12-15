@@ -175,6 +175,10 @@
     <string name="editor_max_tokens_field">Max tokens field</string>
     <string name="editor_reasoning">Reasoning parameter</string>
     <string name="editor_stream_usage">Ask for token usage while streaming</string>
+    <string name="editor_replay_reasoning">Send reasoning back with tools</string>
+    <string name="editor_replay_reasoning_auto">Automatic (on for DeepSeek)</string>
+    <string name="editor_replay_reasoning_on">On</string>
+    <string name="editor_replay_reasoning_off">Off</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">Extra JSON body</string>
     <string name="editor_extra_body_hint">Merged into every request, e.g. {\"provider\": {\"sort\": \"price\"}}</string>
@@ -677,4 +681,152 @@
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
     </plurals>
+
+    <!-- Coding tools in chat (Phase 10a) -->
+    <string name="tool_list_dir">List folder</string>
+    <string name="tool_read_file">Read file</string>
+    <string name="tool_search_text">Search in files</string>
+    <string name="tool_edit_file">Edit file</string>
+    <string name="tool_write_file">Write file</string>
+    <string name="tool_run_shell">Run command</string>
+    <string name="tool_preparing">Preparing…</string>
+    <string name="tool_running">Running… %1$d s</string>
+    <string name="tool_waiting">Waiting for your approval</string>
+    <string name="tool_done">Done</string>
+    <string name="tool_exit">Exit %1$d</string>
+    <string name="tool_failed">Failed</string>
+    <string name="tool_timed_out">Timed out</string>
+    <string name="tool_denied">Denied</string>
+    <string name="tool_unknown">Result unknown</string>
+    <string name="tool_stopped">Stopped</string>
+    <string name="tool_not_run">Not run</string>
+    <string name="tool_skipped">Skipped</string>
+    <string name="tool_changes" translatable="false">+%1$d −%2$d</string>
+    <string name="tool_show_output">Show output of %1$s</string>
+    <string name="tool_hide_output">Hide output of %1$s</string>
+    <string name="tool_show_all">Show all</string>
+    <string name="tool_copy_output">Copy output</string>
+    <string name="tool_thoughts">Thoughts</string>
+    <string name="tool_approve_run">Run this command?</string>
+    <string name="tool_approve_edit">Change this file?</string>
+    <string name="tool_approve_create">Create this file?</string>
+    <string name="tool_approve_read">Allow this?</string>
+    <string name="tool_approve_where">in %1$s · stops after %2$d s</string>
+    <plurals name="tool_new_file">
+        <item quantity="one">New file · %d line</item>
+        <item quantity="other">New file · %d lines</item>
+    </plurals>
+    <string name="tool_diff_summary">Too large to show line by line: %1$d lines added, %2$d removed</string>
+    <string name="tool_diff_truncated">More changes are not shown</string>
+    <string name="tool_crlf">Windows line endings</string>
+    <string name="tool_risk_deletes">Deletes files</string>
+    <string name="tool_risk_installs">Installs packages</string>
+    <string name="tool_risk_network">Uses the network</string>
+    <string name="tool_risk_secret">Looks like a secret</string>
+    <string name="tool_allow">Allow</string>
+    <string name="tool_deny">Deny</string>
+    <string name="tool_dont_ask">Don\'t ask again for %1$s in this thread</string>
+    <plurals name="chat_paused_steps">
+        <item quantity="one">Paused after %d step</item>
+        <item quantity="other">Paused after %d steps</item>
+    </plurals>
+    <string name="chat_paused_setup">Paused: Termux could not run the last step</string>
+    <string name="chat_continue">Continue</string>
+    <string name="chat_regenerate_tools_title">Regenerate this reply?</string>
+    <string name="chat_regenerate_tools_body">Changes this reply made to files are not undone.</string>
+    <string name="tools_block_model">Coding tools can\'t run: this model can\'t use tools</string>
+    <string name="tools_block_off">Coding tools can\'t run: every tool is turned off</string>
+    <string name="tools_block_not_installed">Coding tools can\'t run: Termux is not installed</string>
+    <string name="tools_block_unsupported">Coding tools can\'t run: this Termux build is not supported</string>
+    <string name="tools_block_too_old">Coding tools can\'t run: Termux needs an update</string>
+    <string name="tools_block_permission">Coding tools can\'t run: Cupcake may not run commands in Termux yet</string>
+    <string name="tools_action_setup">Set up Termux</string>
+    <string name="tools_action_settings">Tool settings</string>
+
+    <!-- Coding tools: settings, Termux setup, thread sheet (Phase 10a) -->
+    <string name="settings_tools">Coding tools</string>
+    <string name="settings_tools_summary">Termux, approvals, limits</string>
+    <string name="tools_section_termux" translatable="false">Termux</string>
+    <string name="termux_status_ready">Ready · %1$s</string>
+    <string name="termux_status_not_installed">Not installed</string>
+    <string name="termux_status_unsupported">Google Play build, not supported</string>
+    <string name="termux_status_too_old">Version %1$s is too old; 0.118 or newer is needed</string>
+    <string name="termux_status_permission">Cupcake may not run commands yet</string>
+    <string name="tools_workspace">Workspace folder</string>
+    <string name="tools_workspace_hint">In Termux. File tools cannot reach outside it.</string>
+    <string name="tools_workspace_invalid">Start with ~/ or /, and not just ~ or /</string>
+    <string name="tools_group_read">Looking at files</string>
+    <string name="tools_group_write">Changing files</string>
+    <string name="tools_group_run">Running commands</string>
+    <string name="tool_policy_ask">Ask every time</string>
+    <string name="tool_policy_auto">Allow without asking</string>
+    <string name="tool_policy_auto_risky">Allow without asking (risky)</string>
+    <string name="tool_policy_off">Off</string>
+    <string name="tools_about_read">Reading stays inside the workspace. What is read is sent to the chat\'s provider.</string>
+    <string name="tools_about_write">Every change is shown as a diff before it is made.</string>
+    <string name="tools_about_run">Commands can reach all of Termux, including the network. Allowing them without asking lets the model run anything there.</string>
+    <string name="tools_limits">Limits</string>
+    <string name="tools_steps">Steps per reply</string>
+    <string name="tools_steps_about">How many times the model can call tools in one reply before it pauses. Continue goes on.</string>
+    <plurals name="tools_steps_value">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
+    <string name="tools_timeout">Command time limit</string>
+    <string name="tools_timeout_about">A command still running after this is stopped.</string>
+    <string name="tools_timeout_seconds">%1$d s</string>
+    <string name="tools_timeout_minutes">%1$d min</string>
+    <string name="tools_privacy">With coding tools on, files the model reads and command output are sent to the chat\'s provider. Commands run on your phone, in Termux.</string>
+    <string name="termux_setup_intro">Coding tools run in Termux, a Linux environment for Android. Cupcake sends it commands, and nothing that changes files or runs a command happens before you allow it.</string>
+    <string name="termux_step_install">Install Termux from F-Droid or GitHub</string>
+    <string name="termux_step_install_play">The Google Play build can\'t run Cupcake\'s commands. Uninstall it first (Termux\'s files are lost), then install it from F-Droid or GitHub.</string>
+    <string name="termux_step_install_old">Update Termux to 0.118 or newer.</string>
+    <string name="termux_fdroid" translatable="false">F-Droid</string>
+    <string name="termux_github" translatable="false">GitHub</string>
+    <string name="termux_step_open">Open Termux once and wait for the $ prompt</string>
+    <string name="termux_step_open_summary">It installs its base system the first time.</string>
+    <string name="termux_open">Open Termux</string>
+    <string name="termux_step_allow">Let Cupcake run commands in Termux</string>
+    <string name="termux_step_allow_summary">If no dialog appears: App info → Permissions → Additional permissions → Run commands in Termux environment.</string>
+    <string name="termux_app_settings">Open app settings</string>
+    <string name="termux_step_external">Let Termux accept commands from apps</string>
+    <string name="termux_step_external_summary">Copy this line, paste it in Termux and press Enter.</string>
+    <string name="termux_external_command" translatable="false">mkdir -p ~/.termux &amp;&amp; touch ~/.termux/termux.properties &amp;&amp; sed -i \'/^[[:space:]]*allow-external-apps[[:space:]]*=/d\' ~/.termux/termux.properties &amp;&amp; echo \'allow-external-apps = true\' &gt;&gt; ~/.termux/termux.properties &amp;&amp; termux-reload-settings</string>
+    <string name="termux_copy">Copy command</string>
+    <string name="termux_copied">Copied</string>
+    <string name="termux_step_test">Test</string>
+    <string name="termux_test">Test</string>
+    <string name="termux_testing">Testing…</string>
+    <string name="termux_test_ok">Termux answered in %1$s · bash %2$s · python %3$s · git %4$s</string>
+    <string name="termux_yes">yes</string>
+    <string name="termux_no">no</string>
+    <string name="termux_fail_permission">Cupcake is not allowed yet. See step 3.</string>
+    <string name="termux_fail_external">Termux refuses commands from apps. See step 4.</string>
+    <string name="termux_fail_setup">Termux is not set up yet. See step 2.</string>
+    <string name="termux_fail_no_answer">Termux did not answer. Open it once, allow it in battery settings, then test again.</string>
+    <string name="termux_fail_start">Termux could not be started. Open it once, then test again.</string>
+    <string name="termux_fail_rejected">Termux refused the command.</string>
+    <string name="termux_state_done">Done</string>
+    <string name="termux_state_todo">To do</string>
+    <string name="termux_state_check">Check</string>
+    <string name="termux_tips">Tips</string>
+    <string name="termux_tip_packages">Install tools the model can use:</string>
+    <string name="termux_packages_command" translatable="false">pkg install -y python git nodejs</string>
+    <string name="termux_tip_battery">For long commands with the screen off, allow Termux in battery settings or run termux-wake-lock.</string>
+    <string name="termux_tip_notification">Termux shows a notification while it runs Cupcake\'s commands.</string>
+    <string name="termux_tip_adb">Last resort, from a computer: adb shell pm grant %1$s com.termux.permission.RUN_COMMAND</string>
+    <string name="thread_tools_switch">Use coding tools in this thread</string>
+    <string name="thread_tools_switch_summary">The model can read and change files in the project folder and run commands, after your approval.</string>
+    <string name="thread_tools_folder">Project folder</string>
+    <string name="thread_tools_folder_hint">Inside %1$s. Leave it empty to use the workspace itself.</string>
+    <string name="thread_tools_folder_invalid">Use a folder name without .., such as demo or apps/todo</string>
+    <string name="thread_tools_granted">Allowed without asking here: %1$s</string>
+    <string name="thread_tools_ask_again">Ask again</string>
+    <string name="thread_menu_tools_on">Turn on coding tools</string>
+    <string name="thread_menu_tools_off">Turn off coding tools</string>
+    <string name="chat_tools_indicator">Coding tools on. Open tool settings for this thread</string>
+    <string name="persona_tools">Coding tools</string>
+    <string name="persona_tools_summary">New threads with this persona can work on files and run commands in Termux</string>
+    <string name="privacy_tools_title">Coding tools</string>
+    <string name="privacy_tools_body">With coding tools on, files the model reads in Termux and the output of commands are sent to the chat\'s provider. Commands run on this device, in Termux. A command may use the network itself, for example to install packages, but only after you allow it.</string>
 </resources>

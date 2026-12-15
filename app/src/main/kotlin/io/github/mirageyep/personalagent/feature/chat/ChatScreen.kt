@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
@@ -88,9 +89,11 @@ import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
+import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
+import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
@@ -129,7 +132,15 @@ class ChatActions(
     val onIncognito: (Boolean) -> Unit = {},
     val onRemember: (messageId: String, text: String, type: MemoryType) -> Unit = { _, _, _ -> },
     val remembered: RememberedActions = RememberedActions(),
-    val onOpenMemory: () -> Unit = {}
+    val onOpenMemory: () -> Unit = {},
+    val onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
+    val onContinue: (messageId: String) -> Unit = {},
+    val onToolBanner: (ToolBlock) -> Unit = {},
+    val onToolsEnabled: (Boolean) -> Unit = {},
+    val onWorkspaceDir: (String) -> Unit = {},
+    val onClearToolGrants: () -> Unit = {},
+    val onSetUpTermux: () -> Unit = {},
+    val onOpenToolSettings: () -> Unit = {}
 )
 
 @Composable
@@ -141,6 +152,8 @@ fun ChatRoute(
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
     focusMessageId: String? = null,
+    onOpenToolSettings: () -> Unit = {},
+    onSetUpTermux: () -> Unit = {},
     viewModel: ChatViewModel =
         hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
             it.create(conversationId, focusMessageId)
@@ -156,6 +169,11 @@ fun ChatRoute(
             retryAfterPermission = null
         }
     LaunchedEffect(state.missing) { if (state.missing) onBack() }
+    // Termux may have been installed or allowed while Cupcake was in the background.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshTools()
+        onPauseOrDispose {}
+    }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
     OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
     val context = LocalContext.current
@@ -231,7 +249,21 @@ fun ChatRoute(
                         onKeep = { viewModel.keepMemory(it) },
                         onDiscard = { viewModel.discardMemory(it) }
                     ),
-                onOpenMemory = onOpenMemory
+                onOpenMemory = onOpenMemory,
+                onDecide = { callId, decision -> viewModel.decide(callId, decision) },
+                onContinue = { viewModel.continueReply(it) },
+                onToolsEnabled = { viewModel.setTools(it) },
+                onWorkspaceDir = { viewModel.setWorkspaceDir(it) },
+                onClearToolGrants = { viewModel.clearToolGrants() },
+                onSetUpTermux = onSetUpTermux,
+                onOpenToolSettings = onOpenToolSettings,
+                onToolBanner = { block ->
+                    when (block) {
+                        ToolBlock.MODEL_HAS_NO_TOOLS -> switching = true
+                        ToolBlock.ALL_TOOLS_OFF -> onOpenToolSettings()
+                        else -> onSetUpTermux()
+                    }
+                }
             )
     )
     if (choosingPersona) {
@@ -281,6 +313,8 @@ fun ChatScreen(
     var viewing by remember { mutableStateOf<ImageUi?>(null) }
     var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
+    var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
+    var toolsSheet by rememberSaveable { mutableStateOf(false) }
     val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
     val switchModel = stringResource(R.string.model_chip_action)
 
@@ -304,7 +338,16 @@ fun ChatScreen(
                 PaTopBar(
                     title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
                     onBack = actions.onBack,
-                    actions = { ThreadMenu(state, actions) }
+                    actions = {
+                        ThreadMenu(state, actions) {
+                            if (state.toolsOn) {
+                                actions.onToolsEnabled(false)
+                            } else {
+                                actions.onToolsEnabled(true)
+                                toolsSheet = true
+                            }
+                        }
+                    }
                 )
                 Row(
                     // Lower than a touch target, which still reaches over the edges of this row.
@@ -324,14 +367,25 @@ fun ChatScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    if (state.toolsOn) {
+                        IconButton(onClick = { toolsSheet = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_terminal),
+                                contentDescription = stringResource(R.string.chat_tools_indicator),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         },
         bottomBar = {
-            Box(
+            Column(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                state.toolBlock?.let { ToolsBanner(it, actions.onToolBanner) }
                 val pictures = state.draftImages
                 Composer(
                     state = draft,
@@ -415,6 +469,10 @@ fun ChatScreen(
 
                         MessageAction.DELETE -> deleting = message.id
 
+                        // Tools may have changed files; a new answer does not undo that.
+                        MessageAction.REGENERATE ->
+                            if (message.changedThings) regenerating = message else actions.onMessage(message, action)
+
                         else -> actions.onMessage(message, action)
                     }
                 }
@@ -445,6 +503,36 @@ fun ChatScreen(
                 }
             )
         }
+    }
+    if (toolsSheet) {
+        CupcakeSheet(onDismiss = { toolsSheet = false }) { close ->
+            ThreadToolsContent(
+                state = state,
+                onToolsEnabled = actions.onToolsEnabled,
+                onWorkspaceDir = actions.onWorkspaceDir,
+                onClearGrants = actions.onClearToolGrants,
+                onSetUpTermux = {
+                    close()
+                    actions.onSetUpTermux()
+                },
+                onOpenToolSettings = {
+                    close()
+                    actions.onOpenToolSettings()
+                }
+            )
+        }
+    }
+    regenerating?.let { message ->
+        ConfirmDialog(
+            title = stringResource(R.string.chat_regenerate_tools_title),
+            text = stringResource(R.string.chat_regenerate_tools_body),
+            confirmLabel = stringResource(R.string.message_regenerate),
+            onConfirm = {
+                regenerating = null
+                actions.onMessage(message, MessageAction.REGENERATE)
+            },
+            onDismiss = { regenerating = null }
+        )
     }
     deleting?.let { id ->
         ConfirmDialog(
@@ -484,7 +572,7 @@ private fun EditingHeader(onCancel: () -> Unit) {
 }
 
 @Composable
-private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
+private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -517,6 +605,11 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions) {
                 if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
                 R.drawable.ic_visibility_off
             ) { actions.onIncognito(!state.incognito) }
+            item(
+                if (state.toolsOn) R.string.thread_menu_tools_off else R.string.thread_menu_tools_on,
+                R.drawable.ic_terminal,
+                onClick = onTools
+            )
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
             item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
         }
@@ -627,7 +720,9 @@ private fun MessageList(
                             onUsedMemories = { onUsedMemories(message.usedMemories) },
                             onError = { actions.onError(message, it) },
                             onVariant = actions.onVariant,
-                            onAction = { onMessage(message, it) }
+                            onAction = { onMessage(message, it) },
+                            onDecide = actions.onDecide,
+                            onContinue = { actions.onContinue(message.id) }
                         )
                     }
                 }

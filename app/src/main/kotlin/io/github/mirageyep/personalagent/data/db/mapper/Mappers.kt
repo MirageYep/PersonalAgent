@@ -180,12 +180,12 @@ private fun csvToEfforts(csv: String): List<ReasoningEffort> =
 
 fun Persona.toEntity() = PersonaEntity(
     id, name, glyph, accentArgb, systemPrompt, preferredModelRef, defaultEffort, usesMemory, greeting,
-    isBuiltin, isDefault, sortOrder, createdAt, updatedAt
+    isBuiltin, isDefault, sortOrder, createdAt, updatedAt, toolsEnabled
 )
 
 fun PersonaEntity.toDomain() = Persona(
     id, name, glyph, accentArgb, systemPrompt, preferredModelRef, defaultEffort, usesMemory, greeting,
-    isBuiltin, isDefault, sortOrder, createdAt, updatedAt
+    isBuiltin, isDefault, sortOrder, createdAt, updatedAt, toolsEnabled
 )
 
 // ---- Conversation ----
@@ -193,12 +193,13 @@ fun PersonaEntity.toDomain() = Persona(
 fun Conversation.toEntity(summary: String? = null, summaryThroughId: String? = null) = ConversationEntity(
     id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
     memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
-    summary, summaryThroughId
+    summary, summaryThroughId, toolsEnabled, workspaceDir, toolGrants.takeIf { it.isNotEmpty() }?.joinToString(",")
 )
 
 fun ConversationEntity.toDomain() = Conversation(
     id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
-    memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd
+    memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
+    toolsEnabled, workspaceDir, toolGrants?.split(",")?.filter { it.isNotBlank() }.orEmpty()
 )
 
 // ---- Message ----
@@ -234,12 +235,12 @@ fun Message.toEntity() = MessageEntity(
 
 fun MessagePart.toEntity() = MessagePartEntity(
     id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
-    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus
 )
 
 fun MessagePartEntity.toDomain() = MessagePart(
     id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
-    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus
 )
 
 fun MessageWithParts.toDomain(): Message {

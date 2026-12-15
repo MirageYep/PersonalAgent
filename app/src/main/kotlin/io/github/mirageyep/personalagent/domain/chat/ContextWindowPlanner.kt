@@ -30,9 +30,9 @@ object ContextWindowPlanner {
 
             is LlmPart.Image -> IMAGE_TOKENS
 
-            is LlmPart.Thinking -> 0
+            // Only passed when it is replayed, which tool threads do (DEC-014).
+            is LlmPart.Thinking -> estimateText(part.text)
 
-            // not replayed (DEC-008)
             is LlmPart.ToolCall -> estimateText(part.name + part.argumentsJson)
 
             is LlmPart.ToolResult -> estimateText(part.content)
@@ -46,22 +46,33 @@ object ContextWindowPlanner {
         return min(wanted, model.maxOutputTokens ?: Int.MAX_VALUE)
     }
 
-    /**
-     * Index of the first message to send. The budget is context − output − 10% − system prompt. The newest message
-     * is always kept, and a trimmed window starts at a user message.
-     */
-    fun firstIncluded(messages: List<LlmMessage>, system: String, contextWindow: Int?, maxOutput: Int): Int {
-        if (messages.isEmpty()) return 0
+    /** Tokens left for messages: context − output − 10% − system prompt (and tool definitions). */
+    fun budget(system: String, contextWindow: Int?, maxOutput: Int): Int {
         val context = contextWindow ?: UNKNOWN_CONTEXT
-        var left = context - maxOutput - ceil(context * SAFETY_MARGIN).toInt() - estimateText(system)
+        return context - maxOutput - ceil(context * SAFETY_MARGIN).toInt() - estimateText(system)
+    }
+
+    /**
+     * Index of the first message to send. The budget is context − output − 10% − system prompt. Messages from
+     * [keepFrom] on are always kept (by default the newest), and a trimmed window starts at a user message.
+     */
+    fun firstIncluded(
+        messages: List<LlmMessage>,
+        system: String,
+        contextWindow: Int?,
+        maxOutput: Int,
+        keepFrom: Int = messages.lastIndex
+    ): Int {
+        if (messages.isEmpty()) return 0
+        var left = budget(system, contextWindow, maxOutput)
         var first = messages.size
         while (first > 0) {
             left -= estimate(messages[first - 1])
-            if (left < 0 && first < messages.size) break
+            if (left < 0 && first <= keepFrom) break
             first--
         }
         if (first == 0) return 0
-        while (first < messages.lastIndex && messages[first].role != LlmRole.USER) first++
+        while (first < keepFrom && messages[first].role != LlmRole.USER) first++
         return first
     }
 

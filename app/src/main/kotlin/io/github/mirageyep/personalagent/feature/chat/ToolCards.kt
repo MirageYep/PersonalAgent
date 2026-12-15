@@ -1,0 +1,567 @@
+package io.github.mirageyep.personalagent.feature.chat
+
+import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIndicator
+import io.github.mirageyep.personalagent.core.designsystem.component.Status
+import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
+import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
+import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
+import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
+import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.CommandRisk
+import io.github.mirageyep.personalagent.domain.tools.DiffLine
+import io.github.mirageyep.personalagent.domain.tools.DiffResult
+import io.github.mirageyep.personalagent.domain.tools.ToolBlock
+import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** A reply that used tools: its text, thoughts and tool calls in the order they happened. */
+@Composable
+internal fun ReplyBlocks(
+    message: ChatMessageUi,
+    showThinking: Boolean,
+    textScale: Float,
+    now: () -> Long,
+    onDecide: (callId: String, ApprovalDecision) -> Unit
+) {
+    val lastText = message.blocks.lastOrNull { it is ReplyBlock.Text }?.key
+    for (block in message.blocks) {
+        when (block) {
+            is ReplyBlock.Text ->
+                MarkdownMessage(
+                    block.text,
+                    streaming = message.streaming && block.key == lastText,
+                    textScale = textScale
+                )
+
+            is ReplyBlock.Thinking -> if (showThinking) ThoughtsBlock(block, textScale)
+
+            is ReplyBlock.Tool ->
+                if (block.tool.state == ToolState.WAITING && block.tool.preview != null) {
+                    ApprovalCard(block.tool, block.tool.preview, onDecide)
+                } else {
+                    ToolCard(block.tool, now)
+                }
+        }
+    }
+}
+
+@Composable
+private fun ThoughtsBlock(block: ReplyBlock.Thinking, textScale: Float) {
+    var open by rememberSaveable(block.key) { mutableStateOf(false) }
+    Expander(stringResource(R.string.tool_thoughts), open, { open = !open })
+    AnimatedVisibility(open) {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            MarkdownMessage(
+                block.text,
+                textScale = textScale,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(Spacing.m)
+            )
+        }
+    }
+}
+
+@Composable
+private fun Expander(label: String, open: Boolean, onToggle: () -> Unit) {
+    val openState = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier =
+            Modifier
+                .semantics { stateDescription = openState }
+                .clickable(role = Role.Button, onClick = onToggle)
+                .heightIn(min = Spacing.minTouchTarget)
+                .padding(end = Spacing.s)
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp).rotate(if (open) 90f else 0f)
+        )
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+internal fun toolIcon(name: String): Int = when (name) {
+    CodingTools.LIST_DIR -> R.drawable.ic_folder_open
+    CodingTools.READ_FILE -> R.drawable.ic_description
+    CodingTools.SEARCH_TEXT -> R.drawable.ic_search
+    CodingTools.EDIT_FILE, CodingTools.WRITE_FILE -> R.drawable.ic_edit_document
+    else -> R.drawable.ic_terminal
+}
+
+internal fun toolLabel(name: String): Int = when (name) {
+    CodingTools.LIST_DIR -> R.string.tool_list_dir
+    CodingTools.READ_FILE -> R.string.tool_read_file
+    CodingTools.SEARCH_TEXT -> R.string.tool_search_text
+    CodingTools.EDIT_FILE -> R.string.tool_edit_file
+    CodingTools.WRITE_FILE -> R.string.tool_write_file
+    else -> R.string.tool_run_shell
+}
+
+/** A call that is done, running, waiting its turn or was never run. Tapping shows what the model got back. */
+@Composable
+private fun ToolCard(tool: ToolUi, now: () -> Long) {
+    var open by rememberSaveable(tool.callId) { mutableStateOf(false) }
+    val label = stringResource(toolLabel(tool.name))
+    val canOpen = tool.output != null
+    val openState = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier =
+                    Modifier
+                        .then(
+                            if (canOpen) {
+                                Modifier
+                                    .semantics { stateDescription = openState }
+                                    .clickable(role = Role.Button) { open = !open }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .padding(horizontal = Spacing.m, vertical = Spacing.xs)
+            ) {
+                Icon(
+                    painterResource(toolIcon(tool.name)),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (tool.target.isNotEmpty()) {
+                        Text(
+                            tool.target,
+                            style = CodeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                ToolStatus(tool, now)
+            }
+            AnimatedVisibility(open && canOpen) { ToolOutput(tool.output.orEmpty()) }
+        }
+    }
+}
+
+@Composable
+private fun ToolStatus(tool: ToolUi, now: () -> Long) {
+    when (tool.state) {
+        ToolState.PREPARING -> StatusPill(Status.Neutral, stringResource(R.string.tool_preparing))
+
+        ToolState.WAITING -> StatusPill(Status.Warning, stringResource(R.string.tool_waiting))
+
+        ToolState.RUNNING -> {
+            var seconds by remember { mutableLongStateOf(0L) }
+            LaunchedEffect(tool.since) {
+                while (true) {
+                    seconds = ((now() - (tool.since ?: now())) / 1_000).coerceAtLeast(0)
+                    delay(1_000)
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                BreathingIndicator(size = 10.dp)
+                Text(
+                    stringResource(R.string.tool_running, seconds.toInt()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        ToolState.NOT_RUN -> StatusPill(Status.Neutral, stringResource(R.string.tool_not_run))
+
+        ToolState.DONE -> {
+            val (status, text) = doneStatus(tool)
+            StatusPill(status, text)
+        }
+    }
+}
+
+@Composable
+private fun doneStatus(tool: ToolUi): Pair<Status, String> = when (tool.status) {
+    ToolRunStatus.OK ->
+        when {
+            tool.exitCode != null ->
+                (if (tool.exitCode == 0) Status.Ok else Status.Error) to
+                    stringResource(R.string.tool_exit, tool.exitCode)
+
+            tool.added != null && tool.removed != null ->
+                Status.Ok to stringResource(R.string.tool_changes, tool.added, tool.removed)
+
+            else -> Status.Ok to stringResource(R.string.tool_done)
+        }
+
+    ToolRunStatus.TIMED_OUT -> Status.Error to stringResource(R.string.tool_timed_out)
+
+    ToolRunStatus.DENIED -> Status.Warning to stringResource(R.string.tool_denied)
+
+    ToolRunStatus.UNKNOWN, ToolRunStatus.RUNNING -> Status.Warning to stringResource(R.string.tool_unknown)
+
+    ToolRunStatus.CANCELLED -> Status.Neutral to stringResource(R.string.tool_stopped)
+
+    ToolRunStatus.SKIPPED -> Status.Neutral to stringResource(R.string.tool_skipped)
+
+    ToolRunStatus.NOT_RUN -> Status.Neutral to stringResource(R.string.tool_not_run)
+
+    ToolRunStatus.ERROR, null -> Status.Error to stringResource(R.string.tool_failed)
+}
+
+/** Plain, selectable monospace text: tool output is data, never Markdown or links. */
+@Composable
+private fun ToolOutput(output: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var all by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(start = Spacing.m, end = Spacing.xs, bottom = Spacing.s)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(if (all) Modifier else Modifier.heightIn(max = 320.dp))
+                .verticalScroll(rememberScrollState())
+                .horizontalScroll(rememberScrollState())
+        ) {
+            SelectionContainer {
+                Text(output, style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurface, softWrap = false)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!all && output.lines().size > 16) {
+                TextButton(onClick = { all = true }) { Text(stringResource(R.string.tool_show_all)) }
+            }
+            Box(Modifier.weight(1f))
+            IconButton(
+                onClick = {
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Cupcake", output))) }
+                }
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_content_copy),
+                    contentDescription = stringResource(R.string.tool_copy_output)
+                )
+            }
+        }
+    }
+}
+
+/** Shows exactly what will run or be written, and asks. */
+@Composable
+private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, ApprovalDecision) -> Unit) {
+    var always by rememberSaveable(tool.callId) { mutableStateOf(false) }
+    val label = stringResource(toolLabel(tool.name))
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s)
+            ) {
+                Icon(painterResource(toolIcon(tool.name)), contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(
+                    stringResource(
+                        when (preview) {
+                            is ToolPreview.Command -> R.string.tool_approve_run
+
+                            is ToolPreview.FileChange ->
+                                if (preview.newFile) R.string.tool_approve_create else R.string.tool_approve_edit
+
+                            is ToolPreview.Read -> R.string.tool_approve_read
+                        }
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            when (preview) {
+                is ToolPreview.Command -> {
+                    CodeBox(preview.command)
+                    Text(
+                        stringResource(R.string.tool_approve_where, preview.workdir, preview.timeoutSec),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Risks(preview.risks)
+                }
+
+                is ToolPreview.FileChange -> {
+                    Text(preview.path, style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DiffView(preview.diff, preview.newFile, preview.lines)
+                    Risks(preview.risks)
+                }
+
+                is ToolPreview.Read -> CodeBox(preview.path)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = always, role = Role.Checkbox, onValueChange = { always = it })
+                        .heightIn(min = Spacing.minTouchTarget)
+            ) {
+                Checkbox(checked = always, onCheckedChange = null)
+                Text(
+                    stringResource(R.string.tool_dont_ask, label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = Spacing.s)
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
+                TextButton(onClick = { onDecide(tool.callId, ApprovalDecision.DENY) }) {
+                    Text(stringResource(R.string.tool_deny))
+                }
+                Button(
+                    onClick = {
+                        onDecide(
+                            tool.callId,
+                            if (always) ApprovalDecision.ALLOW_IN_THREAD else ApprovalDecision.ALLOW_ONCE
+                        )
+                    }
+                ) { Text(stringResource(R.string.tool_allow)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodeBox(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            Modifier.heightIn(
+                max = 240.dp
+            ).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())
+        ) {
+            SelectionContainer {
+                Text(text, style = CodeTextStyle, softWrap = false, modifier = Modifier.padding(Spacing.m))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Risks(risks: Set<CommandRisk>) {
+    if (risks.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        for (risk in CommandRisk.entries.filter { it in risks }) {
+            StatusPill(
+                if (risk == CommandRisk.SECRET || risk == CommandRisk.DELETES) Status.Error else Status.Warning,
+                stringResource(
+                    when (risk) {
+                        CommandRisk.DELETES -> R.string.tool_risk_deletes
+                        CommandRisk.INSTALLS -> R.string.tool_risk_installs
+                        CommandRisk.NETWORK -> R.string.tool_risk_network
+                        CommandRisk.SECRET -> R.string.tool_risk_secret
+                    }
+                )
+            )
+        }
+    }
+}
+
+/** Added and removed lines, each with a + or − in the gutter, so color is never the only signal. */
+@Composable
+private fun DiffView(diff: DiffResult, newFile: Boolean, lines: Int) {
+    val notes = buildList {
+        if (newFile) add(pluralStringResource(R.plurals.tool_new_file, lines, lines))
+        if (!newFile) add(stringResource(R.string.tool_changes, diff.added, diff.removed))
+        if (diff.crlf) add(stringResource(R.string.tool_crlf))
+    }
+    Text(
+        notes.joinToString(" · "),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    if (diff.summaryOnly) {
+        Text(
+            stringResource(R.string.tool_diff_summary, diff.added, diff.removed),
+            style = MaterialTheme.typography.bodySmall
+        )
+        return
+    }
+    val added = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    val removed = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        BoxWithConstraints {
+            val minWidth = maxWidth
+            Box(
+                Modifier.heightIn(
+                    max = 360.dp
+                ).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())
+            ) {
+                // As wide as the longest line and at least as wide as the box, so each row's color spans it.
+                Column(Modifier.width(IntrinsicSize.Max).widthIn(min = minWidth).padding(vertical = Spacing.s)) {
+                    diff.hunks.forEachIndexed { i, hunk ->
+                        if (i > 0 || hunk.oldStart > 1) {
+                            Text(
+                                "@@ −${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@",
+                                style = CodeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = Spacing.m)
+                            )
+                        }
+                        for (line in hunk.lines) {
+                            val (mark, color) =
+                                when (line.kind) {
+                                    DiffLine.Kind.ADDED -> "+" to added
+                                    DiffLine.Kind.REMOVED -> "−" to removed
+                                    DiffLine.Kind.CONTEXT -> " " to MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                            Row(Modifier.fillMaxWidth().background(color).padding(horizontal = Spacing.m)) {
+                                Text(mark, style = CodeTextStyle, modifier = Modifier.width(16.dp))
+                                Text(line.text, style = CodeTextStyle, softWrap = false)
+                            }
+                        }
+                    }
+                    if (diff.truncated) {
+                        Text(
+                            stringResource(R.string.tool_diff_truncated),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A slim row above the composer when tools are on but cannot run. */
+@Composable
+internal fun ToolsBanner(block: ToolBlock, onAction: (ToolBlock) -> Unit, modifier: Modifier = Modifier) {
+    val text =
+        stringResource(
+            when (block) {
+                ToolBlock.MODEL_HAS_NO_TOOLS -> R.string.tools_block_model
+                ToolBlock.ALL_TOOLS_OFF -> R.string.tools_block_off
+                ToolBlock.TERMUX_NOT_INSTALLED -> R.string.tools_block_not_installed
+                ToolBlock.TERMUX_UNSUPPORTED -> R.string.tools_block_unsupported
+                ToolBlock.TERMUX_TOO_OLD -> R.string.tools_block_too_old
+                ToolBlock.TERMUX_PERMISSION -> R.string.tools_block_permission
+            }
+        )
+    val action =
+        stringResource(
+            when (block) {
+                ToolBlock.MODEL_HAS_NO_TOOLS -> R.string.model_chip_action
+                ToolBlock.ALL_TOOLS_OFF -> R.string.tools_action_settings
+                else -> R.string.tools_action_setup
+            }
+        )
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = Spacing.l, end = Spacing.xs).heightIn(min = Spacing.minTouchTarget)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_terminal),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(horizontal = Spacing.s)
+            )
+            TextButton(onClick = { onAction(block) }) { Text(action) }
+        }
+    }
+}

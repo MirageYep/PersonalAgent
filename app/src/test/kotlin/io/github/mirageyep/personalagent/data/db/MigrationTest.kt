@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import java.io.File
 import kotlinx.coroutines.flow.first
@@ -111,7 +112,7 @@ class MigrationTest {
         }
         val db =
             Room.databaseBuilder(context, AppDatabase::class.java, file.path)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .allowMainThreadQueries()
                 .build()
         val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
@@ -121,5 +122,88 @@ class MigrationTest {
         val flash = models.getValue("preset/deepseek-flash")
         assertThat(flash.displayName).isEqualTo("My deepseek-flash")
         assertThat(flash.favorite && flash.capabilities.tools && flash.capabilities.reasoning).isTrue()
+    }
+
+    private fun SQLiteDatabase.addThread() {
+        add(
+            "personas",
+            "id" to "mine",
+            "name" to "Fox",
+            "glyph" to "F",
+            "system_prompt" to "Be a fox.",
+            "uses_memory" to 1,
+            "is_builtin" to 0,
+            "is_default" to 0,
+            "sort_order" to 9,
+            "created_at" to 1,
+            "updated_at" to 1
+        )
+        add(
+            "conversations",
+            "id" to "c1",
+            "title" to "Old thread",
+            "title_source" to "USER",
+            "persona_id" to "mine",
+            "pinned" to 0,
+            "archived" to 0,
+            "incognito" to 0,
+            "created_at" to 1,
+            "updated_at" to 1,
+            "total_in_tokens" to 10,
+            "total_out_tokens" to 5,
+            "total_cost_usd" to 0
+        )
+        add(
+            "messages",
+            "id" to "m1",
+            "conversation_id" to "c1",
+            "seq" to 0,
+            "role" to "USER",
+            "status" to "COMPLETE",
+            "created_at" to 1,
+            "memory_ids_used" to ""
+        )
+        add(
+            "message_parts",
+            "id" to "m1-0",
+            "message_id" to "m1",
+            "idx" to 0,
+            "type" to "TEXT",
+            "text" to "Hello",
+            "is_error" to 0
+        )
+    }
+
+    private fun open(vararg migrations: androidx.room.migration.Migration) =
+        Room.databaseBuilder(context, AppDatabase::class.java, file.path)
+            .addMigrations(*migrations)
+            .allowMainThreadQueries()
+            .build()
+
+    private suspend fun assertThreadKept(db: AppDatabase) {
+        val thread = db.conversationDao().get("c1")!!.toDomain()
+        assertThat(thread.title).isEqualTo("Old thread")
+        assertThat(thread.totalInTokens).isEqualTo(10)
+        assertThat(listOf(thread.toolsEnabled, thread.workspaceDir, thread.toolGrants))
+            .containsExactly(false, null, emptyList<String>()).inOrder()
+        assertThat(db.personaDao().get("mine")!!.toDomain().toolsEnabled).isFalse()
+        val part = db.messageDao().get("m1")!!.toDomain().parts.single()
+        assertThat(part.text to part.toolStatus).isEqualTo("Hello" to null)
+    }
+
+    @Test
+    fun `2 to 3 adds the tool columns and keeps every thread`() = runTest {
+        create(version = 2) { addThread() }
+        val db = open(MIGRATION_1_2, MIGRATION_2_3)
+        assertThreadKept(db)
+        db.close()
+    }
+
+    @Test
+    fun `1 to 3 runs both migrations`() = runTest {
+        create(version = 1) { addThread() }
+        val db = open(MIGRATION_1_2, MIGRATION_2_3)
+        assertThreadKept(db)
+        db.close()
     }
 }

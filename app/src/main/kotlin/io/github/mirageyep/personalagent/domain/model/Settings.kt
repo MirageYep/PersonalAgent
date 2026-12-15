@@ -30,7 +30,15 @@ data class AppSettings(
     val secureScreen: Boolean = false,
     val onboardingDone: Boolean = false,
     /** Most recently chosen models (model refs), newest first. */
-    val recentModelRefs: List<String> = emptyList()
+    val recentModelRefs: List<String> = emptyList(),
+    /** Tool name → policy; tools not listed use the default for their kind. */
+    val toolPolicies: Map<String, ToolPolicy> = emptyMap(),
+    /** Model calls one reply may make before it pauses. */
+    val toolMaxSteps: Int = 12,
+    /** Upper limit for a command's run time, in seconds. */
+    val toolTimeoutSec: Int = 120,
+    /** Workspace root in Termux. */
+    val termuxWorkspace: String = DEFAULT_WORKSPACE
 ) {
     /** Makes [ref] the default model and moves it to the front of the recents. */
     fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
@@ -48,5 +56,8 @@ data class AppSettings(
         val TEXT_SCALE_RANGE = 0.85f..1.30f
         val MEMORY_BUDGET_RANGE = 200..3000
         const val MAX_RECENTS = 5
+        const val DEFAULT_WORKSPACE = "~/cupcake"
+        val TOOL_MAX_STEPS = listOf(6, 12, 24, 48)
+        val TOOL_TIMEOUTS_SEC = listOf(30, 60, 120, 300, 600)
     }
 }

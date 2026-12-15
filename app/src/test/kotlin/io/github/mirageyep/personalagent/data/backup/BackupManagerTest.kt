@@ -22,6 +22,7 @@ import io.github.mirageyep.personalagent.domain.backup.OpenResult
 import io.github.mirageyep.personalagent.domain.backup.OpenedBackup
 import io.github.mirageyep.personalagent.domain.backup.StoredData
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
@@ -241,7 +242,7 @@ class BackupManagerTest {
         assertThat(left.copy(personas = emptyList()))
             .isEqualTo(StoredData())
         assertThat(left.personas.all { it.isBuiltin }).isTrue()
-        assertThat(left.personas).hasSize(4)
+        assertThat(left.personas).hasSize(BuiltinPersonas.all(0).size)
         assertThat(device.secrets.snapshot).isEmpty()
         assertThat(device.settings.settings.value).isEqualTo(AppSettings())
         assertThat(device.profile.profile.first()).isEqualTo(UserProfile())

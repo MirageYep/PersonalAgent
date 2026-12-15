@@ -1,0 +1,64 @@
+{
+  "model": "deepseek-flash",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "What is in my project?"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "reasoning_content": "List the folder first.",
+      "tool_calls": [
+        {
+          "id": "call_1",
+          "type": "function",
+          "function": {
+            "name": "list_dir",
+            "arguments": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_1",
+      "content": "./ (1 entry)\nmain.py  1.2 KB"
+    },
+    {
+      "role": "assistant",
+      "content": "One file: main.py.",
+      "reasoning_content": ""
+    },
+    {
+      "role": "user",
+      "content": "Run it."
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "max_tokens": 4096,
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "list_dir",
+        "description": "List a folder.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

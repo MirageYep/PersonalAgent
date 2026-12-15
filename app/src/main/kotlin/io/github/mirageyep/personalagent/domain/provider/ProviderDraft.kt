@@ -42,6 +42,7 @@ data class ProviderDraft(
     val maxTokensField: String = ProviderOptions().maxTokensField,
     val sendStreamUsage: Boolean = ProviderOptions().sendStreamUsage,
     val reasoningDialect: ReasoningDialect = ProviderOptions().reasoningDialect,
+    val replayReasoning: Boolean? = ProviderOptions().replayReasoning,
     val anthropicVersion: String = ProviderOptions().anthropicVersion,
     val extraBodyText: String = "",
     val allowInsecureHttp: Boolean = false,
@@ -118,6 +119,7 @@ data class ProviderDraft(
             maxTokensField = options.maxTokensField,
             sendStreamUsage = options.sendStreamUsage,
             reasoningDialect = options.reasoningDialect,
+            replayReasoning = options.replayReasoning,
             anthropicVersion = options.anthropicVersion,
             extraBodyText = extraBody?.let { PrettyJson.encodeToString(JsonObject.serializer(), it) }.orEmpty(),
             allowInsecureHttp = options.allowInsecureHttp,
@@ -280,6 +282,7 @@ object ProviderValidator {
                 sendStreamUsage = d.sendStreamUsage,
                 reasoningDialect = d.reasoningDialect,
                 allowInsecureHttp = d.allowInsecureHttp,
+                replayReasoning = d.replayReasoning,
                 streamIdleTimeoutSec =
                     d.timeoutSecText.trim().toIntOrNull()?.coerceIn(TIMEOUT_RANGE)
                         ?: ProviderOptions().streamIdleTimeoutSec

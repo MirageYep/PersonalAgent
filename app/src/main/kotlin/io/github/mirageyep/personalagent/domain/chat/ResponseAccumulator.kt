@@ -5,28 +5,48 @@ import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.plusOrNull
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
+import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
 
-/** Collects stream events into ordered message parts. Written by the stream, read by the UI/database ticker. */
+/**
+ * Collects stream events into ordered message parts. Written by the stream and the agent loop, read by the
+ * UI/database ticker. One reply may take several steps (model calls); usage is kept per step.
+ */
 internal class ResponseAccumulator(private val messageId: String, private val ids: IdGenerator) {
     private class Part(val id: String, val type: PartType) {
         val text = StringBuilder()
         var signature: String? = null
         var replay: ProviderReplay? = null
         var closed = false
+        var callId: String? = null
+        var toolName: String? = null
+        val args = StringBuilder()
+        var finalArgs: String? = null
+        var isError = false
+        var status: ToolRunStatus? = null
+        var resultJson: String? = null
     }
 
     private val parts = ArrayList<Part>()
+
+    /** Tool calls of the current step by their stream index. */
+    private val callsByIndex = HashMap<Int, Part>()
 
     /** Increases whenever the visible content changes. */
     @get:Synchronized
     var version = 0
         private set
 
+    private var stepUsage: TokenUsage? = null
+    private var earlierUsage: TokenUsage? = null
+
+    /** Usage of every step so far. */
     @get:Synchronized
-    var usage: TokenUsage? = null
-        private set
+    val usage: TokenUsage? get() = earlierUsage.plusOrNull(stepUsage)
 
     @get:Synchronized
     var stopReason: StopReason? = null
@@ -59,30 +79,138 @@ internal class ResponseAccumulator(private val messageId: String, private val id
                 closed = true
             }
 
-            is StreamEvent.UsageUpdate -> usage = usage?.mergedWith(event.usage) ?: event.usage
+            is StreamEvent.ToolCallStart -> {
+                callsByIndex[event.index] = newCall(event.id, event.name)
+                version++
+            }
+
+            is StreamEvent.ToolCallDelta -> {
+                (
+                    callsByIndex[event.index] ?: newCall("call_${event.index}", "").also {
+                        callsByIndex[event.index] = it
+                    }
+                    )
+                    .args.append(event.argumentsDelta)
+                version++
+            }
+
+            is StreamEvent.ToolCallComplete -> {
+                val part =
+                    callsByIndex[event.index] ?: newCall(event.id, event.name).also { callsByIndex[event.index] = it }
+                part.callId = event.id
+                part.toolName = event.name
+                part.finalArgs = event.argumentsJson
+                part.replay = event.replay
+                version++
+            }
+
+            is StreamEvent.UsageUpdate -> stepUsage = stepUsage?.mergedWith(event.usage) ?: event.usage
 
             is StreamEvent.Completed -> {
                 stopReason = event.stopReason
-                event.usage?.let { usage = usage?.mergedWith(it) ?: it }
+                event.usage?.let { stepUsage = stepUsage?.mergedWith(it) ?: it }
             }
 
-            else -> Unit // tool calls arrive with the agent loop (Phase 10)
+            is StreamEvent.Started -> Unit
         }
     }
 
+    /** Ends the current step: returns its usage (null when none was reported) and adds it to [usage]. */
     @Synchronized
-    fun parts(): List<MessagePart> = parts.filter { it.text.isNotEmpty() || it.replay != null }.mapIndexed { index, p ->
+    fun finishStep(): TokenUsage? {
+        val step = stepUsage
+        stepUsage = null
+        earlierUsage = earlierUsage.plusOrNull(step)
+        callsByIndex.clear()
+        return step
+    }
+
+    /** Calls without a result yet, in order. */
+    @Synchronized
+    fun unansweredCalls(): List<ToolCallRequest> {
+        val answered = parts.filter { it.type == PartType.TOOL_RESULT }.mapNotNullTo(HashSet()) { it.callId }
+        return parts.filter { it.type == PartType.TOOL_CALL && it.callId != null && it.callId !in answered }.map {
+            ToolCallRequest(it.callId!!, it.toolName.orEmpty(), it.finalArgs ?: it.args.toString())
+        }
+    }
+
+    /** Adds or replaces the result of [call]. */
+    @Synchronized
+    fun putResult(call: ToolCallRequest, status: ToolRunStatus, content: String, resultJson: String? = null) {
+        val part =
+            parts.lastOrNull { it.type == PartType.TOOL_RESULT && it.callId == call.callId }
+                ?: Part(ids.newId(), PartType.TOOL_RESULT).also {
+                    it.closed = true
+                    parts += it
+                }
+        part.callId = call.callId
+        part.toolName = call.name
+        part.text.setLength(0)
+        part.text.append(content)
+        part.status = status
+        part.isError = status != ToolRunStatus.OK
+        part.resultJson = resultJson
+        version++
+    }
+
+    /** Continues a stored reply: its parts and usage. A result still marked running is now unknown. */
+    @Synchronized
+    fun seed(stored: List<MessagePart>, storedUsage: TokenUsage?) {
+        parts.clear()
+        for (p in stored.sortedBy { it.idx }) {
+            parts +=
+                Part(p.id, p.type).apply {
+                    text.append(p.text.orEmpty())
+                    signature = p.signature
+                    replay =
+                        p.replayFormat?.let { ProviderReplay(it, p.replayModelId.orEmpty(), p.replayJson.orEmpty()) }
+                    closed = true
+                    callId = p.toolCallId
+                    toolName = p.toolName
+                    finalArgs = p.toolArgsJson
+                    isError = p.isError
+                    status = p.toolStatus
+                    resultJson = p.toolResultJson
+                    if (type == PartType.TOOL_RESULT && status == ToolRunStatus.RUNNING) {
+                        status = ToolRunStatus.UNKNOWN
+                        isError = true
+                        text.setLength(0)
+                        text.append(ToolTranscript.UNKNOWN)
+                    }
+                }
+        }
+        earlierUsage = storedUsage
+        version++
+    }
+
+    @Synchronized
+    fun parts(): List<MessagePart> = parts.filter {
+        it.text.isNotEmpty() || it.replay != null || it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT
+    }.mapIndexed { index, p ->
         MessagePart(
             id = p.id,
             messageId = messageId,
             idx = index,
             type = p.type,
-            text = p.text.toString(),
+            text = p.text.toString().takeIf { p.type != PartType.TOOL_CALL },
             signature = p.signature,
             replayFormat = p.replay?.apiFormat,
             replayModelId = p.replay?.modelId,
-            replayJson = p.replay?.json
+            replayJson = p.replay?.json,
+            toolCallId = p.callId,
+            toolName = p.toolName,
+            toolArgsJson = if (p.type == PartType.TOOL_CALL) p.finalArgs ?: p.args.toString() else null,
+            toolResultJson = p.resultJson,
+            isError = p.isError,
+            toolStatus = p.status
         )
+    }
+
+    private fun newCall(id: String, name: String) = Part(ids.newId(), PartType.TOOL_CALL).also {
+        it.callId = id
+        it.toolName = name
+        it.closed = true
+        parts += it
     }
 
     private fun open(type: PartType): Part {

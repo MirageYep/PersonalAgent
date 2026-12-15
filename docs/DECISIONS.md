@@ -298,3 +298,51 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
   stays concise and warm, and short conversational replies stay a sentence or two.
 - Existing threads get the new prompt on their next message. That changes the system prompt once inside those threads,
   which costs one prompt-cache miss; it is not repeated.
+
+## DEC-014: Phase 10a coding tools choices (2026-12-15)
+
+**Checked on the `api36` emulator** with Termux 0.118.3 (GitHub x86_64 build, SHA-256 checked against the release's
+sums) and the fake LLM server:
+- The system dialog appears for `com.termux.permission.RUN_COMMAND` ("Allow Cupcake to execute arbitrary commands
+  within Termux environment and access files?"). Revoking it shows the chat banner, which leads to setup.
+- Before `allow-external-apps` is set, Termux answers with an error naming it; setup points to step 4. After it is set
+  and Termux restarted, the probe answers in 0.1–0.3 s.
+- `demo coding` lists without asking, writes `hello.sh` and runs it after approval; the file is on disk and the model
+  quotes "Hello from Termux". `bash -lc` adds nothing to the output.
+- Stop during `sleep 60` ends `timeout`, `bash` and `sleep` in Termux; the card says Stopped and Continue is offered.
+- Deny on `rm -rf x` shows "Deletes files", runs nothing and tells the model not to retry.
+- **Starting commands from the background works:** with Cupcake behind the launcher, `loop` ran 12 steps (11 started in
+  the background), all OK; Continue resumed the same reply to 24. Termux targets SDK 28, so Android's background
+  foreground-service limit does not apply.
+- The fake server's pairing check (400 on an unanswered call) never fired in 38 requests, including after Deny, Stop and
+  Continue.
+- Upgrading an emulator that had 0.1.x data (database 2) to 3 kept everything; the Coder persona was seeded.
+- The minified release build (`-PlocalRelease`) contains `termux/cupcake.sh` and reaches Termux, so R8 keeps the script
+  and the result receiver.
+- The emulator image had Wi-Fi on but not connected after a cold boot; `cmd wifi connect-network AndroidWifi open`
+  fixes it. Useful for later emulator checks.
+
+**Not checked (no keys):** a real provider's tool loop. In particular Anthropic thinking replay across steps, DeepSeek
+accepting `reasoning_content: ""` on turns without thinking, Gemini's thought signature location in its OpenAI endpoint,
+and whether OpenAI's GPT-6 needs the Responses API for tools. GPT-6 models therefore keep the Tools capability they
+have; if they reject tools, the error card shows it.
+
+**Changes from the plan:**
+- **Files are capped at 128 KB, not 192 KB.** A write's content travels base64 on stdin inside the intent, and Android
+  parcels strings as UTF-16: 192 KB would be over 500 KB in one binder transaction.
+- **`ToolKind` and the tool names live in `domain/model`** (`CodingTools`), next to `ToolPolicy`, because settings,
+  backups and the UI need them without the tool framework.
+- **Termux's result receiver uses one shared bus,** not Hilt: the system creates the receiver, and a Hilt receiver
+  cannot be tested under the plain test application.
+- **Thinking is replayed in tool threads (revisits DEC-008).** Plain chat is unchanged. Replayed thinking now counts
+  toward the context budget.
+- **DeepSeek's `reasoning_content` is sent back with tools (revisits DEC-006).** Its thinking-mode guide requires it
+  in requests with tools; without tools it is still never sent. Provider option "Send reasoning back with tools":
+  Automatic (DeepSeek's preset and host), On, Off.
+- **Turning tools on or off, or changing the project folder or a policy, changes the system prompt and tool list once**
+  in that thread (one prompt-cache miss), like a persona change.
+- **History with tool parts is sent as plain text when tools are not offered** (model without Tools, Termux not ready,
+  tools off): providers reject tool blocks in a request without tools.
+- **Notifications for approvals that wait in the background** and a foreground service for long loops stay out of 10a,
+  as planned. A loop keeps running in the app scope; if Android kills Cupcake, the reply is Interrupted and Continue
+  goes on.

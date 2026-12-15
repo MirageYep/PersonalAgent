@@ -353,6 +353,12 @@ fun PersonaEditorScreen(
                     checked = p.usesMemory,
                     onChange = { v -> onChange { it.copy(usesMemory = v) } }
                 )
+                SwitchRow(
+                    title = stringResource(R.string.persona_tools),
+                    supporting = stringResource(R.string.persona_tools_summary),
+                    checked = p.toolsEnabled,
+                    onChange = { v -> onChange { it.copy(toolsEnabled = v) } }
+                )
             }
         }
     }

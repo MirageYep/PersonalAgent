@@ -305,7 +305,8 @@ class DatabaseTest {
                 BuiltinPersonas.COMPANION_ID,
                 BuiltinPersonas.ASSISTANT_ID,
                 BuiltinPersonas.COACH_ID,
-                BuiltinPersonas.JOURNAL_ID
+                BuiltinPersonas.JOURNAL_ID,
+                BuiltinPersonas.CODER_ID
             )
             .inOrder()
         assertThat(seeded.single { it.isDefault }.id).isEqualTo(BuiltinPersonas.COMPANION_ID)

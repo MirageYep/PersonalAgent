@@ -28,9 +28,11 @@ import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeShellRunner
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
@@ -68,6 +70,7 @@ class GenerationCoordinatorTest {
     private val store = FakeAttachmentStore()
     private val memories = MemMemories()
     private val scheduler = FakeMemoryScheduler()
+    private val shell = FakeShellRunner()
 
     private fun TestScope.coordinator(): GenerationCoordinator {
         val clock = Clock { currentTime }
@@ -84,6 +87,8 @@ class GenerationCoordinatorTest {
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, catalog)),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
+            CodingToolExecutor(shell, ids, clock),
+            StartupGate().apply { open() },
             clock,
             ids,
             this

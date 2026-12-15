@@ -57,6 +57,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyl
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
+import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
@@ -195,7 +196,10 @@ internal fun AssistantMessage(
     onUsedMemories: () -> Unit,
     onError: (ErrorAction) -> Unit,
     onVariant: (String) -> Unit,
-    onAction: (MessageAction) -> Unit
+    onAction: (MessageAction) -> Unit,
+    onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
+    onContinue: () -> Unit = {},
+    now: () -> Long = System::currentTimeMillis
 ) {
     var menu by remember { mutableStateOf(false) }
     val actions = message.availableActions(generating, canRemember)
@@ -223,22 +227,41 @@ internal fun AssistantMessage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        val thinkingNow = message.streaming && message.text.isEmpty()
-        when {
-            showThinking && message.thinking.isNotEmpty() -> ThinkingBlock(message, thinkingNow, textScale)
+        val thinkingNow = message.streaming && message.text.isEmpty() && message.blocks.isEmpty()
+        if (message.blocks.isNotEmpty()) {
+            ReplyBlocks(message, showThinking, textScale, now, onDecide)
+        } else {
+            when {
+                showThinking && message.thinking.isNotEmpty() -> ThinkingBlock(message, thinkingNow, textScale)
 
-            thinkingNow ->
-                Text(
-                    stringResource(R.string.chat_thinking),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = Spacing.xs)
-                )
-        }
-        if (message.text.isNotEmpty()) {
-            MarkdownMessage(message.text, streaming = message.streaming, textScale = textScale)
+                thinkingNow ->
+                    Text(
+                        stringResource(R.string.chat_thinking),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = Spacing.xs)
+                    )
+            }
+            if (message.text.isNotEmpty()) {
+                MarkdownMessage(message.text, streaming = message.streaming, textScale = textScale)
+            }
         }
         message.stopNoteRes()?.let { Note(stringResource(it)) }
+        message.paused?.let { reason ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Note(
+                    when (reason) {
+                        PauseReason.STEP_LIMIT ->
+                            pluralStringResource(R.plurals.chat_paused_steps, message.steps, message.steps)
+
+                        PauseReason.SETUP -> stringResource(R.string.chat_paused_setup)
+                    }
+                )
+                if (actionsEnabled && message.canContinue) {
+                    TextButton(onClick = onContinue) { Text(stringResource(R.string.chat_continue)) }
+                }
+            }
+        }
         when (message.status) {
             MessageStatus.ERROR -> ErrorCard(message, actionsEnabled, onError)
 
@@ -249,6 +272,9 @@ internal fun AssistantMessage(
                         if (interrupted) Status.Warning else Status.Neutral,
                         stringResource(if (interrupted) R.string.chat_interrupted else R.string.chat_stopped)
                     )
+                    if (actionsEnabled && message.canContinue) {
+                        TextButton(onClick = onContinue) { Text(stringResource(R.string.chat_continue)) }
+                    }
                     if (actionsEnabled) {
                         TextButton(onClick = { onError(ErrorAction.RETRY) }) {
                             Text(stringResource(R.string.chat_retry))
@@ -449,9 +475,16 @@ internal fun WindowDivider(modifier: Modifier = Modifier) {
 
 private fun ChatMessageUi.stopNoteRes(): Int? = when {
     status != MessageStatus.COMPLETE -> null
+
     stopReason == StopReason.MAX_TOKENS -> R.string.chat_note_max_tokens
+
     stopReason == StopReason.REFUSAL || stopReason == StopReason.CONTENT_FILTER -> R.string.chat_note_refusal
+
+    // A reply that used tools shows its pause or its cards instead.
+    blocks.isNotEmpty() -> null
+
     text.isBlank() -> R.string.chat_note_empty
+
     else -> null
 }
 

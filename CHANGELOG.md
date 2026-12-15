@@ -4,6 +4,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Coding with Termux.** In a thread with coding tools on, the model can list, read and search files in a project
+  folder in Termux, change them, and run commands there, in several steps per reply. Reading needs no approval; changing
+  files and running commands show the exact command or diff and wait for Allow or Deny, with "don't ask again in this
+  thread". Stop ends a running command. A reply pauses after 12 steps (setting) and Continue goes on.
+- Settings → Coding tools: Termux status, workspace folder (default `~/cupcake`), a policy per tool, steps per reply
+  and command time limit. Set up Termux walks through installing, allowing and testing it.
+- A built-in Coder persona that starts threads with tools on, and a Coding tools switch for every persona.
+- In chat: a tools indicator, a menu item to turn tools on or off, and a sheet for the thread's project folder.
+- Provider option "Send reasoning back with tools" (automatic for DeepSeek, which requires it).
+- Replies are asked to use Markdown, so headings, lists, tables and code show up formatted.
+
 ### Changed
 - Screens slide instead of fading: tabs move left and right in the order of the navigation bar. Other screens slide in
   from the side, and follow the finger on the back gesture.

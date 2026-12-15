@@ -9,6 +9,7 @@ import org.junit.Test
  * - domain/ is pure Kotlin: no Android, AndroidX, data, feature or di imports.
  * - feature/ never reaches into data/ directly (it goes through domain/).
  * - core/ never depends on feature/.
+ * - Tools and the Termux bridge never reach secrets (PLAN §9.2.7).
  */
 class ArchitectureTest {
     private val root = File("src/main/kotlin/io/github/mirageyep/personalagent")
@@ -55,5 +56,11 @@ class ArchitectureTest {
     @Test
     fun `core does not depend on features`() {
         assertNoImports("core", listOf("$base.feature."))
+    }
+
+    @Test
+    fun `tools never reach secrets`() {
+        assertNoImports("domain/tools", listOf("$base.core.security."))
+        assertNoImports("data/termux", listOf("$base.core.security."))
     }
 }

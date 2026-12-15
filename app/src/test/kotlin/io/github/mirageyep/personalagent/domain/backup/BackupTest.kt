@@ -5,6 +5,7 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -13,6 +14,8 @@ import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
@@ -20,6 +23,9 @@ import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
 import java.io.File
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -93,6 +99,65 @@ class BackupTest {
             settings = AppSettings(activeModelRef = "m1", defaultPersonaId = "mine", recentModelRefs = listOf("m1"))
         )
 
+    /** Uses every field added for coding tools. */
+    private val toolSample =
+        sample.copy(
+            personas = listOf(custom.copy(toolsEnabled = true)),
+            threads =
+                sample.threads.map {
+                    it.copy(
+                        toolsEnabled = true,
+                        workspaceDir = "demo",
+                        toolGrants = listOf(CodingTools.RUN_SHELL)
+                    )
+                },
+            messages =
+                sample.messages.map { m ->
+                    if (m.id != "b") {
+                        m
+                    } else {
+                        m.copy(
+                            parts =
+                                m.parts +
+                                    MessagePart(
+                                        "b-1",
+                                        "b",
+                                        1,
+                                        PartType.TOOL_CALL,
+                                        toolCallId = "call_1",
+                                        toolName = CodingTools.RUN_SHELL,
+                                        toolArgsJson = """{"command":"ls"}"""
+                                    ) +
+                                    MessagePart(
+                                        "b-2",
+                                        "b",
+                                        2,
+                                        PartType.TOOL_RESULT,
+                                        text = "exit_code: 0",
+                                        toolCallId = "call_1",
+                                        toolName = CodingTools.RUN_SHELL,
+                                        toolResultJson = """{"exitCode":0}""",
+                                        toolStatus = ToolRunStatus.OK
+                                    )
+                        )
+                    }
+                },
+            settings =
+                sample.settings.copy(
+                    toolPolicies =
+                        mapOf(
+                            CodingTools.READ_FILE to ToolPolicy.ASK,
+                            CodingTools.LIST_DIR to ToolPolicy.AUTO,
+                            CodingTools.RUN_SHELL to ToolPolicy.AUTO,
+                            CodingTools.EDIT_FILE to ToolPolicy.OFF,
+                            "format_disk" to ToolPolicy.AUTO
+                        ),
+                    toolMaxSteps = 24,
+                    toolTimeoutSec = 300,
+                    termuxWorkspace = "~/code"
+                )
+        )
+
     private fun decode(text: String) = (BackupCodec.decode(text) as BackupResult.Ok).backup
 
     private fun error(text: String) = (BackupCodec.decode(text) as BackupResult.Failed).error
@@ -111,18 +176,67 @@ class BackupTest {
             )
     }
 
-    /** If this fails, files people already have may no longer open. See [Backup]. */
+    /**
+     * If this fails, files people already have may no longer open. See [Backup]. `v1.json` is the file 0.1.0 wrote and
+     * is never regenerated: fields may be added (with a default), but every field it has must keep its name and value.
+     */
     @Test
     fun `version 1 files stay readable`() {
-        val golden = File("src/test/resources/backup/v1.json")
+        val golden = File("src/test/resources/backup/v1.json").readText()
+        assertThat(decode(golden)).isEqualTo(sample)
+        val now = Json.parseToJsonElement(BackupCodec.encode(sample))
+        assertContains(now, Json.parseToJsonElement(golden), "$")
+    }
+
+    /** The current format with every field in use. A missing file is written and the test fails, so review it. */
+    @Test
+    fun `the current format is stable`() {
+        val golden = File("src/test/resources/backup/v1_current.json")
         val json = Json { prettyPrint = true }
-        val now = json.parseToJsonElement(BackupCodec.encode(sample))
+        val now = json.parseToJsonElement(BackupCodec.encode(toolSample))
         if (!golden.exists()) {
-            golden.writeText(json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), now) + "\n")
+            golden.writeText(json.encodeToString(JsonElement.serializer(), now) + "\n")
             fail("Wrote ${golden.path}; review it and run again.")
         }
         assertThat(now).isEqualTo(json.parseToJsonElement(golden.readText()))
-        assertThat(decode(golden.readText())).isEqualTo(sample)
+        assertThat(decode(golden.readText())).isEqualTo(toolSample)
+    }
+
+    private fun assertContains(actual: JsonElement, expected: JsonElement, path: String) {
+        when (expected) {
+            is JsonObject -> {
+                assertThat(actual).isInstanceOf(JsonObject::class.java)
+                expected.forEach { (key, value) ->
+                    val here = (actual as JsonObject)[key] ?: return fail("$path.$key is missing")
+                    assertContains(here, value, "$path.$key")
+                }
+            }
+
+            is JsonArray -> {
+                assertThat((actual as JsonArray).size).isEqualTo(expected.size)
+                expected.forEachIndexed { i, value -> assertContains(actual[i], value, "$path[$i]") }
+            }
+
+            else -> assertThat(actual).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun `restoring never lets tools run without asking`() {
+        val plan = BackupMerge.plan(toolSample, StoredData(personas = BuiltinPersonas.all(50)))
+        assertThat(plan.add.threads.single().toolGrants).isEmpty()
+        assertThat(plan.add.threads.single().toolsEnabled).isTrue()
+        assertThat(plan.settings.toolPolicies)
+            .containsExactly(
+                CodingTools.READ_FILE,
+                ToolPolicy.ASK,
+                CodingTools.LIST_DIR,
+                ToolPolicy.AUTO,
+                CodingTools.RUN_SHELL,
+                ToolPolicy.ASK,
+                CodingTools.EDIT_FILE,
+                ToolPolicy.OFF
+            )
     }
 
     @Test

@@ -20,10 +20,12 @@ import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.ToolSpec
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningDialect
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -310,5 +312,188 @@ class OpenAiChatAdapterTest {
             )
         OpenAiChatAdapter(rec.client).stream(target(p, model("gpt-6.2-sol", reasoningCaps)), request()).toList()
         assertThat(rec.lastBody["usage"].toString()).isEqualTo("""{"include":true}""")
+    }
+
+    private val listDir =
+        ToolSpec("list_dir", "List a folder.", """{"type":"object","properties":{"path":{"type":"string"}}}""")
+
+    private fun stream(fixtureName: String, modelId: String, p: Provider = provider(ApiFormat.OPENAI_CHAT)) =
+        kotlinx.coroutines.test.runTest {
+            val rec = LlmTestSupport.Recorder(sseResponder(fixture(fixtureName)))
+            events =
+                OpenAiChatAdapter(
+                    rec.client
+                ).stream(target(p, model(modelId, reasoningCaps)), request(modelId = modelId)).toList()
+        }
+
+    private var events: List<StreamEvent> = emptyList()
+
+    /** A DeepSeek tool loop: thinking, a call, its result, then an answer written by another model. */
+    private fun deepseekLoop(): List<LlmMessage> {
+        val think = ProviderReplay(ApiFormat.OPENAI_CHAT, "deepseek-flash", """{"field":"reasoning_content"}""")
+        val call =
+            ProviderReplay(
+                ApiFormat.OPENAI_CHAT,
+                "deepseek-flash",
+                """{"id":"call_1","name":"list_dir","arguments":"{}"}"""
+            )
+        return listOf(
+            LlmMessage.user("What is in my project?"),
+            LlmMessage(
+                LlmRole.ASSISTANT,
+                listOf(
+                    LlmPart.Thinking("List the folder first.", null, think),
+                    LlmPart.ToolCall("call_1", "list_dir", "{}", call)
+                )
+            ),
+            LlmMessage(LlmRole.TOOL, listOf(LlmPart.ToolResult("call_1", "./ (1 entry)\nmain.py  1.2 KB", false))),
+            LlmMessage(
+                LlmRole.ASSISTANT,
+                listOf(
+                    LlmPart.Thinking("Other model.", null, think.copy(modelId = "deepseek-v4-pro")),
+                    LlmPart.Text("One file: main.py.")
+                )
+            ),
+            LlmMessage.user("Run it.")
+        )
+    }
+
+    @Test
+    fun `deepseek gets its reasoning back on every assistant turn when tools are sent`() {
+        val req = request(modelId = "deepseek-flash", messages = deepseekLoop()).copy(tools = listOf(listDir))
+        val withTools = OpenAiChatAdapter.buildBody(
+            model("deepseek-flash", reasoningCaps),
+            ProviderOptions(),
+            req,
+            replayReasoning = true
+        )
+        assertGolden("deepseek_tools_reasoning", withTools)
+        // Without tools, or when replay is off, nothing is sent back.
+        val noTools = OpenAiChatAdapter.buildBody(
+            model("deepseek-flash", reasoningCaps),
+            ProviderOptions(),
+            req.copy(tools = emptyList()),
+            true
+        )
+        assertThat(noTools.toString()).doesNotContain("reasoning_content")
+        val off = OpenAiChatAdapter.buildBody(
+            model("deepseek-flash", reasoningCaps),
+            ProviderOptions(),
+            req,
+            replayReasoning = false
+        )
+        assertThat(off.toString()).doesNotContain("reasoning_content")
+        val dropped = OpenAiChatAdapter.buildBody(
+            model("deepseek-flash", reasoningCaps),
+            ProviderOptions(),
+            req.copy(replayThinking = false),
+            true
+        )
+        assertThat(dropped.toString()).doesNotContain("List the folder first.")
+    }
+
+    @Test
+    fun `reasoning replay is automatic for deepseek only, and the option wins`() {
+        assertThat(
+            OpenAiChatAdapter.replaysReasoning(provider(ApiFormat.OPENAI_CHAT, baseUrl = "https://api.deepseek.com"))
+        ).isTrue()
+        assertThat(
+            OpenAiChatAdapter.replaysReasoning(provider(ApiFormat.OPENAI_CHAT).copy(presetId = "deepseek"))
+        ).isTrue()
+        assertThat(OpenAiChatAdapter.replaysReasoning(provider(ApiFormat.OPENAI_CHAT))).isFalse()
+        val off =
+            provider(
+                ApiFormat.OPENAI_CHAT,
+                baseUrl = "https://api.deepseek.com",
+                options = ProviderOptions(replayReasoning = false)
+            )
+        assertThat(OpenAiChatAdapter.replaysReasoning(off)).isFalse()
+        val on = provider(ApiFormat.OPENAI_CHAT, options = ProviderOptions(replayReasoning = true))
+        assertThat(OpenAiChatAdapter.replaysReasoning(on)).isTrue()
+    }
+
+    @Test
+    fun `deepseek thinking before a tool call is bound to its model`() {
+        stream(
+            "deepseek_reasoning_tool.sse",
+            "deepseek-flash",
+            provider(ApiFormat.OPENAI_CHAT, baseUrl = "https://api.deepseek.com")
+        )
+        val thinking = events.filterIsInstance<StreamEvent.ThinkingComplete>().single()
+        assertThat(
+            thinking.replay
+        ).isEqualTo(ProviderReplay(ApiFormat.OPENAI_CHAT, "deepseek-flash", """{"field":"reasoning_content"}"""))
+        assertThat(events.indexOf(thinking)).isLessThan(events.indexOfFirst { it is StreamEvent.ToolCallStart })
+        assertThat(events.filterIsInstance<StreamEvent.ToolCallComplete>().single().name).isEqualTo("list_dir")
+        assertThat((events.last() as StreamEvent.Completed).stopReason).isEqualTo(StopReason.TOOL_USE)
+    }
+
+    @Test
+    fun `gemini's thought signature on a tool call is kept and sent back as received`() {
+        stream("gemini_openai_tool_signature.sse", "gemini-3.5-flash")
+        val call = events.filterIsInstance<StreamEvent.ToolCallComplete>().single()
+        assertThat(call.replay!!.json).contains("Z2VtaW5pLXNpZw==")
+        val msgs =
+            listOf(
+                LlmMessage.user("Read main.py"),
+                LlmMessage(
+                    LlmRole.ASSISTANT,
+                    listOf(LlmPart.ToolCall(call.id, call.name, call.argumentsJson, call.replay))
+                ),
+                LlmMessage(LlmRole.TOOL, listOf(LlmPart.ToolResult(call.id, "     1\tprint('hi')", false)))
+            )
+        val req = request(modelId = "gemini-3.5-flash", messages = msgs).copy(tools = listOf(listDir))
+        assertGolden("gemini_openai_tools_signature", body(req, ProviderOptions()))
+        // Another model never sees it.
+        val other = body(req.copy(modelId = "gemini-3.5-pro"), ProviderOptions()).toString()
+        assertThat(other).doesNotContain("thought_signature")
+    }
+
+    @Test
+    fun `parallel tool calls with interleaved fragments`() {
+        stream("openai_tool_calls_parallel.sse", "gpt-6.2-sol")
+        val calls = events.filterIsInstance<StreamEvent.ToolCallComplete>()
+        assertThat(calls.map { it.id to it.argumentsJson })
+            .containsExactly("call_a" to """{"path":"a.py"}""", "call_b" to """{"path":"src"}""").inOrder()
+    }
+
+    @Test
+    fun `a whole tool call in one chunk, without index, finished with stop and no DONE`() {
+        stream("ollama_tool_calls_stop.sse", "qwen3")
+        val call = events.filterIsInstance<StreamEvent.ToolCallComplete>().single()
+        assertThat(
+            listOf(call.id, call.name, call.argumentsJson)
+        ).containsExactly("call_q1", "list_dir", """{"path":"."}""").inOrder()
+        assertThat((events.last() as StreamEvent.Completed).stopReason).isEqualTo(StopReason.END_TURN)
+    }
+
+    @Test
+    fun `a tool loop request`() {
+        val call =
+            ProviderReplay(
+                ApiFormat.OPENAI_CHAT,
+                "gpt-6.2-sol",
+                """{"id":"call_1","name":"list_dir","arguments":"{}"}"""
+            )
+        val msgs =
+            listOf(
+                LlmMessage.user("Tidy my project"),
+                LlmMessage(
+                    LlmRole.ASSISTANT,
+                    listOf(
+                        LlmPart.Text("Looking."),
+                        LlmPart.ToolCall("call_1", "list_dir", "{}", call),
+                        LlmPart.ToolCall("call_2", "read_file", """{"path":"x"}""", call)
+                    )
+                ),
+                LlmMessage(
+                    LlmRole.TOOL,
+                    listOf(
+                        LlmPart.ToolResult("call_1", "./ (0 entries)", false),
+                        LlmPart.ToolResult("call_2", "Error: x was not found.", true)
+                    )
+                )
+            )
+        assertGolden("openai_tools_loop", body(request(messages = msgs).copy(tools = listOf(listDir)), openAiOptions))
     }
 }

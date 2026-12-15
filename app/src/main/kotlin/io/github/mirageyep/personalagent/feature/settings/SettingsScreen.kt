@@ -46,6 +46,7 @@ fun SettingsRoute(
     onOpenAppearance: () -> Unit,
     onOpenChatSettings: () -> Unit,
     onOpenData: () -> Unit,
+    onOpenTools: () -> Unit = {},
     onOpenPrivacy: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenGallery: (() -> Unit)?,
@@ -72,6 +73,7 @@ fun SettingsRoute(
         onLanguageClick = { context.openAppLanguageSettings() },
         onAppearanceClick = onOpenAppearance,
         onChatClick = onOpenChatSettings,
+        onToolsClick = onOpenTools,
         onSecureScreen = { on -> viewModel.edit { it.copy(secureScreen = on) } },
         onDataClick = onOpenData,
         onPrivacyClick = onOpenPrivacy,
@@ -93,6 +95,7 @@ fun SettingsScreen(
     onMemoryClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
     onChatClick: () -> Unit = {},
+    onToolsClick: () -> Unit = {},
     onSecureScreen: (Boolean) -> Unit = {},
     onDataClick: () -> Unit = {},
     onPrivacyClick: () -> Unit = {},
@@ -156,6 +159,13 @@ fun SettingsScreen(
                     leadingIcon = R.drawable.ic_forum,
                     trailing = { Chevron() },
                     onClick = onChatClick
+                )
+                ListRow(
+                    title = stringResource(R.string.settings_tools),
+                    supporting = stringResource(R.string.settings_tools_summary),
+                    leadingIcon = R.drawable.ic_terminal,
+                    trailing = { Chevron() },
+                    onClick = onToolsClick
                 )
                 ListRow(
                     title = stringResource(R.string.settings_language),

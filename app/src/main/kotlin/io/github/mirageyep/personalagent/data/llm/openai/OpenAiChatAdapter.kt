@@ -24,17 +24,20 @@ import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.UrlCheck
 import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningDialect
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -53,7 +56,13 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
 
     override fun stream(target: ResolvedTarget, request: ChatRequest): Flow<StreamEvent> {
         val provider = target.provider.provider
-        val body = buildBody(target.model, provider.options, request).mergedWith(provider.extraBody)
+        val body =
+            buildBody(
+                target.model,
+                provider.options,
+                request,
+                replaysReasoning(provider)
+            ).mergedWith(provider.extraBody)
         return HttpSupport.postStreaming(
             client = client,
             url = UrlPolicy.join(provider.baseUrl, provider.options.chatPath),
@@ -95,11 +104,28 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
     }
 
     companion object {
-        fun buildBody(model: ModelConfig, options: ProviderOptions, request: ChatRequest): JsonObject {
+        /** Keys of a streamed tool call that are not provider extras. */
+        private val CALL_KEYS = setOf("index", "id", "type", "function")
+
+        /** [ProviderOptions.replayReasoning], or on for DeepSeek, whose API rejects tool turns without it. */
+        fun replaysReasoning(provider: Provider): Boolean = provider.options.replayReasoning
+            ?: (
+                provider.presetId == "deepseek" ||
+                    (UrlPolicy.check(provider.baseUrl, allowInsecureHttp = true) as? UrlCheck.Ok)?.host ==
+                    "api.deepseek.com"
+                )
+
+        fun buildBody(
+            model: ModelConfig,
+            options: ProviderOptions,
+            request: ChatRequest,
+            replayReasoning: Boolean = false
+        ): JsonObject {
             val caps = model.capabilities
+            val reasoningField = replayReasoning && request.tools.isNotEmpty() && request.replayThinking
             return buildJsonObject {
                 put("model", request.modelId)
-                put("messages", messages(options, request))
+                put("messages", messages(options, request, reasoningField))
                 put("stream", true)
                 if (options.sendStreamUsage) putJsonObject("stream_options") { put("include_usage", true) }
                 put(options.maxTokensField.ifBlank { "max_tokens" }, request.maxOutputTokens)
@@ -167,31 +193,36 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
             }
         }
 
-        /** Thinking is never sent back (Chat Completions has no replay field; DeepSeek rejects `reasoning_content`). */
-        private fun messages(options: ProviderOptions, request: ChatRequest): JsonArray = buildJsonArray {
-            request.system?.takeIf { it.isNotBlank() }?.let { system ->
-                add(
-                    buildJsonObject {
-                        put("role", options.systemRole.ifBlank { "system" })
-                        put("content", system)
+        /**
+         * Thinking is sent back only as DeepSeek's `reasoning_content`, and only when [reasoningField]: with tools, its
+         * API requires it on every assistant turn; without tools it is ignored. Other servers get no thinking.
+         */
+        private fun messages(options: ProviderOptions, request: ChatRequest, reasoningField: Boolean): JsonArray =
+            buildJsonArray {
+                request.system?.takeIf { it.isNotBlank() }?.let { system ->
+                    add(
+                        buildJsonObject {
+                            put("role", options.systemRole.ifBlank { "system" })
+                            put("content", system)
+                        }
+                    )
+                }
+                val flattenedCalls = HashSet<String>()
+                for (message in request.messages) {
+                    when (message.role) {
+                        LlmRole.USER -> userMessage(message.parts, flattenedCalls)?.let(::add)
+
+                        LlmRole.ASSISTANT -> assistantMessage(
+                            message.parts,
+                            request.modelId,
+                            flattenedCalls,
+                            reasoningField
+                        )?.let(::add)
+
+                        LlmRole.TOOL -> toolMessages(message.parts, flattenedCalls).forEach(::add)
                     }
-                )
-            }
-            val flattenedCalls = HashSet<String>()
-            for (message in request.messages) {
-                when (message.role) {
-                    LlmRole.USER -> userMessage(message.parts, flattenedCalls)?.let(::add)
-
-                    LlmRole.ASSISTANT -> assistantMessage(
-                        message.parts,
-                        request.modelId,
-                        flattenedCalls
-                    )?.let(::add)
-
-                    LlmRole.TOOL -> toolMessages(message.parts, flattenedCalls).forEach(::add)
                 }
             }
-        }
 
         private fun userMessage(parts: List<LlmPart>, flattenedCalls: Set<String>): JsonObject? {
             val content = ArrayList<JsonObject>()
@@ -226,16 +257,22 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
         private fun assistantMessage(
             parts: List<LlmPart>,
             modelId: String,
-            flattenedCalls: MutableSet<String>
+            flattenedCalls: MutableSet<String>,
+            reasoningField: Boolean
         ): JsonObject? {
             val text = StringBuilder()
+            val reasoning = StringBuilder()
             val calls = ArrayList<JsonObject>()
             for (part in parts) {
                 when (part) {
                     is LlmPart.Text -> text.appendSeparated(part.text)
 
+                    is LlmPart.Thinking ->
+                        if (part.replay?.matches(ApiFormat.OPENAI_CHAT, modelId) == true) reasoning.append(part.text)
+
                     is LlmPart.ToolCall ->
                         if (part.replay?.matches(ApiFormat.OPENAI_CHAT, modelId) == true) {
+                            val extra = parseJsonOrNull(part.replay.json).obj()?.obj("extra")
                             calls +=
                                 buildJsonObject {
                                     put("id", part.id)
@@ -244,6 +281,8 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                                         put("name", part.name)
                                         put("arguments", part.argumentsJson)
                                     }
+                                    // Provider data such as Gemini's thought signature, sent back as received.
+                                    extra?.forEach { (key, value) -> if (key !in CALL_KEYS) put(key, value) }
                                 }
                         } else {
                             flattenedCalls += part.id
@@ -260,6 +299,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                     "content",
                     if (text.isEmpty()) kotlinx.serialization.json.JsonNull else JsonPrimitive(text.toString())
                 )
+                if (reasoningField) put("reasoning_content", reasoning.toString())
                 if (calls.isNotEmpty()) put("tool_calls", JsonArray(calls))
             }
         }
@@ -364,10 +404,12 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
     internal class StreamState(private val modelId: String) {
         private class Call(var id: String, var name: String) {
             val args = StringBuilder()
+            val extra = LinkedHashMap<String, JsonElement>()
         }
 
         private var started = false
         private var thinkingOpen = false
+        private var reasoningKey = "reasoning_content"
         private val calls = sortedMapOf<Int, Call>()
         private var finishReason: String? = null
         private var usage: TokenUsage? = null
@@ -385,9 +427,11 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
             }
             chunk.arr("choices")?.firstOrNull()?.obj()?.let { choice ->
                 choice.obj("delta")?.let { delta ->
-                    val reasoning = delta.str("reasoning_content") ?: delta.str("reasoning")
+                    val key = if (delta.str("reasoning_content") != null) "reasoning_content" else "reasoning"
+                    val reasoning = delta.str(key)
                     if (!reasoning.isNullOrEmpty()) {
                         thinkingOpen = true
+                        reasoningKey = key
                         out += StreamEvent.ThinkingDelta(reasoning)
                     }
                     delta.str("content")?.takeIf { it.isNotEmpty() }?.let {
@@ -430,6 +474,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                         put("id", call.id)
                         put("name", call.name)
                         put("arguments", args)
+                        if (call.extra.isNotEmpty()) put("extra", JsonObject(call.extra))
                     }
                 out +=
                     StreamEvent.ToolCallComplete(
@@ -447,7 +492,13 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
         private fun closeThinking(out: MutableList<StreamEvent>) {
             if (thinkingOpen) {
                 thinkingOpen = false
-                out += StreamEvent.ThinkingComplete(null, null)
+                // Bound to this model, so the text is sent back (as DeepSeek requires) only to the model that wrote it.
+                val replay = buildJsonObject { put("field", reasoningKey) }
+                out +=
+                    StreamEvent.ThinkingComplete(
+                        null,
+                        ProviderReplay(ApiFormat.OPENAI_CHAT, modelId, replay.toString())
+                    )
             }
         }
 
@@ -464,6 +515,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                 tc.str("id")?.let { existing.id = it }
                 fn?.str("name")?.takeIf { it.isNotEmpty() && existing.name.isEmpty() }?.let { existing.name = it }
             }
+            tc.forEach { (key, value) -> if (key !in CALL_KEYS) calls.getValue(index).extra[key] = value }
             fn?.str("arguments")?.takeIf { it.isNotEmpty() }?.let {
                 calls.getValue(index).args.append(it)
                 out += StreamEvent.ToolCallDelta(index, it)
