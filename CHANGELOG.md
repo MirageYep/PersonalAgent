@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-15
+
 ### Added
 - **Tasks tab** (replaces Threads in the navigation bar): every chat with terminal mode on, whether it is done, needs
   your approval, still runs or stopped, and its latest commands. Tap one to go back to it.

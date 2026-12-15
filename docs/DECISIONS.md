@@ -383,3 +383,4 @@ Asked for by the user after 1.0.0; it changes the shell described in PLAN §6 (D
 - **Language:** `UserProfile.language` ("About you"). The memory extractor writes and updates memories in it, or in the
   device language (its English name) when empty; chats get it as "Native language" in the profile lines.
 
+**Released in 1.1.0** (versionCode 3, 2026-12-15), signed with the DEC-015 key.
