@@ -84,6 +84,10 @@ constructor(
         )
     }
 
+    /** The persona [id], or the default one. */
+    suspend fun persona(id: String?, settings: AppSettings): Persona? =
+        id?.let { personas.getPersona(it) } ?: defaultPersona(settings)
+
     suspend fun defaultPersona(settings: AppSettings): Persona? =
         settings.defaultPersonaId?.let { personas.getPersona(it) }
             ?: personas.observePersonas().first().firstOrNull { it.isDefault }

@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
@@ -23,12 +24,14 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeShellRunner
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
@@ -82,6 +85,7 @@ class ChatViewModelTest {
 
     private fun TestScope.coordinator(): GenerationCoordinator {
         var next = 0
+        val ids = IdGenerator { "id${next++}" }
         return GenerationCoordinator(
             conversations,
             settings,
@@ -92,8 +96,10 @@ class ChatViewModelTest {
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, MemCatalog())),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
+            CodingToolExecutor(FakeShellRunner(), ids, Clock { currentTime }),
+            StartupGate().apply { open() },
             Clock { currentTime },
-            IdGenerator { "id${next++}" },
+            ids,
             this
         )
     }

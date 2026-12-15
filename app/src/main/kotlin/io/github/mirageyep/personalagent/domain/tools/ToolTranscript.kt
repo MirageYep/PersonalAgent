@@ -23,7 +23,15 @@ object ToolTranscript {
     fun hasToolParts(message: Message): Boolean =
         message.parts.any { it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT }
 
-    fun toLlmMessages(parts: List<MessagePart>, replayThinking: Boolean): List<LlmMessage> {
+    /**
+     * With [replayCalls] false (tools are not offered in this request), calls lose their replay data, so adapters send
+     * them and their results as plain text: providers reject tool blocks in a request without tools.
+     */
+    fun toLlmMessages(
+        parts: List<MessagePart>,
+        replayThinking: Boolean,
+        replayCalls: Boolean = true
+    ): List<LlmMessage> {
         val sorted = parts.sortedBy { it.idx }
         val results = sorted.filter { it.type == PartType.TOOL_RESULT && it.toolCallId != null }
             .associateBy { it.toolCallId!! }
@@ -61,7 +69,12 @@ object ToolTranscript {
                 PartType.TOOL_CALL -> {
                     val id = part.toolCallId ?: continue
                     assistant +=
-                        LlmPart.ToolCall(id, part.toolName.orEmpty(), part.toolArgsJson ?: "{}", part.replay())
+                        LlmPart.ToolCall(
+                            id,
+                            part.toolName.orEmpty(),
+                            part.toolArgsJson ?: "{}",
+                            if (replayCalls) part.replay() else null
+                        )
                     calls += part
                 }
 

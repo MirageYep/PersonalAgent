@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.testing
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
@@ -14,6 +15,7 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import kotlinx.coroutines.CoroutineScope
 
 /** Remembers what was asked for; tests run the extractor themselves. */
@@ -44,6 +46,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val gateway = FakeLlmGateway()
     val store = FakeAttachmentStore()
     val scheduler = FakeMemoryScheduler()
+    val shell = FakeShellRunner()
     private var next = 0
     private val ids = IdGenerator { "id${next++}" }
     private val clock = Clock { now() }
@@ -73,6 +76,8 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
+            CodingToolExecutor(shell, ids, clock),
+            StartupGate().apply { open() },
             clock,
             ids,
             scope

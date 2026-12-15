@@ -28,4 +28,24 @@ data class TokenUsage(
     )
 }
 
+/** Field-wise sum of two steps' usage; a count missing on both sides stays missing. */
+fun TokenUsage?.plusOrNull(other: TokenUsage?): TokenUsage? {
+    if (this == null) return other
+    if (other == null) return this
+    fun sum(a: Int?, b: Int?) = if (a == null && b == null) null else (a ?: 0) + (b ?: 0)
+    return TokenUsage(
+        inputTokens = sum(inputTokens, other.inputTokens),
+        outputTokens = sum(outputTokens, other.outputTokens),
+        cacheReadTokens = sum(cacheReadTokens, other.cacheReadTokens),
+        cacheWriteTokens = sum(cacheWriteTokens, other.cacheWriteTokens),
+        reasoningTokens = sum(reasoningTokens, other.reasoningTokens),
+        reportedCostUsd =
+            if (reportedCostUsd == null && other.reportedCostUsd == null) {
+                null
+            } else {
+                (reportedCostUsd ?: 0.0) + (other.reportedCostUsd ?: 0.0)
+            }
+    )
+}
+
 enum class StopReason { END_TURN, MAX_TOKENS, TOOL_USE, STOP_SEQUENCE, CONTENT_FILTER, REFUSAL, CANCELLED, UNKNOWN }
