@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 ### Added
 - **Coding with Termux.** In a thread with coding tools on, the model can list, read and search files in a project
   folder in Termux, change them, and run commands there, in several steps per reply. Reading needs no approval; changing
