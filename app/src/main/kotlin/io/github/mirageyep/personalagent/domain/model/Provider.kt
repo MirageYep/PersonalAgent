@@ -32,7 +32,12 @@ data class ProviderOptions(
     val geminiApiRevision: String = "2026-05-20",
     /** Allow plain http:// on non-LAN hosts. */
     val allowInsecureHttp: Boolean = false,
-    val streamIdleTimeoutSec: Int = 300
+    val streamIdleTimeoutSec: Int = 300,
+    /**
+     * Chat Completions: send each reply's reasoning back as `reasoning_content` in requests with tools, which DeepSeek
+     * requires. Null decides by provider (on for DeepSeek's preset and host).
+     */
+    val replayReasoning: Boolean? = null
 )
 
 /**

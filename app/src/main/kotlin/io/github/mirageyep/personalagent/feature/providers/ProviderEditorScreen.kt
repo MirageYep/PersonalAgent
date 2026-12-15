@@ -455,6 +455,21 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
             SwitchRow(stringResource(R.string.editor_stream_usage), d.sendStreamUsage) { v ->
                 onEdit(null) { it.copy(sendStreamUsage = v) }
             }
+            ChoiceField(
+                label = stringResource(R.string.editor_replay_reasoning),
+                options = listOf(null, true, false),
+                selected = d.replayReasoning,
+                optionLabel = {
+                    stringResource(
+                        when (it) {
+                            null -> R.string.editor_replay_reasoning_auto
+                            true -> R.string.editor_replay_reasoning_on
+                            false -> R.string.editor_replay_reasoning_off
+                        }
+                    )
+                },
+                onSelect = { v -> onEdit(null) { it.copy(replayReasoning = v) } }
+            )
         }
         if (d.apiFormat == ApiFormat.ANTHROPIC_MESSAGES) {
             Field(

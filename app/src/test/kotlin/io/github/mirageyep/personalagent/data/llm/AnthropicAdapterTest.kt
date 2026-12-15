@@ -355,4 +355,89 @@ class AnthropicAdapterTest {
         }
         assertThat(received.first()).isInstanceOf(StreamEvent.Started::class.java)
     }
+
+    @Test
+    fun `a two-step tool loop replays thinking before each step's calls`() {
+        fun think(text: String, sig: String) = LlmPart.Thinking(
+            text,
+            sig,
+            ProviderReplay(
+                ApiFormat.ANTHROPIC_MESSAGES,
+                "claude-sonnet-5-5",
+                """{"type":"thinking","thinking":"$text","signature":"$sig"}"""
+            )
+        )
+        val call = ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, "claude-sonnet-5-5", "{}")
+        val msgs =
+            listOf(
+                LlmMessage.user("Fix the failing test"),
+                LlmMessage(
+                    LlmRole.ASSISTANT,
+                    listOf(
+                        think("Read both.", "c2lnLWE="),
+                        LlmPart.Text("Reading the files."),
+                        LlmPart.ToolCall("toolu_A", "read_file", """{"path":"main.py"}""", call),
+                        LlmPart.ToolCall("toolu_B", "read_file", """{"path":"nope.py"}""", call)
+                    )
+                ),
+                LlmMessage(
+                    LlmRole.TOOL,
+                    listOf(
+                        LlmPart.ToolResult("toolu_A", "     1\tdef add(a, b): return a - b", false),
+                        LlmPart.ToolResult("toolu_B", "Error: nope.py was not found.", true)
+                    )
+                ),
+                LlmMessage(
+                    LlmRole.ASSISTANT,
+                    listOf(
+                        think("Fix the sign.", "c2lnLWI="),
+                        LlmPart.ToolCall(
+                            "toolu_C",
+                            "edit_file",
+                            """{"path":"main.py","old_text":"a - b","new_text":"a + b"}""",
+                            call
+                        )
+                    )
+                ),
+                LlmMessage(
+                    LlmRole.TOOL,
+                    listOf(LlmPart.ToolResult("toolu_C", "Edited main.py: replaced 1 occurrence (+1 −1 lines).", false))
+                )
+            )
+        val tools =
+            listOf(
+                ToolSpec(
+                    "read_file",
+                    "Read a file.",
+                    """{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}"""
+                )
+            )
+        assertGolden("anthropic_tools_loop", body(request(messages = msgs).copy(tools = tools)))
+    }
+
+    @Test
+    fun `thinking between parallel tool calls keeps its order and signatures`() = kotlinx.coroutines.test.runTest {
+        val rec = LlmTestSupport.Recorder(
+            LlmTestSupport.sseResponder(LlmTestSupport.fixture("anthropic_tools_parallel.sse"))
+        )
+        val events =
+            io.github.mirageyep.personalagent.data.llm.anthropic.AnthropicAdapter(rec.client)
+                .stream(LlmTestSupport.target(LlmTestSupport.provider(), LlmTestSupport.model()), request())
+                .toList()
+        val kinds = events.mapNotNull {
+            when (it) {
+                is StreamEvent.ThinkingComplete -> "think:${it.signature}"
+                is StreamEvent.ToolCallComplete -> "call:${it.id}:${it.argumentsJson}"
+                else -> null
+            }
+        }
+        assertThat(kinds)
+            .containsExactly(
+                "think:c2lnLWE=",
+                "call:toolu_A:{\"path\": \"main.py\"}",
+                "think:c2lnLWI=",
+                "call:toolu_B:{\"path\": \"test_main.py\"}"
+            ).inOrder()
+        assertThat((events.last() as StreamEvent.Completed).stopReason).isEqualTo(StopReason.TOOL_USE)
+    }
 }

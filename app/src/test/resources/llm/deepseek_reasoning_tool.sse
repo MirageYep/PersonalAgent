@@ -1,0 +1,8 @@
+data: {"id":"ds-2","model":"deepseek-flash","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":"List the folder first."},"finish_reason":null}]}
+
+data: {"id":"ds-2","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":null,"reasoning_content":null,"tool_calls":[{"index":0,"id":"call_00_x","type":"function","function":{"name":"list_dir","arguments":"{}"}}]},"finish_reason":null}]}
+
+data: {"id":"ds-2","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":""},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":700,"completion_tokens":20,"prompt_cache_hit_tokens":640,"prompt_cache_miss_tokens":60,"completion_tokens_details":{"reasoning_tokens":12}}}
+
+data: [DONE]
+

@@ -171,6 +171,10 @@
     <string name="editor_max_tokens_field">最大 token 字段</string>
     <string name="editor_reasoning">推理参数</string>
     <string name="editor_stream_usage">流式输出时请求 token 用量</string>
+    <string name="editor_replay_reasoning">使用工具时回传推理内容</string>
+    <string name="editor_replay_reasoning_auto">自动（DeepSeek 开启）</string>
+    <string name="editor_replay_reasoning_on">开启</string>
+    <string name="editor_replay_reasoning_off">关闭</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">额外 JSON 请求体</string>
     <string name="editor_extra_body_hint">合并到每个请求中，例如 {\"provider\": {\"sort\": \"price\"}}</string>

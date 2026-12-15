@@ -175,6 +175,10 @@
     <string name="editor_max_tokens_field">Max tokens field</string>
     <string name="editor_reasoning">Reasoning parameter</string>
     <string name="editor_stream_usage">Ask for token usage while streaming</string>
+    <string name="editor_replay_reasoning">Send reasoning back with tools</string>
+    <string name="editor_replay_reasoning_auto">Automatic (on for DeepSeek)</string>
+    <string name="editor_replay_reasoning_on">On</string>
+    <string name="editor_replay_reasoning_off">Off</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">Extra JSON body</string>
     <string name="editor_extra_body_hint">Merged into every request, e.g. {\"provider\": {\"sort\": \"price\"}}</string>

@@ -30,9 +30,9 @@ object ContextWindowPlanner {
 
             is LlmPart.Image -> IMAGE_TOKENS
 
-            is LlmPart.Thinking -> 0
+            // Only passed when it is replayed, which tool threads do (DEC-014).
+            is LlmPart.Thinking -> estimateText(part.text)
 
-            // not replayed (DEC-008)
             is LlmPart.ToolCall -> estimateText(part.name + part.argumentsJson)
 
             is LlmPart.ToolResult -> estimateText(part.content)
