@@ -66,7 +66,8 @@ class ChatLogicTest {
             - Alex runs on ‹Sunday› [fact, 1970-01-01]
             </memories>
             The app saves lasting facts about the user by itself after a conversation; you cannot save anything directly.
-            Format: concise, warm, plain language; Markdown only when it helps (lists, tables, code). Reply in the language the user writes in.
+            Style: concise, warm, plain language. Reply in the language the user writes in.
+            Format: the app renders Markdown, so use it to make replies easy to scan: headings for longer answers, numbered lists for steps, bullet lists for options, **bold** for key points, tables for comparisons and fenced code blocks with a language tag for code. Keep a short conversational reply as a sentence or two.
             """.trimIndent()
         )
     }
