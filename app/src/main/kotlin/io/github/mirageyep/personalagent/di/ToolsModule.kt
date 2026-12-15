@@ -7,10 +7,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
+import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.data.termux.TermuxPackage
 import io.github.mirageyep.personalagent.data.termux.TermuxResultBus
 import io.github.mirageyep.personalagent.data.termux.TermuxShellRunner
+import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
+import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellRunner
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +24,11 @@ object TermuxModule {
     @Provides
     @Singleton
     fun resultBus(): TermuxResultBus = TermuxResultBus.shared
+
+    @Provides
+    @Singleton
+    fun toolExecutor(shell: ShellRunner, ids: IdGenerator, clock: Clock): ToolExecutor =
+        CodingToolExecutor(shell, ids, clock)
 }
 
 /** Replaced in tests by a fake runner (`testing/TestModules.kt`). */
