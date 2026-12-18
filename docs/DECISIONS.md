@@ -413,3 +413,4 @@ Asked for by the user after 1.1.0; it revises DEC-016's navigation (D3 "Home = T
   fetch never lists it. Adapters send `code`. Levels stay a fixed set rather than free text: settings, personas,
   threads and backups store the enum.
 
+**Released in 1.2.0** (versionCode 4, 2026-12-18), signed with the DEC-015 key.

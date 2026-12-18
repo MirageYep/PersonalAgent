@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
 ### Added
 - **Thinking levels per model:** a model's page (Settings → Models & providers → a provider's models → edit) lists the
   levels its API takes by their API names (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). Pick the ones
