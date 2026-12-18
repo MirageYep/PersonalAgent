@@ -447,3 +447,4 @@ that was often off.
 - **Every row in the models list has a thinking line:** the levels, "Thinking: not set" (Reasoning on, nothing picked)
   or "Thinking: not set · Reasoning off", the last two in the accent color.
 
+**Released in 1.3.1** (versionCode 6, 2026-12-18), signed with the DEC-015 key.
