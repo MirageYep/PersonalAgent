@@ -482,7 +482,7 @@ fun ChatScreen(
                             .widthIn(max = Spacing.contentMaxWidth)
                             .fillMaxWidth()
                             .padding(horizontal = Spacing.m)
-                            .padding(top = Spacing.xs, bottom = Spacing.s)
+                            .padding(top = Spacing.xs, bottom = Spacing.xs)
                 )
             }
         }

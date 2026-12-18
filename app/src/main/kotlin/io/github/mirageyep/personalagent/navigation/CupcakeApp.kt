@@ -51,8 +51,8 @@ import io.github.mirageyep.personalagent.feature.tools.ToolsSettingsRoute
 import kotlinx.coroutines.launch
 
 /**
- * App shell: the three tabs at the bottom of the stack with the chats in a drawer, and Navigation 3 for the screens
- * pushed over them.
+ * App shell: Home at the bottom of the stack, with the chats in a drawer on one side and the terminal tasks on a page on
+ * the other, and Navigation 3 for the screens pushed over it.
  */
 @Composable
 fun CupcakeApp(
@@ -69,10 +69,22 @@ fun CupcakeApp(
     LaunchedEffect(onboarding) {
         // "Delete everything" ends here while the app is open.
         if (onboarding && OnboardingKey !in backStack) {
-            navigator.selectTab(TodayKey)
+            navigator.home()
             navigator.navigate(OnboardingKey)
         }
     }
+    // The chats slide in over Home from one side, the terminal tasks from the other.
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val tasks = rememberSidePageState()
+    val scope = rememberCoroutineScope()
+
+    /** Home itself, with nothing over it. */
+    fun showHome() {
+        navigator.home()
+        scope.launch { drawer.close() }
+        scope.launch { tasks.close() }
+    }
+
     // For Today, which may have to be brought back first.
     var todayRequest by remember { mutableStateOf<LaunchRequest?>(null) }
     LaunchedEffect(request) {
@@ -80,22 +92,19 @@ fun CupcakeApp(
         if (request is LaunchRequest.ImportProviders) {
             navigator.navigate(ImportKey(request.link))
         } else {
-            navigator.selectTab(TodayKey)
+            showHome()
             todayRequest = request
         }
         onRequestConsumed()
     }
-    // The chats slide in over the tabs from Home.
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     // Not where leaving would lose unsaved changes.
-    val canLeave = backStack.last().let { it is ChatKey || it in TopLevelKeys || it == SettingsKey }
+    val canLeave = backStack.last().let { it is ChatKey || it == TodayKey || it == MemoryKey || it == SettingsKey }
     OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave) {
-        navigator.selectTab(TodayKey)
+        showHome()
         todayRequest = LaunchRequest.NewThread
     }
     OnKeyShortcut(KeyShortcut.SwitchModel, enabled = canLeave) {
-        navigator.selectTab(TodayKey)
+        showHome()
         todayRequest = LaunchRequest.SwitchModel
     }
     // Behind the screens while they move.
@@ -113,11 +122,10 @@ fun CupcakeApp(
             predictivePopTransitionSpec = { slideBack() },
             entryProvider =
                 entryProvider {
-                    entry<TabsKey> {
-                        TabHost(
-                            current = navigator.currentTab,
-                            onSelect = { navigator.selectTab(it) },
+                    entry<HomeKey> {
+                        HomeHost(
                             drawerState = drawer,
+                            tasksState = tasks,
                             drawer = {
                                 ThreadsRoute(
                                     onOpenChat = { id, messageId ->
@@ -129,36 +137,37 @@ fun CupcakeApp(
                                         scope.launch { drawer.close() }
                                     }
                                 )
+                            },
+                            tasks = {
+                                TasksRoute(
+                                    onOpenChat = { navigator.navigate(ChatKey(it)) },
+                                    onBack = { scope.launch { tasks.close() } }
+                                )
                             }
-                        ) { tab ->
-                            when (tab) {
-                                TasksKey -> TasksRoute(onOpenChat = { navigator.navigate(ChatKey(it)) })
-
-                                MemoryKey ->
-                                    MemoryRoute(
-                                        onOpenProfile = { navigator.navigate(ProfileKey) },
-                                        onOpenSettings = { navigator.navigate(MemorySettingsKey) },
-                                        onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) }
-                                    )
-
-                                else ->
-                                    TodayRoute(
-                                        onOpenProviders = { navigator.navigate(ProvidersKey) },
-                                        onOpenChat = { navigator.navigate(ChatKey(it)) },
-                                        onOpenPersonas = { navigator.navigate(PersonasKey) },
-                                        onOpenSessions = { scope.launch { drawer.open() } },
-                                        request = todayRequest,
-                                        onRequestConsumed = { todayRequest = null }
-                                    )
-                            }
+                        ) {
+                            TodayRoute(
+                                onOpenProviders = { navigator.navigate(ProvidersKey) },
+                                onOpenChat = { navigator.navigate(ChatKey(it)) },
+                                onOpenPersonas = { navigator.navigate(PersonasKey) },
+                                onOpenSessions = { scope.launch { drawer.open() } },
+                                onOpenMemory = { navigator.navigate(MemoryKey) },
+                                request = todayRequest,
+                                onRequestConsumed = { todayRequest = null }
+                            )
                         }
+                    }
+                    entry<MemoryKey> {
+                        MemoryRoute(
+                            onBack = { navigator.back() },
+                            onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) }
+                        )
                     }
                     entry<OnboardingKey> {
                         OnboardingRoute(
                             onAddProvider = { navigator.navigate(ProviderEditorKey(presetId = it)) },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onOpenPrivacy = { navigator.navigate(PrivacyKey) },
-                            onDone = { navigator.selectTab(TodayKey) }
+                            onDone = { navigator.home() }
                         )
                     }
                     entry<ChatKey> { key ->
@@ -169,7 +178,7 @@ fun CupcakeApp(
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
-                            onOpenMemory = { navigator.selectTab(MemoryKey) },
+                            onOpenMemory = { navigator.navigate(MemoryKey) },
                             onOpenToolSettings = { navigator.navigate(ToolsSettingsKey) },
                             onSetUpTermux = { navigator.navigate(TermuxSetupKey) }
                         )
@@ -197,6 +206,7 @@ fun CupcakeApp(
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
                             onOpenMemory = { navigator.navigate(MemorySettingsKey) },
+                            onOpenProfile = { navigator.navigate(ProfileKey) },
                             onOpenAppearance = { navigator.navigate(AppearanceKey) },
                             onOpenChatSettings = { navigator.navigate(ChatSettingsKey) },
                             onOpenTools = { navigator.navigate(ToolsSettingsKey) },

@@ -52,9 +52,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.Persona
-import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.feature.providers.Tag
-import io.github.mirageyep.personalagent.feature.switcher.labelRes
+import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 
 class PersonasActions(
     val onBack: () -> Unit = {},
@@ -341,9 +340,7 @@ fun PersonaEditorScreen(
                 )
                 ChoiceRow(
                     title = stringResource(R.string.persona_effort),
-                    choices =
-                        listOf(Choice(null, same)) +
-                            ReasoningEffort.entries.map { Choice(it, stringResource(it.labelRes())) },
+                    choices = effortChoices(same),
                     selected = p.defaultEffort,
                     onSelect = { effort -> onChange { it.copy(defaultEffort = effort) } }
                 )

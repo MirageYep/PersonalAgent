@@ -34,9 +34,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
-import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.CodingTools
@@ -47,15 +47,26 @@ import io.github.mirageyep.personalagent.feature.chat.toolIcon
 import io.github.mirageyep.personalagent.feature.chat.toolLabel
 
 @Composable
-fun TasksRoute(onOpenChat: (String) -> Unit, viewModel: TasksViewModel = hiltViewModel()) {
+fun TasksRoute(onOpenChat: (String) -> Unit, onBack: () -> Unit, viewModel: TasksViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    TasksScreen(state, onOpenChat)
+    TasksScreen(state, onOpenChat, onBack = onBack)
 }
 
-/** Chats with terminal mode on: whether each is done, waits for you or still runs, and its latest commands. */
+/**
+ * Chats with terminal mode on: whether each is done, waits for you or still runs, and its latest commands. It covers
+ * Home, which a swipe toward the end, Back or [onBack] brings back.
+ */
 @Composable
-fun TasksScreen(state: TasksUiState, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    Scaffold(modifier = modifier, topBar = { TabTopBar(title = stringResource(R.string.tasks_title)) }) { padding ->
+fun TasksScreen(
+    state: TasksUiState,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null
+) {
+    Scaffold(
+        modifier = modifier,
+        topBar = { PaTopBar(title = stringResource(R.string.tasks_title), onBack = onBack) }
+    ) { padding ->
         when {
             state.loading -> Unit
 

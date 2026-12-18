@@ -13,7 +13,14 @@ enum class AuthScheme { NONE, BEARER, X_API_KEY, X_GOOG_API_KEY, CUSTOM_HEADER }
 /** How reasoning effort is expressed for OpenAI-compatible endpoints. */
 enum class ReasoningDialect { NONE, OPENAI_EFFORT, OPENROUTER }
 
-enum class ReasoningEffort { NONE, LOW, MEDIUM, HIGH, XHIGH, MAX }
+/**
+ * How hard a model thinks, lowest first. Which levels a model takes differs by model and provider, so each model keeps
+ * its own list (`ModelCapabilities.reasoningEfforts`), which the user can change on the model's page. Stored by name.
+ */
+enum class ReasoningEffort { NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX }
+
+/** The value providers use in their APIs ("xhigh"), which the app also shows next to its own words. */
+val ReasoningEffort.code: String get() = name.lowercase()
 
 /** Per-provider protocol knobs (the provider editor's "Advanced" section). */
 @Serializable

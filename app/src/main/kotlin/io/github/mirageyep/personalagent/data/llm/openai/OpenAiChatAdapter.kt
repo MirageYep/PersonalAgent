@@ -34,6 +34,7 @@ import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningDialect
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.code
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
@@ -132,37 +133,21 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                 val temperature = request.temperature
                 if (temperature != null && caps.temperature) put("temperature", temperature)
                 val effort = request.reasoningEffort
-                val effortAllowed =
-                    caps.reasoning && effort != null &&
-                        (
-                            if (effort ==
-                                ReasoningEffort.NONE
-                            ) {
-                                caps.canDisableReasoning
-                            } else {
-                                effort in caps.reasoningEfforts
-                            }
-                            )
+                val offOk = effort == ReasoningEffort.NONE && caps.canDisableReasoning
+                val effortAllowed = caps.reasoning && effort != null && (effort in caps.reasoningEfforts || offOk)
                 when (options.reasoningDialect) {
                     ReasoningDialect.NONE -> Unit
 
-                    ReasoningDialect.OPENAI_EFFORT -> if (effortAllowed) {
-                        put(
-                            "reasoning_effort",
-                            effort.name.lowercase()
-                        )
-                    }
+                    ReasoningDialect.OPENAI_EFFORT -> if (effortAllowed) put("reasoning_effort", effort.code)
 
                     ReasoningDialect.OPENROUTER ->
                         if (effortAllowed || (caps.reasoning && !request.includeThinking)) {
                             putJsonObject("reasoning") {
                                 if (effortAllowed) {
-                                    if (effort ==
-                                        ReasoningEffort.NONE
-                                    ) {
+                                    if (effort == ReasoningEffort.NONE) {
                                         put("enabled", false)
                                     } else {
-                                        put("effort", effort.name.lowercase())
+                                        put("effort", effort.code)
                                     }
                                 }
                                 if (!request.includeThinking && effort != ReasoningEffort.NONE) put("exclude", true)

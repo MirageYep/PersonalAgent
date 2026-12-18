@@ -31,6 +31,7 @@ import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
@@ -182,7 +183,8 @@ class LlmGatewayImpl(
                         system = null,
                         messages = listOf(LlmMessage.user("Reply with the single word: OK")),
                         maxOutputTokens = PROBE_MAX_TOKENS,
-                        reasoningEffort = probe.model.capabilities.reasoningEfforts.minOrNull(),
+                        reasoningEffort =
+                            probe.model.capabilities.reasoningEfforts.filter { it != ReasoningEffort.NONE }.minOrNull(),
                         includeThinking = false
                     ),
                     UsagePurpose.TEST

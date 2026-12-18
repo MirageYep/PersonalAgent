@@ -15,7 +15,6 @@
     <string name="greeting_afternoon">下午好。</string>
     <string name="greeting_evening">晚上好。</string>
     <string name="greeting_night">还没睡吗？</string>
-    <string name="today_prompt">在想些什么？</string>
     <string name="today_empty_title">连接一个模型即可开始</string>
     <string name="today_empty_body">使用你自己的 API 密钥添加模型服务商。密钥只保存在这台设备上，并且只会发送给你选择的服务商。</string>
 
@@ -240,6 +239,7 @@
     <string name="switcher_empty_title">没有可切换的模型</string>
     <string name="effort_default">默认</string>
     <string name="effort_none">关闭</string>
+    <string name="effort_minimal">极低</string>
     <string name="effort_low">低</string>
     <string name="effort_medium">中</string>
     <string name="effort_high">高</string>
@@ -411,10 +411,7 @@
     <string name="memory_discard">丢弃</string>
     <string name="memory_others">其他</string>
     <string name="memory_search">搜索记忆</string>
-    <string name="memory_filter_all">全部</string>
     <string name="memory_none_match">没有匹配的记忆。</string>
-    <string name="memory_paused">已暂停学习</string>
-    <string name="memory_resume">恢复</string>
     <string name="memory_why">为什么知道这个？</string>
     <string name="memory_by_you">由你添加，或来源对话已删除。</string>
     <string name="memory_pin">置顶（始终发送）</string>
@@ -439,8 +436,6 @@
 
     <!-- Memory settings -->
     <string name="memory_settings_title">记忆设置</string>
-    <string name="memory_status_learning">从对话中学习</string>
-    <string name="memory_status_asking">从对话中学习，记住前先询问</string>
     <string name="memory_learning">从对话中学习</string>
     <string name="memory_learning_summary">对话安静下来后，你的消息会发送给辅助模型，以找出值得记住的内容。密码、卡号和密钥会先被移除。关闭后，已有的记忆仍会使用。</string>
     <string name="memory_ask">记住前先询问</string>
@@ -461,7 +456,6 @@
 
     <!-- About you -->
     <string name="profile_title">关于你</string>
-    <string name="profile_empty">告诉 Cupcake 你是谁</string>
     <string name="profile_body">除无痕对话外，会随每次对话发送给模型。只填写有帮助的内容；输入时会自动保存。</string>
     <string name="profile_name">怎么称呼你</string>
     <string name="profile_pronouns">人称代词</string>
@@ -478,7 +472,6 @@
     <!-- Incognito -->
     <string name="incognito">无痕</string>
     <string name="incognito_on">无痕已开启</string>
-    <string name="incognito_hint">此对话不会使用或添加记忆，但仍保存在此设备上。</string>
     <string name="incognito_turn_on">开启无痕</string>
     <string name="incognito_turn_off">关闭无痕</string>
 
@@ -507,7 +500,7 @@
     <string name="persona_prompt">指令</string>
     <string name="persona_prompt_hint">用你自己的话描述它该怎么做。</string>
     <string name="persona_greeting">“今天”页的问候语</string>
-    <string name="persona_greeting_hint">可选。代替“在想些什么？”显示</string>
+    <string name="persona_greeting_hint">可选。在首页代替平常的问候显示</string>
     <string name="persona_model">模型</string>
     <string name="persona_effort">思考强度</string>
     <string name="persona_same_as_app">与应用相同</string>
@@ -793,7 +786,6 @@
     <string name="privacy_tools_title">编程工具</string>
     <string name="privacy_tools_body">开启编程工具后，模型在 Termux 中读取的文件和命令输出会发送给对话所用的服务商。命令在本设备的 Termux 中运行。命令本身可能会使用网络（例如安装软件包），但只有在你允许之后才会运行。</string>
     <!-- 首页、抽屉与任务（DEC-016） -->
-    <string name="nav_tasks">任务</string>
     <string name="greeting_morning_name">早上好，%1$s。</string>
     <string name="greeting_afternoon_name">下午好，%1$s。</string>
     <string name="greeting_evening_name">晚上好，%1$s。</string>
@@ -805,6 +797,12 @@
     <string name="effort_chip_cd">思考强度：%1$s</string>
     <string name="effort_chip_action">更改思考强度</string>
     <string name="effort_default_summary">使用模型或角色自己的设置</string>
+    <string name="model_levels">思考强度档位</string>
+    <string name="model_levels_hint">此模型接受的档位，使用服务商 API 中的名称。输入框只提供这里选中的档位。</string>
+    <string name="model_default_level">默认档位</string>
+    <string name="model_default_level_api">服务商默认</string>
+    <string name="settings_profile_summary">称呼、语言、回答风格</string>
+    <string name="memory_archive_count">已归档（%1$d）</string>
     <string name="plus_image">图片</string>
     <string name="plus_file">文件</string>
     <string name="plus_file_summary">文本文件，例如代码、笔记或数据</string>

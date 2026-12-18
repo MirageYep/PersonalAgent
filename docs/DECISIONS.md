@@ -384,3 +384,32 @@ Asked for by the user after 1.0.0; it changes the shell described in PLAN §6 (D
   device language (its English name) when empty; chats get it as "Native language" in the profile lines.
 
 **Released in 1.1.0** (versionCode 3, 2026-12-15), signed with the DEC-015 key.
+
+## DEC-017: Home without a navigation bar, Memory page, thinking levels per model (2026-12-18)
+
+Asked for by the user after 1.1.0; it revises DEC-016's navigation (D3 "Home = Today screen" stays).
+
+- **No navigation bar.** Home is the root and fills the screen. A swipe toward the end opens the chats drawer as before
+  (¾ of the width); a swipe toward the start pulls in the terminal tasks on a page that covers the whole screen
+  (`HomeHost`, `SidePageState`). Back, the page's arrow or a swipe the other way closes it. Material's drawer takes any
+  horizontal drag on Home, so the tasks swipe looks at the touch first (the Initial pass) and takes only a drag toward
+  the start, leaving the rest to the drawer and to scrolling. Screen readers open the tasks with a custom action on
+  Home; covered, Home is hidden from them. `TasksKey` is gone; the page's state lives in `CupcakeApp`, so it stays open
+  under a chat opened from it. The navigation-suite dependency is removed.
+- **Memory is a pushed screen** (`MemoryKey`), opened from a button at the top end of Home before New chat, and from a
+  chat's memories. It keeps only the search field and the memories, each on its own card (kind, pin, date on a quiet
+  line), with memories waiting for review first. The kind filter chips and the paused banner are gone; the archive is a
+  link at the end of the list. "About you" moved to Settings → You; learning, review, budget, export and forgetting
+  were already in Settings → Memory.
+- **Home's greeting** is one line: the time-of-day greeting with the name from About you, or a persona's own greeting.
+  The date and "What's on your mind?" are gone. The composer's gap above the system bar is 4 dp instead of 8 dp (Home
+  and chat).
+- **Thinking levels per model.** Providers name their levels differently and models take different ones, so a model's
+  editor lists every level by its API name (`ReasoningEffort.code`: none, minimal, low, medium, high, xhigh, max) to
+  pick from, and a default level (`GenerationDefaults.reasoningEffort`, or the provider's default). The composer's
+  bubble offers exactly the picked levels, by those names, with the app's word below. `MINIMAL` is a new level
+  (OpenAI's `minimal`); enums are stored by name, so old data reads unchanged. `NONE` is listed in
+  `reasoningEfforts` only when the user offers it, which also marks the API as taking it (`canDisableReasoning`); a
+  fetch never lists it. Adapters send `code`. Levels stay a fixed set rather than free text: settings, personas,
+  threads and backups store the enum.
+

@@ -1,6 +1,5 @@
 package io.github.mirageyep.personalagent.feature.home
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -76,8 +74,7 @@ import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.time.LocalTime
 
 enum class Greeting { Morning, Afternoon, Evening, Night }
 
@@ -90,7 +87,6 @@ fun greetingFor(hour: Int): Greeting = when (hour) {
 }
 
 data class TodayUiState(
-    val dateText: String,
     val greeting: Greeting,
     val userName: String? = null,
     val modelName: String? = null,
@@ -115,6 +111,7 @@ data class TodayUiState(
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodayActions(
     val onOpenSessions: () -> Unit = {},
+    val onOpenMemory: () -> Unit = {},
     val onNewChat: () -> Unit = {},
     val onAddProvider: () -> Unit = {},
     val onSelectModel: (String) -> Unit = {},
@@ -135,6 +132,7 @@ fun TodayRoute(
     onOpenChat: (String) -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenSessions: () -> Unit,
+    onOpenMemory: () -> Unit = {},
     request: LaunchRequest? = null,
     onRequestConsumed: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
@@ -143,7 +141,6 @@ fun TodayRoute(
             it.create(null)
         }
 ) {
-    val locale = LocalConfiguration.current.locales[0]
     val data by viewModel.data.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
     val images by viewModel.draftImages.collectAsStateWithLifecycle()
@@ -177,15 +174,7 @@ fun TodayRoute(
         onRequestConsumed()
     }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
-    val base =
-        remember(locale) {
-            val now = LocalDateTime.now()
-            val pattern = DateFormat.getBestDateTimePattern(locale, "EEEMMMd")
-            TodayUiState(
-                dateText = now.format(DateTimeFormatter.ofPattern(pattern, locale)),
-                greeting = greetingFor(now.hour)
-            )
-        }
+    val base = remember { TodayUiState(greeting = greetingFor(LocalTime.now().hour)) }
     TodayScreen(
         state =
             base.copy(
@@ -211,6 +200,7 @@ fun TodayRoute(
                     focusManager.clearFocus()
                     onOpenSessions()
                 },
+                onOpenMemory = onOpenMemory,
                 onNewChat = {
                     text.clearText()
                     viewModel.reset()
@@ -252,8 +242,8 @@ fun TodayRoute(
 }
 
 /**
- * Home: a greeting in the middle, and the composer at the bottom, over the navigation bar. The chats are in the drawer
- * behind the menu button; the button at the top end starts over.
+ * Home: a short greeting in the middle, and the composer at the bottom. The chats are in the drawer behind the menu
+ * button; at the top end are Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
  */
 @Composable
 fun TodayScreen(
@@ -310,7 +300,7 @@ fun TodayScreen(
                         .widthIn(max = Spacing.contentMaxWidth)
                         .fillMaxWidth()
                         .padding(horizontal = Spacing.m)
-                        .padding(bottom = Spacing.s)
+                        .padding(bottom = Spacing.xs)
             )
         }
     }
@@ -327,6 +317,9 @@ private fun HomeTopBar(actions: TodayActions) {
             }
         },
         actions = {
+            IconButton(onClick = actions.onOpenMemory) {
+                Icon(painterResource(R.drawable.ic_neurology), contentDescription = stringResource(R.string.nav_memory))
+            }
             IconButton(onClick = actions.onNewChat) {
                 Icon(painterResource(R.drawable.ic_edit_square), contentDescription = stringResource(R.string.new_chat))
             }
@@ -336,45 +329,20 @@ private fun HomeTopBar(actions: TodayActions) {
     )
 }
 
+/** Only a short greeting, with the user's name when "About you" has one; a persona's own greeting takes its place. */
 @Composable
 private fun Welcome(state: TodayUiState, modifier: Modifier = Modifier) {
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.s)
-    ) {
-        Text(
-            state.dateText,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text =
-                if (state.userName == null) {
-                    stringResource(state.greeting.textRes())
-                } else {
-                    stringResource(state.greeting.namedTextRes(), state.userName)
-                },
-            style = MaterialTheme.typography.displaySmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() }
-        )
-        Text(
-            text = state.personaGreeting ?: stringResource(R.string.today_prompt),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (state.incognito) {
-            Text(
-                stringResource(R.string.incognito_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = Spacing.s)
-            )
-        }
-    }
+    Text(
+        text =
+            when {
+                state.personaGreeting != null -> state.personaGreeting
+                state.userName == null -> stringResource(state.greeting.textRes())
+                else -> stringResource(state.greeting.namedTextRes(), state.userName)
+            },
+        style = MaterialTheme.typography.displaySmall,
+        textAlign = TextAlign.Center,
+        modifier = modifier.semantics { heading() }
+    )
 }
 
 @Composable

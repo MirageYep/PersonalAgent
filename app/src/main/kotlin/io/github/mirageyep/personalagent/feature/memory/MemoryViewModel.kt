@@ -30,20 +30,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-/** What the list shows: everything, one kind, or the archive. */
-data class MemoryFilter(val query: String = "", val type: MemoryType? = null, val archived: Boolean = false)
+/** What the list shows: what matches the search, in the memories or in the archive. */
+data class MemoryFilter(val query: String = "", val archived: Boolean = false)
 
 data class MemoryData(
     val loading: Boolean = true,
-    val learning: Boolean = true,
-    val asks: Boolean = false,
-    val profile: UserProfile = UserProfile(),
     /** Waiting for review, each with the statement it would replace. */
     val review: List<Pair<Memory, String?>> = emptyList(),
     val filter: MemoryFilter = MemoryFilter(),
     val shown: List<Memory> = emptyList(),
-    /** Kinds that exist, for the filter chips. */
-    val types: List<MemoryType> = emptyList(),
     val total: Int = 0,
     val archivedCount: Int = 0
 )
@@ -51,36 +46,26 @@ data class MemoryData(
 @HiltViewModel
 class MemoryViewModel
 @Inject
-constructor(
-    memories: MemoryRepository,
-    profile: ProfileRepository,
-    private val settings: SettingsRepository,
-    private val manager: MemoryManager
-) : ViewModel() {
+constructor(memories: MemoryRepository, private val manager: MemoryManager) :
+    ViewModel() {
     private val filter = MutableStateFlow(MemoryFilter())
 
     val data: StateFlow<MemoryData> =
         combine(
             memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.PENDING, MemoryStatus.ARCHIVED)),
-            profile.profile,
-            settings.settings,
             filter
-        ) { all, p, s, f ->
+        ) { all, f ->
             val active = all.filter { it.status == MemoryStatus.ACTIVE }
             val archived = all.filter { it.status == MemoryStatus.ARCHIVED }
             val replaced = active.filter { it.supersededById != null }.associate { it.supersededById to it.content }
             MemoryData(
                 loading = false,
-                learning = s.memoryEnabled,
-                asks = s.memoryReviewMode == MemoryReviewMode.ASK,
-                profile = p,
                 review = all.filter { it.status == MemoryStatus.PENDING }.map { it to replaced[it.id] },
                 filter = f,
                 shown =
                     (if (f.archived) archived else active).filter {
-                        (f.type == null || it.type == f.type) && it.content.contains(f.query.trim(), ignoreCase = true)
+                        it.content.contains(f.query.trim(), ignoreCase = true)
                     },
-                types = active.map { it.type }.distinct().sorted(),
                 total = active.size,
                 archivedCount = archived.size
             )
@@ -98,7 +83,7 @@ constructor(
 
     fun setArchived(id: String, archived: Boolean) = viewModelScope.launch {
         manager.setArchived(id, archived)
-        // The archive chip goes away with its last item; do not leave the list stuck on an empty filter.
+        // The archive closes with its last item; do not leave the list stuck on an empty archive.
         if (!archived && data.value.archivedCount <= 1) filter.update { it.copy(archived = false) }
     }
 
@@ -110,8 +95,6 @@ constructor(
     fun approve(id: String) = viewModelScope.launch { manager.approve(id) }
 
     fun reject(id: String) = viewModelScope.launch { manager.reject(id) }
-
-    fun resumeLearning() = viewModelScope.launch { settings.update { it.copy(memoryEnabled = true) } }
 }
 
 @HiltViewModel

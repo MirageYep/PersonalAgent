@@ -30,9 +30,12 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
 - Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
   `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
-- Tabs (Today, Tasks, Memory) live in `TabHost`, which owns the navigation bar (hidden while the keyboard is up) and the
-  chats drawer; Settings opens from the drawer's bottom corner. Pages use `TabTopBar`, and their goldens are recorded
-  inside `TabHost`. Transitions are in `theme/Slides.kt`.
+- No navigation bar: Home lives in `HomeHost`, with the chats drawer (swipe toward the end, ☰) and the full-screen
+  terminal tasks page (swipe toward the start, `SidePageState`); Settings opens from the drawer's bottom corner, Memory
+  from Home's top bar (a pushed `MemoryKey`). Home, drawer and tasks goldens are recorded inside `HomeHost`.
+  Transitions are in `theme/Slides.kt`.
+- Thinking levels are per model (`ModelCapabilities.reasoningEfforts`, edited in the model dialog) and shown by their
+  API names (`ReasoningEffort.code`).
 - Quick choices next to a control are a `BubbleMenu` (`BubbleChoice`/`BubbleSwitch`/`BubbleAction`), such as the model,
   effort and **+** in the `Composer`; anything bigger belongs on a Settings page. Popup goldens use
   `captureScreenRoboImage`.

@@ -31,6 +31,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.code
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
@@ -130,12 +131,17 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                                 put("display", if (request.includeThinking) "summarized" else "omitted")
                             }
                         }
-                        chosenEffort = if (effort == ReasoningEffort.NONE) caps.reasoningEfforts.minOrNull() else effort
+                        chosenEffort =
+                            if (effort == ReasoningEffort.NONE) {
+                                caps.reasoningEfforts.filter { it != ReasoningEffort.NONE }.minOrNull()
+                            } else {
+                                effort
+                            }
                     }
                     if (chosenEffort != null && chosenEffort != ReasoningEffort.NONE &&
                         chosenEffort in caps.reasoningEfforts
                     ) {
-                        putJsonObject("output_config") { put("effort", chosenEffort.name.lowercase()) }
+                        putJsonObject("output_config") { put("effort", chosenEffort.code) }
                     }
                 }
                 val temperature = request.temperature
@@ -263,7 +269,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                     val efforts =
                         ReasoningEffort.entries
                             .filter { it != ReasoningEffort.NONE }
-                            .filter { c.supported("effort", it.name.lowercase()) == true }
+                            .filter { c.supported("effort", it.code) == true }
                     val thinking = c.supported("thinking") ?: false
                     ModelCapabilities(
                         vision = c.supported("image_input") ?: false,

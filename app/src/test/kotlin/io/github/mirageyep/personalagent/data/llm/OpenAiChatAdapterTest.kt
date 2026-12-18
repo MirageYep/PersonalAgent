@@ -118,6 +118,24 @@ class OpenAiChatAdapterTest {
     }
 
     @Test
+    fun `levels chosen for a model are sent by their API names`() {
+        val caps = reasoningCaps.copy(reasoningEfforts = listOf(ReasoningEffort.MINIMAL, ReasoningEffort.XHIGH))
+        assertThat(body(request(ReasoningEffort.MINIMAL), openAiOptions, caps)["reasoning_effort"])
+            .isEqualTo(JsonPrimitive("minimal"))
+        assertThat(body(request(ReasoningEffort.XHIGH), openAiOptions, caps)["reasoning_effort"])
+            .isEqualTo(JsonPrimitive("xhigh"))
+        // A level left out on the model's page is not sent.
+        assertThat(body(request(ReasoningEffort.HIGH), openAiOptions, caps).keys).doesNotContain("reasoning_effort")
+        // "none" offered on the page is sent even when the model was not known to take it.
+        val off = caps.copy(
+            reasoningEfforts = listOf(ReasoningEffort.NONE, ReasoningEffort.LOW),
+            canDisableReasoning = false
+        )
+        assertThat(body(request(ReasoningEffort.NONE), openAiOptions, off)["reasoning_effort"])
+            .isEqualTo(JsonPrimitive("none"))
+    }
+
+    @Test
     fun `images become data urls and text-only turns stay plain strings`() {
         val msgs =
             listOf(

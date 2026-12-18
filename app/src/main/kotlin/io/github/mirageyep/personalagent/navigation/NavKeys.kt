@@ -4,21 +4,20 @@ import androidx.navigation3.runtime.NavKey
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import kotlinx.serialization.Serializable
 
-/** Top-level tabs, in bottom-bar order. */
+/** The root of the back stack: Home. */
 @Serializable
 data object TodayKey : NavKey
 
-/** Chats with terminal mode on, and what they ran. */
-@Serializable
-data object TasksKey : NavKey
+/**
+ * Home with its neighbors (the chats drawer and the terminal tasks page), as the one screen below all pushed screens.
+ * Only for display, never on the saved back stack.
+ */
+data object HomeKey : NavKey
 
+/** Pushed screens. */
 @Serializable
 data object MemoryKey : NavKey
 
-/** The tabs together, as the one screen below all pushed screens. Only for display, never on the saved back stack. */
-data object TabsKey : NavKey
-
-/** Pushed screens. */
 @Serializable
 data object SettingsKey : NavKey
 
@@ -90,5 +89,3 @@ data object TermuxSetupKey : NavKey
 /** Debug-only design-system gallery. */
 @Serializable
 data object GalleryKey : NavKey
-
-val TopLevelKeys: List<NavKey> = listOf(TodayKey, TasksKey, MemoryKey)

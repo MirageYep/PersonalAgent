@@ -60,6 +60,7 @@ import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
 import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
+import io.github.mirageyep.personalagent.feature.providers.ThinkingLevelsEditor
 import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
@@ -371,6 +372,24 @@ class ProvidersScreenshotTest {
     @Test
     fun effort_bubble() = snapBubble("effort_bubble") {
         EffortPicker(vrt.reasoningEfforts, ReasoningEffort.HIGH, expanded = true, onExpandedChange = {}, onSelect = {})
+    }
+
+    @Test
+    fun model_levels() = snap("model_levels") {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            ThinkingLevelsEditor(
+                levels = listOf(
+                    ReasoningEffort.LOW,
+                    ReasoningEffort.MEDIUM,
+                    ReasoningEffort.HIGH,
+                    ReasoningEffort.XHIGH
+                ),
+                defaultLevel = ReasoningEffort.HIGH,
+                onLevels = {},
+                onDefault = {},
+                modifier = Modifier.padding(16.dp)
+            )
+        }
     }
 
     @Test

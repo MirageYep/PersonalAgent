@@ -53,7 +53,7 @@ class MemoryViewModelsTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, MemProfile(), settings, manager).also { vm ->
+    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, manager).also { vm ->
         backgroundScope.launch { vm.data.collect {} }
     }
 
@@ -63,10 +63,9 @@ class MemoryViewModelsTest {
 
         fun shown() = vm.data.value.shown.map { it.id }
         assertThat(shown()).containsExactly("b", "a").inOrder()
-        assertThat(vm.data.value.types).containsExactly(MemoryType.FACT, MemoryType.INSTRUCTION).inOrder()
         vm.setFilter(MemoryFilter(query = " berlin "))
         assertThat(shown()).containsExactly("a")
-        vm.setFilter(MemoryFilter(type = MemoryType.INSTRUCTION))
+        vm.setFilter(MemoryFilter(query = "BRIEF"))
         assertThat(shown()).containsExactly("b")
         vm.setFilter(MemoryFilter(archived = true))
         assertThat(shown()).containsExactly("old")
