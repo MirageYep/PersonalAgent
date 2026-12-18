@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -179,11 +180,14 @@ fun HomeHost(
             }
         ) {
             val openTasks = stringResource(R.string.tasks_title)
-            val swipe = drawerState.isClosed && !drawerState.isAnimationRunning && !tasksState.isVisible
+            // Read when a finger comes down: the drag itself makes the page visible and must not end the gesture.
+            val canSwipe by rememberUpdatedState(
+                drawerState.isClosed && !drawerState.isAnimationRunning && !tasksState.isVisible
+            )
             Box(
                 Modifier
                     .fillMaxSize()
-                    .swipeToOpen(tasksState, swipe, width, fromEnd, scope)
+                    .swipeToOpen(tasksState, { canSwipe }, width, fromEnd, scope)
                     .graphicsLayer {
                         translationX = -fromEnd * progress * width / PARALLAX
                         alpha = 1f - progress * (1f - DIMMED)
@@ -207,7 +211,8 @@ fun HomeHost(
             ) { home() }
         }
         val saved = rememberSaveableStateHolder()
-        if (tasksState.isVisible) {
+        // Also while it is open but dragged all the way out, so that letting go still settles it.
+        if (tasksState.isVisible || tasksState.isOpen) {
             val drag = rememberDraggableState { dx -> tasksState.dragBy(-dx * fromEnd / width) }
             // Over the drawer's scrim as well; the Surface keeps touches from reaching Home below.
             Surface(
@@ -233,37 +238,40 @@ fun HomeHost(
 /**
  * Pulls the page in with a horizontal drag toward the start. It looks at the touch before anything inside (the Initial
  * pass) and takes only such a drag, so that a drag the other way still opens the drawer and vertical ones still scroll.
+ *
+ * It stays attached for the whole gesture and asks [canStart] only when a finger comes down; however the gesture ends,
+ * even cancelled, a drag it took is settled, so the page never stays half open.
  */
 private fun Modifier.swipeToOpen(
     state: SidePageState,
-    enabled: Boolean,
+    canStart: () -> Boolean,
     width: Float,
     fromEnd: Float,
     scope: CoroutineScope
-): Modifier = if (!enabled || width <= 0f) {
-    this
-} else {
-    pointerInput(state, width, fromEnd) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val slop = viewConfiguration.touchSlop
-            // Moves can come in batches; the tracker takes their history too.
-            val tracker = VelocityTracker()
-            tracker.addPointerInputChange(down)
-            var total = Offset.Zero
-            while (true) {
-                val change =
-                    awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                        ?: return@awaitEachGesture
-                if (!change.pressed || change.isConsumed) return@awaitEachGesture
-                tracker.addPointerInputChange(change)
-                total += change.positionChange()
-                if (total.getDistance() < slop) continue
-                if (-total.x * fromEnd <= 0f || abs(total.x) <= abs(total.y)) return@awaitEachGesture
-                change.consume()
-                break
-            }
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { state.stop() }
+): Modifier = pointerInput(state, width, fromEnd) {
+    if (width <= 0f) return@pointerInput
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!canStart()) return@awaitEachGesture
+        val slop = viewConfiguration.touchSlop
+        // Moves can come in batches; the tracker takes their history too.
+        val tracker = VelocityTracker()
+        tracker.addPointerInputChange(down)
+        var total = Offset.Zero
+        while (true) {
+            val change =
+                awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    ?: return@awaitEachGesture
+            if (!change.pressed || change.isConsumed) return@awaitEachGesture
+            tracker.addPointerInputChange(change)
+            total += change.positionChange()
+            if (total.getDistance() < slop) continue
+            if (-total.x * fromEnd <= 0f || abs(total.x) <= abs(total.y)) return@awaitEachGesture
+            change.consume()
+            break
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { state.stop() }
+        try {
             // From where the finger came down, so the page follows it exactly.
             state.dragBy(-total.x * fromEnd / width)
             while (true) {
@@ -274,6 +282,7 @@ private fun Modifier.swipeToOpen(
                 state.dragBy(-change.positionChange().x * fromEnd / width)
                 change.consume()
             }
+        } finally {
             val velocity = -tracker.calculateVelocity().x * fromEnd / width
             scope.launch { state.settle(velocity) }
         }
