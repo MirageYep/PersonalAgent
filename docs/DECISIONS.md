@@ -432,3 +432,4 @@ Asked for by the user after 1.2.0; it revises DEC-017's fixed set of levels.
 - The composer's text field is inset 20 dp from the sides and 16 dp from the top, and its bottom row 12 dp/8 dp, so
   nothing sits close to the 32 dp corners; Send sits concentric in its corner.
 
+**Released in 1.3.0** (versionCode 5, 2026-12-18), signed with the DEC-015 key.
