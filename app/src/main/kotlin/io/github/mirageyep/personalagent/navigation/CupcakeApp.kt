@@ -36,6 +36,7 @@ import io.github.mirageyep.personalagent.feature.personas.PersonaEditorRoute
 import io.github.mirageyep.personalagent.feature.personas.PersonasRoute
 import io.github.mirageyep.personalagent.feature.providers.EditorTarget
 import io.github.mirageyep.personalagent.feature.providers.ImportRoute
+import io.github.mirageyep.personalagent.feature.providers.ModelEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ModelsRoute
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ProvidersRoute
@@ -238,7 +239,16 @@ fun CupcakeApp(
                             onSaved = { id, isNew -> if (isNew) navigator.replace(ModelsKey(id)) else navigator.back() }
                         )
                     }
-                    entry<ModelsKey> { key -> ModelsRoute(providerId = key.providerId, onBack = { navigator.back() }) }
+                    entry<ModelsKey> { key ->
+                        ModelsRoute(
+                            providerId = key.providerId,
+                            onBack = { navigator.back() },
+                            onEditModel = { navigator.navigate(ModelEditorKey(it)) }
+                        )
+                    }
+                    entry<ModelEditorKey> { key ->
+                        ModelEditorRoute(modelRef = key.modelRef, onClose = { navigator.back() })
+                    }
                     entry<ImportKey> { key ->
                         ImportRoute(
                             payload = key.payload,

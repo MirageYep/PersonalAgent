@@ -61,6 +61,10 @@ data class ProviderEditorKey(
 @Serializable
 data class ModelsKey(val providerId: String) : NavKey
 
+/** One model's page: thinking levels first, then details and capabilities. */
+@Serializable
+data class ModelEditorKey(val modelRef: String) : NavKey
+
 /** Import confirmation for pasted JSON, a file's contents or a `personalagent://import` link (at most 64 KB). */
 @Serializable
 data class ImportKey(val payload: String) : NavKey

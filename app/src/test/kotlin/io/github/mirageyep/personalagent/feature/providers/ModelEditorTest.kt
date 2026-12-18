@@ -1,0 +1,121 @@
+package io.github.mirageyep.personalagent.feature.providers
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.testing.MemModels
+import io.github.mirageyep.personalagent.testing.testModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class ModelEditorTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private val thinker =
+        testModel(
+            capabilities =
+                ModelCapabilities(
+                    reasoning = true,
+                    reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+                    canDisableReasoning = false
+                ),
+            pricing = ModelPricing(2.0, 10.0, cacheReadPerMTok = 0.2),
+            defaults = GenerationDefaults(reasoningEffort = ReasoningEffort.HIGH)
+        )
+
+    @Test
+    fun `a draft round-trips, drops a default it no longer lists, and offering none marks the API as taking it`() {
+        val draft = ModelDraft.from(thinker)
+        assertThat(draft.applyTo(thinker)).isEqualTo(thinker)
+        val changed = draft.copy(levels = listOf(ReasoningEffort.NONE, ReasoningEffort.of("turbo")!!), priceIn = "")
+        val saved = changed.copy(priceOut = "").applyTo(thinker)
+        assertThat(saved.capabilities.reasoningEfforts.map { it.value }).containsExactly("none", "turbo").inOrder()
+        assertThat(saved.capabilities.canDisableReasoning).isTrue()
+        assertThat(saved.defaults.reasoningEffort).isNull()
+        // The cache prices are not on the page and stay.
+        assertThat(saved.pricing).isEqualTo(ModelPricing(cacheReadPerMTok = 0.2))
+        assertThat(draft.copy(name = " ").valid).isFalse()
+        assertThat(draft.copy(context = "0").valid).isFalse()
+    }
+
+    @Test
+    fun `the page loads the model and saves what changed`() = runTest(dispatcher) {
+        val models = MemModels(thinker)
+        val vm = ModelEditorViewModel(thinker.id, models, Clock { 42 })
+        assertThat(vm.state.value.draft?.levels).containsExactly(ReasoningEffort.LOW, ReasoningEffort.HIGH).inOrder()
+        assertThat(vm.state.value.canSave).isFalse()
+        vm.edit { it.copy(levels = it.levels + ReasoningEffort.AUTO) }
+        assertThat(vm.state.value.canSave).isTrue()
+        var closed = false
+        vm.save { closed = true }
+        assertThat(closed).isTrue()
+        val stored = models.getModel(thinker.id)!!
+        assertThat(stored.capabilities.reasoningEfforts).contains(ReasoningEffort.AUTO)
+        assertThat(stored.updatedAt).isEqualTo(42)
+        assertThat(vm.state.value.dirty).isFalse()
+    }
+
+    @Test
+    fun `with Reasoning off the page says so, and its switch brings the levels`() {
+        var state by mutableStateOf(
+            ModelDraft.from(thinker).copy(reasoning = false).let {
+                ModelEditorUiState(loading = false, modelId = thinker.modelId, draft = it, original = it)
+            }
+        )
+        rule.setContent {
+            CupcakeTheme {
+                ModelEditorScreen(
+                    state,
+                    onEdit = { change -> state = state.copy(draft = state.draft?.let(change)) },
+                    onSave = {},
+                    onClose = {}
+                )
+            }
+        }
+        rule.onNodeWithText("Reasoning is off", substring = true).assertExists()
+        rule.onNodeWithContentDescription("low, Low").assertDoesNotExist()
+        rule.onNodeWithText("Save").assertIsNotEnabled()
+        rule.onNodeWithText("Reasoning").performClick()
+        rule.onNodeWithText("Reasoning is off", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("low, Low").assertExists()
+        rule.onNodeWithText("Save").assertIsEnabled()
+        assertThat(state.draft?.reasoning).isTrue()
+    }
+}

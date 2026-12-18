@@ -50,6 +50,9 @@ import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
 import io.github.mirageyep.personalagent.feature.providers.ImportUiState
+import io.github.mirageyep.personalagent.feature.providers.ModelDraft
+import io.github.mirageyep.personalagent.feature.providers.ModelEditorScreen
+import io.github.mirageyep.personalagent.feature.providers.ModelEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ModelPickerContent
 import io.github.mirageyep.personalagent.feature.providers.ModelRowUi
 import io.github.mirageyep.personalagent.feature.providers.ModelsScreen
@@ -60,7 +63,6 @@ import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
 import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
-import io.github.mirageyep.personalagent.feature.providers.ThinkingLevelsEditor
 import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
@@ -374,23 +376,29 @@ class ProvidersScreenshotTest {
         EffortPicker(vrt.reasoningEfforts, ReasoningEffort.HIGH, expanded = true, onExpandedChange = {}, onSelect = {})
     }
 
-    @Test
-    fun model_levels() = snap("model_levels") {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            ThinkingLevelsEditor(
-                levels = listOf(
-                    ReasoningEffort.LOW,
-                    ReasoningEffort.MEDIUM,
-                    ReasoningEffort.HIGH,
-                    ReasoningEffort.XHIGH
-                ),
-                defaultLevel = ReasoningEffort.HIGH,
-                onLevels = {},
-                onDefault = {},
-                modifier = Modifier.padding(16.dp)
+    private fun modelPage(reasoning: Boolean): ModelEditorUiState {
+        val model = savedModels.first()
+        val draft =
+            ModelDraft.from(model).copy(
+                reasoning = reasoning,
+                levels = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX, ReasoningEffort.AUTO),
+                defaultLevel = ReasoningEffort.HIGH
             )
-        }
+        return ModelEditorUiState(loading = false, modelId = model.modelId, draft = draft, original = draft)
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xhdpi")
+    fun model_page() = snap("model_page") { ModelEditorScreen(modelPage(reasoning = true), {}, {}, {}) }
+
+    @Test
+    fun model_page_reasoning_off() = snap("model_page_reasoning_off") {
+        ModelEditorScreen(modelPage(reasoning = false), {}, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun model_page_zh() = snap("model_page_zh") { ModelEditorScreen(modelPage(reasoning = false), {}, {}, {}) }
 
     @Test
     fun plus_bubble() {
