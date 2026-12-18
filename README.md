@@ -36,7 +36,7 @@ Ollama or LM Studio and enter its address.
   thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode, a persona or incognito
   for the next chat.
 - **Thinking levels:** each model offers its own levels: the values sent to its API, such as `low`, `high`, `max` or
-  `auto`, or the provider's own. Set them on the model's page (Settings → Models & providers → Models → edit).
+  `auto`, or the provider's own. Set them on the model's page: Settings → Models & providers → Models, then tap the model. Thinking is at the top.
 - **Your language:** set it in Settings → About you. Memories are written in it (by default, your device's language).
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.

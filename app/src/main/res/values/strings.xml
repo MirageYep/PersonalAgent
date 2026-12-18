@@ -827,6 +827,15 @@
     <string name="model_level_other_hint">For example a provider’s own level, such as “thinking”</string>
     <string name="model_level_invalid">Letters, digits and _ . : - only, at most 32</string>
     <string name="models_row_levels">Thinking: %1$s</string>
+    <string name="model_thinking_not_set">Thinking: not set</string>
+    <string name="model_thinking_reasoning_off">Thinking: not set · Reasoning off</string>
+    <string name="model_section_thinking">Thinking</string>
+    <string name="model_reasoning_summary">The model can think before it answers</string>
+    <string name="model_reasoning_off">Reasoning is off: no thinking level is sent to this model, and the composer shows no thinking button. Turn it on if the model can think.</string>
+    <string name="model_levels_empty">No level picked yet: the composer shows no thinking button for this model until you pick one.</string>
+    <string name="model_section_details">Details</string>
+    <string name="model_section_capabilities">Capabilities</string>
+    <string name="model_editor_missing">This model no longer exists.</string>
     <string name="model_default_level">Default level</string>
     <string name="model_default_level_api">Provider default</string>
     <string name="settings_profile_summary">Name, language, answer style</string>

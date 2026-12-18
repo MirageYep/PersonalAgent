@@ -433,3 +433,17 @@ Asked for by the user after 1.2.0; it revises DEC-017's fixed set of levels.
   nothing sits close to the 32 dp corners; Send sits concentric in its corner.
 
 **Released in 1.3.0** (versionCode 5, 2026-12-18), signed with the DEC-015 key.
+
+## DEC-019: A page per model (2026-12-18)
+
+Asked for by the user after 1.3.0: the thinking levels were hard to find in the edit dialog, under a Reasoning switch
+that was often off.
+
+- **The model editor is a pushed page** (`ModelEditorKey`, `ModelEditorRoute`/`ModelEditorScreen`, `ModelDraft`), opened
+  by tapping a model's row or ⋮ → Edit. Its first section, Thinking, is always shown: the Reasoning switch, then either a
+  notice that nothing is sent and the composer shows no thinking button, or the levels editor (with a notice while no
+  level is picked). Details (name, context, max output, prices) and capabilities (vision, tools) follow. Save sits in the
+  top bar; leaving with changes asks first. The dialog is removed.
+- **Every row in the models list has a thinking line:** the levels, "Thinking: not set" (Reasoning on, nothing picked)
+  or "Thinking: not set · Reasoning off", the last two in the accent color.
+

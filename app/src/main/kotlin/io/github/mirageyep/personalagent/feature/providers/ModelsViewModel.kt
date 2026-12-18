@@ -227,10 +227,6 @@ constructor(
         missing.update { it - model.modelId }
     }
 
-    /** Saves user edits from the model editor. */
-    fun save(model: ModelConfig) =
-        viewModelScope.launch { models.saveModels(listOf(model.copy(updatedAt = clock.now()))) }
-
     private suspend fun clearRefs(gone: Set<String>, keepRecents: Boolean) = settings.update { s ->
         s.copy(
             activeModelRef = s.activeModelRef.takeUnless { it in gone },

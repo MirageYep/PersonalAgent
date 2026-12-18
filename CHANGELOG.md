@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+- **Each model has its own page** (tap it in Settings → Models & providers → Models). Thinking comes first and is
+  always there: with Reasoning off the page says so next to the switch that turns it on; with Reasoning on it lists
+  the levels sent to the provider and the default level. Details and capabilities follow. It replaces the edit dialog.
+- Every model in the list shows a thinking line: its levels, "Thinking: not set", or "not set · Reasoning off".
+
 ## [1.3.0] - 2026-12-18
 
 ### Changed

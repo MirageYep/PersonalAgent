@@ -74,7 +74,7 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.feature.switcher.labelRes
 
 @Composable
-fun ModelsRoute(providerId: String, onBack: () -> Unit) {
+fun ModelsRoute(providerId: String, onBack: () -> Unit, onEditModel: (String) -> Unit) {
     val viewModel = hiltViewModel<ModelsViewModel, ModelsViewModel.Factory> { it.create(providerId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     ModelsScreen(
@@ -87,7 +87,7 @@ fun ModelsRoute(providerId: String, onBack: () -> Unit) {
         onUse = viewModel::useAsDefault,
         onMove = viewModel::move,
         onDelete = viewModel::delete,
-        onSaveModel = viewModel::save,
+        onEdit = { onEditModel(it.id) },
         onTogglePick = viewModel::togglePick,
         onPickAll = viewModel::setAllPicked,
         onApplyPicker = viewModel::applyPicker,
@@ -106,7 +106,8 @@ fun ModelsScreen(
     onUse: (ModelConfig) -> Unit,
     onMove: (ModelConfig, Boolean) -> Unit,
     onDelete: (ModelConfig) -> Unit,
-    onSaveModel: (ModelConfig) -> Unit,
+    /** Opens the model's page. */
+    onEdit: (ModelConfig) -> Unit,
     onTogglePick: (String) -> Unit,
     onPickAll: (Collection<String>, Boolean) -> Unit,
     onApplyPicker: () -> Unit,
@@ -114,7 +115,6 @@ fun ModelsScreen(
     modifier: Modifier = Modifier
 ) {
     var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<ModelConfig?>(null) }
     var deleting by remember { mutableStateOf<ModelConfig?>(null) }
     Scaffold(
         modifier = modifier,
@@ -155,7 +155,7 @@ fun ModelsScreen(
                         onEnabled = { onEnabled(row.model, it) },
                         onFavorite = { onFavorite(row.model) },
                         onUse = { onUse(row.model) },
-                        onEdit = { editing = row.model },
+                        onEdit = { onEdit(row.model) },
                         onMove = { up -> onMove(row.model, up) },
                         onDelete = { deleting = row.model }
                     )
@@ -171,12 +171,6 @@ fun ModelsScreen(
             adding = false
             onAddManual(it)
         }, onDismiss = { adding = false })
-    }
-    editing?.let { m ->
-        ModelEditorDialog(m, onSave = {
-            editing = null
-            onSaveModel(it)
-        }, onDismiss = { editing = null })
     }
     deleting?.let { m ->
         ConfirmDialog(
@@ -245,13 +239,13 @@ private fun ModelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (m.capabilities.reasoning && m.capabilities.reasoningEfforts.isNotEmpty()) {
-                Text(
-                    stringResource(R.string.models_row_levels, m.capabilities.reasoningEfforts.joinToString(" · ")),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            // Always there, so that a model without thinking levels says so.
+            val levelsSet = m.capabilities.reasoning && m.capabilities.reasoningEfforts.isNotEmpty()
+            Text(
+                thinkingLine(m.capabilities),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.run { if (levelsSet) onSurfaceVariant else tertiary }
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 itemVerticalAlignment = Alignment.CenterVertically
@@ -408,230 +402,4 @@ private fun AddModelDialog(onAdd: (String) -> Unit, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
-}
-
-/** Edits what Cupcake knows about a model. User edits are never overwritten by a later fetch. */
-@Composable
-fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismiss: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(model.displayName) }
-    var context by rememberSaveable { mutableStateOf(model.contextWindow?.toString().orEmpty()) }
-    var maxOut by rememberSaveable { mutableStateOf(model.maxOutputTokens?.toString().orEmpty()) }
-    var priceIn by rememberSaveable { mutableStateOf(model.pricing?.inputPerMTok?.toString().orEmpty()) }
-    var priceOut by rememberSaveable { mutableStateOf(model.pricing?.outputPerMTok?.toString().orEmpty()) }
-    var vision by rememberSaveable { mutableStateOf(model.capabilities.vision) }
-    var reasoning by rememberSaveable { mutableStateOf(model.capabilities.reasoning) }
-    var tools by rememberSaveable { mutableStateOf(model.capabilities.tools) }
-    var levels by rememberSaveable {
-        mutableStateOf(model.capabilities.reasoningEfforts.joinToString(",") { it.value })
-    }
-    var defaultLevel by rememberSaveable { mutableStateOf(model.defaults.reasoningEffort?.value) }
-    val levelList = levels.split(',').mapNotNull(ReasoningEffort::of)
-    val countsOk = listOf(context, maxOut).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
-    val pricesOk = listOf(priceIn, priceOut).all { it.isEmpty() || (it.toDoubleOrNull() ?: -1.0) >= 0 }
-    val valid = name.isNotBlank() && countsOk && pricesOk
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.model_editor_title)) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s)
-            ) {
-                Text(
-                    model.modelId,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(name, {
-                    name = it
-                }, label = { Text(stringResource(R.string.model_display_name)) }, singleLine = true)
-                NumberField(context, { context = it }, stringResource(R.string.model_context))
-                NumberField(maxOut, { maxOut = it }, stringResource(R.string.model_max_output))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    NumberField(priceIn, {
-                        priceIn = it
-                    }, stringResource(R.string.model_price_in), Modifier.weight(1f), decimal = true)
-                    NumberField(priceOut, {
-                        priceOut = it
-                    }, stringResource(R.string.model_price_out), Modifier.weight(1f), decimal = true)
-                }
-                CapabilityToggle(stringResource(R.string.cap_vision), vision) { vision = it }
-                CapabilityToggle(stringResource(R.string.cap_reasoning), reasoning) { reasoning = it }
-                if (reasoning) {
-                    ThinkingLevelsEditor(
-                        levels = levelList,
-                        defaultLevel = defaultLevel?.let(ReasoningEffort::of),
-                        onLevels = { list -> levels = list.joinToString(",") { it.value } },
-                        onDefault = { defaultLevel = it?.value }
-                    )
-                }
-                CapabilityToggle(stringResource(R.string.cap_tools), tools) { tools = it }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                val pricing =
-                    if (priceIn.isEmpty() && priceOut.isEmpty()) {
-                        model.pricing?.copy(inputPerMTok = null, outputPerMTok = null)?.takeIf { it != ModelPricing() }
-                    } else {
-                        (model.pricing ?: ModelPricing()).copy(
-                            inputPerMTok = priceIn.toDoubleOrNull(),
-                            outputPerMTok = priceOut.toDoubleOrNull()
-                        )
-                    }
-                onSave(
-                    model.copy(
-                        displayName = name.trim(),
-                        contextWindow = context.toIntOrNull(),
-                        maxOutputTokens = maxOut.toIntOrNull(),
-                        pricing = pricing,
-                        capabilities =
-                            model.capabilities.copy(
-                                vision = vision,
-                                reasoning = reasoning,
-                                tools = tools,
-                                reasoningEfforts = levelList,
-                                // Offering "none" means the API takes it; leaving it out only hides it.
-                                canDisableReasoning =
-                                    model.capabilities.canDisableReasoning || ReasoningEffort.NONE in levelList
-                            ),
-                        defaults =
-                            model.defaults.copy(
-                                reasoningEffort = defaultLevel?.let(ReasoningEffort::of)?.takeIf {
-                                    it in
-                                        levelList
-                                }
-                            )
-                    )
-                )
-            }) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
-    )
-}
-
-/**
- * The thinking levels a model takes, exactly as they are sent to the provider ("low", "high", "xhigh", "max", "auto"
- * or the provider's own value), and the one it uses when nothing else is chosen. Models differ: the composer offers
- * exactly the levels picked here.
- */
-@Composable
-fun ThinkingLevelsEditor(
-    levels: List<ReasoningEffort>,
-    defaultLevel: ReasoningEffort?,
-    onLevels: (List<ReasoningEffort>) -> Unit,
-    onDefault: (ReasoningEffort?) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var other by rememberSaveable { mutableStateOf("") }
-    val parsed = ReasoningEffort.of(other)
-    val canAdd = parsed != null && parsed !in levels
-
-    fun toggle(level: ReasoningEffort) {
-        if (level in levels) {
-            onLevels(levels - level)
-            if (defaultLevel == level) onDefault(null)
-        } else {
-            onLevels((levels + level).sorted())
-        }
-    }
-
-    fun add() {
-        if (canAdd) toggle(parsed)
-        other = ""
-    }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Text(stringResource(R.string.model_levels), style = MaterialTheme.typography.titleSmall)
-        Text(
-            stringResource(R.string.model_levels_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            (ReasoningEffort.COMMON + levels.filter { it !in ReasoningEffort.COMMON }).forEach { level ->
-                val word = level.labelRes()?.let { stringResource(it) }
-                FilterChip(
-                    selected = level in levels,
-                    onClick = { toggle(level) },
-                    label = { Text(level.value) },
-                    modifier = Modifier.semantics {
-                        contentDescription = listOfNotNull(level.value, word).joinToString()
-                    }
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = other,
-                onValueChange = { other = it.take(ReasoningEffort.MAX_LENGTH) },
-                label = { Text(stringResource(R.string.model_level_other)) },
-                isError = other.isNotBlank() && parsed == null,
-                supportingText = {
-                    Text(
-                        stringResource(
-                            if (other.isNotBlank() && parsed == null) {
-                                R.string.model_level_invalid
-                            } else {
-                                R.string.model_level_other_hint
-                            }
-                        )
-                    )
-                },
-                singleLine = true,
-                keyboardOptions =
-                    KeyboardOptions(
-                        capitalization = KeyboardCapitalization.None,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Done
-                    ),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = ::add, enabled = canAdd) { Text(stringResource(R.string.action_add)) }
-        }
-        if (levels.isNotEmpty()) {
-            Text(
-                stringResource(R.string.model_default_level),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = Spacing.s)
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                ChoiceChip(stringResource(R.string.model_default_level_api), defaultLevel == null, { onDefault(null) })
-                levels.forEach { level -> ChoiceChip(level.value, defaultLevel == level, { onDefault(level) }) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NumberField(
-    value: String,
-    onValue: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    decimal: Boolean = false
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { v -> onValue(v.filter { it.isDigit() || (decimal && it == '.') }) },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun CapabilityToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-                .heightIn(min = 48.dp)
-    ) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null)
-    }
 }
