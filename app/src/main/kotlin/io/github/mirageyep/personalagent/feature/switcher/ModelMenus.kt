@@ -14,7 +14,6 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.EffortChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.domain.model.code
 
 /**
  * The model chip and its bubble: favorites first, then every enabled model by provider. Adding providers and models,
@@ -80,8 +79,8 @@ fun ModelPicker(
 }
 
 /**
- * How hard the model thinks, for models that let you choose: the levels set for the model on its page, by the names the
- * provider's API uses. [selected] null follows the default.
+ * How hard the model thinks, for models that let you choose: the values set for the model on its page, exactly as they
+ * are sent to the provider, with the app's word below the ones it knows. [selected] null follows the default.
  */
 @Composable
 fun EffortPicker(
@@ -97,7 +96,7 @@ fun EffortPicker(
         onSelect(effort)
     }
     Box(modifier) {
-        EffortChip(selected?.code ?: stringResource(R.string.effort_default), onClick = { onExpandedChange(true) })
+        EffortChip(selected?.value ?: stringResource(R.string.effort_default), onClick = { onExpandedChange(true) })
         BubbleMenu(expanded, { onExpandedChange(false) }) {
             BubbleHeader(stringResource(R.string.switcher_effort))
             BubbleChoice(
@@ -107,18 +106,21 @@ fun EffortPicker(
                 supporting = stringResource(R.string.effort_default_summary)
             )
             efforts.forEach { e ->
-                BubbleChoice(e.code, selected == e, { choose(e) }, supporting = stringResource(e.labelRes()))
+                BubbleChoice(e.value, selected == e, {
+                    choose(e)
+                }, supporting = e.labelRes()?.let { stringResource(it) })
             }
         }
     }
 }
 
-/** Every level, with the app's word for it and the provider's code below, for settings that are not tied to a model. */
+/** The common values, with the app's word and the value sent below, for settings that are not tied to one model. */
 @Composable
 fun effortChoices(followLabel: String): List<Choice<ReasoningEffort?>> = listOf(Choice(null, followLabel)) +
-    ReasoningEffort.entries.map { Choice(it, stringResource(it.labelRes()), supporting = it.code) }
+    ReasoningEffort.COMMON.map { Choice(it, it.labelRes()?.let { r -> stringResource(r) } ?: it.value, it.value) }
 
-fun ReasoningEffort.labelRes(): Int = when (this) {
+/** The app's word for a value it knows; null for a provider's own value. */
+fun ReasoningEffort.labelRes(): Int? = when (this) {
     ReasoningEffort.NONE -> R.string.effort_none
     ReasoningEffort.MINIMAL -> R.string.effort_minimal
     ReasoningEffort.LOW -> R.string.effort_low
@@ -126,4 +128,6 @@ fun ReasoningEffort.labelRes(): Int = when (this) {
     ReasoningEffort.HIGH -> R.string.effort_high
     ReasoningEffort.XHIGH -> R.string.effort_xhigh
     ReasoningEffort.MAX -> R.string.effort_max
+    ReasoningEffort.AUTO -> R.string.effort_auto
+    else -> null
 }

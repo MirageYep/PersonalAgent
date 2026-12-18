@@ -124,6 +124,19 @@ class OpenAiChatAdapterTest {
             .isEqualTo(JsonPrimitive("minimal"))
         assertThat(body(request(ReasoningEffort.XHIGH), openAiOptions, caps)["reasoning_effort"])
             .isEqualTo(JsonPrimitive("xhigh"))
+        // Any value set on the model's page is sent as it is.
+        val auto = caps.copy(reasoningEfforts = listOf(ReasoningEffort.AUTO, ReasoningEffort.of("thinking")!!))
+        assertThat(body(request(ReasoningEffort.AUTO), openAiOptions, auto)["reasoning_effort"])
+            .isEqualTo(JsonPrimitive("auto"))
+        assertThat(
+            body(
+                request(ReasoningEffort.of("thinking")),
+                ProviderOptions(reasoningDialect = ReasoningDialect.OPENROUTER),
+                auto
+            )[
+                "reasoning"
+            ].toString()
+        ).isEqualTo("""{"effort":"thinking"}""")
         // A level left out on the model's page is not sent.
         assertThat(body(request(ReasoningEffort.HIGH), openAiOptions, caps).keys).doesNotContain("reasoning_effort")
         // "none" offered on the page is sent even when the model was not known to take it.

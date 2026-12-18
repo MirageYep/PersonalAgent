@@ -31,7 +31,6 @@ import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.domain.model.code
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
@@ -141,7 +140,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                     if (chosenEffort != null && chosenEffort != ReasoningEffort.NONE &&
                         chosenEffort in caps.reasoningEfforts
                     ) {
-                        putJsonObject("output_config") { put("effort", chosenEffort.code) }
+                        putJsonObject("output_config") { put("effort", chosenEffort.value) }
                     }
                 }
                 val temperature = request.temperature
@@ -267,9 +266,9 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             val capabilities =
                 caps?.let { c ->
                     val efforts =
-                        ReasoningEffort.entries
-                            .filter { it != ReasoningEffort.NONE }
-                            .filter { c.supported("effort", it.code) == true }
+                        ReasoningEffort.COMMON
+                            .filter { it != ReasoningEffort.NONE && it != ReasoningEffort.AUTO }
+                            .filter { c.supported("effort", it.value) == true }
                     val thinking = c.supported("thinking") ?: false
                     ModelCapabilities(
                         vision = c.supported("image_input") ?: false,

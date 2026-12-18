@@ -109,7 +109,8 @@ fun Composer(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.xs)
+                        // Clear of the round corners: about 12dp from the curve, not only from the straight edges.
+                        .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.l, bottom = Spacing.xs)
                         // Chinese and Japanese lines are a little taller: every script gets the same box.
                         .heightIn(min = LineHeight * minLines)
                         .then(if (focusRequester == null) Modifier else Modifier.focusRequester(focusRequester))
@@ -134,7 +135,8 @@ fun Composer(
                 }
             )
             Row(
-                Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.xs, bottom = Spacing.xs),
+                // The chips' text lines up with the field's; Send sits evenly inside the round corner.
+                Modifier.fillMaxWidth().padding(start = Spacing.m, end = Spacing.s, bottom = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -173,7 +175,7 @@ fun ComposerPlusButton(onClick: () -> Unit, modifier: Modifier = Modifier, menu:
     }
 }
 
-/** A disc with an even margin inside the composer's round end; the touch target fills that margin. */
+/** A disc with an even 14dp margin inside the composer's 32dp corner; the touch target fills that margin. */
 @Composable
 private fun SendButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, enabled: Boolean) {
     val colors = MaterialTheme.colorScheme

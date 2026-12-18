@@ -414,3 +414,21 @@ Asked for by the user after 1.1.0; it revises DEC-016's navigation (D3 "Home = T
   threads and backups store the enum.
 
 **Released in 1.2.0** (versionCode 4, 2026-12-18), signed with the DEC-015 key.
+
+## DEC-018: Thinking levels are free values (2026-12-18)
+
+Asked for by the user after 1.2.0; it revises DEC-017's fixed set of levels.
+
+- `ReasoningEffort` is a value class around the exact string sent to the provider (`reasoning_effort`,
+  `output_config.effort`, OpenRouter's `reasoning.effort`), not an enum. Common values (`COMMON`: none, minimal, low,
+  medium, high, xhigh, max, auto) are quick picks on a model's page; any token of letters, digits and `_ . : -` up to 32
+  characters can be added (no commas: the model row keeps levels comma-separated). Values are sent unchanged; only
+  `none` keeps its meaning of thinking off.
+- Storage stays TEXT: a Room `TypeConverter` for the conversation, persona and model columns, the DataStore key and a
+  serializer for backups and the catalog. Enum names written by older versions ("HIGH") read as today's values
+  ("high"); no schema change. Known levels sort by strength, others after them in the order added.
+- Settings and personas still offer only the common values as a default; a model's own values are picked per model or
+  per chat. A default that the model does not list is not sent (as before).
+- The composer's text field is inset 20 dp from the sides and 16 dp from the top, and its bottom row 12 dp/8 dp, so
+  nothing sits close to the 32 dp corners; Send sits concentric in its corner.
+

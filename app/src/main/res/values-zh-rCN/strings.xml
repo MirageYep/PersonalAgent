@@ -244,6 +244,7 @@
     <string name="effort_medium">中</string>
     <string name="effort_high">高</string>
     <string name="effort_xhigh">超高</string>
+    <string name="effort_auto">自动</string>
     <string name="effort_max">最高</string>
 
     <!-- Export and import -->
@@ -798,7 +799,11 @@
     <string name="effort_chip_action">更改思考强度</string>
     <string name="effort_default_summary">使用模型或角色自己的设置</string>
     <string name="model_levels">思考强度档位</string>
-    <string name="model_levels_hint">此模型接受的档位，使用服务商 API 中的名称。输入框只提供这里选中的档位。</string>
+    <string name="model_levels_hint">请求中发送给服务商的值，须与其 API 的写法一致。输入框只提供这里选中的档位。</string>
+    <string name="model_level_other">其他值</string>
+    <string name="model_level_other_hint">例如服务商自己的档位名，如“thinking”</string>
+    <string name="model_level_invalid">只能包含字母、数字和 _ . : -，最多 32 个字符</string>
+    <string name="models_row_levels">思考强度：%1$s</string>
     <string name="model_default_level">默认档位</string>
     <string name="model_default_level_api">服务商默认</string>
     <string name="settings_profile_summary">称呼、语言、回答风格</string>

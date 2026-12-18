@@ -71,7 +71,7 @@ data class ModelEntity(
     @ColumnInfo(name = "cap_pdf") val capPdf: Boolean,
     @ColumnInfo(name = "cap_tools") val capTools: Boolean,
     @ColumnInfo(name = "cap_reasoning") val capReasoning: Boolean,
-    /** CSV of ReasoningEffort names. */
+    /** CSV of thinking levels, as sent to the API (older rows: enum names). */
     @ColumnInfo(name = "reasoning_efforts") val reasoningEfforts: String,
     @ColumnInfo(name = "cap_disable_reasoning") val capDisableReasoning: Boolean,
     @ColumnInfo(name = "cap_temperature") val capTemperature: Boolean,
