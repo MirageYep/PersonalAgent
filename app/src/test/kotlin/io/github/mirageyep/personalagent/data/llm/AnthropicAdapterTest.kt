@@ -98,6 +98,16 @@ class AnthropicAdapterTest {
     }
 
     @Test
+    fun `offering none on the model's page does not count as the lowest effort`() {
+        val caps = claudeCaps(
+            canDisable = false
+        ).copy(reasoningEfforts = listOf(ReasoningEffort.NONE, ReasoningEffort.MEDIUM))
+        val b = body(request("claude-opus-5-5", ReasoningEffort.NONE), caps)
+        assertThat(b["output_config"].toString()).isEqualTo("""{"effort":"medium"}""")
+        assertThat(b["thinking"].toString()).contains("adaptive")
+    }
+
+    @Test
     fun `hidden thinking asks for omitted display, older models get no display field`() {
         assertThat(body(request(includeThinking = false))["thinking"].toString()).contains("\"omitted\"")
         val old = body(request("claude-opus-4-6"))

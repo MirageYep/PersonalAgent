@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
@@ -65,6 +67,9 @@ import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.code
+import io.github.mirageyep.personalagent.feature.switcher.labelRes
 
 @Composable
 fun ModelsRoute(providerId: String, onBack: () -> Unit) {
@@ -407,6 +412,9 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
     var vision by rememberSaveable { mutableStateOf(model.capabilities.vision) }
     var reasoning by rememberSaveable { mutableStateOf(model.capabilities.reasoning) }
     var tools by rememberSaveable { mutableStateOf(model.capabilities.tools) }
+    var levels by rememberSaveable { mutableStateOf(model.capabilities.reasoningEfforts.joinToString(",") { it.name }) }
+    var defaultLevel by rememberSaveable { mutableStateOf(model.defaults.reasoningEffort?.name) }
+    val levelList = levels.split(',').mapNotNull { n -> ReasoningEffort.entries.firstOrNull { it.name == n } }
     val countsOk = listOf(context, maxOut).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
     val pricesOk = listOf(priceIn, priceOut).all { it.isEmpty() || (it.toDoubleOrNull() ?: -1.0) >= 0 }
     val valid = name.isNotBlank() && countsOk && pricesOk
@@ -438,6 +446,14 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
                 }
                 CapabilityToggle(stringResource(R.string.cap_vision), vision) { vision = it }
                 CapabilityToggle(stringResource(R.string.cap_reasoning), reasoning) { reasoning = it }
+                if (reasoning) {
+                    ThinkingLevelsEditor(
+                        levels = levelList,
+                        defaultLevel = defaultLevel?.let { ReasoningEffort.valueOf(it) },
+                        onLevels = { list -> levels = list.joinToString(",") { it.name } },
+                        onDefault = { defaultLevel = it?.name }
+                    )
+                }
                 CapabilityToggle(stringResource(R.string.cap_tools), tools) { tools = it }
             }
         },
@@ -458,13 +474,81 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
                         contextWindow = context.toIntOrNull(),
                         maxOutputTokens = maxOut.toIntOrNull(),
                         pricing = pricing,
-                        capabilities = model.capabilities.copy(vision = vision, reasoning = reasoning, tools = tools)
+                        capabilities =
+                            model.capabilities.copy(
+                                vision = vision,
+                                reasoning = reasoning,
+                                tools = tools,
+                                reasoningEfforts = levelList,
+                                // Offering "none" means the API takes it; leaving it out only hides it.
+                                canDisableReasoning =
+                                    model.capabilities.canDisableReasoning || ReasoningEffort.NONE in levelList
+                            ),
+                        defaults =
+                            model.defaults.copy(
+                                reasoningEffort = defaultLevel?.let { ReasoningEffort.valueOf(it) }?.takeIf {
+                                    it in
+                                        levelList
+                                }
+                            )
                     )
                 )
             }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
+}
+
+/**
+ * The thinking levels a model takes, by the names its provider's API uses, and the one it uses when nothing else is
+ * chosen. Models differ: the composer offers exactly the levels picked here.
+ */
+@Composable
+fun ThinkingLevelsEditor(
+    levels: List<ReasoningEffort>,
+    defaultLevel: ReasoningEffort?,
+    onLevels: (List<ReasoningEffort>) -> Unit,
+    onDefault: (ReasoningEffort?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(stringResource(R.string.model_levels), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(R.string.model_levels_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            ReasoningEffort.entries.forEach { level ->
+                val on = level in levels
+                val word = stringResource(level.labelRes())
+                FilterChip(
+                    selected = on,
+                    onClick = {
+                        if (on) {
+                            onLevels(levels - level)
+                            if (defaultLevel == level) onDefault(null)
+                        } else {
+                            onLevels((levels + level).sorted())
+                        }
+                    },
+                    label = { Text(level.code) },
+                    modifier = Modifier.semantics { contentDescription = "${level.code}, $word" }
+                )
+            }
+        }
+        if (levels.isNotEmpty()) {
+            Text(
+                stringResource(R.string.model_default_level),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(top = Spacing.s)
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                ChoiceChip(stringResource(R.string.model_default_level_api), defaultLevel == null, { onDefault(null) })
+                levels.forEach { level -> ChoiceChip(level.code, defaultLevel == level, { onDefault(level) }) }
+            }
+        }
+    }
 }
 
 @Composable

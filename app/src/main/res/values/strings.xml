@@ -17,7 +17,6 @@
     <string name="greeting_afternoon">Good afternoon.</string>
     <string name="greeting_evening">Good evening.</string>
     <string name="greeting_night">Still up?</string>
-    <string name="today_prompt">What\'s on your mind?</string>
     <string name="today_empty_title">Connect a model to begin</string>
     <string name="today_empty_body">Add a model provider with your own API key. Keys stay on this device and go only to the provider you choose.</string>
 
@@ -246,6 +245,7 @@
     <string name="switcher_empty_title">No models to switch to</string>
     <string name="effort_default">Default</string>
     <string name="effort_none">Off</string>
+    <string name="effort_minimal">Minimal</string>
     <string name="effort_low">Low</string>
     <string name="effort_medium">Medium</string>
     <string name="effort_high">High</string>
@@ -419,10 +419,7 @@
     <string name="memory_discard">Discard</string>
     <string name="memory_others">Everything else</string>
     <string name="memory_search">Search memories</string>
-    <string name="memory_filter_all">All</string>
     <string name="memory_none_match">No memory matches.</string>
-    <string name="memory_paused">Learning is paused</string>
-    <string name="memory_resume">Resume</string>
     <string name="memory_why">Why do you know this?</string>
     <string name="memory_by_you">Added by you, or its chat was deleted.</string>
     <string name="memory_pin">Pin (always sent)</string>
@@ -449,8 +446,6 @@
 
     <!-- Memory settings -->
     <string name="memory_settings_title">Memory settings</string>
-    <string name="memory_status_learning">Learns from chats</string>
-    <string name="memory_status_asking">Learns from chats, asks before remembering</string>
     <string name="memory_learning">Learn from chats</string>
     <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
     <string name="memory_ask">Ask before remembering</string>
@@ -471,7 +466,6 @@
 
     <!-- About you -->
     <string name="profile_title">About you</string>
-    <string name="profile_empty">Tell Cupcake who you are</string>
     <string name="profile_body">Sent to the model with every chat that is not incognito. Fill in only what helps; changes are saved as you type.</string>
     <string name="profile_name">What to call you</string>
     <string name="profile_pronouns">Pronouns</string>
@@ -488,7 +482,6 @@
     <!-- Incognito -->
     <string name="incognito">Incognito</string>
     <string name="incognito_on">Incognito on</string>
-    <string name="incognito_hint">This chat will not use or add memories. It is still saved on this device.</string>
     <string name="incognito_turn_on">Turn on incognito</string>
     <string name="incognito_turn_off">Turn off incognito</string>
 
@@ -517,7 +510,7 @@
     <string name="persona_prompt">Instructions</string>
     <string name="persona_prompt_hint">How it should behave, in your own words.</string>
     <string name="persona_greeting">Greeting on Today</string>
-    <string name="persona_greeting_hint">Optional. Shown instead of “What\'s on your mind?”</string>
+    <string name="persona_greeting_hint">Optional. Shown on Home instead of the usual greeting.</string>
     <string name="persona_model">Model</string>
     <string name="persona_effort">Effort</string>
     <string name="persona_same_as_app">Same as the app</string>
@@ -816,7 +809,6 @@
     <string name="privacy_tools_title">Coding tools</string>
     <string name="privacy_tools_body">With coding tools on, files the model reads in Termux and the output of commands are sent to the chat\'s provider. Commands run on this device, in Termux. A command may use the network itself, for example to install packages, but only after you allow it.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
-    <string name="nav_tasks">Tasks</string>
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
     <string name="greeting_evening_name">Good evening, %1$s.</string>
@@ -828,6 +820,12 @@
     <string name="effort_chip_cd">Thinking: %1$s</string>
     <string name="effort_chip_action">Change how hard it thinks</string>
     <string name="effort_default_summary">The model\'s or persona\'s own setting</string>
+    <string name="model_levels">Thinking levels</string>
+    <string name="model_levels_hint">The levels this model accepts, by the names its provider\'s API uses. The composer offers exactly these.</string>
+    <string name="model_default_level">Default level</string>
+    <string name="model_default_level_api">Provider default</string>
+    <string name="settings_profile_summary">Name, language, answer style</string>
+    <string name="memory_archive_count">Archived (%1$d)</string>
     <string name="plus_image">Image</string>
     <string name="plus_file">File</string>
     <string name="plus_file_summary">A text file, such as code, notes or data</string>

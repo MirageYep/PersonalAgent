@@ -2,7 +2,6 @@ package io.github.mirageyep.personalagent.navigation
 
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class TopLevelNavigatorTest {
@@ -10,10 +9,9 @@ class TopLevelNavigatorTest {
     private val nav = TopLevelNavigator(stack)
 
     @Test
-    fun `starts on Today at top level`() {
+    fun `starts on Home`() {
         assertThat(stack).containsExactly(TodayKey)
-        assertThat(nav.currentTab).isEqualTo(TodayKey)
-        assertThat(nav.screens).containsExactly(TabsKey)
+        assertThat(nav.screens).containsExactly(HomeKey)
     }
 
     @Test
@@ -24,59 +22,27 @@ class TopLevelNavigatorTest {
     }
 
     @Test
-    fun `selecting tabs keeps Today at the root`() {
-        nav.selectTab(TasksKey)
-        assertThat(stack).containsExactly(TodayKey, TasksKey).inOrder()
-        nav.selectTab(MemoryKey)
-        assertThat(stack).containsExactly(TodayKey, MemoryKey).inOrder()
-        assertThat(nav.currentTab).isEqualTo(MemoryKey)
-        nav.selectTab(TodayKey)
-        assertThat(stack).containsExactly(TodayKey)
-    }
-
-    @Test
-    fun `back goes to Today, then signals exit`() {
-        nav.selectTab(TasksKey)
+    fun `pushed screens cover Home, and Back pops them, then signals exit`() {
+        nav.navigate(MemoryKey)
+        assertThat(nav.screens).containsExactly(HomeKey, MemoryKey).inOrder()
+        nav.navigate(ChatKey("c1"))
+        assertThat(stack).containsExactly(TodayKey, MemoryKey, ChatKey("c1")).inOrder()
         assertThat(nav.back()).isTrue()
-        assertThat(stack).containsExactly(TodayKey)
+        assertThat(nav.back()).isTrue()
+        assertThat(nav.screens).containsExactly(HomeKey)
         assertThat(nav.back()).isFalse()
         assertThat(stack).containsExactly(TodayKey)
     }
 
     @Test
-    fun `pushed screens cover the tabs and keep the tab`() {
-        nav.selectTab(TasksKey)
-        // Changing the tab changes nothing about the screens, so only the pages move.
-        assertThat(nav.screens).containsExactly(TabsKey)
+    fun `home and navigating to Today pop everything`() {
         nav.navigate(SettingsKey)
-        assertThat(nav.screens).containsExactly(TabsKey, SettingsKey).inOrder()
-        assertThat(nav.currentTab).isEqualTo(TasksKey)
         nav.navigate(GalleryKey)
-        assertThat(stack).containsExactly(TodayKey, TasksKey, SettingsKey, GalleryKey).inOrder()
-        nav.back()
-        nav.back()
-        assertThat(nav.screens).containsExactly(TabsKey)
-        assertThat(nav.currentTab).isEqualTo(TasksKey)
-    }
-
-    @Test
-    fun `reselecting a tab pops back to its root`() {
-        nav.selectTab(MemoryKey)
+        nav.home()
+        assertThat(stack).containsExactly(TodayKey)
         nav.navigate(SettingsKey)
-        nav.selectTab(MemoryKey)
-        assertThat(stack).containsExactly(TodayKey, MemoryKey).inOrder()
-    }
-
-    @Test
-    fun `navigate to a tab key behaves like selecting it`() {
-        nav.navigate(SettingsKey)
-        nav.navigate(TasksKey)
-        assertThat(stack).containsExactly(TodayKey, TasksKey).inOrder()
-    }
-
-    @Test
-    fun `selectTab rejects non-tab keys`() {
-        assertThrows(IllegalArgumentException::class.java) { nav.selectTab(SettingsKey) }
+        nav.navigate(TodayKey)
+        assertThat(stack).containsExactly(TodayKey)
     }
 
     @Test
@@ -92,12 +58,12 @@ class TopLevelNavigatorTest {
     }
 
     @Test
-    fun `popToOrReplace without the target replaces the current screen, never a tab`() {
+    fun `popToOrReplace without the target replaces the current screen, never Home`() {
         nav.navigate(ImportKey("{}"))
         nav.popToOrReplace(ProvidersKey)
         assertThat(stack).containsExactly(TodayKey, ProvidersKey).inOrder()
-        nav.selectTab(MemoryKey)
+        nav.home()
         nav.replace(ProvidersKey)
-        assertThat(stack).containsExactly(TodayKey, MemoryKey, ProvidersKey).inOrder()
+        assertThat(stack).containsExactly(TodayKey, ProvidersKey).inOrder()
     }
 }

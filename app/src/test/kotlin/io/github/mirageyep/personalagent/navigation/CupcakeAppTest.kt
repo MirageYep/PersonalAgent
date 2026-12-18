@@ -6,14 +6,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -63,6 +65,11 @@ class CupcakeAppTest {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** Home, by its New chat button: the greeting changes with the time of day. */
+    private fun awaitHome(newChat: String = "New chat") = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodesWithContentDescription(newChat).fetchSemanticsNodes().isNotEmpty()
+    }
+
     /** What the app was told about being set up, each time it was drawn. */
     private val seenFresh = mutableListOf<Boolean?>()
 
@@ -91,7 +98,7 @@ class CupcakeAppTest {
         composeRule.onNodeWithText("Not now").performClick()
         await("About you")
         composeRule.onNodeWithText("Start").performClick()
-        await("What's on your mind?")
+        awaitHome()
         composeRule.waitUntil(10_000) { runBlocking { settings.settings.first().onboardingDone } }
 
         // Deleting takes several screens, so the app has long noticed that it is set up.
@@ -102,7 +109,7 @@ class CupcakeAppTest {
         runBlocking { backups.deleteEverything() }
         await("Hello, I'm Cupcake.")
         composeRule.onNodeWithText("Skip setup").performClick()
-        await("What's on your mind?")
+        awaitHome()
     }
 
     @Test
@@ -122,34 +129,39 @@ class CupcakeAppTest {
         composeRule.waitUntil(10_000) { request == null }
         composeRule.onNodeWithText("A page\nhttps://a.example").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Memory").performClick()
+        composeRule.onNodeWithContentDescription("Memory").performClick()
+        await("Nothing remembered yet")
         request = LaunchRequest.SwitchModel
         composeRule.waitForIdle()
         await("No models to switch to")
     }
 
     @Test
-    fun `opens on Today with the composer and model chip`() {
+    fun `opens on Home with the composer and model chip, and no navigation bar`() {
         launch()
-        composeRule.onNodeWithText("Today").assertIsSelected()
-        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+        awaitHome()
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
+        composeRule.onNodeWithText("Today").assertDoesNotExist()
+        composeRule.onNodeWithText("Tasks").assertDoesNotExist()
     }
 
     @Test
-    fun `tabs switch screens`() {
+    fun `Memory opens from the top of Home, and the tasks with a swipe`() {
         launch()
-        composeRule.onNodeWithText("Tasks").performClick()
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Memory").performClick()
         // Shown once the database has answered.
+        await("Nothing remembered yet")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitHome()
+
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        await("No terminal tasks yet")
+        composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("No terminal tasks yet").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("No terminal tasks yet").fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNodeWithText("Memory").performClick()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodes(hasText("Nothing remembered yet")).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Today").performClick()
-        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
     }
 
     @Test
@@ -162,21 +174,22 @@ class CupcakeAppTest {
         composeRule.onNodeWithText("Models & providers").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Component gallery").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "zh-rCN")
     fun `chinese labels`() {
         launch()
-        composeRule.onNodeWithText("今天").assertIsSelected()
-        composeRule.onNodeWithText("在想些什么？").assertIsDisplayed()
+        awaitHome("新对话")
+        composeRule.onNodeWithContentDescription("记忆").assertIsDisplayed()
     }
 
     @Test
     @Config(sdk = [37])
     fun `runs on sdk 37`() {
         launch()
-        composeRule.onNodeWithText("What's on your mind?").assertIsDisplayed()
+        awaitHome()
     }
 }

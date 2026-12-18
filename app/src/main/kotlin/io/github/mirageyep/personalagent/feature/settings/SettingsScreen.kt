@@ -43,6 +43,7 @@ fun SettingsRoute(
     onOpenProviders: () -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
+    onOpenProfile: () -> Unit = {},
     onOpenAppearance: () -> Unit,
     onOpenChatSettings: () -> Unit,
     onOpenData: () -> Unit,
@@ -71,6 +72,7 @@ fun SettingsRoute(
         onDefaultModel = { viewModel.setDefaultModel(it) },
         onPersonasClick = onOpenPersonas,
         onMemoryClick = onOpenMemory,
+        onProfileClick = onOpenProfile,
         onLanguageClick = { context.openAppLanguageSettings() },
         onAppearanceClick = onOpenAppearance,
         onChatClick = onOpenChatSettings,
@@ -95,6 +97,7 @@ fun SettingsScreen(
     onDefaultModel: (String) -> Unit = {},
     onPersonasClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
     onChatClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
@@ -146,6 +149,13 @@ fun SettingsScreen(
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_you)) {
+                ListRow(
+                    title = stringResource(R.string.profile_title),
+                    supporting = stringResource(R.string.settings_profile_summary),
+                    leadingIcon = R.drawable.ic_badge,
+                    trailing = { Chevron() },
+                    onClick = onProfileClick
+                )
                 ListRow(
                     title = stringResource(R.string.personas_title),
                     supporting = stringResource(R.string.settings_personas_summary),

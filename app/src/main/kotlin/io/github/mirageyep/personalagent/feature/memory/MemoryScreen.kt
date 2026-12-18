@@ -1,20 +1,22 @@
 package io.github.mirageyep.personalagent.feature.memory
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,43 +37,35 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
-import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
-import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
-import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
-import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
+import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import kotlinx.coroutines.launch
 
 data class MemoryUiState(
     val loading: Boolean = false,
-    val learning: Boolean = true,
-    /** New memories wait for a review. */
-    val asks: Boolean = false,
-    /** "Alex · he/him · Berlin", or null when nothing is filled in. */
-    val aboutYou: String? = null,
     val review: List<MemoryUi> = emptyList(),
     val filter: MemoryFilter = MemoryFilter(),
     val shown: List<MemoryUi> = emptyList(),
-    val types: List<MemoryType> = emptyList(),
     val total: Int = 0,
     val archivedCount: Int = 0
 )
 
 class MemoryActions(
-    val onOpenProfile: () -> Unit = {},
-    val onOpenSettings: () -> Unit = {},
+    val onBack: () -> Unit = {},
     val onOpenSource: (conversationId: String, messageId: String?) -> Unit = { _, _ -> },
     val onFilter: (MemoryFilter) -> Unit = {},
     val onAdd: (String, MemoryType) -> Unit = { _, _ -> },
@@ -80,14 +74,12 @@ class MemoryActions(
     val onArchive: (id: String, archived: Boolean) -> Unit = { _, _ -> },
     val onDelete: (String) -> Unit = {},
     val onKeep: (String) -> Unit = {},
-    val onDiscard: (String) -> Unit = {},
-    val onResume: () -> Unit = {}
+    val onDiscard: (String) -> Unit = {}
 )
 
 @Composable
 fun MemoryRoute(
-    onOpenProfile: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
     viewModel: MemoryViewModel = hiltViewModel()
 ) {
@@ -100,18 +92,11 @@ fun MemoryRoute(
     val archivedText = stringResource(R.string.memory_archived)
     val state =
         remember(data, context) {
-            val p = data.profile
             MemoryUiState(
                 loading = data.loading,
-                learning = data.learning,
-                asks = data.asks,
-                aboutYou =
-                    listOf(p.preferredName, p.pronouns, p.occupation, p.location)
-                        .filterNot { it.isNullOrBlank() }.joinToString(" · ").ifEmpty { null },
                 review = data.review.map { (m, replaces) -> m.toUi(context, replaces) },
                 filter = data.filter,
                 shown = data.shown.map { it.toUi(context) },
-                types = data.types,
                 total = data.total,
                 archivedCount = data.archivedCount
             )
@@ -129,8 +114,7 @@ fun MemoryRoute(
         snackbar = snackbar,
         actions =
             MemoryActions(
-                onOpenProfile = onOpenProfile,
-                onOpenSettings = onOpenSettings,
+                onBack = onBack,
                 onOpenSource = onOpenSource,
                 onFilter = viewModel::setFilter,
                 onAdd = { text, type -> viewModel.add(text, type) },
@@ -142,13 +126,15 @@ fun MemoryRoute(
                 },
                 onDelete = { id -> viewModel.delete(id) { undoable(deleted) { viewModel.restore(it) } } },
                 onKeep = { viewModel.approve(it) },
-                onDiscard = { viewModel.reject(it) },
-                onResume = { viewModel.resumeLearning() }
+                onDiscard = { viewModel.reject(it) }
             )
     )
 }
 
-/** Everything the app remembers about the user, all of it editable. */
+/**
+ * Everything the app remembers about the user, all of it editable: a search field, and each memory on its own card.
+ * How it learns, and "About you", are in Settings.
+ */
 @Composable
 fun MemoryScreen(
     state: MemoryUiState,
@@ -158,61 +144,51 @@ fun MemoryScreen(
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MemoryUi?>(null) }
+    val filter = state.filter
+    val leaveArchive = { actions.onFilter(filter.copy(archived = false)) }
+    BackHandler(enabled = filter.archived, onBack = leaveArchive)
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TabTopBar(
-                title = stringResource(R.string.nav_memory),
+            PaTopBar(
+                title = stringResource(if (filter.archived) R.string.threads_archived else R.string.nav_memory),
+                onBack = if (filter.archived) leaveArchive else actions.onBack,
                 actions = {
-                    IconButton(onClick = { adding = true }) {
-                        Icon(painterResource(R.drawable.ic_add), stringResource(R.string.memory_add))
+                    if (!filter.archived) {
+                        IconButton(onClick = { adding = true }) {
+                            Icon(painterResource(R.drawable.ic_add), stringResource(R.string.memory_add))
+                        }
                     }
                 }
             )
         }
     ) { padding ->
         if (state.loading) return@Scaffold
-        val row = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
+        val row =
+            Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth().padding(horizontal = Spacing.screenCompact)
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
+            Modifier.fillMaxSize().padding(padding).imePadding(),
             contentPadding = PaddingValues(bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (!state.learning) item(key = "paused") { PausedBanner(actions.onResume, row) }
-            item(key = "about") {
-                RowGroup(row.padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)) {
-                    ListRow(
-                        title = stringResource(R.string.profile_title),
-                        supporting = state.aboutYou ?: stringResource(R.string.profile_empty),
-                        leadingIcon = R.drawable.ic_person,
-                        trailing = { Chevron() },
-                        onClick = actions.onOpenProfile
-                    )
-                    ListRow(
-                        title = stringResource(R.string.memory_settings_title),
-                        supporting =
-                            stringResource(
-                                when {
-                                    !state.learning -> R.string.settings_memory_summary
-
-                                    // the banner says the rest
-                                    state.asks -> R.string.memory_status_asking
-
-                                    else -> R.string.memory_status_learning
-                                }
-                            ),
-                        leadingIcon = R.drawable.ic_tune,
-                        trailing = { Chevron() },
-                        onClick = actions.onOpenSettings
+            val nothing = state.total == 0 && state.archivedCount == 0
+            if (!nothing) {
+                item(key = "search") {
+                    SearchField(
+                        filter.query,
+                        { actions.onFilter(filter.copy(query = it)) },
+                        stringResource(R.string.memory_search),
+                        row.padding(vertical = Spacing.xs)
                     )
                 }
             }
-            if (state.review.isNotEmpty()) {
-                item(key = "review-header") { Header(stringResource(R.string.memory_review), row) }
+            if (state.review.isNotEmpty() && !filter.archived) {
+                item(key = "review-header") { SectionHeader(stringResource(R.string.memory_review), row) }
                 items(state.review, key = { it.id }) { ReviewCard(it, actions, row.animateItem()) }
             }
-            if (state.total == 0 && state.archivedCount == 0) {
+            if (nothing) {
                 if (state.review.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
@@ -225,26 +201,38 @@ fun MemoryScreen(
                 }
                 return@LazyColumn
             }
-            item(key = "filters") { Filters(state, actions.onFilter, row) }
             if (state.shown.isEmpty()) {
                 item(key = "none") {
                     Text(
                         stringResource(R.string.memory_none_match),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = row.padding(Spacing.screenCompact)
+                        modifier = row.padding(vertical = Spacing.m)
                     )
                 }
             }
-            val (pinned, others) = state.shown.partition { it.pinned && !state.filter.archived }
+            val (pinned, others) = state.shown.partition { it.pinned && !filter.archived }
             if (pinned.isNotEmpty()) {
-                item(key = "pinned-header") { Header(stringResource(R.string.threads_pinned), row) }
-                items(pinned, key = { it.id }) { MemoryRow(it, row.animateItem()) { editing = it } }
+                item(key = "pinned-header") { SectionHeader(stringResource(R.string.threads_pinned), row) }
+                items(pinned, key = { it.id }) { MemoryCard(it, row.animateItem()) { editing = it } }
                 if (others.isNotEmpty()) {
-                    item(key = "other-header") { Header(stringResource(R.string.memory_others), row) }
+                    item(key = "other-header") { SectionHeader(stringResource(R.string.memory_others), row) }
                 }
             }
-            items(others, key = { it.id }) { MemoryRow(it, row.animateItem()) { editing = it } }
+            items(others, key = { it.id }) { MemoryCard(it, row.animateItem()) { editing = it } }
+            if (!filter.archived && state.archivedCount > 0) {
+                item(key = "archive") {
+                    Box(row) {
+                        TextButton(onClick = { actions.onFilter(filter.copy(archived = true)) }) {
+                            Icon(painterResource(R.drawable.ic_archive), null, Modifier.size(18.dp))
+                            Text(
+                                stringResource(R.string.memory_archive_count, state.archivedCount),
+                                Modifier.padding(start = Spacing.s)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
     if (adding) MemoryEditorSheet(null, actions.onAdd, { adding = false })
@@ -260,33 +248,11 @@ fun MemoryScreen(
 }
 
 @Composable
-private fun Header(text: String, modifier: Modifier) =
-    SectionHeader(text, modifier.padding(horizontal = Spacing.screenCompact))
-
-@Composable
-private fun PausedBanner(onResume: () -> Unit, modifier: Modifier) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.padding(horizontal = Spacing.screenCompact, vertical = Spacing.s)
-    ) {
-        Row(Modifier.padding(start = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.memory_paused),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(vertical = Spacing.m)
-            )
-            TextButton(onClick = onResume) { Text(stringResource(R.string.memory_resume)) }
-        }
-    }
-}
-
-@Composable
 private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modifier) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.padding(horizontal = Spacing.screenCompact, vertical = Spacing.xs)
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
     ) {
         Column(Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m)) {
             Text(memory.content, style = MaterialTheme.typography.bodyLarge)
@@ -307,64 +273,51 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
     }
 }
 
+/** One memory on its own card: what it says, then its kind, flags and date on a quieter line. */
 @Composable
-private fun Filters(state: MemoryUiState, onFilter: (MemoryFilter) -> Unit, modifier: Modifier) {
-    val f = state.filter
-    Column(modifier) {
-        SearchField(
-            f.query,
-            { onFilter(f.copy(query = it)) },
-            stringResource(R.string.memory_search),
-            Modifier.padding(horizontal = Spacing.screenCompact).padding(top = Spacing.m)
-        )
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.screenCompact),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s)
-        ) {
-            ChoiceChip(
-                label = stringResource(R.string.memory_filter_all),
-                selected = f.type == null && !f.archived,
-                onClick = { onFilter(f.copy(type = null, archived = false)) }
-            )
-            if (state.types.size > 1) {
-                state.types.forEach { type ->
-                    ChoiceChip(
-                        label = stringResource(type.labelRes()),
-                        selected = f.type == type && !f.archived,
-                        onClick = { onFilter(f.copy(type = type, archived = false)) }
-                    )
-                }
-            }
-            if (state.archivedCount > 0) {
-                ChoiceChip(
-                    label = stringResource(R.string.threads_archived),
-                    selected = f.archived,
-                    onClick = { onFilter(f.copy(type = null, archived = true)) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MemoryRow(memory: MemoryUi, modifier: Modifier, onClick: () -> Unit) {
+private fun MemoryCard(memory: MemoryUi, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
     Column(
         modifier
+            .clip(shape)
+            .background(colors.surfaceContainerLow)
             .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onClick)
             .heightIn(min = 56.dp)
-            .padding(horizontal = Spacing.screenCompact, vertical = Spacing.s),
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s)
     ) {
         Text(memory.content, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            listOfNotNull(
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(
                 stringResource(memory.type.labelRes()),
-                stringResource(R.string.memory_sensitive).takeIf { memory.sensitive },
-                memory.dateText.ifEmpty { null }
-            ).joinToString(" · "),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSecondaryContainer,
+                modifier =
+                    Modifier
+                        .background(colors.secondaryContainer, PillShape)
+                        .padding(horizontal = Spacing.s, vertical = Spacing.xxs)
+            )
+            if (memory.pinned) {
+                Icon(
+                    painterResource(R.drawable.ic_keep),
+                    contentDescription = stringResource(R.string.threads_pinned),
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                listOfNotNull(
+                    stringResource(R.string.memory_sensitive).takeIf { memory.sensitive },
+                    memory.dateText.ifEmpty { null }
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

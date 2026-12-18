@@ -10,9 +10,11 @@ import io.github.mirageyep.personalagent.core.designsystem.component.BubbleActio
 import io.github.mirageyep.personalagent.core.designsystem.component.BubbleChoice
 import io.github.mirageyep.personalagent.core.designsystem.component.BubbleHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.BubbleMenu
+import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.EffortChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.code
 
 /**
  * The model chip and its bubble: favorites first, then every enabled model by provider. Adding providers and models,
@@ -77,7 +79,10 @@ fun ModelPicker(
     }
 }
 
-/** How hard the model thinks, for models that let you choose. [selected] null follows the default. */
+/**
+ * How hard the model thinks, for models that let you choose: the levels set for the model on its page, by the names the
+ * provider's API uses. [selected] null follows the default.
+ */
 @Composable
 fun EffortPicker(
     efforts: List<ReasoningEffort>,
@@ -92,10 +97,7 @@ fun EffortPicker(
         onSelect(effort)
     }
     Box(modifier) {
-        EffortChip(
-            stringResource(selected?.labelRes() ?: R.string.effort_default),
-            onClick = { onExpandedChange(true) }
-        )
+        EffortChip(selected?.code ?: stringResource(R.string.effort_default), onClick = { onExpandedChange(true) })
         BubbleMenu(expanded, { onExpandedChange(false) }) {
             BubbleHeader(stringResource(R.string.switcher_effort))
             BubbleChoice(
@@ -104,13 +106,21 @@ fun EffortPicker(
                 { choose(null) },
                 supporting = stringResource(R.string.effort_default_summary)
             )
-            efforts.forEach { e -> BubbleChoice(stringResource(e.labelRes()), selected == e, { choose(e) }) }
+            efforts.forEach { e ->
+                BubbleChoice(e.code, selected == e, { choose(e) }, supporting = stringResource(e.labelRes()))
+            }
         }
     }
 }
 
+/** Every level, with the app's word for it and the provider's code below, for settings that are not tied to a model. */
+@Composable
+fun effortChoices(followLabel: String): List<Choice<ReasoningEffort?>> = listOf(Choice(null, followLabel)) +
+    ReasoningEffort.entries.map { Choice(it, stringResource(it.labelRes()), supporting = it.code) }
+
 fun ReasoningEffort.labelRes(): Int = when (this) {
     ReasoningEffort.NONE -> R.string.effort_none
+    ReasoningEffort.MINIMAL -> R.string.effort_minimal
     ReasoningEffort.LOW -> R.string.effort_low
     ReasoningEffort.MEDIUM -> R.string.effort_medium
     ReasoningEffort.HIGH -> R.string.effort_high

@@ -8,6 +8,10 @@ data class ModelCapabilities(
     val pdf: Boolean = false,
     val tools: Boolean = false,
     val reasoning: Boolean = false,
+    /**
+     * The levels offered for this model, lowest first. [ReasoningEffort.NONE] is listed only when the user chose to
+     * offer it; [canDisableReasoning] says whether the API accepts it.
+     */
     val reasoningEfforts: List<ReasoningEffort> = emptyList(),
     val canDisableReasoning: Boolean = true,
     /** Whether `temperature` may be sent. */

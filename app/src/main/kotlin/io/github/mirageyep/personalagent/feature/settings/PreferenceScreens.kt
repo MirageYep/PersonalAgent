@@ -33,9 +33,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.AppSettings
-import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
-import io.github.mirageyep.personalagent.feature.switcher.labelRes
+import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 import kotlin.math.roundToInt
 
 /** How a settings screen changes the settings. */
@@ -165,9 +164,7 @@ fun ChatSettingsScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -
                 )
                 ChoiceRow(
                     title = stringResource(R.string.chat_settings_effort),
-                    choices =
-                        listOf(Choice(null, stringResource(R.string.effort_default))) +
-                            ReasoningEffort.entries.map { Choice(it, stringResource(it.labelRes())) },
+                    choices = effortChoices(stringResource(R.string.effort_default)),
                     selected = settings.defaultEffort,
                     onSelect = { effort -> onEdit { it.copy(defaultEffort = effort) } },
                     about = stringResource(R.string.chat_settings_effort_summary)

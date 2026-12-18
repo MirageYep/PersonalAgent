@@ -6,11 +6,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
-import androidx.navigation3.runtime.NavKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -76,10 +76,8 @@ import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
-import io.github.mirageyep.personalagent.navigation.MemoryKey
-import io.github.mirageyep.personalagent.navigation.TabHost
-import io.github.mirageyep.personalagent.navigation.TasksKey
-import io.github.mirageyep.personalagent.navigation.TodayKey
+import io.github.mirageyep.personalagent.navigation.HomeHost
+import io.github.mirageyep.personalagent.navigation.SidePageState
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.time.Instant
 import java.time.ZoneId
@@ -122,29 +120,28 @@ class ScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
     }
 
-    /** A tab as the app shows it: with the navigation bar, which is not part of the page. */
+    /** Home as the app shows it, in its host. */
     @Composable
-    private fun InTabs(tab: NavKey, page: @Composable () -> Unit) = TabHost(current = tab, onSelect = {}) { page() }
-
-    @Composable
-    private fun Today(state: TodayUiState) = InTabs(TodayKey) { TodayScreen(state) }
+    private fun Today(state: TodayUiState) = HomeHost { TodayScreen(state) }
 
     /** The chats as the app shows them: in the open drawer, over Home. */
     @Composable
-    private fun Threads(state: ThreadsUiState) = TabHost(
-        current = TodayKey,
-        onSelect = {},
+    private fun Threads(state: ThreadsUiState) = HomeHost(
         drawerState = rememberDrawerState(DrawerValue.Open),
         drawer = { ThreadsScreen(state, ThreadsActions()) }
     ) { TodayScreen(today.copy(modelName = "Claude Sonnet 5.5", needsProvider = false)) }
 
+    /** The terminal tasks as the app shows them: on their page, which covers Home. */
     @Composable
-    private fun Tasks(state: TasksUiState) = InTabs(TasksKey) { TasksScreen(state, {}) }
+    private fun Tasks(state: TasksUiState) = HomeHost(
+        tasksState = remember { SidePageState(open = true) },
+        tasks = { TasksScreen(state, {}, onBack = {}) }
+    ) { TodayScreen(today) }
 
     @Composable
-    private fun Memory(state: MemoryUiState) = InTabs(MemoryKey) { MemoryScreen(state, MemoryActions()) }
+    private fun Memory(state: MemoryUiState) = MemoryScreen(state, MemoryActions())
 
-    private val today = TodayUiState(dateText = "Sat, Dec 13", greeting = Greeting.Evening)
+    private val today = TodayUiState(greeting = Greeting.Evening)
     private val threads =
         listOf(
             ThreadRowUi("1", "Half-marathon plan", "21:40"),
@@ -166,7 +163,6 @@ class ScreenshotTest {
         )
     private val memories =
         MemoryUiState(
-            aboutYou = "Alex · they/them · Berlin",
             review =
                 listOf(
                     MemoryUi("r", "User moved to Lyon", MemoryType.FACT, "Dec 13", replaces = "User lives in Berlin")
@@ -184,7 +180,6 @@ class ScreenshotTest {
                     MemoryUi("3", "User is allergic to peanuts", MemoryType.FACT, "Dec 9", sensitive = true),
                     MemoryUi("4", "妹妹 Mia 住在里昂", MemoryType.PERSON, "Dec 2")
                 ),
-            types = listOf(MemoryType.FACT, MemoryType.PERSON, MemoryType.GOAL, MemoryType.INSTRUCTION),
             total = 4,
             archivedCount = 2
         )
@@ -199,7 +194,7 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun today_zh() = snap("today_zh") { Today(today.copy(dateText = "12月13日 周六")) }
+    fun today_zh() = snap("today_zh") { Today(today) }
 
     @Test
     fun today_fontScale2() = snap("today_font2x", fontScale = 2f) { Today(today) }
@@ -223,7 +218,7 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun today_ready_zh() = snap("today_ready_zh") { Today(ready.copy(dateText = "12月13日 周六", userName = "小林")) }
+    fun today_ready_zh() = snap("today_ready_zh") { Today(ready.copy(userName = "小林")) }
 
     @Test
     fun today_busy() = snap("today_busy") {

@@ -61,7 +61,7 @@ fun PaTopBar(
     )
 }
 
-/** Top bar of a tab, which slides with its page. */
+/** Top bar of a page in `HomeHost`, such as the chats drawer, which slides with its page. */
 @Composable
 fun TabTopBar(
     title: String,

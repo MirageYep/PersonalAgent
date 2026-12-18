@@ -106,7 +106,7 @@ class MemoryFlowUiTest {
         assertThat(gateway.streamed.last().second.system).contains("- User trains for a half marathon [goal, ")
 
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Memory").performClick()
+        rule.onNodeWithContentDescription("Memory").performClick()
         await(hasText("User trains for a half marathon"))
     }
 }
