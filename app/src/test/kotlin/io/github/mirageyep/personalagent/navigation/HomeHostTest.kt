@@ -105,6 +105,52 @@ class HomeHostTest {
     }
 
     @Test
+    fun `the page follows a drag that goes on after Home has redrawn, and the drawer still swipes after`() {
+        launch()
+        val home = rule.onNodeWithTag("home")
+        home.performTouchInput {
+            down(center)
+            moveBy(Offset(-width * 0.1f, 0f))
+        }
+        // The page is on the screen now, which redraws Home; the finger is still down.
+        rule.waitForIdle()
+        assertThat(tasks.isVisible).isTrue()
+        home.performTouchInput {
+            moveBy(Offset(-width * 0.3f, 0f))
+            moveBy(Offset(-width * 0.3f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        assertThat(tasks.isOpen).isTrue()
+        assertThat(tasks.progress).isEqualTo(1f)
+
+        back()
+        assertThat(tasks.isVisible).isFalse()
+        rule.onNodeWithTag("home").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertThat(drawer.isOpen).isTrue()
+    }
+
+    @Test
+    fun `a page dragged all the way out still closes for good`() {
+        launch()
+        rule.runOnIdle { runBlocking { tasks.snapTo(true) } }
+        val page = rule.onNodeWithTag("tasks page")
+        page.performTouchInput {
+            down(centerLeft + Offset(10f, 0f))
+            moveBy(Offset(width * 1.2f, 0f))
+        }
+        rule.waitForIdle()
+        page.performTouchInput { up() }
+        rule.waitForIdle()
+        assertThat(tasks.isOpen).isFalse()
+        rule.onNodeWithTag("tasks page").assertDoesNotExist()
+        rule.onNodeWithTag("home").performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assertThat(tasks.isOpen).isTrue()
+    }
+
+    @Test
     fun `a short drag toward the start that is let go settles back`() {
         launch()
         rule.onNodeWithTag("home").performTouchInput {
