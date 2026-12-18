@@ -4,6 +4,22 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Thinking levels per model:** a model's page (Settings → Models & providers → a provider's models → edit) lists the
+  levels its API takes by their API names (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). Pick the ones
+  the model accepts and its default level; the thinking bubble in the composer offers exactly those, by the same
+  names. New level `minimal`.
+- **About you** is in Settings → You, next to Memory.
+
+### Changed
+- **No navigation bar.** Home fills the screen: swipe toward the right for the chats drawer, toward the left for the
+  terminal tasks, which cover the whole screen (Back, the arrow or a swipe the other way closes them).
+- **Memory** opens from the brain button at the top right of Home, next to New chat. The page has only the search field
+  and the memories, each on its own card; archived memories are at the end of the list. Learning, review and the
+  memory budget are in Settings → Memory.
+- Home shows only a short greeting with your name (a persona's own greeting replaces it), and the composer sits a
+  little lower.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added
