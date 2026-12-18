@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-18
+
 ### Changed
 - **Each model has its own page** (tap it in Settings → Models & providers → Models). Thinking comes first and is
   always there: with Reasoning off the page says so next to the switch that turns it on; with Reasoning on it lists
