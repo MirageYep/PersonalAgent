@@ -72,7 +72,7 @@ class PreferencesRepositoriesTest {
         val ds = store("settings2")
         ds.edit {
             it[stringPreferencesKey("themeMode")] = "SEPIA"
-            it[stringPreferencesKey("defaultEffort")] = "ULTRA"
+            it[stringPreferencesKey("defaultEffort")] = "not, a level"
             it[floatPreferencesKey("textScale")] = 0.1f
         }
         val s = SettingsRepositoryImpl(ds).settings.first()

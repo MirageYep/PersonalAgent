@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+- **Thinking levels are the values sent to the provider.** On a model's page (Settings → Models & providers → a
+  provider's models → edit) pick from `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `auto`, or type the
+  provider's own value; the composer offers exactly those and sends them as they are. Each model's levels show in its
+  row of the models list.
+- The text and buttons in the composer keep more room from its round corners.
+
 ## [1.2.0] - 2026-12-18
 
 ### Added

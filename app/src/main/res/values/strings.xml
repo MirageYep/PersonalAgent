@@ -250,6 +250,7 @@
     <string name="effort_medium">Medium</string>
     <string name="effort_high">High</string>
     <string name="effort_xhigh">Extra high</string>
+    <string name="effort_auto">Automatic</string>
     <string name="effort_max">Max</string>
 
     <!-- Export and import -->
@@ -821,7 +822,11 @@
     <string name="effort_chip_action">Change how hard it thinks</string>
     <string name="effort_default_summary">The model\'s or persona\'s own setting</string>
     <string name="model_levels">Thinking levels</string>
-    <string name="model_levels_hint">The levels this model accepts, by the names its provider\'s API uses. The composer offers exactly these.</string>
+    <string name="model_levels_hint">The values sent to the provider for this model, exactly as its API expects them. The composer offers only these.</string>
+    <string name="model_level_other">Other value</string>
+    <string name="model_level_other_hint">For example a provider’s own level, such as “thinking”</string>
+    <string name="model_level_invalid">Letters, digits and _ . : - only, at most 32</string>
+    <string name="models_row_levels">Thinking: %1$s</string>
     <string name="model_default_level">Default level</string>
     <string name="model_default_level_api">Provider default</string>
     <string name="settings_profile_summary">Name, language, answer style</string>

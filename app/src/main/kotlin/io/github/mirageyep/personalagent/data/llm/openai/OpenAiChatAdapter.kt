@@ -34,7 +34,6 @@ import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningDialect
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.domain.model.code
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
@@ -138,7 +137,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                 when (options.reasoningDialect) {
                     ReasoningDialect.NONE -> Unit
 
-                    ReasoningDialect.OPENAI_EFFORT -> if (effortAllowed) put("reasoning_effort", effort.code)
+                    ReasoningDialect.OPENAI_EFFORT -> if (effortAllowed) put("reasoning_effort", effort.value)
 
                     ReasoningDialect.OPENROUTER ->
                         if (effortAllowed || (caps.reasoning && !request.includeThinking)) {
@@ -147,7 +146,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
                                     if (effort == ReasoningEffort.NONE) {
                                         put("enabled", false)
                                     } else {
-                                        put("effort", effort.code)
+                                        put("effort", effort.value)
                                     }
                                 }
                                 if (!request.includeThinking && effort != ReasoningEffort.NONE) put("exclude", true)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -47,6 +48,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,7 +71,6 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.domain.model.code
 import io.github.mirageyep.personalagent.feature.switcher.labelRes
 
 @Composable
@@ -243,6 +245,13 @@ private fun ModelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (m.capabilities.reasoning && m.capabilities.reasoningEfforts.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.models_row_levels, m.capabilities.reasoningEfforts.joinToString(" · ")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 itemVerticalAlignment = Alignment.CenterVertically
@@ -412,9 +421,11 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
     var vision by rememberSaveable { mutableStateOf(model.capabilities.vision) }
     var reasoning by rememberSaveable { mutableStateOf(model.capabilities.reasoning) }
     var tools by rememberSaveable { mutableStateOf(model.capabilities.tools) }
-    var levels by rememberSaveable { mutableStateOf(model.capabilities.reasoningEfforts.joinToString(",") { it.name }) }
-    var defaultLevel by rememberSaveable { mutableStateOf(model.defaults.reasoningEffort?.name) }
-    val levelList = levels.split(',').mapNotNull { n -> ReasoningEffort.entries.firstOrNull { it.name == n } }
+    var levels by rememberSaveable {
+        mutableStateOf(model.capabilities.reasoningEfforts.joinToString(",") { it.value })
+    }
+    var defaultLevel by rememberSaveable { mutableStateOf(model.defaults.reasoningEffort?.value) }
+    val levelList = levels.split(',').mapNotNull(ReasoningEffort::of)
     val countsOk = listOf(context, maxOut).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
     val pricesOk = listOf(priceIn, priceOut).all { it.isEmpty() || (it.toDoubleOrNull() ?: -1.0) >= 0 }
     val valid = name.isNotBlank() && countsOk && pricesOk
@@ -449,9 +460,9 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
                 if (reasoning) {
                     ThinkingLevelsEditor(
                         levels = levelList,
-                        defaultLevel = defaultLevel?.let { ReasoningEffort.valueOf(it) },
-                        onLevels = { list -> levels = list.joinToString(",") { it.name } },
-                        onDefault = { defaultLevel = it?.name }
+                        defaultLevel = defaultLevel?.let(ReasoningEffort::of),
+                        onLevels = { list -> levels = list.joinToString(",") { it.value } },
+                        onDefault = { defaultLevel = it?.value }
                     )
                 }
                 CapabilityToggle(stringResource(R.string.cap_tools), tools) { tools = it }
@@ -486,7 +497,7 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
                             ),
                         defaults =
                             model.defaults.copy(
-                                reasoningEffort = defaultLevel?.let { ReasoningEffort.valueOf(it) }?.takeIf {
+                                reasoningEffort = defaultLevel?.let(ReasoningEffort::of)?.takeIf {
                                     it in
                                         levelList
                                 }
@@ -500,8 +511,9 @@ fun ModelEditorDialog(model: ModelConfig, onSave: (ModelConfig) -> Unit, onDismi
 }
 
 /**
- * The thinking levels a model takes, by the names its provider's API uses, and the one it uses when nothing else is
- * chosen. Models differ: the composer offers exactly the levels picked here.
+ * The thinking levels a model takes, exactly as they are sent to the provider ("low", "high", "xhigh", "max", "auto"
+ * or the provider's own value), and the one it uses when nothing else is chosen. Models differ: the composer offers
+ * exactly the levels picked here.
  */
 @Composable
 fun ThinkingLevelsEditor(
@@ -511,6 +523,23 @@ fun ThinkingLevelsEditor(
     onDefault: (ReasoningEffort?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var other by rememberSaveable { mutableStateOf("") }
+    val parsed = ReasoningEffort.of(other)
+    val canAdd = parsed != null && parsed !in levels
+
+    fun toggle(level: ReasoningEffort) {
+        if (level in levels) {
+            onLevels(levels - level)
+            if (defaultLevel == level) onDefault(null)
+        } else {
+            onLevels((levels + level).sorted())
+        }
+    }
+
+    fun add() {
+        if (canAdd) toggle(parsed)
+        other = ""
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.model_levels), style = MaterialTheme.typography.titleSmall)
         Text(
@@ -519,23 +548,46 @@ fun ThinkingLevelsEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            ReasoningEffort.entries.forEach { level ->
-                val on = level in levels
-                val word = stringResource(level.labelRes())
+            (ReasoningEffort.COMMON + levels.filter { it !in ReasoningEffort.COMMON }).forEach { level ->
+                val word = level.labelRes()?.let { stringResource(it) }
                 FilterChip(
-                    selected = on,
-                    onClick = {
-                        if (on) {
-                            onLevels(levels - level)
-                            if (defaultLevel == level) onDefault(null)
-                        } else {
-                            onLevels((levels + level).sorted())
-                        }
-                    },
-                    label = { Text(level.code) },
-                    modifier = Modifier.semantics { contentDescription = "${level.code}, $word" }
+                    selected = level in levels,
+                    onClick = { toggle(level) },
+                    label = { Text(level.value) },
+                    modifier = Modifier.semantics {
+                        contentDescription = listOfNotNull(level.value, word).joinToString()
+                    }
                 )
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = other,
+                onValueChange = { other = it.take(ReasoningEffort.MAX_LENGTH) },
+                label = { Text(stringResource(R.string.model_level_other)) },
+                isError = other.isNotBlank() && parsed == null,
+                supportingText = {
+                    Text(
+                        stringResource(
+                            if (other.isNotBlank() && parsed == null) {
+                                R.string.model_level_invalid
+                            } else {
+                                R.string.model_level_other_hint
+                            }
+                        )
+                    )
+                },
+                singleLine = true,
+                keyboardOptions =
+                    KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done
+                    ),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = ::add, enabled = canAdd) { Text(stringResource(R.string.action_add)) }
         }
         if (levels.isNotEmpty()) {
             Text(
@@ -545,7 +597,7 @@ fun ThinkingLevelsEditor(
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 ChoiceChip(stringResource(R.string.model_default_level_api), defaultLevel == null, { onDefault(null) })
-                levels.forEach { level -> ChoiceChip(level.code, defaultLevel == level, { onDefault(level) }) }
+                levels.forEach { level -> ChoiceChip(level.value, defaultLevel == level, { onDefault(level) }) }
             }
         }
     }

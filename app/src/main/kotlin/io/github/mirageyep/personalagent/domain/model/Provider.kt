@@ -1,7 +1,14 @@
 package io.github.mirageyep.personalagent.domain.model
 
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonObject
 
 /** Wire protocol a provider speaks. */
@@ -14,13 +21,63 @@ enum class AuthScheme { NONE, BEARER, X_API_KEY, X_GOOG_API_KEY, CUSTOM_HEADER }
 enum class ReasoningDialect { NONE, OPENAI_EFFORT, OPENROUTER }
 
 /**
- * How hard a model thinks, lowest first. Which levels a model takes differs by model and provider, so each model keeps
- * its own list (`ModelCapabilities.reasoningEfforts`), which the user can change on the model's page. Stored by name.
+ * How hard a model thinks: the exact value sent to the provider in the request (`reasoning_effort`,
+ * `output_config.effort`, OpenRouter's `reasoning.effort`), such as "low", "high", "xhigh", "max" or "auto". Models
+ * differ, so each model keeps the values it takes (`ModelCapabilities.reasoningEfforts`), which the user sets on its
+ * page; any short token is allowed. [NONE] turns thinking off where the model allows it.
+ *
+ * Older versions stored enum names ("HIGH"); [of] reads them as today's values ("high"). Stored and exported as the
+ * plain string.
  */
-enum class ReasoningEffort { NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX }
+@Serializable(with = ReasoningEffortSerializer::class)
+@JvmInline
+value class ReasoningEffort private constructor(val value: String) : Comparable<ReasoningEffort> {
+    /** Known levels by strength; "auto" and custom values come after them, in their own order. */
+    private val rank: Int get() = STRENGTH.indexOf(value).let { if (it < 0) STRENGTH.size else it }
 
-/** The value providers use in their APIs ("xhigh"), which the app also shows next to its own words. */
-val ReasoningEffort.code: String get() = name.lowercase()
+    override fun compareTo(other: ReasoningEffort): Int = rank.compareTo(other.rank)
+
+    override fun toString(): String = value
+
+    companion object {
+        val NONE = ReasoningEffort("none")
+        val MINIMAL = ReasoningEffort("minimal")
+        val LOW = ReasoningEffort("low")
+        val MEDIUM = ReasoningEffort("medium")
+        val HIGH = ReasoningEffort("high")
+        val XHIGH = ReasoningEffort("xhigh")
+        val MAX = ReasoningEffort("max")
+        val AUTO = ReasoningEffort("auto")
+
+        /** Values most providers use, offered as quick picks. */
+        val COMMON: List<ReasoningEffort> = listOf(NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX, AUTO)
+
+        private val STRENGTH = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
+        private val LEGACY = setOf("NONE", "MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH", "MAX")
+
+        const val MAX_LENGTH = 32
+
+        /** Letters, digits and `_ . : -`: what providers use, and safe in the comma-separated column. */
+        private val TOKEN = Regex("[A-Za-z0-9_.:-]{1,$MAX_LENGTH}")
+
+        /** A value as typed or stored, trimmed; null when it is not a valid token. */
+        fun of(raw: String): ReasoningEffort? {
+            val t = raw.trim()
+            if (!TOKEN.matches(t)) return null
+            return ReasoningEffort(if (t in LEGACY) t.lowercase() else t)
+        }
+    }
+}
+
+object ReasoningEffortSerializer : KSerializer<ReasoningEffort> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ReasoningEffort", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ReasoningEffort) = encoder.encodeString(value.value)
+
+    override fun deserialize(decoder: Decoder): ReasoningEffort = decoder.decodeString().let {
+        ReasoningEffort.of(it) ?: throw SerializationException("Not a thinking level: $it")
+    }
+}
 
 /** Per-provider protocol knobs (the provider editor's "Advanced" section). */
 @Serializable

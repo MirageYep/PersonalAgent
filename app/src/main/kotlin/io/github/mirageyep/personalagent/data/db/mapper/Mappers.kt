@@ -120,7 +120,7 @@ fun ModelConfig.toEntity(): ModelEntity = ModelEntity(
     capPdf = capabilities.pdf,
     capTools = capabilities.tools,
     capReasoning = capabilities.reasoning,
-    reasoningEfforts = capabilities.reasoningEfforts.joinToString(",") { it.name },
+    reasoningEfforts = capabilities.reasoningEfforts.joinToString(",") { it.value },
     capDisableReasoning = capabilities.canDisableReasoning,
     capTemperature = capabilities.temperature,
     capStructured = capabilities.structuredOutput,
@@ -173,8 +173,7 @@ fun ModelEntity.toDomain(): ModelConfig = ModelConfig(
     updatedAt = updatedAt
 )
 
-private fun csvToEfforts(csv: String): List<ReasoningEffort> =
-    csv.split(',').filter { it.isNotBlank() }.mapNotNull { n -> ReasoningEffort.entries.firstOrNull { it.name == n } }
+private fun csvToEfforts(csv: String): List<ReasoningEffort> = csv.split(',').mapNotNull(ReasoningEffort::of).distinct()
 
 // ---- Persona ----
 

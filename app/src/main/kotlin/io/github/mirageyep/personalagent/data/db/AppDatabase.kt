@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.data.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import io.github.mirageyep.personalagent.data.db.dao.BackupDao
 import io.github.mirageyep.personalagent.data.db.dao.ConversationDao
 import io.github.mirageyep.personalagent.data.db.dao.MemoryDao
@@ -35,6 +36,7 @@ import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
         UsageEventEntity::class
     ]
 )
+@TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun providerDao(): ProviderDao
 

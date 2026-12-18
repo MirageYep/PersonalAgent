@@ -34,8 +34,8 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   terminal tasks page (swipe toward the start, `SidePageState`); Settings opens from the drawer's bottom corner, Memory
   from Home's top bar (a pushed `MemoryKey`). Home, drawer and tasks goldens are recorded inside `HomeHost`.
   Transitions are in `theme/Slides.kt`.
-- Thinking levels are per model (`ModelCapabilities.reasoningEfforts`, edited in the model dialog) and shown by their
-  API names (`ReasoningEffort.code`).
+- Thinking levels are per model (`ModelCapabilities.reasoningEfforts`, edited in the model dialog). `ReasoningEffort`
+  is a value class holding the exact value sent to the API (`ReasoningEffort.of` validates and reads old enum names).
 - Quick choices next to a control are a `BubbleMenu` (`BubbleChoice`/`BubbleSwitch`/`BubbleAction`), such as the model,
   effort and **+** in the `Composer`; anything bigger belongs on a Settings page. Popup goldens use
   `captureScreenRoboImage`.

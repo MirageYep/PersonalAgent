@@ -58,7 +58,7 @@ class SettingsTest {
         rule.onNodeWithText("Show thinking").performClick()
         assertThat(settings.enterToSend to settings.showThinking).isEqualTo(true to false)
         assertThat(settings.defaultEffort).isNull()
-        assertThat(ReasoningEffort.entries).isNotEmpty()
+        assertThat(ReasoningEffort.COMMON).contains(ReasoningEffort.AUTO)
         rule.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
