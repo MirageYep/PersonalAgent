@@ -7,6 +7,15 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Coding tools: run commands in the separately installed Termux app (PLAN §9.2.1). Requested at runtime. -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <!-- Reminders (PLAN §9.3.6): notifications, asked for only in context; alarms back after a reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Exact reminder times. Android 12 grants SCHEDULE_EXACT_ALARM; from 13 on, USE_EXACT_ALARM is granted at install.
+         Google Play allows USE_EXACT_ALARM only for alarm and calendar apps; Cupcake is sideloaded (D2, DEC-020). -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <queries>
         <!-- Package visibility: Termux's version and install source, and starting its RUN_COMMAND service. -->
@@ -64,6 +73,22 @@
         <receiver
             android:name=".data.termux.TermuxResultReceiver"
             android:exported="false" />
+
+        <!-- Alarms (reminders), and putting them back after a reboot, an update or a time change. -->
+        <receiver
+            android:name=".data.alarm.AlarmReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".data.alarm.RescheduleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- WorkManager is configured in App (Hilt creates the workers). -->
         <provider

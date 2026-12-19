@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import kotlinx.coroutines.CoroutineScope
 
@@ -48,12 +49,16 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val scheduler = FakeMemoryScheduler()
     val shell = FakeShellRunner()
     val web = FakeWebPageFetcher()
+    val reminderRows = MemReminders()
+    val alarms = FakeAlarmScheduler()
+    val notifier = FakeNotifier()
     private var next = 0
     private val ids = IdGenerator { "id${next++}" }
     private val clock = Clock { now() }
     private val resolver = TargetResolver(providers, models, personas, this.settings)
     private val utility = UtilityModel(providers, models, this.settings, MemCatalog())
     val manager = MemoryManager(memories, conversations, scheduler, clock, ids)
+    val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, clock, ids)
     val extractor =
         MemoryExtractor(
             conversations,
@@ -78,7 +83,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
-            testToolBox(shell, ids, clock, notes, manager, web),
+            testToolBox(shell, ids, clock, notes, manager, web, reminders),
             StartupGate().apply { open() },
             clock,
             ids,

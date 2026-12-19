@@ -19,10 +19,13 @@ import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
+import io.github.mirageyep.personalagent.di.NotifyModule
 import io.github.mirageyep.personalagent.di.ToolsModule
 import io.github.mirageyep.personalagent.di.WorkModule
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -135,4 +138,24 @@ object TestToolsModule {
     @Provides
     @Singleton
     fun webPageFetcher(fake: FakeWebPageFetcher): WebPageFetcher = fake
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [NotifyModule::class])
+object TestNotifyModule {
+    @Provides
+    @Singleton
+    fun fakeNotifier(): FakeNotifier = FakeNotifier()
+
+    @Provides
+    @Singleton
+    fun notifier(fake: FakeNotifier): Notifier = fake
+
+    @Provides
+    @Singleton
+    fun fakeAlarms(): FakeAlarmScheduler = FakeAlarmScheduler()
+
+    @Provides
+    @Singleton
+    fun alarms(fake: FakeAlarmScheduler): AlarmScheduler = fake
 }

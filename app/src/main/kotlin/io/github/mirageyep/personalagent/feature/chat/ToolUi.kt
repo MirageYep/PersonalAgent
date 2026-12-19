@@ -147,6 +147,7 @@ private fun target(name: String, args: String?): String {
         EverydayTools.WEB_FETCH -> str("url")
         EverydayTools.SEARCH_NOTES -> str("query")
         EverydayTools.SAVE_NOTE -> str("title")?.ifBlank { null } ?: str("text")?.let(EverydayToolExecutor::titleOf)
+        EverydayTools.CREATE_REMINDER -> str("text")
         EverydayTools.REMEMBER -> str("content")
         else -> str("path")
     }.orEmpty()

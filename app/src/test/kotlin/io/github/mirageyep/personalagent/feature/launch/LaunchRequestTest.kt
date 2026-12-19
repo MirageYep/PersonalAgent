@@ -6,6 +6,7 @@ import android.net.Uri
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.KeyShortcuts
 import java.io.File
@@ -33,6 +34,16 @@ class LaunchRequestTest {
         assertThat(LaunchRequest.of(Intent(Intent.ACTION_MAIN))).isNull()
         assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")))).isNull()
         assertThat(LaunchRequest.of(send("text/plain", "  "))).isNull()
+    }
+
+    @Test
+    fun `notifications open their chat, or the tasks page`() {
+        val chat = Intent(AppIntents.ACTION_OPEN_CHAT).putExtra(AppIntents.EXTRA_CONVERSATION_ID, "c1")
+        assertThat(LaunchRequest.of(chat)).isEqualTo(LaunchRequest.OpenChat("c1"))
+        assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_OPEN_CHAT))).isEqualTo(LaunchRequest.OpenTasks)
+        assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_OPEN_TASKS))).isEqualTo(LaunchRequest.OpenTasks)
+        // From the recents list, the old intent asks for nothing.
+        assertThat(LaunchRequest.of(Intent(chat).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))).isNull()
     }
 
     @Test

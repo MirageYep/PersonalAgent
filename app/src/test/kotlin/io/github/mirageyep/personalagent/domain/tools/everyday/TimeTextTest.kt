@@ -38,4 +38,52 @@ class TimeTextTest {
         assertThat(TimeText.shortDateTime(at("2026-11-02T01:14:00Z"), ZoneId.of("Asia/Shanghai")))
             .isEqualTo("2026-11-02 09:14")
     }
+
+    private val shanghai = ZoneId.of("Asia/Shanghai")
+
+    @Test
+    fun `due times are local unless they carry Z or an offset`() {
+        assertThat(
+            TimeText.parseDue("2026-12-24T18:00", shanghai)
+        ).isEqualTo(ZonedDateTime.parse("2026-12-24T10:00:00Z").toInstant())
+        assertThat(TimeText.parseDue("2026-12-24 18:00:30", shanghai))
+            .isEqualTo(ZonedDateTime.parse("2026-12-24T10:00:30Z").toInstant())
+        assertThat(
+            TimeText.parseDue("2026-12-24T18:00Z", shanghai)
+        ).isEqualTo(ZonedDateTime.parse("2026-12-24T18:00:00Z").toInstant())
+        assertThat(TimeText.parseDue("2026-12-24T18:00+01:00", shanghai))
+            .isEqualTo(ZonedDateTime.parse("2026-12-24T17:00:00Z").toInstant())
+        assertThat(TimeText.parseDue("2026-12-24T18:00-0330", shanghai))
+            .isEqualTo(ZonedDateTime.parse("2026-12-24T21:30:00Z").toInstant())
+        for (bad in listOf("tomorrow at 6", "2026-12-24", "18:00", "2026-13-01T10:00", "2026-12-24T25:00", "")) {
+            assertThat(TimeText.parseDue(bad, shanghai)).isNull()
+        }
+    }
+
+    @Test
+    fun `a time in a daylight saving gap moves forward, an overlap takes the earlier offset`() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        // 2026-03-29 02:30 does not exist in Berlin; it becomes 03:30 CEST.
+        assertThat(
+            TimeText.parseDue("2026-03-29T02:30", berlin)
+        ).isEqualTo(ZonedDateTime.parse("2026-03-29T01:30:00Z").toInstant())
+        // 2026-10-25 02:30 happens twice; the first one (CEST) is used.
+        assertThat(
+            TimeText.parseDue("2026-10-25T02:30", berlin)
+        ).isEqualTo(ZonedDateTime.parse("2026-10-25T00:30:00Z").toInstant())
+    }
+
+    @Test
+    fun `relative times and due dates read naturally`() {
+        val minute = 60_000L
+        assertThat(TimeText.relative(0, 1_000)).isEqualTo("in 1 minute")
+        assertThat(TimeText.relative(0, 59 * minute)).isEqualTo("in 59 minutes")
+        assertThat(TimeText.relative(0, 60 * minute)).isEqualTo("in 1 hour")
+        assertThat(TimeText.relative(0, 130 * minute)).isEqualTo("in 2 hours 10 minutes")
+        assertThat(TimeText.relative(0, (5 * 24 * 60 + 3 * 60 + 20) * minute)).isEqualTo("in 5 days 3 hours")
+        assertThat(TimeText.relative(0, 24 * 60 * minute)).isEqualTo("in 1 day")
+        val due = ZonedDateTime.parse("2026-12-24T10:00:00Z").toInstant().toEpochMilli()
+        assertThat(TimeText.due(due, shanghai)).isEqualTo("Thursday, 24 December 2026 at 18:00")
+        assertThat(TimeText.weekdayTime(due, shanghai)).isEqualTo("Thursday 18:00")
+    }
 }

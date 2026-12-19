@@ -63,7 +63,18 @@ class BackupViewModelTest {
     private fun TestScope.viewModel(providers: MemProviders = MemProviders()): BackupViewModel {
         val w = ChatWorld(backgroundScope) { 1 }
         val manager =
-            BackupManager(storage, w.settings, w.profile, w.personas, w.store, w.coordinator, w.scheduler, { 1 })
+            BackupManager(
+                storage,
+                w.settings,
+                w.profile,
+                w.personas,
+                w.store,
+                w.coordinator,
+                w.scheduler,
+                w.reminders,
+                w.notifier,
+                { 1 }
+            )
         return BackupViewModel(manager, providers, w.conversations, dispatcher)
     }
 

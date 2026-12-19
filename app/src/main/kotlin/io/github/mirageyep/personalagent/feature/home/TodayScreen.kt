@@ -156,7 +156,9 @@ fun TodayRoute(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(request) {
         when (request) {
-            null, is LaunchRequest.ImportProviders -> return@LaunchedEffect
+            // Handled by the app shell.
+            null, is LaunchRequest.ImportProviders, is LaunchRequest.OpenChat, LaunchRequest.OpenTasks ->
+                return@LaunchedEffect
 
             LaunchRequest.NewThread -> focus.requestFocus()
 

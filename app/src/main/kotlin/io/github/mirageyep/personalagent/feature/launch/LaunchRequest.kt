@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 
 /** What another app, a launcher shortcut or a link asked for. Nothing here is carried out without the user. */
@@ -19,6 +20,12 @@ sealed interface LaunchRequest {
 
     /** Shared text and images, put into the composer on Today. Never sent automatically. */
     data class Share(val text: String, val images: List<String>) : LaunchRequest
+
+    /** A notification about this chat was tapped: Home, then the chat over it. */
+    data class OpenChat(val conversationId: String) : LaunchRequest
+
+    /** A notification without a chat was tapped: Home with the Tasks page open. */
+    data object OpenTasks : LaunchRequest
 
     companion object {
         const val ACTION_NEW_THREAD = "io.github.mirageyep.personalagent.action.NEW_THREAD"
@@ -42,6 +49,12 @@ sealed interface LaunchRequest {
                 ACTION_NEW_THREAD -> NewThread
 
                 ACTION_SWITCH_MODEL -> SwitchModel
+
+                AppIntents.ACTION_OPEN_CHAT ->
+                    intent.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)?.takeIf { it.isNotBlank() }?.let(::OpenChat)
+                        ?: OpenTasks
+
+                AppIntents.ACTION_OPEN_TASKS -> OpenTasks
 
                 Intent.ACTION_SEND ->
                     share(

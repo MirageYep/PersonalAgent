@@ -90,11 +90,24 @@ fun CupcakeApp(
     var todayRequest by remember { mutableStateOf<LaunchRequest?>(null) }
     LaunchedEffect(request) {
         if (request == null) return@LaunchedEffect
-        if (request is LaunchRequest.ImportProviders) {
-            navigator.navigate(ImportKey(request.link))
-        } else {
-            showHome()
-            todayRequest = request
+        when (request) {
+            is LaunchRequest.ImportProviders -> navigator.navigate(ImportKey(request.link))
+
+            is LaunchRequest.OpenChat -> {
+                showHome()
+                navigator.navigate(ChatKey(request.conversationId))
+            }
+
+            LaunchRequest.OpenTasks -> {
+                navigator.home()
+                drawer.close()
+                tasks.open()
+            }
+
+            else -> {
+                showHome()
+                todayRequest = request
+            }
         }
         onRequestConsumed()
     }

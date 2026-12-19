@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.Prepared
 import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
@@ -19,11 +20,14 @@ import io.github.mirageyep.personalagent.domain.tools.web.FetchFailure
 import io.github.mirageyep.personalagent.domain.tools.web.FetchedPage
 import io.github.mirageyep.personalagent.domain.tools.web.WebFetchException
 import io.github.mirageyep.personalagent.domain.tools.web.WebPageCache
+import io.github.mirageyep.personalagent.testing.FakeAlarmScheduler
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeNotifier
 import io.github.mirageyep.personalagent.testing.FakeWebPageFetcher
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemNotes
+import io.github.mirageyep.personalagent.testing.MemReminders
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -35,6 +39,7 @@ class WebFetchToolTest {
         EverydayToolExecutor(
             MemNotes(),
             MemoryManager(MemMemories(), MemConversations(), FakeMemoryScheduler(), clock, ids),
+            RemindersManager(MemReminders(), FakeAlarmScheduler(), FakeNotifier(), MemConversations(), clock, ids),
             web,
             WebPageCache(clock),
             clock,

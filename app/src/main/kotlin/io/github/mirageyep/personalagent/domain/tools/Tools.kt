@@ -121,6 +121,10 @@ sealed interface ToolPreview {
     /** A statement `remember` would save. */
     data class MemoryChange(val content: String, val type: MemoryType) : ToolPreview
 
+    /** A reminder `create_reminder` would set, due at [dueAt] (epoch milliseconds) in [zone]. */
+    data class ReminderChange(val text: String, val dueAt: Long, val zone: String, val risks: Set<CommandRisk>) :
+        ToolPreview
+
     /** A page `web_fetch` would download; [cached] when it was read moments ago and nothing is downloaded. */
     data class Web(val url: String, val cached: Boolean, val risks: Set<UrlRisk>) : ToolPreview
 }

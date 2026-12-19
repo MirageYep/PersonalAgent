@@ -9,10 +9,12 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Note
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.BadArgs
@@ -40,6 +42,7 @@ import io.github.mirageyep.personalagent.domain.tools.web.WebText
 import io.github.mirageyep.personalagent.domain.tools.web.WebUrl
 import io.github.mirageyep.personalagent.domain.tools.web.WebUrlRules
 import java.time.DateTimeException
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
@@ -47,23 +50,14 @@ import java.util.Locale
 class EverydayToolExecutor(
     private val notes: NoteRepository,
     private val memory: MemoryManager,
+    private val reminders: RemindersManager,
     private val web: WebPageFetcher,
     private val pages: WebPageCache,
     private val clock: Clock,
     private val ids: IdGenerator
 ) {
-    /** The tools that exist so far, in catalog order. */
-    private val implemented =
-        setOf(
-            EverydayTools.GET_TIME,
-            EverydayTools.WEB_FETCH,
-            EverydayTools.SEARCH_NOTES,
-            EverydayTools.SAVE_NOTE,
-            EverydayTools.REMEMBER
-        )
-
     fun specs(settings: AppSettings, scope: ToolScope): List<ToolSpec> = EverydaySchemas.all.filter { spec ->
-        spec.name in implemented && ToolCatalog.policy(settings, spec.name) != ToolPolicy.OFF && when (spec.name) {
+        ToolCatalog.policy(settings, spec.name) != ToolPolicy.OFF && when (spec.name) {
             EverydayTools.SEARCH_NOTES, EverydayTools.SAVE_NOTE -> scope.notes
             EverydayTools.REMEMBER -> scope.memory
             else -> true
@@ -71,7 +65,7 @@ class EverydayToolExecutor(
     }
 
     suspend fun prepare(call: ToolCallRequest, context: ToolContext): Prepared {
-        if (call.name !in implemented) return invalid(call, "there is no tool named \"${call.name}\".")
+        if (call.name !in EverydayTools.names) return invalid(call, "there is no tool named \"${call.name}\".")
         return try {
             val args = ToolArgs.parse(call.argumentsJson)
             when (call.name) {
@@ -79,6 +73,7 @@ class EverydayToolExecutor(
                 EverydayTools.WEB_FETCH -> webFetch(call, args, context)
                 EverydayTools.SEARCH_NOTES -> searchNotes(call, args, context)
                 EverydayTools.SAVE_NOTE -> saveNote(call, args, context)
+                EverydayTools.CREATE_REMINDER -> createReminder(call, args, context)
                 else -> remember(call, args, context)
             }
         } catch (e: BadArgs) {
@@ -352,6 +347,52 @@ class EverydayToolExecutor(
         }
     }
 
+    // ---- create_reminder ----
+
+    private suspend fun createReminder(call: ToolCallRequest, args: ToolArgs, context: ToolContext): Prepared {
+        val text = args.requireString("text").replace(Regex("\\s+"), " ").trim()
+        if (text.isEmpty()) throw BadArgs(EverydayResults.TEXT_EMPTY)
+        if (text.length > Reminder.MAX_TEXT_CHARS) throw BadArgs(EverydayResults.REMINDER_TEXT_TOO_LONG)
+        val dueText = args.string("due_at")?.trim()?.takeIf { it.isNotEmpty() }
+        val minutes = args.int("in_minutes")
+        if ((dueText == null) == (minutes == null)) throw BadArgs(EverydayResults.REMINDER_ONE_OF)
+        val now = clock.now()
+        val due =
+            if (minutes != null) {
+                if (minutes !in 1..MAX_REMINDER_MINUTES) throw BadArgs(EverydayResults.REMINDER_MINUTES)
+                Instant.ofEpochMilli(now + minutes * 60_000L)
+            } else {
+                TimeText.parseDue(dueText!!, context.zone) ?: throw BadArgs(EverydayResults.REMINDER_FORMAT)
+            }
+        val dueAt = due.toEpochMilli()
+        if (dueAt - now < MIN_AHEAD_MS) {
+            throw BadArgs(EverydayResults.reminderPassed(TimeText.weekdayTime(now, context.zone), context.zone.id))
+        }
+        if (dueAt - now > MAX_AHEAD_MS) throw BadArgs(EverydayResults.REMINDER_TOO_FAR)
+        if (reminders.pendingCount() >= Reminder.MAX_PENDING) throw BadArgs(EverydayResults.REMINDER_FULL)
+        val secret = SensitiveContentFilter.isSensitive(text)
+        val preview =
+            ToolPreview.ReminderChange(
+                text,
+                dueAt,
+                context.zone.id,
+                if (secret) setOf(CommandRisk.SECRET) else emptySet()
+            )
+        return ready(call, preview, if (secret) AskReason.LOOKS_SECRET else null) {
+            val created = reminders.create(text, due, context.zone, context.conversationId, context.replyMessageId)
+            val r = created.reminder
+            val message =
+                EverydayResults.reminderSet(
+                    TimeText.due(r.dueAt, context.zone),
+                    context.zone.id,
+                    TimeText.relative(clock.now(), r.dueAt),
+                    r.text
+                ) + (if (created.exact) "" else EverydayResults.REMINDER_INEXACT) +
+                    (if (created.notificationsOn) "" else EverydayResults.REMINDER_BLOCKED)
+            ToolOutcome(ToolRunStatus.OK, message, ToolDetails(outcome = SET, itemId = r.id, dueAt = r.dueAt))
+        }
+    }
+
     // ---- remember ----
 
     private fun remember(call: ToolCallRequest, args: ToolArgs, context: ToolContext): Prepared {
@@ -424,6 +465,10 @@ class EverydayToolExecutor(
         const val TITLE_CHARS = 60
         const val MAX_MEMORY_CHARS = 200
         const val SNIFF_BYTES = 4_096
+        const val MAX_REMINDER_MINUTES = 525_600
+        const val MIN_AHEAD_MS = 30_000L
+        const val MAX_AHEAD_MS = 366L * 24 * 60 * 60 * 1000
+        const val SET = "set"
         const val LONG_SEGMENT = 64
 
         // Outcome codes stored in ToolDetails.outcome (PLAN §9.3.2).

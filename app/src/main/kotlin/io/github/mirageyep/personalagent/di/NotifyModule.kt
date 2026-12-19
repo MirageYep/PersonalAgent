@@ -1,0 +1,33 @@
+package io.github.mirageyep.personalagent.di
+
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import io.github.mirageyep.personalagent.data.alarm.AndroidAlarmScheduler
+import io.github.mirageyep.personalagent.data.notify.AndroidNotifier
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
+import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import javax.inject.Singleton
+
+/** Notifications and alarms; replaced in tests by fakes (`testing/TestModules.kt`). */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class NotifyModule {
+    @Binds @Singleton
+    abstract fun notifier(impl: AndroidNotifier): Notifier
+
+    @Binds
+    abstract fun alarms(impl: AndroidAlarmScheduler): AlarmScheduler
+}
+
+/** One handler per alarm kind. Scheduled tasks add theirs here later. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AlarmHandlersModule {
+    @Binds @IntoSet
+    abstract fun reminders(impl: RemindersManager): AlarmHandler
+}

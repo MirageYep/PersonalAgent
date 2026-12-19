@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.testing
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.tools.ToolBox
 import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
@@ -18,8 +19,10 @@ fun testToolBox(
     clock: Clock = Clock { 0 },
     notes: NoteRepository = MemNotes(),
     memory: MemoryManager = MemoryManager(MemMemories(), MemConversations(), FakeMemoryScheduler(), clock, ids),
-    web: WebPageFetcher = FakeWebPageFetcher()
+    web: WebPageFetcher = FakeWebPageFetcher(),
+    reminders: RemindersManager =
+        RemindersManager(MemReminders(), FakeAlarmScheduler(), FakeNotifier(), MemConversations(), clock, ids)
 ): ToolBox = ToolBox(
     CodingToolExecutor(shell, ids, clock),
-    EverydayToolExecutor(notes, memory, web, WebPageCache(clock), clock, ids)
+    EverydayToolExecutor(notes, memory, reminders, web, WebPageCache(clock), clock, ids)
 )

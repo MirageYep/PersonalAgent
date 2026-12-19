@@ -157,6 +157,7 @@ internal fun toolIcon(name: String): Int = when (name) {
     EverydayTools.GET_TIME -> R.drawable.ic_schedule
     EverydayTools.WEB_FETCH -> R.drawable.ic_public
     EverydayTools.SAVE_NOTE -> R.drawable.ic_sticky_note_2
+    EverydayTools.CREATE_REMINDER -> R.drawable.ic_alarm
     EverydayTools.REMEMBER -> R.drawable.ic_neurology
     else -> R.drawable.ic_terminal
 }
@@ -171,6 +172,7 @@ internal fun toolLabel(name: String): Int = when (name) {
     EverydayTools.WEB_FETCH -> R.string.tool_web_fetch
     EverydayTools.SEARCH_NOTES -> R.string.tool_search_notes
     EverydayTools.SAVE_NOTE -> R.string.tool_save_note
+    EverydayTools.CREATE_REMINDER -> R.string.tool_create_reminder
     EverydayTools.REMEMBER -> R.string.tool_remember
     else -> R.string.tool_run_shell
 }
@@ -375,6 +377,8 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                             is ToolPreview.MemoryChange -> R.string.tool_approve_memory
 
                             is ToolPreview.Web -> R.string.tool_approve_web
+
+                            is ToolPreview.ReminderChange -> R.string.tool_approve_reminder
                         }
                     ),
                     style = MaterialTheme.typography.titleSmall,
@@ -407,6 +411,16 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                 }
 
                 is ToolPreview.MemoryChange -> CodeBox(preview.content)
+
+                is ToolPreview.ReminderChange -> {
+                    Text(preview.text, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        reminderTime(preview.dueAt, preview.zone),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Risks(preview.risks)
+                }
 
                 is ToolPreview.Web -> {
                     CodeBox(preview.url)
@@ -492,6 +506,19 @@ private fun Risks(risks: Set<CommandRisk>) {
             )
         }
     }
+}
+
+/** "Tue 24 Dec, 18:00" in the phone's zone, with the zone the reminder was set in when it differs. */
+internal fun reminderTime(dueAt: Long, zone: String): String {
+    val here = java.time.ZoneId.systemDefault()
+    val format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(
+        java.time.format.FormatStyle.MEDIUM,
+        java.time.format.FormatStyle.SHORT
+    )
+    val instant = java.time.Instant.ofEpochMilli(dueAt)
+    val local = format.format(instant.atZone(here))
+    val other = runCatching { java.time.ZoneId.of(zone) }.getOrNull()?.takeIf { it.rules != here.rules }
+    return if (other == null) local else "$local (${format.format(instant.atZone(other))}, ${other.id})"
 }
 
 @Composable

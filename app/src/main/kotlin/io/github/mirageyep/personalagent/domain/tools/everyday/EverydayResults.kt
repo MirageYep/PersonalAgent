@@ -50,6 +50,24 @@ object EverydayResults {
 
     const val STOPPED = "Stopped by the user."
 
+    // ---- create_reminder ----
+
+    fun reminderSet(due: String, zone: String, relative: String, text: String) =
+        "Reminder set for $due ($zone), $relative: \"$text\"."
+
+    const val REMINDER_INEXACT = " Exact alarms are not allowed on this phone, so it may come up to an hour late."
+    const val REMINDER_BLOCKED =
+        " Notifications are off for Cupcake, so it will only show in the app until the user allows them."
+    const val REMINDER_ONE_OF = "give exactly one of due_at or in_minutes."
+    const val REMINDER_FORMAT = "due_at must look like 2026-12-24T18:00, optionally with Z or an offset such as +08:00."
+    const val REMINDER_TOO_FAR = "reminders can be at most one year ahead."
+    const val REMINDER_TEXT_TOO_LONG = "text is longer than 200 characters."
+    const val REMINDER_MINUTES = "in_minutes must be 1 to 525600."
+    const val REMINDER_FULL = "100 reminders are already set; the user has to cancel some first."
+
+    fun reminderPassed(now: String, zone: String) =
+        "that time has passed (it is now $now in $zone). Pick a later time or ask the user."
+
     // ---- web_fetch errors ----
 
     const val WEB_SCHEME = "web_fetch only opens http:// and https:// addresses."

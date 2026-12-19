@@ -87,6 +87,8 @@ class BackupManagerTest {
                 FileAttachmentStore(app, { "new" }, Dispatchers.Unconfined),
                 world.coordinator,
                 world.scheduler,
+                world.reminders,
+                world.notifier,
                 clock
             )
 

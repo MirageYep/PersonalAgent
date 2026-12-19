@@ -1,0 +1,74 @@
+package io.github.mirageyep.personalagent.testing
+
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
+import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
+import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+/** Records what would be shown. */
+class FakeNotifier : Notifier {
+    var allowed = true
+    val reminders = mutableListOf<Triple<Reminder, String?, Boolean>>()
+    val cancelled = mutableListOf<String>()
+    var cancelledAll = 0
+    var channels = 0
+
+    override fun createChannels() {
+        channels++
+    }
+
+    override fun canNotify() = allowed
+
+    override fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
+        reminders += Triple(reminder, threadTitle, late)
+    }
+
+    override fun cancelReminder(id: String) {
+        cancelled += id
+    }
+
+    override fun cancelAll() {
+        cancelledAll++
+    }
+}
+
+/** Keeps alarms in a map, as Android would: one per key. */
+class FakeAlarmScheduler : AlarmScheduler {
+    var exact = true
+    val alarms = LinkedHashMap<AlarmKey, Long>()
+
+    override fun exactAllowed() = exact
+
+    override fun schedule(key: AlarmKey, atMillis: Long) {
+        alarms[key] = atMillis
+    }
+
+    override fun cancel(key: AlarmKey) {
+        alarms.remove(key)
+    }
+}
+
+class MemReminders(vararg initial: Reminder) : ReminderRepository {
+    val rows = MutableStateFlow(initial.associateBy { it.id })
+
+    private fun byDue(list: Collection<Reminder>) = list.sortedBy { it.dueAt }
+
+    override fun observeReminders(statuses: Set<ReminderStatus>) =
+        rows.map { r -> byDue(r.values.filter { it.status in statuses }) }
+
+    override fun observeForConversation(conversationId: String) =
+        rows.map { r -> byDue(r.values.filter { it.sourceConversationId == conversationId }) }
+
+    override suspend fun get(id: String) = rows.value[id]
+
+    override suspend fun save(reminder: Reminder) = rows.update { it + (reminder.id to reminder) }
+
+    override suspend fun withStatus(status: ReminderStatus) = byDue(rows.value.values.filter { it.status == status })
+
+    override suspend fun count(status: ReminderStatus) = rows.value.values.count { it.status == status }
+}

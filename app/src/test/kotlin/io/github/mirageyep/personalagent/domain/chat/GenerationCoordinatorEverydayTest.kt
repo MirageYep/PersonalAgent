@@ -35,14 +35,7 @@ import org.junit.Test
 class GenerationCoordinatorEverydayTest {
     private lateinit var w: ChatWorld
 
-    private val notesAndTime =
-        listOf(
-            EverydayTools.GET_TIME,
-            EverydayTools.WEB_FETCH,
-            EverydayTools.SEARCH_NOTES,
-            EverydayTools.SAVE_NOTE,
-            EverydayTools.REMEMBER
-        )
+    private val notesAndTime = EverydayTools.names
 
     private fun everydayTest(
         settings: AppSettings = AppSettings(activeModelRef = "m1"),
@@ -101,7 +94,7 @@ class GenerationCoordinatorEverydayTest {
             request.tools.map {
                 it.name
             }
-        ).containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH).inOrder()
+        ).containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH, EverydayTools.CREATE_REMINDER).inOrder()
         assertThat(request.system).contains("Nothing from this conversation is saved to memory.")
     }
 

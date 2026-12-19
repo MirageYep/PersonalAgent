@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
+import io.github.mirageyep.personalagent.domain.notify.Notifier
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -25,8 +26,12 @@ class App :
     @Inject @ApplicationScope
     lateinit var appScope: CoroutineScope
 
+    @Inject lateinit var notifier: Notifier
+
     override fun onCreate() {
         super.onCreate()
+        // Before anything can post: an alarm may have started this process.
+        notifier.createChannels()
         appScope.launch { startupTasks.run() }
     }
 }

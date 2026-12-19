@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.CommandRisk
 import io.github.mirageyep.personalagent.domain.tools.Prepared
@@ -24,11 +25,14 @@ import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.ToolScope
 import io.github.mirageyep.personalagent.domain.tools.Workspace
 import io.github.mirageyep.personalagent.domain.tools.web.WebPageCache
+import io.github.mirageyep.personalagent.testing.FakeAlarmScheduler
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeNotifier
 import io.github.mirageyep.personalagent.testing.FakeWebPageFetcher
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemNotes
+import io.github.mirageyep.personalagent.testing.MemReminders
 import io.github.mirageyep.personalagent.testing.testMemory
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -44,7 +48,11 @@ class EverydayToolsTest {
     private val memories = MemMemories()
     private val manager = MemoryManager(memories, MemConversations(), FakeMemoryScheduler(), clock, ids)
     private val web = FakeWebPageFetcher()
-    private val tools = EverydayToolExecutor(notes, manager, web, WebPageCache(clock), clock, ids)
+    private val reminderRows = MemReminders()
+    private val alarms = FakeAlarmScheduler()
+    private val notifier = FakeNotifier()
+    private val reminders = RemindersManager(reminderRows, alarms, notifier, MemConversations(), clock, ids)
+    private val tools = EverydayToolExecutor(notes, manager, reminders, web, WebPageCache(clock), clock, ids)
     private val context =
         ToolContext(
             "c1",
@@ -70,15 +78,9 @@ class EverydayToolsTest {
     fun `specs follow the scope and the policies`() {
         val all = ToolScope(coding = false, everyday = true, notes = true, memory = true)
         assertThat(tools.specs(AppSettings(), all).map { it.name })
-            .containsExactly(
-                EverydayTools.GET_TIME,
-                EverydayTools.WEB_FETCH,
-                EverydayTools.SEARCH_NOTES,
-                EverydayTools.SAVE_NOTE,
-                EverydayTools.REMEMBER
-            ).inOrder()
+            .containsExactlyElementsIn(EverydayTools.names).inOrder()
         assertThat(tools.specs(AppSettings(), all.copy(notes = false, memory = false)).map { it.name })
-            .containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH).inOrder()
+            .containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH, EverydayTools.CREATE_REMINDER).inOrder()
         val off = AppSettings(toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.OFF))
         assertThat(tools.specs(off, all).map { it.name }).doesNotContain(EverydayTools.GET_TIME)
     }
@@ -251,5 +253,73 @@ class EverydayToolsTest {
     fun `stopping a call reports it`() = runTest {
         val ready = prepare(EverydayTools.GET_TIME, "{}") as Prepared.Ready
         assertThat(ready.job.stop()).isEqualTo(ToolOutcome(ToolRunStatus.CANCELLED, "Stopped by the user."))
+    }
+
+    @Test
+    fun `create_reminder sets a reminder in the user's zone and repeats when it is`() = runTest {
+        // now is Saturday 2026-12-19 14:05:12 in Shanghai.
+        val ready = prepare(EverydayTools.CREATE_REMINDER, """{"text":"Call  Mom\nsoon","due_at":"2026-12-24T18:00"}""")
+        assertThat((ready as Prepared.Ready).kind).isEqualTo(ToolKind.WRITE)
+        val preview = ready.preview as ToolPreview.ReminderChange
+        assertThat(preview.text to preview.zone).isEqualTo("Call Mom soon" to "Asia/Shanghai")
+        val outcome = ready.job.execute()
+        assertThat(outcome.content)
+            .isEqualTo(
+                "Reminder set for Thursday, 24 December 2026 at 18:00 (Asia/Shanghai), in 5 days 3 hours: \"Call Mom soon\"."
+            )
+        val r = reminderRows.rows.value.values.single()
+        assertThat(outcome.details.outcome to outcome.details.itemId).isEqualTo("set" to r.id)
+        assertThat(outcome.details.dueAt).isEqualTo(r.dueAt)
+        assertThat(r.sourceConversationId to r.sourceMessageId).isEqualTo("c1" to "reply")
+        assertThat(alarms.alarms.values.single()).isEqualTo(r.dueAt)
+    }
+
+    @Test
+    fun `create_reminder says when the time may be late or notifications are off`() = runTest {
+        alarms.exact = false
+        notifier.allowed = false
+        val outcome = run(EverydayTools.CREATE_REMINDER, """{"text":"Stretch","in_minutes":1}""")
+        assertThat(outcome.content)
+            .isEqualTo(
+                "Reminder set for Saturday, 19 December 2026 at 14:06 (Asia/Shanghai), in 1 minute: \"Stretch\"." +
+                    " Exact alarms are not allowed on this phone, so it may come up to an hour late." +
+                    " Notifications are off for Cupcake, so it will only show in the app until the user allows them."
+            )
+    }
+
+    @Test
+    fun `create_reminder checks its arguments`() = runTest {
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x"}"""))
+            .isEqualTo("Error: give exactly one of due_at or in_minutes.")
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","due_at":"2026-12-24T18:00","in_minutes":5}"""))
+            .isEqualTo("Error: give exactly one of due_at or in_minutes.")
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","due_at":"tomorrow"}"""))
+            .isEqualTo("Error: due_at must look like 2026-12-24T18:00, optionally with Z or an offset such as +08:00.")
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","due_at":"2026-12-19T14:00"}"""))
+            .isEqualTo(
+                "Error: that time has passed (it is now Saturday 14:05 in Asia/Shanghai). Pick a later time or ask the user."
+            )
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","due_at":"2028-01-01T10:00"}"""))
+            .isEqualTo("Error: reminders can be at most one year ahead.")
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","in_minutes":0}"""))
+            .isEqualTo("Error: in_minutes must be 1 to 525600.")
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"${"x".repeat(201)}","in_minutes":5}"""))
+            .isEqualTo("Error: text is longer than 200 characters.")
+        repeat(100) {
+            reminders.create("r$it", java.time.Instant.ofEpochMilli(now + 3_600_000), ZoneId.of("UTC"), null, null)
+        }
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","in_minutes":5}"""))
+            .isEqualTo("Error: 100 reminders are already set; the user has to cancel some first.")
+    }
+
+    @Test
+    fun `a reminder whose text looks like a secret asks first`() = runTest {
+        val ready =
+            prepare(
+                EverydayTools.CREATE_REMINDER,
+                """{"text":"PIN card 4111 1111 1111 1111","in_minutes":5}"""
+            ) as Prepared.Ready
+        assertThat(ready.askReason).isEqualTo(AskReason.LOOKS_SECRET)
+        assertThat((ready.preview as ToolPreview.ReminderChange).risks).containsExactly(CommandRisk.SECRET)
     }
 }

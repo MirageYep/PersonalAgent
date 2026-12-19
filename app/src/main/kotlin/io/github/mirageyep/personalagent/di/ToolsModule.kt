@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.data.termux.TermuxShellRunner
 import io.github.mirageyep.personalagent.data.web.OkHttpWebPageFetcher
 import io.github.mirageyep.personalagent.domain.llm.LanAccess
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.tools.ToolBox
 import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
@@ -44,11 +45,12 @@ object ToolBoxModule {
     fun everydayTools(
         notes: NoteRepository,
         memory: MemoryManager,
+        reminders: RemindersManager,
         web: WebPageFetcher,
         pages: WebPageCache,
         clock: Clock,
         ids: IdGenerator
-    ): EverydayToolExecutor = EverydayToolExecutor(notes, memory, web, pages, clock, ids)
+    ): EverydayToolExecutor = EverydayToolExecutor(notes, memory, reminders, web, pages, clock, ids)
 
     @Provides
     @Singleton
