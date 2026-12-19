@@ -43,11 +43,15 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
     class InvalidRequest(d: ErrorDetails) : LlmError(d) {
         override val code = "invalid_request"
 
-        /** Anthropic rejects replayed thinking whose binding no longer matches the history. */
+        /**
+         * A rejected thinking signature, or replayed thinking that failed Anthropic's prefix check because the history
+         * before it changed ("bound to a different conversation").
+         */
         val isThinkingSignatureProblem: Boolean
             get() =
                 details.providerMessage.orEmpty().let {
-                    it.contains("signature", ignoreCase = true) && it.contains("thinking", ignoreCase = true)
+                    (it.contains("signature", ignoreCase = true) && it.contains("thinking", ignoreCase = true)) ||
+                        it.contains("bound to a different conversation", ignoreCase = true)
                 }
     }
 

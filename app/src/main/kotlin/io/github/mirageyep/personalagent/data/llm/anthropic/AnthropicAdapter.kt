@@ -175,11 +175,17 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             }
         }
 
-        /** Messages with the replay rule applied; consecutive same-role turns are merged. */
+        /**
+         * Messages with the replay rule applied; consecutive same-role turns are merged. Thinking is replayed only for
+         * the current turn (after the last user message): models with preserved thinking check every replayed block
+         * against all that came before it, which fails once the prompt changed or a block in between is missing.
+         * Leaving out all older thinking is allowed (PLAN §9.3.10).
+         */
         private fun messages(request: ChatRequest): JsonArray {
             val flattenedCalls = HashSet<String>()
             val turns = ArrayList<Pair<String, MutableList<JsonObject>>>()
-            for (message in request.messages) {
+            val currentTurn = request.messages.indexOfLast { it.role == LlmRole.USER } + 1
+            for ((index, message) in request.messages.withIndex()) {
                 val role = if (message.role == LlmRole.ASSISTANT) "assistant" else "user"
                 val blocks = ArrayList<JsonObject>()
                 for (part in message.parts) {
@@ -199,7 +205,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
 
                         is LlmPart.Thinking -> {
                             val replay = part.replay
-                            if (request.replayThinking && replay != null &&
+                            if (request.replayThinking && index >= currentTurn && replay != null &&
                                 replay.matches(ApiFormat.ANTHROPIC_MESSAGES, request.modelId)
                             ) {
                                 parseJsonOrNull(replay.json).obj()?.let { blocks += it }

@@ -689,7 +689,9 @@ constructor(
                                 )
                             )
 
-                            ToolTranscript.hasToolParts(m) ->
+                            // With tools, every reply carries its thinking: DeepSeek requires each turn's reasoning
+                            // back, and Anthropic's adapter keeps only the current turn's (PLAN §9.3.10).
+                            active || ToolTranscript.hasToolParts(m) ->
                                 ToolTranscript.toLlmMessages(m.parts, replayThinking = active, replayCalls = active)
                                     .map { m to it }
 

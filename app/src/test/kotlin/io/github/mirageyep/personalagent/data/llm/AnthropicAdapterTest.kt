@@ -178,7 +178,13 @@ class AnthropicAdapterTest {
                 LlmMessage(LlmRole.TOOL, listOf(LlmPart.ToolResult("toolu_1", "18°C", false))),
                 LlmMessage.user("Thanks")
             )
-        assertGolden("anthropic_replay_same_model", body(request("claude-opus-5-5", messages = msgs)))
+        // The tool loop of the current turn gets its thinking back.
+        assertGolden("anthropic_replay_same_model", body(request("claude-opus-5-5", messages = msgs.dropLast(1))))
+        // After the next user message it is an earlier turn: its thinking is left out, the tool call stays.
+        val later = body(request("claude-opus-5-5", messages = msgs))
+        assertGolden("anthropic_thinking_earlier_turn_dropped", later)
+        assertThat(later.toString()).doesNotContain("c2ln")
+        assertThat(later.toString()).contains("tool_use")
         assertGolden("anthropic_replay_other_model", body(request("claude-sonnet-5-5", messages = msgs)))
         val stripped = body(request("claude-opus-5-5", messages = msgs).copy(replayThinking = false)).toString()
         assertThat(stripped).doesNotContain("c2ln")

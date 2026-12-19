@@ -155,6 +155,28 @@ class GenerationCoordinatorToolsTest {
     }
 
     @Test
+    fun `with tools offered, earlier plain replies keep their thinking for the provider`() = toolsTest {
+        script(
+            {
+                emit(StreamEvent.ThinkingDelta("Plan"))
+                emit(StreamEvent.ThinkingComplete("sig", ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, "m", "{}")))
+                emit(StreamEvent.TextDelta("Hello."))
+                emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(inputTokens = 10, outputTokens = 2)))
+            },
+            answer("Again.")
+        )
+        w.coordinator.send("c1", "First")
+        advanceUntilIdle()
+        w.coordinator.send("c1", "Second")
+        advanceUntilIdle()
+        val second = w.gateway.streamed.last().second
+        assertThat(second.replayThinking).isTrue()
+        val earlier = second.messages.first { it.role == LlmRole.ASSISTANT }
+        assertThat(earlier.parts.filterIsInstance<LlmPart.Thinking>().single().text).isEqualTo("Plan")
+        assertThat(earlier.parts.filterIsInstance<LlmPart.Text>().single().text).isEqualTo("Hello.")
+    }
+
+    @Test
     fun `asking tools wait for approval, then allow once and allow for the thread`() = toolsTest {
         script(
             toolCall("t1", CodingTools.RUN_SHELL, """{"command":"echo hello"}"""),

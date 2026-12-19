@@ -41,10 +41,6 @@
           "type": "tool_result",
           "tool_use_id": "toolu_1",
           "content": "18°C"
-        },
-        {
-          "type": "text",
-          "text": "Thanks"
         }
       ]
     }
