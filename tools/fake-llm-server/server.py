@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Dev-only fake LLM server: OpenAI-compatible /v1/models and streaming /v1/chat/completions.
+"""Dev-only fake LLM server: OpenAI-compatible chat completions, Anthropic Messages and test web pages.
 
     python3 tools/fake-llm-server/server.py --port 8787
 
-From the Android emulator use the base URL http://10.0.2.2:8787/v1 (no key needed). It listens on 127.0.0.1 only and
-logs no message content. The last user message picks the behavior:
+From the Android emulator use the base URL http://10.0.2.2:8787/v1 for an OpenAI-compatible provider (no key needed),
+or http://10.0.2.2:8787 for a custom Anthropic provider (any key, model fake-claude). It listens on 127.0.0.1 only and
+logs no message content, only the behavior and the status. The last user message picks the behavior:
 
     slow      stream for about a minute (try Stop, or kill the app)
     think     send reasoning before the answer
@@ -15,9 +16,13 @@ logs no message content. The last user message picks the behavior:
 
 Memory: "I like X", "I live in X" / "I moved to X" and "forget X" are learned when the app asks for memory operations.
 
-Coding tools (only when the request offers tools; give the model the Tools capability):
+Tools (only when the request offers tools; give the model the Tools capability):
 
     demo coding          list_dir, write hello.sh, run it, then a short answer quoting its output
+    demo everyday        get_time, create_reminder (1 minute, "Stretch"), save_note, search_notes, then an answer
+    read PAGE            web_fetch http://10.0.2.2:8787/pages/PAGE (or a full URL), reading on once if there is more
+    remember FACT        one remember call
+    tools                the names of the offered tools
     tool NAME {json}     one call with those arguments, then an answer
     parallel             two reads in one step
     loop                 list_dir forever (try the step limit and Continue)
@@ -25,17 +30,36 @@ Coding tools (only when the request offers tools; give the model the Tools capab
     slowtool             sleep 60 with a 90 s limit (try Stop)
     think tool           reasoning, then a call
 
+Test pages under /pages/: hello.html, gbk.html, long.html, big.html (over 2 MB), data.json, doc.pdf, image.png,
+redirect (to hello.html) and loop (redirects to itself); anything else is a 404. Their addresses are local, so turn on
+"Open local addresses" in the app.
+
+Anthropic Messages (POST /v1/messages, always streamed). With web search offered (web_search_20250305):
+
+    search WORDS         a search with two results and a cited answer
+    search error         the search fails with max_uses_exceeded
+    search pause         the reply pauses (pause_turn) after the search call; resuming gets the results
+    search mixed         a search and a get_time call in one step; the results come after the tool result
+
 Requests whose tool calls and results do not pair up get HTTP 400, as real providers do. With --require-reasoning, an
-assistant tool call without reasoning_content also gets 400 (as DeepSeek does).
+OpenAI-style assistant tool call without reasoning_content also gets 400 (as DeepSeek does). On the Anthropic path a
+replayed server block or citation must be the one this server sent (it remembers them only while it runs), and a
+server_tool_use without its result must end the request or be followed by tool results.
 """
 
 import argparse
+import base64
+import functools
+import itertools
 import json
 import re
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODELS = ["fake-fast", "fake-thinker"]
+CLAUDE = "fake-claude"
+PORT = 8787
 
 MARKDOWN = """## A quick plan
 
@@ -61,75 +85,98 @@ More at [example.com](https://example.com).
 """
 
 SLOW = " ".join(f"This is sentence number {i} of a deliberately slow reply." for i in range(1, 121))
+THINKING = "The user wants a plan. Keep it short, with **one** table and one code sample. " * 4
+
+# Markers of web search blocks the app turned into plain text (ServerToolText).
+FLATTENED = ('[Searched the web for "', "[Web search results:", "[Web search failed:", "[Web search found nothing]")
+
+_ids = itertools.count(1)
+
+
+def next_id():
+    return next(_ids)
+
+
+def b64(text):
+    return base64.b64encode(text.encode()).decode()
+
+
+def log(line):
+    print(line, flush=True)
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
-        if self.path.rstrip("/") == "/v1/models":
-            self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model"} for m in MODELS]})
-        else:
-            self.send_json(404, {"error": {"message": "not found"}})
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path == "/v1/models":
+            models = [
+                {"id": m, "object": "model", "type": "model", "display_name": m, "created_at": "2026-12-01T00:00:00Z"}
+                for m in MODELS + [CLAUDE]
+            ]
+            first, last = models[0]["id"], models[-1]["id"]
+            return self.send_json(
+                200, {"object": "list", "data": models, "has_more": False, "first_id": first, "last_id": last}
+            )
+        if path.startswith("/pages/"):
+            return self.send_page(path[len("/pages/") :])
+        self.send_json(404, {"error": {"message": "not found"}})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-        if self.path.rstrip("/") != "/v1/chat/completions":
-            return self.send_json(404, {"error": {"message": "not found"}})
+        path = self.path.split("?", 1)[0].rstrip("/")
+        try:
+            if path == "/v1/chat/completions":
+                return self.openai(body)
+            if path == "/v1/messages":
+                return self.anthropic(body)
+        except (BrokenPipeError, ConnectionResetError):
+            log("client closed the stream")
+            self.close_connection = True
+            return
+        self.send_json(404, {"error": {"message": "not found"}})
+
+    # OpenAI-compatible chat completions
+
+    def openai(self, body):
+        model = body.get("model", MODELS[0])
         messages = body.get("messages", [])
         system = next((text_of(m) for m in messages if m.get("role") in ("system", "developer")), "")
         last_user = next((text_of(m) for m in reversed(messages) if m.get("role") == "user"), "")
         # The app puts the send time and memories first; only the user's own words choose the behavior.
-        prompt = re.split("</sent_at>|</memories>", last_user)[-1].strip().lower()
+        words = re.split("</sent_at>|</memories>", last_user)[-1].strip()
+        prompt = words.lower()
+        if any(marker in text_of(m) for m in messages if m.get("role") == "assistant" for marker in FLATTENED):
+            log("openai: the history carries flattened web search text")
 
         if body.get("tools"):
             problem = pairing_problem(messages, self.server.require_reasoning)
             if problem:
+                log(f"openai: 400 ({problem})")
                 return self.send_json(400, {"error": {"message": problem, "code": "invalid_request"}})
-            words = re.split("</sent_at>|</memories>", last_user)[-1].strip()
-            step = len([m for m in after_last_user(messages) if m.get("role") == "tool"])
-            plan = tool_plan(prompt, words, step, last_tool_result(messages))
+            offered = [t.get("function", {}).get("name") for t in body["tools"]]
+            results = [text_of(m) for m in after_last_user(messages) if m.get("role") == "tool"]
+            plan = tool_plan(prompt, words, results, offered)
             if plan is not None:
-                try:
-                    return self.stream_tools(body.get("model", MODELS[0]), *plan)
-                except (BrokenPipeError, ConnectionResetError):
-                    self.close_connection = True
-                    return
+                return self.stream_tools(model, *plan)
 
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
             code = int(failure.group(1))
             return self.send_json(code, {"error": {"message": f"Simulated HTTP {code}", "code": "simulated"}})
 
-        reasoning = ""
         if "title for this conversation" in system:
-            reply, delay = "Fake server chat", 0.01
+            reply, delay, reasoning = "Fake server chat", 0.01, ""
         elif system.startswith("You maintain long-term memory"):
-            reply, delay = memory_operations(last_user), 0.01
-        elif prompt.startswith("prompt"):
-            reply, delay = f"```\n{system}\n---\n{last_user}\n```", 0.01
-        elif prompt.startswith("slow"):
-            reply, delay = SLOW, 0.05
-        elif prompt.startswith("empty"):
-            reply, delay = "", 0.01
+            reply, delay, reasoning = memory_operations(last_user), 0.01, ""
         else:
-            reply, delay = MARKDOWN, 0.02
-        if prompt.startswith("think"):
-            reasoning = "The user wants a plan. Keep it short, with **one** table and one code sample. " * 4
-
+            reply, delay, reasoning = plain_reply(prompt, system, last_user)
         usage = {"prompt_tokens": sum(len(text_of(m)) for m in messages) // 4, "completion_tokens": len(reply) // 4}
-        try:
-            self.stream(body.get("model", MODELS[0]), reasoning, reply, delay, usage, prompt.startswith("drop"))
-        except (BrokenPipeError, ConnectionResetError):
-            print("client closed the stream", flush=True)
-            self.close_connection = True
+        self.stream(model, reasoning, reply, delay, usage, prompt.startswith("drop"))
 
     def stream(self, model, reasoning, reply, delay, usage, drop):
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.close_connection = True
+        self.start_stream()
 
         def send(delta, finish=None, **extra):
             choice = {"index": 0, "delta": delta, "finish_reason": finish}
@@ -152,11 +199,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def stream_tools(self, model, reasoning, text, calls):
         """Streams like OpenAI: reasoning, text, then each call's id and name followed by argument fragments."""
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.close_connection = True
+        self.start_stream()
 
         def send(delta, finish=None, **extra):
             choice = {"index": 0, "delta": delta, "finish_reason": finish}
@@ -179,13 +222,209 @@ class Handler(BaseHTTPRequestHandler):
         send({}, finish="tool_calls" if calls else "stop", usage=usage)
         self.wfile.write(b"data: [DONE]\n\n")
 
-    def send_json(self, status, payload):
-        data = json.dumps(payload).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
+    # Anthropic Messages
+
+    def anthropic(self, body):
+        model = body.get("model", CLAUDE)
+        messages = body.get("messages", [])
+        system = body.get("system") or ""
+        if isinstance(system, list):
+            system = "\n".join(block.get("text", "") for block in system)
+        tools = body.get("tools") or []
+        search = any(str(t.get("type", "")).startswith("web_search_") for t in tools)
+        client = [t.get("name") for t in tools if "input_schema" in t]
+        problem = anthropic_problem(messages)
+        if problem:
+            return self.anthropic_error(400, "invalid_request_error", problem)
+        if any(marker in user_text(m) for m in messages if m.get("role") == "assistant" for marker in FLATTENED):
+            log("anthropic: the history carries flattened web search text")
+
+        turn = real_turn(messages)
+        last_user = user_text(messages[turn]) if turn >= 0 else ""
+        words = re.split("</sent_at>|</memories>", last_user)[-1].strip()
+        prompt = words.lower()
+        if "title for this conversation" in system:
+            return self.stream_anthropic(model, [text_block("Fake server chat")], "end_turn", "title")
+        if system.startswith("You maintain long-term memory"):
+            return self.stream_anthropic(model, [text_block(memory_operations(last_user))], "end_turn", "memory")
+        failure = re.match(r"error (\d{3})", prompt)
+        if failure:
+            code = int(failure.group(1))
+            kinds = {400: "invalid_request_error", 401: "authentication_error", 403: "permission_error",
+                     404: "not_found_error", 429: "rate_limit_error", 529: "overloaded_error"}
+            return self.anthropic_error(code, kinds.get(code, "api_error"), f"Simulated HTTP {code}")
+        if prompt.startswith("search"):
+            if not search:
+                text = "Web search is not offered in this request."
+                return self.stream_anthropic(model, [text_block(text)], "end_turn", "search not offered")
+            return self.search(model, messages, turn, words, client)
+        if client:
+            results = [tool_result_text(b) for m in messages[turn + 1 :] for b in blocks_of(m) if is_tool_result(b)]
+            plan = tool_plan(prompt, words, results, [t.get("name") for t in tools])
+            if plan is not None:
+                reasoning, text, calls = plan
+                blocks = [thinking_block(reasoning)] if reasoning else []
+                blocks += [text_block(text)] if text else []
+                blocks += [tool_use_block(name, arguments) for name, arguments in calls]
+                return self.stream_anthropic(model, blocks, "tool_use" if calls else "end_turn", "tools")
+        reply, delay, reasoning = plain_reply(prompt, system, last_user)
+        blocks = ([thinking_block(reasoning)] if reasoning else []) + [text_block(reply)]
+        self.stream_anthropic(model, blocks, "end_turn", "text", delay=delay, drop=prompt.startswith("drop"))
+
+    def search(self, model, messages, turn, words, client):
+        """The search scripts; the state comes from where the conversation stands."""
+        last = messages[-1] if messages else {}
+        blocks = blocks_of(last)
+        if last.get("role") == "assistant":
+            # Resuming after pause_turn: the request must end with the paused content exactly as sent.
+            use = blocks[-1] if blocks else {}
+            paused = SENT.paused(use.get("id"))
+            if paused is None or [normalized(b) for b in blocks] != [normalized(b) for b in paused]:
+                return self.anthropic_error(400, "invalid_request_error", "the paused turn changed before it resumed")
+            found = SENT.search(use["id"])
+            answer = [found["result"], text_block("Here is what I found: "), found["cited"]]
+            return self.stream_anthropic(model, answer, "end_turn", "search pause (resumed)", searches=1)
+        waiting = unanswered_server_uses(messages[turn + 1 :])
+        if waiting and is_tool_results_only(last):
+            # The search started in the step before a client tool; its results come first now.
+            found = SENT.search(waiting[0])
+            told = next((tool_result_text(b) for b in blocks if is_tool_result(b)), "").split("\n")[0]
+            answer = [found["result"], text_block(f"{told} Here is what I found: ".lstrip()), found["cited"]]
+            return self.stream_anthropic(model, answer, "end_turn", "search mixed (continued)", searches=1)
+
+        prompt = words.lower()
+        found = SENT.new_search(words[len("search") :].strip() or "the news")
+        intro = text_block("I'll search.")
+        if prompt.startswith("search error"):
+            failed = {
+                "type": "web_search_tool_result",
+                "tool_use_id": found["use"]["id"],
+                "content": {"type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"},
+            }
+            SENT.replace_result(failed)
+            text = text_block("The search limit for this reply was reached, so this answer comes from memory.")
+            return self.stream_anthropic(model, [intro, found["use"], failed, text], "end_turn", "search error", 0)
+        if prompt.startswith("search pause"):
+            SENT.pause(found["use"]["id"], [intro, found["use"]])
+            return self.stream_anthropic(model, [intro, found["use"]], "pause_turn", "search pause", searches=0)
+        if prompt.startswith("search mixed") and "get_time" in client:
+            blocks = [text_block("I'll check the time and search."), found["use"], tool_use_block("get_time", "{}")]
+            return self.stream_anthropic(model, blocks, "tool_use", "search mixed", searches=0)
+        blocks = [intro, found["use"], found["result"], text_block("Here is what I found: "), found["cited"]]
+        self.stream_anthropic(model, blocks, "end_turn", "search", searches=1)
+
+    def stream_anthropic(self, model, blocks, stop_reason, behavior, searches=None, delay=0.02, drop=False):
+        log(f"anthropic: {behavior}")
+        self.start_stream()
+
+        def event(name, data):
+            self.wfile.write(f"event: {name}\ndata: {json.dumps(data)}\n\n".encode())
+            self.wfile.flush()
+            time.sleep(delay)
+
+        message = {"id": f"msg_fake_{next_id()}", "type": "message", "role": "assistant", "model": model,
+                   "content": [], "stop_reason": None, "stop_sequence": None,
+                   "usage": {"input_tokens": 400, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+                             "output_tokens": 1}}
+        event("message_start", {"type": "message_start", "message": message})
+        output = 0
+        for index, block in enumerate(blocks):
+            kind = block["type"]
+
+            def delta(payload):
+                event("content_block_delta", {"type": "content_block_delta", "index": index, "delta": payload})
+
+            if kind == "text":
+                start = {"type": "text", "text": ""}
+                if "citations" in block:
+                    start["citations"] = []
+                event("content_block_start", {"type": "content_block_start", "index": index, "content_block": start})
+                for citation in block.get("citations", []):
+                    delta({"type": "citations_delta", "citation": citation})
+                pieces = chunks(block["text"])
+                for i, piece in enumerate(pieces):
+                    if drop and i > len(pieces) // 2:
+                        return
+                    delta({"type": "text_delta", "text": piece})
+                output += len(block["text"]) // 4
+            elif kind == "thinking":
+                start = {"type": "thinking", "thinking": "", "signature": ""}
+                event("content_block_start", {"type": "content_block_start", "index": index, "content_block": start})
+                for piece in chunks(block["thinking"]):
+                    delta({"type": "thinking_delta", "thinking": piece})
+                delta({"type": "signature_delta", "signature": block["signature"]})
+            elif kind in ("server_tool_use", "tool_use"):
+                start = {"type": kind, "id": block["id"], "name": block["name"], "input": {}}
+                event("content_block_start", {"type": "content_block_start", "index": index, "content_block": start})
+                arguments = block.get("raw_input", json.dumps(block["input"]))
+                half = len(arguments) // 2
+                for piece in (arguments[:half], arguments[half:]):
+                    if piece:
+                        delta({"type": "input_json_delta", "partial_json": piece})
+            else:
+                # A server tool's result arrives whole.
+                event("content_block_start", {"type": "content_block_start", "index": index, "content_block": block})
+            event("content_block_stop", {"type": "content_block_stop", "index": index})
+        usage = {"output_tokens": max(1, output)}
+        if searches is not None:
+            usage["server_tool_use"] = {"web_search_requests": searches}
+        event("message_delta", {"type": "message_delta",
+                                "delta": {"stop_reason": stop_reason, "stop_sequence": None}, "usage": usage})
+        event("message_stop", {"type": "message_stop"})
+
+    def anthropic_error(self, status, kind, message):
+        log(f"anthropic: {status} ({message})")
+        self.send_json(status, {"type": "error", "error": {"type": kind, "message": message}})
+
+    # Plumbing
+
+    def start_stream(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(data)
+        self.close_connection = True
+
+    def send_json(self, status, payload):
+        self.send_bytes(status, "application/json", json.dumps(payload).encode())
+
+    def send_bytes(self, status, content_type, data, headers=()):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        for name, value in headers:
+            self.send_header(name, value)
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # A client that reads only the first 2 MB of big.html hangs up.
+            self.close_connection = True
+
+    def send_page(self, name):
+        if name in ("redirect", "loop"):
+            target = "/pages/hello.html" if name == "redirect" else "/pages/loop"
+            return self.send_bytes(302, "text/plain", b"", [("Location", target)])
+        page = PAGES.get(name)
+        if page is None:
+            return self.send_bytes(404, "text/html; charset=utf-8", b"<html><body><h1>Not found</h1></body></html>")
+        content_type, data = page()
+        self.send_bytes(200, content_type, data)
+
+
+def plain_reply(prompt, system, last_user):
+    """(reply, delay, reasoning) for an ordinary turn."""
+    if prompt.startswith("prompt"):
+        reply, delay = f"```\n{system}\n---\n{last_user}\n```", 0.01
+    elif prompt.startswith("slow"):
+        reply, delay = SLOW, 0.05
+    elif prompt.startswith("empty"):
+        reply, delay = "", 0.01
+    elif prompt == "tools":
+        reply, delay = "No tools were offered.", 0.01
+    else:
+        reply, delay = MARKDOWN, 0.02
+    return reply, delay, THINKING if prompt.startswith("think") else ""
 
 
 def memory_operations(request):
@@ -220,14 +459,22 @@ def memory_operations(request):
 HELLO = '#!/bin/sh\necho "Hello from Termux"\n'
 
 
-def tool_plan(prompt, words, step, last_result):
-    """(reasoning, text, [(tool, arguments json)]) for this step, or None for an ordinary reply."""
+def tool_plan(prompt, words, results, offered):
+    """(reasoning, text, [(tool, arguments json)]) for this step, or None for an ordinary reply.
+
+    [results] are the tool results since the user's message, oldest first; [offered] the offered tools' names.
+    """
+    step = len(results)
+    last_result = results[-1] if results else None
 
     def call(name, **arguments):
         return (name, json.dumps(arguments))
 
     def answer(text):
         return ("", text, [])
+
+    def first_line(text):
+        return (text or "").split("\n")[0]
 
     if prompt.startswith("demo coding"):
         steps = [
@@ -239,13 +486,43 @@ def tool_plan(prompt, words, step, last_result):
             return steps[step]
         output = re.search(r"stdout:\n(.*)", last_result or "")
         return answer(f"Done. `hello.sh` printed **{output.group(1) if output else '?'}**. Run it with `sh hello.sh`.")
+    if prompt.startswith("demo everyday"):
+        note = "Passport, charger, the blue scarf, two books for the train."
+        steps = [
+            ("", "Let me check the time first.", [call("get_time")]),
+            ("", "", [call("create_reminder", text="Stretch", in_minutes=1)]),
+            ("", "", [call("save_note", title="Packing list", text=note)]),
+            ("", "", [call("search_notes", query="packing")]),
+        ]
+        if step < len(steps):
+            return steps[step]
+        reminder = first_line(results[1]) if len(results) > 1 else "?"
+        return answer(f"All set. {reminder} Your packing list is saved, and searching for “packing” finds it.")
+    if prompt.startswith("read "):
+        page = words.split(None, 1)[1].strip()
+        url = page if re.match(r"https?://", page) else f"http://10.0.2.2:{PORT}/pages/{page}"
+        if step == 0:
+            return ("", f"Reading {page}.", [call("web_fetch", url=url)])
+        more = re.search(r"Call web_fetch with offset=(\d+)", last_result or "")
+        if step == 1 and more:
+            return ("", "There is more.", [call("web_fetch", url=url, offset=int(more.group(1)))])
+        title = re.search(r"^Title: (.*)$", results[0] or "", re.M)
+        return answer(f"Read it: {title.group(1)}." if title else "Result: " + first_line(last_result))
+    if prompt.startswith("remember "):
+        fact = words.split(None, 1)[1].strip()
+        kind = "preference" if re.search(r"\b(likes?|loves?|prefers?)\b", fact, re.I) else "fact"
+        if step == 0:
+            return ("", "", [call("remember", content=fact, type=kind)])
+        return answer("Result: " + first_line(last_result))
+    if prompt == "tools":
+        return answer("Offered tools: " + ", ".join(sorted(name for name in offered if name)))
     if prompt.startswith("tool "):
         m = re.match(r"tool\s+(\w+)\s*(\{.*\})?\s*$", words, re.S | re.I)
         if not m:
             return answer("Write: tool NAME {json}")
         if step == 0:
             return ("", "", [(m.group(1), m.group(2) or "{}")])
-        return answer("Result: " + (last_result or "").split("\n")[0])
+        return answer("Result: " + first_line(last_result))
     if prompt.startswith("parallel"):
         if step == 0:
             return ("", "Reading two things at once.", [call("read_file", path="hello.sh"), call("list_dir")])
@@ -270,10 +547,6 @@ def tool_plan(prompt, words, step, last_result):
 def after_last_user(messages):
     last = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
     return messages[last + 1 :]
-
-
-def last_tool_result(messages):
-    return next((text_of(m) for m in reversed(after_last_user(messages)) if m.get("role") == "tool"), None)
 
 
 def pairing_problem(messages, require_reasoning):
@@ -308,12 +581,262 @@ def chunks(text):
     return re.findall(r"\s*\S+|\s+", text)
 
 
+# Anthropic blocks
+
+
+def text_block(text, citations=None):
+    block = {"type": "text", "text": text}
+    if citations:
+        block["citations"] = citations
+    return block
+
+
+def thinking_block(text):
+    return {"type": "thinking", "thinking": text, "signature": b64(f"fake-signature-{next_id()}")}
+
+
+def tool_use_block(name, arguments):
+    try:
+        parsed = json.loads(arguments)
+    except ValueError:
+        parsed = {}
+    return {"type": "tool_use", "id": f"toolu_fake_{next_id()}", "name": name, "input": parsed, "raw_input": arguments}
+
+
+def blocks_of(message):
+    content = message.get("content")
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    return content or []
+
+
+def is_tool_result(block):
+    return block.get("type") == "tool_result"
+
+
+def is_tool_results_only(message):
+    blocks = blocks_of(message)
+    return message.get("role") == "user" and bool(blocks) and all(is_tool_result(b) for b in blocks)
+
+
+def real_turn(messages):
+    """The index of the last user message with words of its own, not only tool results."""
+    users = [i for i, m in enumerate(messages) if m.get("role") == "user" and not is_tool_results_only(m)]
+    return users[-1] if users else -1
+
+
+def user_text(message):
+    return "\n".join(b.get("text", "") for b in blocks_of(message) if b.get("type") == "text")
+
+
+def tool_result_text(block):
+    content = block.get("content") or ""
+    if isinstance(content, list):
+        return "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
+    return content
+
+
+def normalized(block):
+    """A block as far as the API compares it on replay."""
+    kind = block.get("type")
+    if kind == "text":
+        return text_block(block.get("text", ""), block.get("citations"))
+    if kind in ("server_tool_use", "tool_use"):
+        return {"type": kind, "id": block.get("id"), "name": block.get("name"), "input": block.get("input")}
+    return {key: value for key, value in block.items() if key != "cache_control"}
+
+
+def unanswered_server_uses(messages):
+    uses = [b["id"] for m in messages if m.get("role") == "assistant" for b in blocks_of(m)
+            if b.get("type") == "server_tool_use"]
+    answered = {b.get("tool_use_id") for m in messages for b in blocks_of(m) if b.get("type") == "web_search_tool_result"}
+    return [u for u in uses if u not in answered]
+
+
+class Sent:
+    """The server blocks and citations this server sent, which replays must repeat unchanged."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.searches = {}  # server_tool_use id -> {"use", "result", "cited"}
+        self.citations = {}  # encrypted_index -> citation
+        self.paused_turns = {}  # server_tool_use id -> the paused content
+
+    def new_search(self, query):
+        n = next_id()
+        use = {"type": "server_tool_use", "id": f"srvtoolu_fake_{n}", "name": "web_search", "input": {"query": query}}
+        slug = re.sub(r"[^a-z0-9]+", "-", query.lower()).strip("-") or "search"
+        results = [
+            {"type": "web_search_result", "url": f"https://news.example/{slug}", "title": f"{query.capitalize()}: the latest",
+             "encrypted_content": b64(f"fake-{n}-1"), "page_age": "December 19, 2026"},
+            {"type": "web_search_result", "url": f"https://guide.example/{slug}", "title": f"A guide to {query}",
+             "encrypted_content": b64(f"fake-{n}-2")},
+        ]
+        citation = {"type": "web_search_result_location", "url": results[0]["url"], "title": results[0]["title"],
+                    "cited_text": f"Everything about {query}, updated today.", "encrypted_index": b64(f"index-{n}")}
+        found = {
+            "use": use,
+            "result": {"type": "web_search_tool_result", "tool_use_id": use["id"], "content": results},
+            "cited": text_block("two sources cover it, and the first one is from today.", [citation]),
+        }
+        with self.lock:
+            self.searches[use["id"]] = found
+            self.citations[citation["encrypted_index"]] = citation
+        return found
+
+    def replace_result(self, result):
+        with self.lock:
+            self.searches[result["tool_use_id"]]["result"] = result
+
+    def pause(self, use_id, content):
+        with self.lock:
+            self.paused_turns[use_id] = content
+
+    def paused(self, use_id):
+        with self.lock:
+            return self.paused_turns.get(use_id)
+
+    def search(self, use_id):
+        with self.lock:
+            return self.searches[use_id]
+
+    def problem(self, block):
+        """Why the API would refuse this replayed block, or None."""
+        kind = block.get("type")
+        with self.lock:
+            if kind == "server_tool_use":
+                found = self.searches.get(block.get("id"))
+                if found is None:
+                    return f"server_tool_use {block.get('id')} was not sent by this server (restarted?)"
+                if normalized(block) != normalized(found["use"]):
+                    return f"server_tool_use {block.get('id')} differs from what was sent"
+            elif kind == "web_search_tool_result":
+                found = self.searches.get(block.get("tool_use_id"))
+                if found is None or normalized(block) != normalized(found["result"]):
+                    return f"web_search_tool_result for {block.get('tool_use_id')} differs from what was sent"
+            elif kind == "text":
+                for citation in block.get("citations") or []:
+                    if self.citations.get(citation.get("encrypted_index")) != citation:
+                        return "a citation differs from what was sent"
+        return None
+
+
+SENT = Sent()
+
+
+def anthropic_problem(messages):
+    """What the Messages API rejects: changed server blocks, open server calls, unpaired tool blocks."""
+    for i, message in enumerate(messages):
+        blocks = blocks_of(message)
+        following = messages[i + 1] if i + 1 < len(messages) else None
+        if message.get("role") == "assistant":
+            for block in blocks:
+                problem = SENT.problem(block)
+                if problem:
+                    return problem
+            answered = {b.get("tool_use_id") for b in blocks if b.get("type") == "web_search_tool_result"}
+            for block in blocks:
+                if block.get("type") != "server_tool_use" or block.get("id") in answered:
+                    continue
+                last = following is None and block is blocks[-1]
+                if not last and not (following is not None and is_tool_results_only(following)):
+                    return f"server_tool_use {block.get('id')} has no web_search_tool_result"
+            calls = [b.get("id") for b in blocks if b.get("type") == "tool_use"]
+            if calls:
+                given = [b for b in blocks_of(following or {})] if (following or {}).get("role") == "user" else []
+                results = [b.get("tool_use_id") for b in given if is_tool_result(b)]
+                if sorted(results) != sorted(calls):
+                    return f"tool_use ids {calls} were found without tool_result blocks immediately after"
+                if any(not is_tool_result(b) for b in given[: len(results)]):
+                    return "tool_result blocks must come first in the user message"
+        elif message.get("role") == "user":
+            results = [b.get("tool_use_id") for b in blocks if is_tool_result(b)]
+            previous = messages[i - 1] if i > 0 and messages[i - 1].get("role") == "assistant" else {}
+            calls = {b.get("id") for b in blocks_of(previous) if b.get("type") == "tool_use"}
+            stray = [r for r in results if r not in calls]
+            if stray:
+                return f"unexpected tool_use_id found in tool_result blocks: {stray}"
+    return None
+
+
+# Test pages
+
+HELLO_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hello from the fake server</title>
+<style>body { font-family: serif; } .hidden { display: none; }</style>
+<script>console.log("This script must not show up in the text.");</script>
+</head>
+<body>
+<nav><a href="/">Home</a> | <a href="/pages/long.html">Long page</a> | <a href="/pages/data.json">Data</a></nav>
+<!-- This comment must not show up either. -->
+<main>
+<h1>Hello, Cupcake</h1>
+<p>This page tests how <b>web_fetch</b> reads HTML: entities such as &amp;, &lt;tags&gt;, &copy; 2026 and &#x1F370;
+become characters, and the <a href="https://example.com/more">link to example.com</a> keeps its address.</p>
+<h2>A small table</h2>
+<table>
+<tr><th>Day</th><th>Weather</th></tr>
+<tr><td>Monday</td><td>Sunny, 3&nbsp;°C</td></tr>
+<tr><td>Tuesday</td><td>Rain</td></tr>
+</table>
+<h2>中文段落</h2>
+<p>这是一段中文文字，用来检查网页的编码和换行是否正确。蛋糕很好吃。</p>
+<ul><li>First item</li><li>Second item</li></ul>
+</main>
+<footer>Fake server footer</footer>
+</body>
+</html>
+"""
+
+GBK_HTML = """<html><head><meta charset="gbk"><title>GBK 编码的页面</title></head>
+<body><h1>你好，Cupcake</h1>
+<p>这个页面用 GBK 编码，响应头里没有字符集。如果这句话显示正常，说明编码是从 meta 标签识别出来的。</p>
+</body></html>
+"""
+
+LONG_HTML = (
+    "<!DOCTYPE html><html><head><title>A long page</title></head><body><h1>A long page</h1>\n"
+    + "".join(f"<p>Paragraph {i}. " + "The quick brown fox jumps over the lazy dog. " * 4 + "</p>\n" for i in range(1, 281))
+    + "</body></html>\n"
+)
+
+DATA = {"name": "Cupcake", "kind": "test data", "items": [1, 2, 3], "nested": {"ok": True, "text": "中文"}}
+
+PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+
+
+@functools.lru_cache(maxsize=None)
+def big_page():
+    paragraph = "<p>" + "Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 20 + "</p>\n"
+    head = "<!DOCTYPE html><html><head><title>A big page</title></head><body><h1>A big page</h1>\n"
+    return (head + paragraph * (2_500_000 // len(paragraph) + 1) + "</body></html>\n").encode()
+
+
+PAGES = {
+    "hello.html": lambda: ("text/html; charset=utf-8", HELLO_HTML.encode()),
+    "gbk.html": lambda: ("text/html", GBK_HTML.encode("gbk")),
+    "long.html": lambda: ("text/html; charset=utf-8", LONG_HTML.encode()),
+    "big.html": lambda: ("text/html; charset=utf-8", big_page()),
+    "data.json": lambda: ("application/json", json.dumps(DATA, ensure_ascii=False).encode()),
+    "doc.pdf": lambda: ("application/pdf", PDF),
+    "image.png": lambda: ("image/png", PNG),
+}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--require-reasoning", action="store_true", help="reject tool turns without reasoning_content")
     args = parser.parse_args()
-    print(f"Fake LLM server on http://127.0.0.1:{args.port}/v1", flush=True)
+    PORT = args.port
+    print(f"Fake LLM server on http://127.0.0.1:{args.port}/v1 (Anthropic: http://127.0.0.1:{args.port})", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.require_reasoning = args.require_reasoning
     server.serve_forever()
