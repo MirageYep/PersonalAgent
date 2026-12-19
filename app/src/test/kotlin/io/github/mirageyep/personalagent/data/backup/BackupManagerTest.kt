@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupError
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
@@ -29,9 +30,15 @@ import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.testing.ChatWorld
+import io.github.mirageyep.personalagent.testing.FakeAlarmScheduler
+import io.github.mirageyep.personalagent.testing.FakeNotifier
 import io.github.mirageyep.personalagent.testing.FakeSecretStore
 import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemSettings
@@ -77,6 +84,12 @@ class BackupManagerTest {
         val settings = MemSettings(AppSettings())
         val profile = MemProfile(UserProfile())
         private val world = ChatWorld(scope) { 5_000 }
+        val alarms = FakeAlarmScheduler()
+        val notifier = FakeNotifier()
+        val reminderRows = ReminderRepositoryImpl(db.reminderDao())
+
+        // Over this device's database, as in the app, so a restore reaches the alarms.
+        val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, clock) { "unused" }
         val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
         val manager =
             BackupManager(
@@ -87,8 +100,8 @@ class BackupManagerTest {
                 FileAttachmentStore(app, { "new" }, Dispatchers.Unconfined),
                 world.coordinator,
                 world.scheduler,
-                world.reminders,
-                world.notifier,
+                reminders,
+                notifier,
                 clock
             )
 
@@ -236,6 +249,28 @@ class BackupManagerTest {
         assertThat(add("big.jpg", max = 5)).isFalse()
         assertThat(folder.list()!!.toList()).containsExactly("good-1.jpg")
     }
+
+    @Test
+    fun `restored reminders get their alarms back, past ones are missed, and delete everything cancels them`() =
+        runTest {
+            val old = Device(this).apply { fill() }
+            fun reminder(id: String, dueAt: Long) =
+                Reminder(id, "Call $id", dueAt, "UTC", sourceConversationId = "c1", createdAt = 1, updatedAt = 1)
+            old.reminderRows.save(reminder("later", 900_000))
+            old.reminderRows.save(reminder("gone", 1_000))
+            val file = old.export(images = false)
+
+            val new = Device(this)
+            new.personas.ensureBuiltins()
+            new.restore(file)
+            assertThat(new.alarms.alarms).containsExactly(AlarmKey(RemindersManager.KIND, "later"), 900_000L)
+            assertThat(new.reminderRows.get("gone")!!.status).isEqualTo(ReminderStatus.MISSED)
+
+            new.manager.deleteEverything()
+            assertThat(new.alarms.alarms).isEmpty()
+            assertThat(new.notifier.cancelledAll).isEqualTo(1)
+            assertThat(new.reminderRows.get("later")).isNull()
+        }
 
     @Test
     fun `delete everything leaves a fresh app`() = runTest {
