@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.WebSearchSupport
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFile
@@ -422,6 +423,10 @@ constructor(
         private var history: List<LlmMessage> = emptyList()
         private var budgetText = ""
         private var toolContext: ToolContext? = null
+
+        /** Tools or web search are offered: replies carry their thinking and provider blocks (PLAN §9.3.10). */
+        private var replay = false
+        private var pauses = 0
         private var path: List<Message> = emptyList()
         private var threadTitle: String? = null
         private val grants = HashSet<String>()
@@ -458,6 +463,11 @@ constructor(
                 steps++
                 gateway.stream(target, request(), UsagePurpose.CHAT).collect { received.add(it, clock.now()) }
                 recordStep()
+                // A long turn paused by the provider resumes with nothing added (PLAN §9.3.10).
+                if (received.stopReason == StopReason.PAUSED && pauses < MAX_PAUSES && steps < maxSteps) {
+                    pauses++
+                    continue
+                }
                 if (received.unansweredCalls().isEmpty()) return
                 if (!runCalls()) return
                 // Paused; Continue starts a fresh budget.
@@ -650,6 +660,8 @@ constructor(
                     )
                 }
             val active = toolContext != null
+            val webSearch = WebSearchSupport.spec(resolved.target.provider.provider, model, s, zone)
+            replay = active || webSearch != null
             base =
                 placeholder.copy(
                     memoryIdsUsed = known.all.map { it.id },
@@ -687,7 +699,7 @@ constructor(
             val entries =
                 path.filter {
                     it.text().isNotBlank() || it.images().isNotEmpty() || it.files().isNotEmpty() ||
-                        ToolTranscript.hasToolParts(it)
+                        ToolTranscript.needsTranscript(it)
                 }
                     .flatMap { m ->
                         when {
@@ -706,8 +718,8 @@ constructor(
 
                             // With tools, every reply carries its thinking: DeepSeek requires each turn's reasoning
                             // back, and Anthropic's adapter keeps only the current turn's (PLAN §9.3.10).
-                            active || ToolTranscript.hasToolParts(m) ->
-                                ToolTranscript.toLlmMessages(m.parts, replayThinking = active, replayCalls = active)
+                            replay || ToolTranscript.needsTranscript(m) ->
+                                ToolTranscript.toLlmMessages(m.parts, replayThinking = replay, replayCalls = active)
                                     .map { m to it }
 
                             else -> listOf(m to LlmMessage.assistant(m.text()))
@@ -739,17 +751,24 @@ constructor(
                     reasoningEffort = resolved.effort,
                     includeThinking = s.showThinking && model.defaults.showThinking,
                     tools = offered,
-                    // Tool loops need it (DEC-014). Plain chat leaves it out, so edits, trimming and persona changes do
-                    // not invalidate it (DEC-008).
-                    replayThinking = active
+                    // Tool loops need it (DEC-014); Anthropic gets only the current turn's (PLAN §9.3.10). Plain chat
+                    // leaves it out, so edits, trimming and persona changes do not invalidate it (DEC-008).
+                    replayThinking = replay,
+                    webSearch = webSearch
                 )
         }
 
         /** The history plus this reply so far. The current turn is never cut; old tool output is dropped if needed. */
         private fun request(): ChatRequest {
             val request = checkNotNull(template)
-            val active = toolContext != null
-            val current = ToolTranscript.toLlmMessages(received.parts(), replayThinking = active, replayCalls = active)
+            val current =
+                ToolTranscript.toLlmMessages(
+                    received.parts(),
+                    replayThinking = replay,
+                    replayCalls = toolContext != null,
+                    // Paused content goes back unchanged, open search included.
+                    keepOpenServerCalls = true
+                )
             if (current.isEmpty()) return request
             val model = checkNotNull(chat).target.model
             val messages = history + current
@@ -822,7 +841,12 @@ constructor(
         private suspend fun recordStep() {
             val tokens = received.finishStep() ?: return
             val target = chat?.target ?: return
-            val stepCost = CostCalculator.cost(tokens, target.model.pricing)
+            val stepCost =
+                CostCalculator.cost(
+                    tokens,
+                    target.model.pricing,
+                    WebSearchSupport.pricePerSearch(target.provider.provider)
+                )
             if (stepCost != null) cost = (cost ?: 0.0) + stepCost
             usage.record(
                 UsageEvent(
@@ -899,6 +923,9 @@ constructor(
         /** Newest images win; more would make requests slow and expensive. */
         const val MAX_IMAGES = 20
 
+        /** Provider pauses (`pause_turn`) one reply may resume. */
+        const val MAX_PAUSES = 5
+
         const val TOOLS_OFF = "tools are off in this thread, so this call was not run."
         const val TOOL_OFF = "this tool is turned off by the user."
         const val SKIPPED = "Skipped: the user declined an earlier call in this step."
@@ -967,8 +994,26 @@ constructor(
     }
 }
 
-/** The visible answer (or question) text, without thinking. */
-fun Message.text(): String = parts.filter { it.type == PartType.TEXT }.joinToString("\n\n") { it.text.orEmpty() }
+/**
+ * The visible answer (or question) text, without thinking: adjacent text parts (the blocks of one cited answer) are joined as they are, text parts with other
+ * parts between them by a blank line.
+ */
+fun Message.text(): String {
+    val sb = StringBuilder()
+    var textSeen = false
+    var previousWasText = false
+    for (part in parts) {
+        if (part.type == PartType.TEXT) {
+            if (textSeen && !previousWasText) sb.append("\n\n")
+            sb.append(part.text.orEmpty())
+            textSeen = true
+            previousWasText = true
+        } else {
+            previousWasText = false
+        }
+    }
+    return sb.toString()
+}
 
 /** Text files attached to a user message, in order. */
 fun Message.files(): List<TextFile> = parts.filter { it.type == PartType.FILE && it.text != null }.sortedBy { it.idx }

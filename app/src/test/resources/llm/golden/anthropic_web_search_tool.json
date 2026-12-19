@@ -1,0 +1,40 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 16000,
+  "system": "You are Cupcake.",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi"
+        }
+      ]
+    }
+  ],
+  "thinking": {
+    "type": "adaptive",
+    "display": "summarized"
+  },
+  "tools": [
+    {
+      "name": "get_time",
+      "description": "Get the time.",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "type": "web_search_20250305",
+      "name": "web_search",
+      "max_uses": 5,
+      "user_location": {
+        "type": "approximate",
+        "timezone": "Asia/Shanghai"
+      }
+    }
+  ],
+  "stream": true
+}

@@ -77,7 +77,7 @@ class GenerationCoordinatorToolsTest {
         settings: AppSettings = AppSettings(activeModelRef = "m1"),
         block: suspend TestScope.() -> Unit
     ) = runTest {
-        w = ChatWorld(this, settings.copy(everydayTools = false)) { currentTime }
+        w = ChatWorld(this, settings.copy(everydayTools = false, webSearch = false)) { currentTime }
         w.models.rows.value = listOf(testModel(capabilities = ModelCapabilities(tools = true)))
         w.shell.respond = { r ->
             when (r.args.first()) {

@@ -3,9 +3,11 @@ package io.github.mirageyep.personalagent.domain.chat
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
+import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
@@ -264,6 +266,47 @@ class GenerationCoordinatorEverydayTest {
         w.coordinator.decide("c1", "t2", ApprovalDecision.DENY)
         advanceUntilIdle()
         assertThat(w.notifier.announced).isEmpty()
+    }
+
+    @Test
+    fun `web search is offered with the tools, and a paused turn resumes with nothing added, five times at most`() =
+        everydayTest {
+            var n = 0
+            w.gateway.reply = {
+                n++
+                val replay = ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, "claude", "{\"n\":$n}")
+                emit(StreamEvent.ServerToolStart(0, "srvtoolu_$n", "web_search"))
+                emit(StreamEvent.ServerToolCall(0, "srvtoolu_$n", "web_search", "{}", replay))
+                emit(StreamEvent.Completed(StopReason.PAUSED, TokenUsage(inputTokens = 10, outputTokens = 1)))
+            }
+            w.coordinator.send("c1", "Research")
+            advanceUntilIdle()
+            assertThat(requests).hasSize(1 + GenerationCoordinator.MAX_PAUSES)
+            assertThat(requests.first().webSearch!!.maxUses).isEqualTo(5)
+            // Each resume sends the paused content back, open searches included, and adds nothing else.
+            val resumed = requests[1].messages
+            assertThat(resumed.dropLast(1)).isEqualTo(requests[0].messages)
+            assertThat(resumed.last().parts.single()).isInstanceOf(LlmPart.ServerToolCall::class.java)
+            assertThat(reply().parts.count { it.type == PartType.SERVER_TOOL_CALL }).isEqualTo(6)
+        }
+
+    @Test
+    fun `searches are priced per search and counted in the usage event`() = everydayTest {
+        script({
+            emit(StreamEvent.TextDelta("Found it."))
+            emit(
+                StreamEvent.Completed(
+                    StopReason.END_TURN,
+                    TokenUsage(inputTokens = 1_000_000, outputTokens = 0, webSearchRequests = 2)
+                )
+            )
+        })
+        w.coordinator.send("c1", "Search")
+        advanceUntilIdle()
+        val event = w.usage.events.single()
+        assertThat(event.usage.webSearchRequests).isEqualTo(2)
+        assertThat(event.costUsd!!).isWithin(1e-9).of(2.0 + 0.02)
+        assertThat(reply().usage!!.webSearchRequests).isEqualTo(2)
     }
 
     @Test

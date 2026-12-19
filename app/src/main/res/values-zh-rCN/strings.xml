@@ -317,6 +317,7 @@
     <string name="chat_error_blocked_url">不允许使用此服务商地址。请使用 https://，或在其设置中允许明文 http。</string>
     <string name="chat_error_filtered">内容被服务商的过滤器拦截。</string>
     <string name="chat_error_parse">Cupcake 无法读取服务商返回的内容。</string>
+    <string name="error_web_search_disabled">这个 Anthropic 账户关闭了联网搜索。请在“设置 → 工具”中关闭它，或在 Claude Console 中允许。</string>
     <string name="chat_error_unknown">出了点问题。</string>
 
     <!-- Threads -->

@@ -214,6 +214,7 @@ class AnthropicAdapterTest {
                 StreamEvent.UsageUpdate(usageIn),
                 StreamEvent.TextDelta("Hello"),
                 StreamEvent.TextDelta(" there!"),
+                StreamEvent.TextBlockEnd(emptyList(), null),
                 StreamEvent.UsageUpdate(usageIn.copy(outputTokens = 12)),
                 StreamEvent.Completed(StopReason.END_TURN, usageIn.copy(outputTokens = 12))
             ).inOrder()

@@ -21,7 +21,8 @@ data class ProviderReplay(val apiFormat: ApiFormat, val modelId: String, val jso
 }
 
 sealed interface LlmPart {
-    data class Text(val text: String) : LlmPart
+    /** [replay]: the provider's own block (a text with web search citations), resent under the replay rule. */
+    data class Text(val text: String, val replay: ProviderReplay? = null) : LlmPart
 
     data class Image(val mimeType: String, val base64: String) : LlmPart {
         override fun toString() = "Image($mimeType, ${base64.length} chars)"
@@ -33,6 +34,26 @@ sealed interface LlmPart {
         LlmPart
 
     data class ToolResult(val callId: String, val content: String, val isError: Boolean) : LlmPart
+
+    /**
+     * A provider's own tool call (Anthropic web search). Sent as its raw block only to the same model with the tool
+     * offered; otherwise as the readable [flat] text.
+     */
+    data class ServerToolCall(
+        val id: String,
+        val name: String,
+        val inputJson: String,
+        val flat: String,
+        val replay: ProviderReplay?
+    ) : LlmPart
+
+    /** The result of a [ServerToolCall], with the same replay rule. */
+    data class ServerToolResult(
+        val toolUseId: String,
+        val name: String,
+        val flat: String,
+        val replay: ProviderReplay?
+    ) : LlmPart
 }
 
 data class LlmMessage(val role: LlmRole, val parts: List<LlmPart>) {
@@ -59,7 +80,9 @@ data class ChatRequest(
     val tools: List<ToolSpec> = emptyList(),
     val stop: List<String> = emptyList(),
     /** False drops replayed thinking blocks (used after history was trimmed or a signature was rejected). */
-    val replayThinking: Boolean = true
+    val replayThinking: Boolean = true,
+    /** The provider's server-side web search (PLAN §9.3.9); null when it is not offered. */
+    val webSearch: WebSearchSpec? = null
 )
 
 sealed interface StreamEvent {
@@ -85,6 +108,27 @@ sealed interface StreamEvent {
 
     data class UsageUpdate(val usage: TokenUsage) : StreamEvent
 
+    /** A server tool call began (Anthropic web search). */
+    data class ServerToolStart(val index: Int, val id: String, val name: String) : StreamEvent
+
+    data class ServerToolCall(
+        val index: Int,
+        val id: String,
+        val name: String,
+        val inputJson: String,
+        val replay: ProviderReplay
+    ) : StreamEvent
+
+    data class ServerToolResult(
+        val toolUseId: String,
+        val name: String,
+        val result: WebSearchResult,
+        val replay: ProviderReplay
+    ) : StreamEvent
+
+    /** A text block ended; with citations it carries its raw block for replay. */
+    data class TextBlockEnd(val citations: List<Citation>, val replay: ProviderReplay?) : StreamEvent
+
     data class Completed(val stopReason: StopReason, val usage: TokenUsage?) : StreamEvent
 }
 
@@ -93,7 +137,10 @@ val StreamEvent.isContent: Boolean
     get() =
         this is StreamEvent.TextDelta || this is StreamEvent.ThinkingDelta || this is StreamEvent.ThinkingComplete ||
             this is StreamEvent.ToolCallStart || this is StreamEvent.ToolCallDelta ||
-            this is StreamEvent.ToolCallComplete
+            this is StreamEvent.ToolCallComplete ||
+            // A search that ran is paid for: the request is never repeated after one.
+            this is StreamEvent.ServerToolStart || this is StreamEvent.ServerToolCall ||
+            this is StreamEvent.ServerToolResult || this is StreamEvent.TextBlockEnd
 
 data class CompletedToolCall(val id: String, val name: String, val argumentsJson: String)
 

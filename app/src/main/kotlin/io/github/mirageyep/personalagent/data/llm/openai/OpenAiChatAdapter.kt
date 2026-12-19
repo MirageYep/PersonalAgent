@@ -247,9 +247,16 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
             val text = StringBuilder()
             val reasoning = StringBuilder()
             val calls = ArrayList<JsonObject>()
+            var previousWasText = false
             for (part in parts) {
                 when (part) {
-                    is LlmPart.Text -> text.appendSeparated(part.text)
+                    // Adjacent text parts are blocks of one answer (cited web search text): joined as they are.
+                    is LlmPart.Text -> if (previousWasText) text.append(part.text) else text.appendSeparated(part.text)
+
+                    // Another provider's server tool (Anthropic web search) is always sent as text.
+                    is LlmPart.ServerToolCall -> text.appendSeparated(part.flat)
+
+                    is LlmPart.ServerToolResult -> text.appendSeparated(part.flat)
 
                     is LlmPart.Thinking ->
                         if (part.replay?.matches(ApiFormat.OPENAI_CHAT, modelId) == true) reasoning.append(part.text)
@@ -275,6 +282,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
 
                     else -> Unit
                 }
+                previousWasText = part is LlmPart.Text
             }
             if (text.isEmpty() && calls.isEmpty()) return null
             return buildJsonObject {

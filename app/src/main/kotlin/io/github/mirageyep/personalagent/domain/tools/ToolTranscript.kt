@@ -20,19 +20,33 @@ object ToolTranscript {
     const val UNKNOWN =
         "Result unknown: Cupcake closed while this call ran. Check the current state before continuing."
 
-    fun hasToolParts(message: Message): Boolean =
-        message.parts.any { it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT }
+    private val TOOL_TYPES =
+        setOf(PartType.TOOL_CALL, PartType.TOOL_RESULT, PartType.SERVER_TOOL_CALL, PartType.SERVER_TOOL_RESULT)
+
+    /** Client or server tool parts (web search counts). */
+    fun hasToolParts(message: Message): Boolean = message.parts.any { it.type in TOOL_TYPES }
+
+    /** Tool parts, or text with a provider block (cited search text): such replies go through [toLlmMessages]. */
+    fun needsTranscript(message: Message): Boolean =
+        hasToolParts(message) || message.parts.any { it.type == PartType.TEXT && it.replayFormat != null }
 
     /**
      * With [replayCalls] false (tools are not offered in this request), calls lose their replay data, so adapters send
      * them and their results as plain text: providers reject tool blocks in a request without tools.
+     *
+     * A server call without its result in [parts] is left out (a stopped reply: the API rejects an unanswered server
+     * call), unless [keepOpenServerCalls], for the reply being generated, whose paused content must go back unchanged.
      */
     fun toLlmMessages(
         parts: List<MessagePart>,
         replayThinking: Boolean,
-        replayCalls: Boolean = true
+        replayCalls: Boolean = true,
+        keepOpenServerCalls: Boolean = false
     ): List<LlmMessage> {
         val sorted = parts.sortedBy { it.idx }
+        val serverResults = sorted.filter {
+            it.type == PartType.SERVER_TOOL_RESULT
+        }.mapNotNullTo(HashSet()) { it.toolCallId }
         val results = sorted.filter { it.type == PartType.TOOL_RESULT && it.toolCallId != null }
             .associateBy { it.toolCallId!! }
         val out = ArrayList<LlmMessage>()
@@ -64,7 +78,32 @@ object ToolTranscript {
                     assistant += LlmPart.Thinking(part.text.orEmpty(), part.signature, part.replay())
                 }
 
-                PartType.TEXT -> if (!part.text.isNullOrEmpty()) assistant += LlmPart.Text(part.text)
+                PartType.TEXT -> if (!part.text.isNullOrEmpty() || part.replayFormat != null) {
+                    assistant += LlmPart.Text(part.text.orEmpty(), part.replay())
+                }
+
+                PartType.SERVER_TOOL_CALL -> {
+                    val id = part.toolCallId ?: continue
+                    if (keepOpenServerCalls || id in serverResults) {
+                        assistant +=
+                            LlmPart.ServerToolCall(
+                                id,
+                                part.toolName.orEmpty(),
+                                part.toolArgsJson ?: "{}",
+                                part.text.orEmpty(),
+                                part.replay()
+                            )
+                    }
+                }
+
+                PartType.SERVER_TOOL_RESULT ->
+                    assistant +=
+                        LlmPart.ServerToolResult(
+                            part.toolCallId.orEmpty(),
+                            part.toolName.orEmpty(),
+                            part.text.orEmpty(),
+                            part.replay()
+                        )
 
                 PartType.TOOL_CALL -> {
                     val id = part.toolCallId ?: continue

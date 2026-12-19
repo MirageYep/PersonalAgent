@@ -62,7 +62,15 @@ object ErrorMapper {
             status == 529 || status == 503 -> LlmError.Overloaded(d, retry)
 
             status == 400 || status == 422 ->
-                if (CONTEXT_PATTERNS.any { it in text }) LlmError.ContextTooLong(d) else LlmError.InvalidRequest(d)
+                when {
+                    CONTEXT_PATTERNS.any { it in text } -> LlmError.ContextTooLong(d)
+
+                    // VERIFY the wording with a live key (PLAN §9.3.9); otherwise it is an invalid request.
+                    "web search" in text && ("not enabled" in text || "disabled" in text) ->
+                        LlmError.WebSearchUnavailable(d)
+
+                    else -> LlmError.InvalidRequest(d)
+                }
 
             status >= 500 -> LlmError.ServerError(d)
 

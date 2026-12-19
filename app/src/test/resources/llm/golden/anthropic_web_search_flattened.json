@@ -1,0 +1,55 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 16000,
+  "system": "You are Cupcake.",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Weather in Berlin?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll search."
+        },
+        {
+          "type": "text",
+          "text": "[Searched the web for \"weather Berlin today\"]"
+        },
+        {
+          "type": "text",
+          "text": "[Web search results:\n1. Berlin weather — https://weather.example/berlin]"
+        },
+        {
+          "type": "text",
+          "text": "Here: "
+        },
+        {
+          "type": "text",
+          "text": "it is sunny"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "And tomorrow?"
+        }
+      ]
+    }
+  ],
+  "thinking": {
+    "type": "adaptive",
+    "display": "summarized"
+  },
+  "stream": true
+}

@@ -55,6 +55,11 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
                 }
     }
 
+    /** The provider's server-side web search is turned off for this account (an admin setting at Anthropic). */
+    class WebSearchUnavailable(d: ErrorDetails) : LlmError(d) {
+        override val code = "web_search_unavailable"
+    }
+
     class ContextTooLong(d: ErrorDetails) : LlmError(d) {
         override val code = "context_too_long"
     }

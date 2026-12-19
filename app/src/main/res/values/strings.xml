@@ -325,6 +325,7 @@
     <string name="chat_error_blocked_url">The provider\'s address is not allowed. Use https://, or allow plain http in its settings.</string>
     <string name="chat_error_filtered">The provider\'s content filter blocked this.</string>
     <string name="chat_error_parse">The provider sent a reply Cupcake could not read.</string>
+    <string name="error_web_search_disabled">Web search is turned off for this Anthropic account. Turn it off in Settings → Tools, or allow it in the Claude Console.</string>
     <string name="chat_error_unknown">Something went wrong.</string>
 
     <!-- Threads -->

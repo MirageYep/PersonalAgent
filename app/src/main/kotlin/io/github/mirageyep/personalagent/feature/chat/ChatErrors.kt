@@ -27,6 +27,7 @@ fun errorTextRes(code: String?): Int = when (code) {
     "blocked_url" -> R.string.chat_error_blocked_url
     "content_filtered" -> R.string.chat_error_filtered
     "parse" -> R.string.chat_error_parse
+    "web_search_unavailable" -> R.string.error_web_search_disabled
     else -> R.string.chat_error_unknown
 }
 
