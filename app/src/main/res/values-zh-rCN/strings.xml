@@ -657,6 +657,7 @@
     <string name="tool_write_file">写入文件</string>
     <string name="tool_run_shell">运行命令</string>
     <string name="tool_get_time">查看时间</string>
+    <string name="tool_web_fetch">读取网页</string>
     <string name="tool_search_notes">搜索笔记</string>
     <string name="tool_save_note">保存笔记</string>
     <string name="tool_remember">记住</string>
@@ -684,6 +685,13 @@
     <string name="tool_approve_note_new">保存这条笔记？</string>
     <string name="tool_approve_note_change">修改这条笔记？</string>
     <string name="tool_approve_memory">记住这件事？</string>
+    <string name="tool_approve_web">打开这个网页？</string>
+    <string name="tool_approve_web_where">Cupcake 会下载它，并把其中的文字发给此对话的模型。</string>
+    <string name="tool_web_cached">此对话刚读过这个网页，不会再次下载。</string>
+    <string name="tool_risk_not_encrypted">未加密</string>
+    <string name="tool_risk_local">本地地址</string>
+    <string name="tool_risk_sends_data">地址中带有数据</string>
+    <string name="tool_risk_new_address">对话中未出现过</string>
     <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
     <plurals name="tool_new_file">
         <item quantity="other">新文件 · %d 行</item>

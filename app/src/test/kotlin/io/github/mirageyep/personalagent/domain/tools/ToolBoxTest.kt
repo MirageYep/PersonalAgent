@@ -21,14 +21,25 @@ class ToolBoxTest {
     @Test
     fun `each set is offered only in its scope, coding first, without the tools that are off`() {
         val everyday =
-            listOf(EverydayTools.GET_TIME, EverydayTools.SEARCH_NOTES, EverydayTools.SAVE_NOTE, EverydayTools.REMEMBER)
+            listOf(
+                EverydayTools.GET_TIME,
+                EverydayTools.WEB_FETCH,
+                EverydayTools.SEARCH_NOTES,
+                EverydayTools.SAVE_NOTE,
+                EverydayTools.REMEMBER
+            )
         assertThat(names(all)).containsExactlyElementsIn(CodingTools.names + everyday).inOrder()
         assertThat(names(all.copy(coding = false))).containsExactlyElementsIn(everyday).inOrder()
         assertThat(names(all.copy(everyday = false))).containsExactlyElementsIn(CodingTools.names).inOrder()
         assertThat(names(all.copy(coding = false, notes = false)))
-            .containsExactly(EverydayTools.GET_TIME, EverydayTools.REMEMBER).inOrder()
+            .containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH, EverydayTools.REMEMBER).inOrder()
         assertThat(names(all.copy(coding = false, memory = false)))
-            .containsExactly(EverydayTools.GET_TIME, EverydayTools.SEARCH_NOTES, EverydayTools.SAVE_NOTE).inOrder()
+            .containsExactly(
+                EverydayTools.GET_TIME,
+                EverydayTools.WEB_FETCH,
+                EverydayTools.SEARCH_NOTES,
+                EverydayTools.SAVE_NOTE
+            ).inOrder()
         val off = AppSettings(toolPolicies = mapOf(CodingTools.RUN_SHELL to ToolPolicy.OFF))
         assertThat(names(all, off)).doesNotContain(CodingTools.RUN_SHELL)
     }

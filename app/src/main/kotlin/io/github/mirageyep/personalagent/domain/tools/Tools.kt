@@ -88,6 +88,9 @@ enum class AskReason {
 /** Labels on approval cards. Heuristics only: never a security boundary. */
 enum class CommandRisk { DELETES, INSTALLS, NETWORK, SECRET }
 
+/** Labels on a web page's approval card (PLAN §9.3.4). */
+enum class UrlRisk { NOT_ENCRYPTED, LOCAL_ADDRESS, SENDS_DATA, NEW_ADDRESS }
+
 /** What an approval card shows: exactly what will run or be written. */
 sealed interface ToolPreview {
     data class Command(val command: String, val workdir: String, val timeoutSec: Int, val risks: Set<CommandRisk>) :
@@ -117,6 +120,9 @@ sealed interface ToolPreview {
 
     /** A statement `remember` would save. */
     data class MemoryChange(val content: String, val type: MemoryType) : ToolPreview
+
+    /** A page `web_fetch` would download; [cached] when it was read moments ago and nothing is downloaded. */
+    data class Web(val url: String, val cached: Boolean, val risks: Set<UrlRisk>) : ToolPreview
 }
 
 /** The work a prepared call will do; made by the executor that prepared it. */

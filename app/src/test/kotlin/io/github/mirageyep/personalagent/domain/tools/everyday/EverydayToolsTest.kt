@@ -23,7 +23,9 @@ import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.ToolScope
 import io.github.mirageyep.personalagent.domain.tools.Workspace
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageCache
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeWebPageFetcher
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemNotes
@@ -41,7 +43,8 @@ class EverydayToolsTest {
     private val notes = MemNotes()
     private val memories = MemMemories()
     private val manager = MemoryManager(memories, MemConversations(), FakeMemoryScheduler(), clock, ids)
-    private val tools = EverydayToolExecutor(notes, manager, clock, ids)
+    private val web = FakeWebPageFetcher()
+    private val tools = EverydayToolExecutor(notes, manager, web, WebPageCache(clock), clock, ids)
     private val context =
         ToolContext(
             "c1",
@@ -69,12 +72,13 @@ class EverydayToolsTest {
         assertThat(tools.specs(AppSettings(), all).map { it.name })
             .containsExactly(
                 EverydayTools.GET_TIME,
+                EverydayTools.WEB_FETCH,
                 EverydayTools.SEARCH_NOTES,
                 EverydayTools.SAVE_NOTE,
                 EverydayTools.REMEMBER
             ).inOrder()
         assertThat(tools.specs(AppSettings(), all.copy(notes = false, memory = false)).map { it.name })
-            .containsExactly(EverydayTools.GET_TIME)
+            .containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH).inOrder()
         val off = AppSettings(toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.OFF))
         assertThat(tools.specs(off, all).map { it.name }).doesNotContain(EverydayTools.GET_TIME)
     }

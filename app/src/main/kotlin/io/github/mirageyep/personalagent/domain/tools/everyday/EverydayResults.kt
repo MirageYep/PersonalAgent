@@ -50,6 +50,49 @@ object EverydayResults {
 
     const val STOPPED = "Stopped by the user."
 
+    // ---- web_fetch errors ----
+
+    const val WEB_SCHEME = "web_fetch only opens http:// and https:// addresses."
+    const val WEB_USER_INFO = "the address contains a user name or password; web_fetch does not send those."
+    const val WEB_LAN_PERMISSION =
+        "Android does not let Cupcake reach the local network; the user can allow it in Android's app settings."
+    const val WEB_TOO_MANY_REDIRECTS = "more than 5 redirects."
+
+    fun webLocal(url: String) =
+        "$url is a local address (this phone or its network). Cupcake opens only public addresses unless the user " +
+            "allows local ones in Tool settings."
+
+    fun webInvalid(url: String) = "$url is not a valid address."
+
+    fun webDns(host: String) = "could not find the server $host."
+
+    fun webConnect(host: String) = "could not connect to $host."
+
+    fun webTimeout(host: String) = "$host did not answer within 30 s."
+
+    fun webTls(host: String) = "the secure connection to $host failed (certificate or TLS problem)."
+
+    fun webRedirectLocal(url: String) = "a redirect led to a local address ($url), which is not allowed."
+
+    fun webStatus(status: Int) =
+        "the server answered HTTP $status" + (HTTP_REASONS[status]?.let { " ($it)" } ?: "") + "."
+
+    fun webPdf(url: String, size: String?) =
+        "$url is a PDF${size?.let { " ($it)" }.orEmpty()}; web_fetch reads web pages, text and JSON only."
+
+    fun webBinary(url: String, type: String) = "$url is $type; web_fetch reads web pages, text and JSON only."
+
+    fun webOffset(offset: Int, length: Int) = "offset $offset is past the end of the text ($length characters)."
+
+    private val HTTP_REASONS =
+        mapOf(
+            400 to "Bad Request", 401 to "Unauthorized", 402 to "Payment Required", 403 to "Forbidden",
+            404 to "Not Found", 405 to "Method Not Allowed", 406 to "Not Acceptable", 408 to "Request Timeout",
+            410 to "Gone", 429 to "Too Many Requests", 451 to "Unavailable For Legal Reasons",
+            500 to "Internal Server Error", 502 to "Bad Gateway", 503 to "Service Unavailable",
+            504 to "Gateway Timeout"
+        )
+
     // ---- Errors, without the "Error: " that ToolOutcome.error adds ----
 
     fun badZone(zone: String) = "\"$zone\" is not a time zone. Use an IANA name such as Europe/Berlin."

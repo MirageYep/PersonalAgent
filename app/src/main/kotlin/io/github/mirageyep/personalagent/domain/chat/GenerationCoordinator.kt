@@ -55,6 +55,7 @@ import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
 import io.github.mirageyep.personalagent.domain.tools.WebContent
 import io.github.mirageyep.personalagent.domain.tools.Workspace
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
+import io.github.mirageyep.personalagent.domain.tools.web.KnownUrls
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -477,7 +478,9 @@ constructor(
                     put(call, ToolOutcome(ToolRunStatus.SKIPPED, SKIPPED))
                     continue
                 }
-                val prepared = tools.prepare(call, context)
+                // Addresses found so far, also in this reply's results (PLAN §9.3.4).
+                val known = KnownUrls.of(path) + KnownUrls.ofParts(received.parts())
+                val prepared = tools.prepare(call, context.copy(knownUrls = known))
                 if (prepared is Prepared.Invalid) {
                     val cutOff =
                         received.stopReason == StopReason.MAX_TOKENS && "not valid JSON" in prepared.outcome.content
@@ -671,7 +674,8 @@ constructor(
                     rememberTool = offered.any { it.name == EverydayTools.REMEMBER }
                 )
             )
-            // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user turn).
+            // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user
+            // turn).
             val entries =
                 path.filter {
                     it.text().isNotBlank() || it.images().isNotEmpty() || it.files().isNotEmpty() ||

@@ -27,6 +27,7 @@ import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellRunner
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageFetcher
 import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -126,4 +127,12 @@ object TestToolsModule {
     @Provides
     @Singleton
     fun shellRunner(fake: FakeShellRunner): ShellRunner = fake
+
+    @Provides
+    @Singleton
+    fun fakeWeb(): FakeWebPageFetcher = FakeWebPageFetcher()
+
+    @Provides
+    @Singleton
+    fun webPageFetcher(fake: FakeWebPageFetcher): WebPageFetcher = fake
 }

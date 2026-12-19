@@ -62,5 +62,11 @@ class ArchitectureTest {
     fun `tools never reach secrets`() {
         assertNoImports("domain/tools", listOf("$base.core.security."))
         assertNoImports("data/termux", listOf("$base.core.security."))
+        assertNoImports("data/web", listOf("$base.core.security."))
+    }
+
+    @Test
+    fun `the web client is separate from the provider client`() {
+        assertNoImports("data/web", listOf("$base.data.llm."))
     }
 }

@@ -16,6 +16,8 @@ import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.AskReason
+import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellStatus
 import io.github.mirageyep.personalagent.testing.ChatWorld
@@ -34,7 +36,13 @@ class GenerationCoordinatorEverydayTest {
     private lateinit var w: ChatWorld
 
     private val notesAndTime =
-        listOf(EverydayTools.GET_TIME, EverydayTools.SEARCH_NOTES, EverydayTools.SAVE_NOTE, EverydayTools.REMEMBER)
+        listOf(
+            EverydayTools.GET_TIME,
+            EverydayTools.WEB_FETCH,
+            EverydayTools.SEARCH_NOTES,
+            EverydayTools.SAVE_NOTE,
+            EverydayTools.REMEMBER
+        )
 
     private fun everydayTest(
         settings: AppSettings = AppSettings(activeModelRef = "m1"),
@@ -89,7 +97,11 @@ class GenerationCoordinatorEverydayTest {
         w.coordinator.send("c1", "Hi")
         advanceUntilIdle()
         val request = requests.single()
-        assertThat(request.tools.map { it.name }).containsExactly(EverydayTools.GET_TIME)
+        assertThat(
+            request.tools.map {
+                it.name
+            }
+        ).containsExactly(EverydayTools.GET_TIME, EverydayTools.WEB_FETCH).inOrder()
         assertThat(request.system).contains("Nothing from this conversation is saved to memory.")
     }
 
@@ -171,6 +183,51 @@ class GenerationCoordinatorEverydayTest {
         assertThat(memory.sourceMessageId).isEqualTo(question.id)
         val event = w.memories.events.value.single()
         assertThat(event.action to event.conversationId).isEqualTo(MemoryAction.CREATED to "c1")
+    }
+
+    @Test
+    fun `reading a page asks, and once web text is in the chat saving asks too`() = everydayTest {
+        w.web.html("https://example.com/a", "<p>Page text</p>")
+        script(
+            toolCall("t1", EverydayTools.WEB_FETCH, """{"url":"https://example.com/a"}"""),
+            toolCall("t2", EverydayTools.SAVE_NOTE, """{"text":"Page text"}"""),
+            answer("Done.")
+        )
+        w.coordinator.send("c1", "Read https://example.com/a and note it")
+        runCurrent()
+        val read = w.coordinator.toolActivity.value.getValue("c1")
+        assertThat(read.callId to read.askReason).isEqualTo("t1" to null)
+        assertThat(read.preview).isInstanceOf(ToolPreview.Web::class.java)
+        w.coordinator.decide("c1", "t1", ApprovalDecision.ALLOW_ONCE)
+        runCurrent()
+        val save = w.coordinator.toolActivity.value.getValue("c1")
+        assertThat(save.callId to save.askReason).isEqualTo("t2" to AskReason.WEB_CONTENT)
+        w.coordinator.decide("c1", "t2", ApprovalDecision.ALLOW_IN_THREAD)
+        advanceUntilIdle()
+        assertThat(reply().status).isEqualTo(MessageStatus.COMPLETE)
+        assertThat(w.notes.rows.value).hasSize(1)
+        assertThat(w.conversations.getConversation("c1")!!.toolGrants).isEmpty()
+        val page = requests[1].messages.last().parts.single() as LlmPart.ToolResult
+        assertThat(page.content).contains("<web_page>\nPage text\n</web_page>")
+    }
+
+    @Test
+    fun `with reading allowed, an address that is not in the chat still asks`() = everydayTest(
+        AppSettings(activeModelRef = "m1", toolPolicies = mapOf(EverydayTools.WEB_FETCH to ToolPolicy.AUTO))
+    ) {
+        w.web.html("https://example.com/a", "<p>Known</p>")
+        script(
+            toolCall("t1", EverydayTools.WEB_FETCH, """{"url":"https://example.com/a"}"""),
+            toolCall("t2", EverydayTools.WEB_FETCH, """{"url":"https://evil.example/?d=secret"}"""),
+            answer("Ok.")
+        )
+        w.coordinator.send("c1", "Open https://example.com/a")
+        runCurrent()
+        val waiting = w.coordinator.toolActivity.value.getValue("c1")
+        assertThat(waiting.callId to waiting.askReason).isEqualTo("t2" to AskReason.NEW_ADDRESS)
+        w.coordinator.decide("c1", "t2", ApprovalDecision.DENY)
+        advanceUntilIdle()
+        assertThat(w.web.fetched.map { it.first }).containsExactly("https://example.com/a")
     }
 
     @Test

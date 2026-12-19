@@ -144,6 +144,7 @@ private fun target(name: String, args: String?): String {
         CodingTools.SEARCH_TEXT -> str("pattern")
         CodingTools.LIST_DIR -> str("path")?.ifBlank { null } ?: "."
         EverydayTools.GET_TIME -> str("timezone")
+        EverydayTools.WEB_FETCH -> str("url")
         EverydayTools.SEARCH_NOTES -> str("query")
         EverydayTools.SAVE_NOTE -> str("title")?.ifBlank { null } ?: str("text")?.let(EverydayToolExecutor::titleOf)
         EverydayTools.REMEMBER -> str("content")

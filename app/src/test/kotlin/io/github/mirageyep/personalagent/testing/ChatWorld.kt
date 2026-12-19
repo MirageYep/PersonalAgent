@@ -47,6 +47,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val store = FakeAttachmentStore()
     val scheduler = FakeMemoryScheduler()
     val shell = FakeShellRunner()
+    val web = FakeWebPageFetcher()
     private var next = 0
     private val ids = IdGenerator { "id${next++}" }
     private val clock = Clock { now() }
@@ -77,7 +78,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
-            testToolBox(shell, ids, clock, notes, manager),
+            testToolBox(shell, ids, clock, notes, manager, web),
             StartupGate().apply { open() },
             clock,
             ids,

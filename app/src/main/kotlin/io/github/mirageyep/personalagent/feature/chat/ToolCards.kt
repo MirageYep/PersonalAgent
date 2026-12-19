@@ -70,6 +70,7 @@ import io.github.mirageyep.personalagent.domain.tools.DiffLine
 import io.github.mirageyep.personalagent.domain.tools.DiffResult
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.domain.tools.UrlRisk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -154,6 +155,7 @@ internal fun toolIcon(name: String): Int = when (name) {
     CodingTools.SEARCH_TEXT, EverydayTools.SEARCH_NOTES -> R.drawable.ic_search
     CodingTools.EDIT_FILE, CodingTools.WRITE_FILE -> R.drawable.ic_edit_document
     EverydayTools.GET_TIME -> R.drawable.ic_schedule
+    EverydayTools.WEB_FETCH -> R.drawable.ic_public
     EverydayTools.SAVE_NOTE -> R.drawable.ic_sticky_note_2
     EverydayTools.REMEMBER -> R.drawable.ic_neurology
     else -> R.drawable.ic_terminal
@@ -166,6 +168,7 @@ internal fun toolLabel(name: String): Int = when (name) {
     CodingTools.EDIT_FILE -> R.string.tool_edit_file
     CodingTools.WRITE_FILE -> R.string.tool_write_file
     EverydayTools.GET_TIME -> R.string.tool_get_time
+    EverydayTools.WEB_FETCH -> R.string.tool_web_fetch
     EverydayTools.SEARCH_NOTES -> R.string.tool_search_notes
     EverydayTools.SAVE_NOTE -> R.string.tool_save_note
     EverydayTools.REMEMBER -> R.string.tool_remember
@@ -370,6 +373,8 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                                 }
 
                             is ToolPreview.MemoryChange -> R.string.tool_approve_memory
+
+                            is ToolPreview.Web -> R.string.tool_approve_web
                         }
                     ),
                     style = MaterialTheme.typography.titleSmall,
@@ -402,6 +407,18 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                 }
 
                 is ToolPreview.MemoryChange -> CodeBox(preview.content)
+
+                is ToolPreview.Web -> {
+                    CodeBox(preview.url)
+                    Text(
+                        stringResource(
+                            if (preview.cached) R.string.tool_web_cached else R.string.tool_approve_web_where
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    UrlRisks(preview.risks)
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -470,6 +487,29 @@ private fun Risks(risks: Set<CommandRisk>) {
                         CommandRisk.INSTALLS -> R.string.tool_risk_installs
                         CommandRisk.NETWORK -> R.string.tool_risk_network
                         CommandRisk.SECRET -> R.string.tool_risk_secret
+                    }
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun UrlRisks(risks: Set<UrlRisk>) {
+    if (risks.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        for (risk in UrlRisk.entries.filter { it in risks }) {
+            StatusPill(
+                Status.Warning,
+                stringResource(
+                    when (risk) {
+                        UrlRisk.NOT_ENCRYPTED -> R.string.tool_risk_not_encrypted
+                        UrlRisk.LOCAL_ADDRESS -> R.string.tool_risk_local
+                        UrlRisk.SENDS_DATA -> R.string.tool_risk_sends_data
+                        UrlRisk.NEW_ADDRESS -> R.string.tool_risk_new_address
                     }
                 )
             )

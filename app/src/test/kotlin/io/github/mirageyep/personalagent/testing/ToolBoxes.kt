@@ -8,6 +8,8 @@ import io.github.mirageyep.personalagent.domain.tools.ToolBox
 import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.everyday.EverydayToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellRunner
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageCache
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageFetcher
 
 /** Every tool, with a fake shell and in-memory notes and memories unless given. */
 fun testToolBox(
@@ -15,5 +17,9 @@ fun testToolBox(
     ids: IdGenerator = IdGenerator { "t" },
     clock: Clock = Clock { 0 },
     notes: NoteRepository = MemNotes(),
-    memory: MemoryManager = MemoryManager(MemMemories(), MemConversations(), FakeMemoryScheduler(), clock, ids)
-): ToolBox = ToolBox(CodingToolExecutor(shell, ids, clock), EverydayToolExecutor(notes, memory, clock, ids))
+    memory: MemoryManager = MemoryManager(MemMemories(), MemConversations(), FakeMemoryScheduler(), clock, ids),
+    web: WebPageFetcher = FakeWebPageFetcher()
+): ToolBox = ToolBox(
+    CodingToolExecutor(shell, ids, clock),
+    EverydayToolExecutor(notes, memory, web, WebPageCache(clock), clock, ids)
+)

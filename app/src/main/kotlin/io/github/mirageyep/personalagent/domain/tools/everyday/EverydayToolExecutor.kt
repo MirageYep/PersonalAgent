@@ -26,19 +26,41 @@ import io.github.mirageyep.personalagent.domain.tools.ToolJob
 import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.ToolScope
+import io.github.mirageyep.personalagent.domain.tools.UrlRisk
+import io.github.mirageyep.personalagent.domain.tools.web.ContentKind
+import io.github.mirageyep.personalagent.domain.tools.web.FetchFailure
+import io.github.mirageyep.personalagent.domain.tools.web.HtmlText
+import io.github.mirageyep.personalagent.domain.tools.web.PageText
+import io.github.mirageyep.personalagent.domain.tools.web.UrlRefusal
+import io.github.mirageyep.personalagent.domain.tools.web.WebFetchException
+import io.github.mirageyep.personalagent.domain.tools.web.WebFetchFormat
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageCache
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageFetcher
+import io.github.mirageyep.personalagent.domain.tools.web.WebText
+import io.github.mirageyep.personalagent.domain.tools.web.WebUrl
+import io.github.mirageyep.personalagent.domain.tools.web.WebUrlRules
 import java.time.DateTimeException
 import java.time.ZoneId
+import java.util.Locale
 
 /** The everyday tools (PLAN §9.3.3): no Termux, only Cupcake's own data, the clock and the web. */
 class EverydayToolExecutor(
     private val notes: NoteRepository,
     private val memory: MemoryManager,
+    private val web: WebPageFetcher,
+    private val pages: WebPageCache,
     private val clock: Clock,
     private val ids: IdGenerator
 ) {
     /** The tools that exist so far, in catalog order. */
     private val implemented =
-        setOf(EverydayTools.GET_TIME, EverydayTools.SEARCH_NOTES, EverydayTools.SAVE_NOTE, EverydayTools.REMEMBER)
+        setOf(
+            EverydayTools.GET_TIME,
+            EverydayTools.WEB_FETCH,
+            EverydayTools.SEARCH_NOTES,
+            EverydayTools.SAVE_NOTE,
+            EverydayTools.REMEMBER
+        )
 
     fun specs(settings: AppSettings, scope: ToolScope): List<ToolSpec> = EverydaySchemas.all.filter { spec ->
         spec.name in implemented && ToolCatalog.policy(settings, spec.name) != ToolPolicy.OFF && when (spec.name) {
@@ -54,6 +76,7 @@ class EverydayToolExecutor(
             val args = ToolArgs.parse(call.argumentsJson)
             when (call.name) {
                 EverydayTools.GET_TIME -> getTime(call, args, context)
+                EverydayTools.WEB_FETCH -> webFetch(call, args, context)
                 EverydayTools.SEARCH_NOTES -> searchNotes(call, args, context)
                 EverydayTools.SAVE_NOTE -> saveNote(call, args, context)
                 else -> remember(call, args, context)
@@ -80,6 +103,136 @@ class EverydayToolExecutor(
         return ready(call, ToolPreview.Read(call.name, zone.id)) {
             ToolOutcome(ToolRunStatus.OK, TimeText.now(clock.now(), zone))
         }
+    }
+
+    // ---- web_fetch ----
+
+    private fun webFetch(call: ToolCallRequest, args: ToolArgs, context: ToolContext): Prepared {
+        val raw = args.requireString("url").trim()
+        val offset = args.int("offset") ?: 0
+        if (offset < 0) throw BadArgs("offset must be 0 or more.")
+        val url =
+            when (val checked = WebUrlRules.check(raw, context.webLocalAddresses)) {
+                is WebUrl.Ok -> checked
+
+                is WebUrl.Refused ->
+                    throw BadArgs(
+                        when (checked.reason) {
+                            UrlRefusal.SCHEME -> EverydayResults.WEB_SCHEME
+                            UrlRefusal.USER_INFO -> EverydayResults.WEB_USER_INFO
+                            UrlRefusal.LOCAL -> EverydayResults.webLocal(raw)
+                            UrlRefusal.INVALID -> EverydayResults.webInvalid(raw)
+                        }
+                    )
+            }
+        val known = url.url in context.knownUrls
+        val cached = offset > 0 && pages.get(url.url) != null
+        val risks =
+            buildSet {
+                if (!url.https) add(UrlRisk.NOT_ENCRYPTED)
+                if (url.local) add(UrlRisk.LOCAL_ADDRESS)
+                if (sendsData(url.url)) add(UrlRisk.SENDS_DATA)
+                if (!known) add(UrlRisk.NEW_ADDRESS)
+            }
+        return ready(call, ToolPreview.Web(url.url, cached, risks), if (known) null else AskReason.NEW_ADDRESS) {
+            val page =
+                (if (offset > 0) pages.get(url.url) else null)
+                    ?: when (val read = download(url, context.webLocalAddresses)) {
+                        is Download.Page -> read.page.also { pages.put(url.url, it) }
+                        is Download.Failed -> return@ready read.outcome
+                    }
+            if (offset > page.text.length || (offset > 0 && offset == page.text.length)) {
+                return@ready ToolOutcome.error(EverydayResults.webOffset(offset, page.text.length))
+            }
+            ToolOutcome(
+                ToolRunStatus.OK,
+                WebFetchFormat.format(page, offset),
+                ToolDetails(url = page.finalUrl, chars = page.text.length, truncated = page.truncated)
+            )
+        }
+    }
+
+    private sealed interface Download {
+        data class Page(val page: PageText) : Download
+
+        data class Failed(val outcome: ToolOutcome) : Download
+    }
+
+    private suspend fun download(url: WebUrl.Ok, allowLocal: Boolean): Download {
+        val fetched =
+            try {
+                web.fetch(url.url, allowLocal)
+            } catch (e: WebFetchException) {
+                val host = url.host
+                val message =
+                    when (e.failure) {
+                        FetchFailure.DNS -> EverydayResults.webDns(host)
+                        FetchFailure.BLOCKED_ADDRESS -> EverydayResults.webLocal(url.url)
+                        FetchFailure.LAN_PERMISSION -> EverydayResults.WEB_LAN_PERMISSION
+                        FetchFailure.BLOCKED_REDIRECT -> EverydayResults.webRedirectLocal(e.detail ?: url.url)
+                        FetchFailure.TOO_MANY_REDIRECTS -> EverydayResults.WEB_TOO_MANY_REDIRECTS
+                        FetchFailure.CONNECT -> EverydayResults.webConnect(host)
+                        FetchFailure.TIMEOUT -> EverydayResults.webTimeout(host)
+                        FetchFailure.TLS -> EverydayResults.webTls(host)
+                    }
+                return Download.Failed(ToolOutcome.error(message, ToolDetails(url = url.url)))
+            }
+        val details = ToolDetails(url = fetched.finalUrl)
+        if (fetched.status !in 200..299) {
+            return Download.Failed(ToolOutcome.error(EverydayResults.webStatus(fetched.status), details))
+        }
+        val kind =
+            WebText.kindOf(fetched.contentType)
+                ?: if (fetched.bodySkipped) {
+                    ContentKind.BINARY
+                } else {
+                    WebText.sniff(
+                        fetched.bytes.copyOf(minOf(fetched.bytes.size, SNIFF_BYTES))
+                    )
+                }
+        val mediaType = WebText.mediaType(fetched.contentType)
+        when (kind) {
+            ContentKind.PDF -> {
+                val size = fetched.contentLength?.takeIf { it > 0 } ?: fetched.bytes.size.toLong().takeIf { it > 0 }
+                return Download.Failed(
+                    ToolOutcome.error(EverydayResults.webPdf(fetched.finalUrl, size?.let(::megabytes)), details)
+                )
+            }
+
+            ContentKind.BINARY ->
+                return Download.Failed(
+                    ToolOutcome.error(EverydayResults.webBinary(fetched.finalUrl, mediaType ?: "not text"), details)
+                )
+
+            else -> Unit
+        }
+        val chinese = Locale.getDefault().language == "zh"
+        val decoded = WebText.decode(fetched.bytes, fetched.contentType, kind, chinese, fetched.truncated)
+        val page =
+            if (kind == ContentKind.HTML) {
+                val html = HtmlText.convert(decoded, fetched.finalUrl)
+                PageText(url.url, fetched.finalUrl, html.title, mediaType ?: "text/html", html.text, fetched.truncated)
+            } else {
+                val text = decoded.replace("\r\n", "\n").take(HtmlText.MAX_CHARS)
+                PageText(url.url, fetched.finalUrl, null, mediaType, text, fetched.truncated)
+            }
+        return Download.Page(page)
+    }
+
+    /** "1.2 MB", "340 KB". */
+    private fun megabytes(bytes: Long): String = if (bytes >=
+        1_000_000
+    ) {
+        String.format(Locale.ROOT, "%.1f MB", bytes / 1_000_000.0)
+    } else {
+        "${(bytes + 999) / 1000} KB"
+    }
+
+    /** A query, or a path segment long enough to carry data. */
+    private fun sendsData(url: String): Boolean {
+        val afterHost = url.substringAfter("://").substringAfter('/', "")
+        if ('?' in afterHost) return true
+        return afterHost.split('/').any { it.length >= LONG_SEGMENT }
     }
 
     // ---- search_notes ----
@@ -270,6 +423,8 @@ class EverydayToolExecutor(
         const val EXCERPT_CHARS = 300
         const val TITLE_CHARS = 60
         const val MAX_MEMORY_CHARS = 200
+        const val SNIFF_BYTES = 4_096
+        const val LONG_SEGMENT = 64
 
         // Outcome codes stored in ToolDetails.outcome (PLAN §9.3.2).
         const val FOUND = "found"
