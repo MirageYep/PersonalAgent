@@ -31,6 +31,7 @@ import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.feature.memory.MemoryRoute
 import io.github.mirageyep.personalagent.feature.memory.MemorySettingsRoute
 import io.github.mirageyep.personalagent.feature.memory.ProfileRoute
+import io.github.mirageyep.personalagent.feature.notes.NotesRoute
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingRoute
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorRoute
 import io.github.mirageyep.personalagent.feature.personas.PersonasRoute
@@ -112,7 +113,10 @@ fun CupcakeApp(
         onRequestConsumed()
     }
     // Not where leaving would lose unsaved changes.
-    val canLeave = backStack.last().let { it is ChatKey || it == TodayKey || it == MemoryKey || it == SettingsKey }
+    val canLeave =
+        backStack.last().let {
+            it is ChatKey || it == TodayKey || it == MemoryKey || it == SettingsKey || it is NotesKey
+        }
     OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave) {
         showHome()
         todayRequest = LaunchRequest.NewThread
@@ -165,10 +169,18 @@ fun CupcakeApp(
                                 onOpenPersonas = { navigator.navigate(PersonasKey) },
                                 onOpenSessions = { scope.launch { drawer.open() } },
                                 onOpenMemory = { navigator.navigate(MemoryKey) },
+                                onOpenNotes = { navigator.navigate(NotesKey()) },
                                 request = todayRequest,
                                 onRequestConsumed = { todayRequest = null }
                             )
                         }
+                    }
+                    entry<NotesKey> { key ->
+                        NotesRoute(
+                            onBack = { navigator.back() },
+                            onOpenChat = { navigator.navigate(ChatKey(it)) },
+                            noteId = key.noteId
+                        )
                     }
                     entry<MemoryKey> {
                         MemoryRoute(
@@ -194,7 +206,8 @@ fun CupcakeApp(
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
                             onOpenMemory = { navigator.navigate(MemoryKey) },
                             onOpenToolSettings = { navigator.navigate(ToolsSettingsKey) },
-                            onSetUpTermux = { navigator.navigate(TermuxSetupKey) }
+                            onSetUpTermux = { navigator.navigate(TermuxSetupKey) },
+                            onOpenNote = { navigator.navigate(NotesKey(it)) }
                         )
                     }
                     entry<ToolsSettingsKey> {

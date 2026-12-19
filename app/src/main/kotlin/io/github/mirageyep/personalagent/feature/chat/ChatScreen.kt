@@ -169,6 +169,7 @@ fun ChatRoute(
     focusMessageId: String? = null,
     onOpenToolSettings: () -> Unit = {},
     onSetUpTermux: () -> Unit = {},
+    onOpenNote: ((String) -> Unit)? = null,
     viewModel: ChatViewModel =
         hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
             it.create(conversationId, focusMessageId)
@@ -299,6 +300,7 @@ fun ChatRoute(
                     scope.launch { snackbar.showSnackbar(reminderCancelled) }
                 },
                 onAllowNotifications = requestNotifications,
+                onOpenNote = onOpenNote,
                 onToolBanner = { block ->
                     when (block) {
                         ToolBlock.MODEL_HAS_NO_TOOLS -> switching = true

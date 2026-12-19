@@ -67,6 +67,7 @@ import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
 import io.github.mirageyep.personalagent.feature.settings.ThirdParty
+import io.github.mirageyep.personalagent.feature.tasks.ReminderRowUi
 import io.github.mirageyep.personalagent.feature.tasks.TaskState
 import io.github.mirageyep.personalagent.feature.tasks.TaskUi
 import io.github.mirageyep.personalagent.feature.tasks.TasksScreen
@@ -285,6 +286,37 @@ class ScreenshotTest {
         status: ToolRunStatus? = null,
         exit: Int? = null
     ) = ToolUi(id, name, CodingTools.kinds.getValue(name), target, state, status, exitCode = exit)
+
+    private val withReminders =
+        tasks.copy(
+            reminders =
+                listOf(
+                    ReminderRowUi(
+                        "r1",
+                        "Call Mom",
+                        1_766_484_000_000,
+                        "Asia/Shanghai",
+                        missed = false,
+                        conversationId = "1"
+                    ),
+                    ReminderRowUi(
+                        "r2",
+                        "Take the cake out",
+                        1_766_131_200_000,
+                        "UTC",
+                        missed = true,
+                        conversationId = null
+                    )
+                ),
+            notificationsOn = false
+        )
+
+    @Test
+    fun tasks_reminders() = snap("tasks_reminders") { Tasks(withReminders) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun tasks_reminders_zh() = snap("tasks_reminders_zh") { Tasks(withReminders) }
 
     @Test
     fun tasks_empty() = snap("tasks_empty") { Tasks(TasksUiState(loading = false)) }

@@ -6,6 +6,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.tools.shell.ProbeResult
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellProbe
@@ -30,15 +32,31 @@ abstract class TermuxStatusViewModel(private val shell: ShellRunner) : ViewModel
 @HiltViewModel
 class ToolsSettingsViewModel
 @Inject
-constructor(private val settings: SettingsRepository, shell: ShellRunner) :
-    TermuxStatusViewModel(shell) {
+constructor(
+    private val settings: SettingsRepository,
+    shell: ShellRunner,
+    private val notifier: Notifier,
+    private val alarms: AlarmScheduler
+) : TermuxStatusViewModel(shell) {
     val state: StateFlow<AppSettings?> = settings.settings.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         null
     )
 
+    private val _notificationsOn = MutableStateFlow(notifier.canNotify())
+    val notificationsOn: StateFlow<Boolean> = _notificationsOn.asStateFlow()
+
+    private val _exactAlarms = MutableStateFlow(alarms.exactAllowed())
+    val exactAlarms: StateFlow<Boolean> = _exactAlarms.asStateFlow()
+
     fun edit(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { settings.update(transform) }
+
+    /** Notifications and exact alarms may have been allowed in Android's settings meanwhile. */
+    fun refreshPermissions() {
+        _notificationsOn.value = notifier.canNotify()
+        _exactAlarms.value = alarms.exactAllowed()
+    }
 }
 
 @HiltViewModel

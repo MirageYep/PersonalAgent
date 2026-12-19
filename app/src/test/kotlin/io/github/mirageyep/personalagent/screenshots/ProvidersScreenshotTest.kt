@@ -210,6 +210,28 @@ class ProvidersScreenshotTest {
     fun editor_zh() = snap("editor_zh") { Editor() }
 
     @Test
+    @Config(qualifiers = "w411dp-h1900dp-xhdpi")
+    fun provider_editor_anthropic_advanced() = snap("provider_editor_anthropic_advanced") {
+        Editor(
+            editor.copy(
+                presetName = "Anthropic",
+                keyHelpUrl = "https://console.anthropic.com/settings/keys",
+                draft =
+                    ProviderDraft(
+                        presetId = "anthropic",
+                        name = "Anthropic",
+                        apiFormat = io.github.mirageyep.personalagent.domain.model.ApiFormat.ANTHROPIC_MESSAGES,
+                        baseUrl = "https://api.anthropic.com",
+                        authScheme = io.github.mirageyep.personalagent.domain.model.AuthScheme.X_API_KEY,
+                        hasStoredKey = true,
+                        storedKeyLast4 = "9c41"
+                    )
+            ),
+            advanced = true
+        )
+    }
+
+    @Test
     fun editor_errors() = snap("editor_errors") {
         Editor(
             ProviderEditorUiState(

@@ -478,6 +478,27 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
                 stringResource(R.string.editor_anthropic_version),
                 e[DraftField.ANTHROPIC_VERSION]
             )
+            // Other Anthropic-format endpoints may not have Claude's search tool, so Automatic is on only for Anthropic.
+            ChoiceField(
+                label = stringResource(R.string.editor_web_search),
+                options = listOf(null, true, false),
+                selected = d.webSearch,
+                optionLabel = {
+                    stringResource(
+                        when (it) {
+                            null -> R.string.editor_web_search_auto
+                            true -> R.string.editor_web_search_on
+                            false -> R.string.editor_web_search_off
+                        }
+                    )
+                },
+                onSelect = { v -> onEdit(null) { it.copy(webSearch = v) } }
+            )
+            Text(
+                stringResource(R.string.editor_web_search_about),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Field(
             value = d.extraBodyText,
