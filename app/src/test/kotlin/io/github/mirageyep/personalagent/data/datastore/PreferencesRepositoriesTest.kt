@@ -9,9 +9,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import kotlinx.coroutines.CoroutineScope
@@ -100,14 +102,45 @@ class PreferencesRepositoriesTest {
         val s = repo.settings.first()
         assertThat(s.toolPolicies)
             .containsExactly(CodingTools.RUN_SHELL, ToolPolicy.AUTO, CodingTools.EDIT_FILE, ToolPolicy.OFF)
-        assertThat(CodingTools.policy(s, CodingTools.READ_FILE)).isEqualTo(ToolPolicy.AUTO)
-        assertThat(CodingTools.policy(s, CodingTools.WRITE_FILE)).isEqualTo(ToolPolicy.ASK)
+        assertThat(ToolCatalog.policy(s, CodingTools.READ_FILE)).isEqualTo(ToolPolicy.AUTO)
+        assertThat(ToolCatalog.policy(s, CodingTools.WRITE_FILE)).isEqualTo(ToolPolicy.ASK)
         assertThat(listOf(s.toolMaxSteps, s.toolTimeoutSec)).containsExactly(24, 600).inOrder()
         assertThat(s.termuxWorkspace).isEqualTo("~/code")
 
         repo.update { it.copy(toolMaxSteps = 7, toolTimeoutSec = 9999) }
         assertThat(repo.settings.first().toolMaxSteps).isEqualTo(12)
         assertThat(repo.settings.first().toolTimeoutSec).isEqualTo(120)
+    }
+
+    @Test
+    fun `everyday tool settings round-trip and policies equal to the default are not stored`() = runTest {
+        val repo = SettingsRepositoryImpl(store("settings_everyday"))
+        assertThat(repo.settings.first().everydayTools).isTrue()
+        assertThat(repo.settings.first().webSearchMaxUses).isEqualTo(5)
+        repo.update {
+            it.copy(
+                toolPolicies =
+                    mapOf(
+                        EverydayTools.SAVE_NOTE to ToolPolicy.AUTO,
+                        EverydayTools.WEB_FETCH to ToolPolicy.AUTO,
+                        EverydayTools.REMEMBER to ToolPolicy.OFF
+                    ),
+                everydayTools = false,
+                webFetchLocalNetwork = true,
+                webSearch = false,
+                webSearchMaxUses = 10,
+                approvalNotifications = false
+            )
+        }
+        val s = repo.settings.first()
+        assertThat(s.toolPolicies)
+            .containsExactly(EverydayTools.WEB_FETCH, ToolPolicy.AUTO, EverydayTools.REMEMBER, ToolPolicy.OFF)
+        assertThat(listOf(s.everydayTools, s.webFetchLocalNetwork, s.webSearch, s.approvalNotifications))
+            .containsExactly(false, true, false, false).inOrder()
+        assertThat(s.webSearchMaxUses).isEqualTo(10)
+
+        repo.update { it.copy(webSearchMaxUses = 7) }
+        assertThat(repo.settings.first().webSearchMaxUses).isEqualTo(5)
     }
 
     @Test

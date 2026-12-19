@@ -30,6 +30,9 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
+import io.github.mirageyep.personalagent.domain.model.ToolKind
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
@@ -37,6 +40,7 @@ import io.github.mirageyep.personalagent.domain.repository.ConversationRepositor
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.Prepared
 import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
 import io.github.mirageyep.personalagent.domain.tools.ToolContext
@@ -45,7 +49,9 @@ import io.github.mirageyep.personalagent.domain.tools.ToolDetails
 import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
 import io.github.mirageyep.personalagent.domain.tools.ToolPolicies
+import io.github.mirageyep.personalagent.domain.tools.ToolScope
 import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
+import io.github.mirageyep.personalagent.domain.tools.WebContent
 import io.github.mirageyep.personalagent.domain.tools.Workspace
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
 import java.util.Locale
@@ -412,6 +418,7 @@ constructor(
         private var history: List<LlmMessage> = emptyList()
         private var budgetText = ""
         private var toolContext: ToolContext? = null
+        private var path: List<Message> = emptyList()
         private val grants = HashSet<String>()
         private var maxSteps = AppSettings().toolMaxSteps
 
@@ -480,13 +487,21 @@ constructor(
                     continue
                 }
                 val ready = prepared as Prepared.Ready
-                when (ToolPolicies.decide(CodingTools.policy(current, call.name), call.name in grants)) {
+                val gate =
+                    ToolPolicies.gate(
+                        ToolCatalog.policy(current, call.name),
+                        call.name in grants,
+                        ToolCatalog.kind(call.name) ?: ToolKind.RUN,
+                        webInContext = WebContent.inMessages(path) || WebContent.inParts(received.parts()),
+                        forced = ready.askReason
+                    )
+                when (gate.decision) {
                     ToolDecision.BLOCKED -> {
                         put(call, ToolOutcome.error(TOOL_OFF))
                         continue
                     }
 
-                    ToolDecision.ASK -> when (awaitApproval(call, ready)) {
+                    ToolDecision.ASK -> when (awaitApproval(call, ready, gate.reason)) {
                         ApprovalDecision.DENY -> {
                             put(call, ToolOutcome(ToolRunStatus.DENIED, DENIED))
                             declined = true
@@ -494,7 +509,8 @@ constructor(
                             continue
                         }
 
-                        ApprovalDecision.ALLOW_IN_THREAD -> grant(call.name)
+                        // A call that asks for a reason is allowed once: the reason may come up again.
+                        ApprovalDecision.ALLOW_IN_THREAD -> if (gate.reason == null) grant(call.name)
 
                         ApprovalDecision.ALLOW_ONCE -> Unit
                     }
@@ -506,11 +522,15 @@ constructor(
             return true
         }
 
-        private suspend fun awaitApproval(call: ToolCallRequest, ready: Prepared.Ready): ApprovalDecision {
+        private suspend fun awaitApproval(
+            call: ToolCallRequest,
+            ready: Prepared.Ready,
+            reason: AskReason?
+        ): ApprovalDecision {
             val answer = CompletableDeferred<ApprovalDecision>()
             val key = approvalKey(conversationId, call.callId)
             approvals[key] = answer
-            showActivity(call, ready, ToolActivity.State.WAITING)
+            showActivity(call, ready, ToolActivity.State.WAITING, reason)
             persist(snapshot())
             try {
                 return answer.await()
@@ -543,9 +563,23 @@ constructor(
             return outcome
         }
 
-        private fun showActivity(call: ToolCallRequest, ready: Prepared.Ready, state: ToolActivity.State) {
+        private fun showActivity(
+            call: ToolCallRequest,
+            ready: Prepared.Ready,
+            state: ToolActivity.State,
+            reason: AskReason? = null
+        ) {
             val activity =
-                ToolActivity(placeholder.id, call.callId, call.name, ready.kind, state, ready.preview, clock.now())
+                ToolActivity(
+                    placeholder.id,
+                    call.callId,
+                    call.name,
+                    ready.kind,
+                    state,
+                    ready.preview,
+                    clock.now(),
+                    reason
+                )
             _toolActivity.update { it + (conversationId to activity) }
         }
 
@@ -568,14 +602,42 @@ constructor(
             maxSteps = s.toolMaxSteps
             grants += conversation.toolGrants
             val workspace = Workspace(s.termuxWorkspace, conversation.workspaceDir)
-            val specs = if (conversation.toolsEnabled && model.capabilities.tools) tools.specs(s) else emptyList()
-            val active = specs.isNotEmpty() && tools.status().readiness == ShellReadiness.READY
-            toolContext = if (active) ToolContext(conversationId, workspace, s.toolTimeoutSec) else null
-            val offered = if (active) specs else emptyList()
-
-            val path =
-                ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
+            path = ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
             val known = memory.plan(conversation, resolved.persona, path)
+            val about = profile.profile.first()
+            val zone = PromptBuilder.zone(about)
+
+            // PLAN §9.3.1. Termux is asked only when coding tools could be offered.
+            val canUseTools = model.capabilities.tools
+            val wantsCoding =
+                conversation.toolsEnabled && canUseTools &&
+                    CodingTools.names.any { ToolCatalog.policy(s, it) != ToolPolicy.OFF }
+            val scope =
+                ToolScope(
+                    coding = wantsCoding && tools.status().readiness == ShellReadiness.READY,
+                    everyday = s.everydayTools && canUseTools,
+                    notes = !conversation.incognito,
+                    memory = known.learning
+                )
+            val offered = tools.specs(s, scope)
+            val coding = offered.any { it.name in CodingTools.kinds }
+            toolContext =
+                if (offered.isEmpty()) {
+                    null
+                } else {
+                    ToolContext(
+                        conversationId,
+                        workspace,
+                        s.toolTimeoutSec,
+                        offered = offered.mapTo(HashSet()) { it.name },
+                        replyMessageId = placeholder.id,
+                        questionMessageId = placeholder.parentId,
+                        zone = zone,
+                        memoryReviewMode = s.memoryReviewMode,
+                        webLocalAddresses = s.webFetchLocalNetwork
+                    )
+                }
+            val active = toolContext != null
             base =
                 placeholder.copy(
                     memoryIdsUsed = known.all.map { it.id },
@@ -592,8 +654,6 @@ constructor(
             userText = path.lastOrNull()?.text().orEmpty()
             firstExchange = path.size == 1 && !resumed
 
-            val about = profile.profile.first()
-            val zone = PromptBuilder.zone(about)
             val locale = Locale.getDefault().toLanguageTag()
 
             fun system(memories: List<Memory>) = PromptBuilder.system(
@@ -605,7 +665,7 @@ constructor(
                     conversation.incognito,
                     memories,
                     known.learning,
-                    workspace.takeIf { active }
+                    workspace.takeIf { coding }
                 )
             )
             // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user turn).

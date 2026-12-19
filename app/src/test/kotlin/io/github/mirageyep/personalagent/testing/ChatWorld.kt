@@ -15,7 +15,6 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
-import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import kotlinx.coroutines.CoroutineScope
 
 /** Remembers what was asked for; tests run the extractor themselves. */
@@ -77,7 +76,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
-            CodingToolExecutor(shell, ids, clock),
+            testToolBox(shell, ids, clock),
             StartupGate().apply { open() },
             clock,
             ids,

@@ -24,7 +24,6 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
-import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
@@ -45,6 +44,7 @@ import io.github.mirageyep.personalagent.testing.MemUsage
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testToolBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -97,7 +97,7 @@ class ChatViewModelTest {
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, MemCatalog())),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
-            CodingToolExecutor(FakeShellRunner(), ids, Clock { currentTime }),
+            testToolBox(FakeShellRunner(), ids, Clock { currentTime }),
             StartupGate().apply { open() },
             Clock { currentTime },
             ids,
@@ -119,7 +119,7 @@ class ChatViewModelTest {
         FakeTextFileReader(),
         memories,
         MemoryManager(memories, conversations, scheduler, { currentTime }, { "e${memories.events.value.size}" }),
-        CodingToolExecutor(FakeShellRunner(), { "t" }, { currentTime }),
+        testToolBox(FakeShellRunner(), { "t" }, { currentTime }),
         dispatcher
     )
 

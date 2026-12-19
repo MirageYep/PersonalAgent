@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.ToolDetails
@@ -114,7 +115,7 @@ private fun toolUi(call: MessagePart, result: MessagePart?, activity: ToolActivi
     return ToolUi(
         callId = call.toolCallId.orEmpty(),
         name = name,
-        kind = CodingTools.kinds[name] ?: ToolKind.RUN,
+        kind = ToolCatalog.kind(name) ?: ToolKind.RUN,
         target = target(name, call.toolArgsJson),
         state = state,
         status = status,

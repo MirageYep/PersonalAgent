@@ -33,6 +33,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
@@ -283,7 +284,7 @@ constructor(
     private fun toolBlock(model: ModelConfig?, s: AppSettings, shell: ShellStatus?): ToolBlock? = when {
         model?.capabilities?.tools != true -> ToolBlock.MODEL_HAS_NO_TOOLS
 
-        CodingTools.names.all { CodingTools.policy(s, it) == ToolPolicy.OFF } -> ToolBlock.ALL_TOOLS_OFF
+        CodingTools.names.all { ToolCatalog.policy(s, it) == ToolPolicy.OFF } -> ToolBlock.ALL_TOOLS_OFF
 
         else ->
             when (shell?.readiness) {

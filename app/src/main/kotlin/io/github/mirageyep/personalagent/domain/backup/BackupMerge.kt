@@ -4,7 +4,6 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.memory.SensitiveContentFilter
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
-import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -15,7 +14,7 @@ import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
-import io.github.mirageyep.personalagent.domain.model.ToolKind
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 
 /** What the database holds. */
@@ -212,10 +211,16 @@ object BackupMerge {
             }
     )
 
-    /** A file can turn tools off or make them ask, but never let a tool change files or run commands unasked. */
+    /** A file can turn tools off or make them ask, but never make a tool more permissive than its default. */
     private fun importedPolicies(policies: Map<String, ToolPolicy>): Map<String, ToolPolicy> =
-        policies.filterKeys { it in CodingTools.kinds }.mapValues { (name, policy) ->
-            if (policy == ToolPolicy.AUTO && CodingTools.kinds[name] != ToolKind.READ) ToolPolicy.ASK else policy
+        policies.filterKeys { it in ToolCatalog.all }.mapValues { (name, policy) ->
+            if (policy == ToolPolicy.AUTO &&
+                ToolCatalog.defaultPolicy(name) == ToolPolicy.ASK
+            ) {
+                ToolPolicy.ASK
+            } else {
+                policy
+            }
         }
 
     private fun Persona.isUntouchedBuiltin(builtins: Map<String, Persona>): Boolean {

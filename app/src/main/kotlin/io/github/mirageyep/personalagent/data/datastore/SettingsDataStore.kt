@@ -9,8 +9,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
-import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
@@ -100,7 +100,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
     private fun encodePolicies(policies: Map<String, ToolPolicy>): String? = policies
-        .filter { (name, policy) -> CodingTools.kinds[name]?.let { CodingTools.defaultPolicy(it) } != policy }
+        .filter { (name, policy) -> ToolCatalog.defaultPolicy(name) != policy }
         .entries.sortedBy { it.key }
         .joinToString(",") { "${it.key}=${it.value.name}" }
         .ifEmpty { null }

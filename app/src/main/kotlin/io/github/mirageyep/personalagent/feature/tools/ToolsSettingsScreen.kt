@@ -37,6 +37,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.tools.Workspace
@@ -101,7 +102,7 @@ fun ToolsSettingsScreen(
             ) {
                 RowGroup(title = stringResource(group)) {
                     for (name in CodingTools.names.filter { CodingTools.kinds[it] == kind }) {
-                        PolicyRow(name, kind, CodingTools.policy(settings, name)) { policy ->
+                        PolicyRow(name, kind, ToolCatalog.policy(settings, name)) { policy ->
                             onEdit { it.copy(toolPolicies = it.toolPolicies + (name to policy)) }
                         }
                     }
