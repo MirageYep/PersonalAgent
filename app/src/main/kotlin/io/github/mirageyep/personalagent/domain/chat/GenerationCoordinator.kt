@@ -37,6 +37,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -98,6 +99,7 @@ constructor(
     private val attachments: AttachmentStore,
     private val memory: ChatMemory,
     private val tools: ToolExecutor,
+    private val notifier: Notifier,
     private val startup: StartupGate,
     private val clock: Clock,
     private val ids: IdGenerator,
@@ -421,6 +423,7 @@ constructor(
         private var budgetText = ""
         private var toolContext: ToolContext? = null
         private var path: List<Message> = emptyList()
+        private var threadTitle: String? = null
         private val grants = HashSet<String>()
         private var maxSteps = AppSettings().toolMaxSteps
 
@@ -505,7 +508,7 @@ constructor(
                         continue
                     }
 
-                    ToolDecision.ASK -> when (awaitApproval(call, ready, gate.reason)) {
+                    ToolDecision.ASK -> when (awaitApproval(call, ready, gate.reason, current.approvalNotifications)) {
                         ApprovalDecision.DENY -> {
                             put(call, ToolOutcome(ToolRunStatus.DENIED, DENIED))
                             declined = true
@@ -529,18 +532,22 @@ constructor(
         private suspend fun awaitApproval(
             call: ToolCallRequest,
             ready: Prepared.Ready,
-            reason: AskReason?
+            reason: AskReason?,
+            notify: Boolean
         ): ApprovalDecision {
             val answer = CompletableDeferred<ApprovalDecision>()
             val key = approvalKey(conversationId, call.callId)
             approvals[key] = answer
             showActivity(call, ready, ToolActivity.State.WAITING, reason)
             persist(snapshot())
+            // Shown only while Cupcake is in the background (PLAN §9.3.8).
+            if (notify) notifier.approvalWaiting(conversationId, call.callId, threadTitle, ready.preview)
             try {
                 return answer.await()
             } finally {
                 approvals.remove(key)
                 _toolActivity.update { it - conversationId }
+                notifier.approvalEnded(conversationId)
             }
         }
 
@@ -599,6 +606,7 @@ constructor(
 
         private suspend fun prepare() {
             val conversation = conversations.getConversation(conversationId) ?: throw LlmError.NoModel()
+            threadTitle = conversation.title
             val resolved = resolver.resolve(conversation)
             chat = resolved
             val model = resolved.target.model

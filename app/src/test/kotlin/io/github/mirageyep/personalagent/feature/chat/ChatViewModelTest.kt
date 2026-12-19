@@ -30,6 +30,7 @@ import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeNotifier
 import io.github.mirageyep.personalagent.testing.FakeShellRunner
 import io.github.mirageyep.personalagent.testing.FakeTextFileReader
 import io.github.mirageyep.personalagent.testing.MemCatalog
@@ -98,6 +99,7 @@ class ChatViewModelTest {
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             testToolBox(FakeShellRunner(), ids, Clock { currentTime }),
+            FakeNotifier(),
             StartupGate().apply { open() },
             Clock { currentTime },
             ids,

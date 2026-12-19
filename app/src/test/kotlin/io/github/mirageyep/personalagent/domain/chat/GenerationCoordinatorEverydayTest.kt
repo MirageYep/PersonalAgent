@@ -224,6 +224,49 @@ class GenerationCoordinatorEverydayTest {
     }
 
     @Test
+    fun `a waiting approval is announced, and ends on a decision, on stop and with the reply`() = everydayTest(
+        AppSettings(activeModelRef = "m1", toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.ASK))
+    ) {
+        script(
+            toolCall("t1", EverydayTools.GET_TIME, "{}"),
+            toolCall("t2", EverydayTools.GET_TIME, "{}"),
+            answer("Done.")
+        )
+        w.coordinator.send("c1", "Time?")
+        runCurrent()
+        assertThat(w.notifier.waiting).containsExactly("c1", "t1")
+        w.coordinator.decide("c1", "t1", ApprovalDecision.ALLOW_ONCE)
+        runCurrent()
+        assertThat(w.notifier.waiting).containsExactly("c1", "t2")
+        w.coordinator.stop("c1")
+        advanceUntilIdle()
+        assertThat(w.notifier.waiting).isEmpty()
+        assertThat(w.notifier.announced.map { it.second }).containsExactly("t1", "t2").inOrder()
+    }
+
+    @Test
+    fun `nothing is announced for calls that run, or when the setting is off`() = everydayTest(
+        AppSettings(
+            activeModelRef = "m1",
+            approvalNotifications = false,
+            toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.ASK)
+        )
+    ) {
+        script(
+            toolCall("t1", EverydayTools.SAVE_NOTE, """{"text":"x"}"""),
+            toolCall("t2", EverydayTools.GET_TIME, "{}"),
+            answer("Ok.")
+        )
+        w.coordinator.send("c1", "Go")
+        runCurrent()
+        assertThat(w.coordinator.toolActivity.value.getValue("c1").callId).isEqualTo("t2")
+        assertThat(w.notifier.announced).isEmpty()
+        w.coordinator.decide("c1", "t2", ApprovalDecision.DENY)
+        advanceUntilIdle()
+        assertThat(w.notifier.announced).isEmpty()
+    }
+
+    @Test
     fun `a tool set to ask waits for approval`() = everydayTest(
         AppSettings(activeModelRef = "m1", toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.ASK))
     ) {

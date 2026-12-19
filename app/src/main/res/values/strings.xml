@@ -715,6 +715,10 @@
     <string name="notify_reminder_set_in_chat">Set in a chat</string>
     <string name="notify_reminder_late">Was due at %1$s</string>
     <string name="notify_reminder_public">Reminder</string>
+    <string name="channel_approvals">Approvals</string>
+    <string name="channel_approvals_desc">When a chat waits for you to allow a tool</string>
+    <string name="notify_approval_public_title">Cupcake is waiting for you</string>
+    <string name="notify_approval_public_text">Open Cupcake to allow or deny.</string>
     <string name="tool_approve_where">in %1$s · stops after %2$d s</string>
     <plurals name="tool_new_file">
         <item quantity="one">New file · %d line</item>

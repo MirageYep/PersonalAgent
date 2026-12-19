@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.data.startup
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
@@ -20,6 +21,7 @@ constructor(
     private val attachments: AttachmentStore,
     private val gate: StartupGate,
     private val alarms: Set<@JvmSuppressWildcards AlarmHandler>,
+    private val notifier: Notifier,
     clock: Clock
 ) {
     /** Taken when the app object is created, before any screen can start a reply. */
@@ -28,6 +30,8 @@ constructor(
     suspend fun run() {
         personas.ensureBuiltins()
         conversations.markInterrupted(createdBefore = processStartedAt)
+        // A fresh process has nothing waiting; old approval notifications would only mislead.
+        notifier.cancelApprovals()
         gate.open()
         // Alarms come back here too after a force stop, which cancels them all.
         alarms.forEach { it.rescheduleAll() }

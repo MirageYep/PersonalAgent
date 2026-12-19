@@ -90,6 +90,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- Deny from an approval notification (allowing needs the app). -->
+        <receiver
+            android:name=".data.notify.ApprovalActionReceiver"
+            android:exported="false" />
+
         <!-- WorkManager is configured in App (Hilt creates the workers). -->
         <provider
             android:name="androidx.startup.InitializationProvider"

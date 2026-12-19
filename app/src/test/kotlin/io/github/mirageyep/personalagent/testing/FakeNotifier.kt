@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
+import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -34,6 +35,25 @@ class FakeNotifier : Notifier {
 
     override fun cancelAll() {
         cancelledAll++
+    }
+
+    /** Waiting approvals by chat, and every call that was announced. */
+    val waiting = LinkedHashMap<String, String>()
+    val announced = mutableListOf<Pair<String, String>>()
+    var approvalsCleared = 0
+
+    override fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview) {
+        waiting[conversationId] = callId
+        announced += conversationId to callId
+    }
+
+    override fun approvalEnded(conversationId: String) {
+        waiting.remove(conversationId)
+    }
+
+    override fun cancelApprovals() {
+        approvalsCleared++
+        waiting.clear()
     }
 }
 

@@ -84,6 +84,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
             testToolBox(shell, ids, clock, notes, manager, web, reminders),
+            notifier,
             StartupGate().apply { open() },
             clock,
             ids,

@@ -33,6 +33,7 @@ import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeNotifier
 import io.github.mirageyep.personalagent.testing.FakeShellRunner
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
@@ -90,6 +91,7 @@ class GenerationCoordinatorTest {
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             testToolBox(shell, ids, clock),
+            FakeNotifier(),
             StartupGate().apply { open() },
             clock,
             ids,

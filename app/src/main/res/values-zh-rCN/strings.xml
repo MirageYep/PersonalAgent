@@ -700,6 +700,10 @@
     <string name="notify_reminder_set_in_chat">在对话中设置</string>
     <string name="notify_reminder_late">本应在 %1$s 提醒</string>
     <string name="notify_reminder_public">提醒</string>
+    <string name="channel_approvals">批准</string>
+    <string name="channel_approvals_desc">对话等待你允许某个工具时</string>
+    <string name="notify_approval_public_title">Cupcake 正在等你</string>
+    <string name="notify_approval_public_text">打开 Cupcake 以允许或拒绝。</string>
     <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
     <plurals name="tool_new_file">
         <item quantity="other">新文件 · %d 行</item>

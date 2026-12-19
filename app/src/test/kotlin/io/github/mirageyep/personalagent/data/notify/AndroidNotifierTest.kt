@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.data.notify
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
@@ -8,10 +9,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.AppIntents
+import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -20,7 +26,8 @@ import org.robolectric.annotation.Config
 class AndroidNotifierTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val system = context.getSystemService(NotificationManager::class.java)
-    private val notifier = AndroidNotifier(context)
+    private val visibility = AppVisibility()
+    private val notifier = AndroidNotifier(context, visibility, CoroutineScope(Dispatchers.Unconfined))
     private val reminder =
         Reminder(
             "r1",
@@ -70,6 +77,51 @@ class AndroidNotifierTest {
         assertThat(n.extras.getString(Notification.EXTRA_TEXT)).startsWith("Was due at ")
         assertThat(n.extras.getString(Notification.EXTRA_TEXT)).endsWith(" · set in a chat")
         assertThat(shadowOf(n.contentIntent).savedIntent.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+    }
+
+    private val command = ToolPreview.Command("rm -rf build\necho done", "~/cupcake", 60, emptySet())
+
+    @Test
+    fun `an approval is announced only while Cupcake is in the background, with Deny but never Allow`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        visibility.onActivityStarted(activity)
+        notifier.approvalWaiting("c1", "call_1", "Cleanup", command)
+        assertThat(shadowOf(system).getNotification("approval:c1", 0)).isNull()
+
+        // Leaving the app shows what still waits.
+        visibility.onActivityStopped(activity)
+        val n = shadowOf(system).getNotification("approval:c1", 0)
+        assertThat(n.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Run this command?")
+        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).isEqualTo("rm -rf build")
+        assertThat(n.extras.getString(Notification.EXTRA_SUB_TEXT)).isEqualTo("Cleanup")
+        assertThat(n.publicVersion.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is waiting for you")
+        assertThat(n.actions.map { it.title.toString() }).containsExactly("Deny")
+        val deny = shadowOf(n.actions.single().actionIntent).savedIntent
+        assertThat(deny.action).isEqualTo(ApprovalActionReceiver.ACTION_DENY)
+        assertThat(deny.getStringExtra(ApprovalActionReceiver.EXTRA_CALL_ID)).isEqualTo("call_1")
+        assertThat(
+            shadowOf(n.contentIntent).savedIntent.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)
+        ).isEqualTo("c1")
+
+        notifier.approvalEnded("c1")
+        assertThat(shadowOf(system).getNotification("approval:c1", 0)).isNull()
+    }
+
+    @Test
+    fun `approvals in the background are shown at once and cleared at start`() {
+        notifier.approvalWaiting(
+            "c2",
+            "call_9",
+            null,
+            ToolPreview.Web("https://example.com/?key=sk-test-1234567890abcdefghij", false, emptySet())
+        )
+        val n = shadowOf(system).getNotification("approval:c2", 0)
+        assertThat(n.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Open this web page?")
+        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).doesNotContain("sk-test-1234567890")
+        notifier.showReminder(reminder, null, late = false)
+        notifier.cancelApprovals()
+        assertThat(shadowOf(system).getNotification("approval:c2", 0)).isNull()
+        assertThat(shadowOf(system).getNotification("reminder:r1", 0)).isNotNull()
     }
 
     @Test
