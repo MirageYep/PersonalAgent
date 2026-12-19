@@ -85,6 +85,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
+import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
@@ -150,7 +151,11 @@ class ChatActions(
     val onWorkspaceDir: (String) -> Unit = {},
     val onClearToolGrants: () -> Unit = {},
     val onSetUpTermux: () -> Unit = {},
-    val onOpenToolSettings: () -> Unit = {}
+    val onOpenToolSettings: () -> Unit = {},
+    val onCancelReminder: (String) -> Unit = {},
+    val onAllowNotifications: () -> Unit = {},
+    /** Null while there is no Notes page to open. */
+    val onOpenNote: ((String) -> Unit)? = null
 )
 
 @Composable
@@ -203,6 +208,9 @@ fun ChatRoute(
         }
     val pickImages = rememberImagePicker(viewModel::addImages)
     val pickFiles = rememberFilePicker(viewModel::addFiles)
+    val asksAgain = stringResource(R.string.thread_asks_again)
+    val reminderCancelled = stringResource(R.string.reminder_cancelled)
+    val requestNotifications = rememberNotificationPermissionRequest { viewModel.refreshNotifications() }
 
     fun copy(text: String) {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Cupcake", text))) }
@@ -233,6 +241,8 @@ fun ChatRoute(
                             retryAfterPermission = message.id
                             requestLan()
                         }
+
+                        ErrorAction.TOOL_SETTINGS -> onOpenToolSettings()
                     }
                 },
                 onPickImages = pickImages,
@@ -278,9 +288,17 @@ fun ChatRoute(
                 onContinue = { viewModel.continueReply(it) },
                 onToolsEnabled = { viewModel.setTools(it) },
                 onWorkspaceDir = { viewModel.setWorkspaceDir(it) },
-                onClearToolGrants = { viewModel.clearToolGrants() },
+                onClearToolGrants = {
+                    viewModel.clearToolGrants()
+                    scope.launch { snackbar.showSnackbar(asksAgain) }
+                },
                 onSetUpTermux = onSetUpTermux,
                 onOpenToolSettings = onOpenToolSettings,
+                onCancelReminder = {
+                    viewModel.cancelReminder(it)
+                    scope.launch { snackbar.showSnackbar(reminderCancelled) }
+                },
+                onAllowNotifications = requestNotifications,
                 onToolBanner = { block ->
                     when (block) {
                         ToolBlock.MODEL_HAS_NO_TOOLS -> switching = true
@@ -649,6 +667,9 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
                 R.drawable.ic_terminal,
                 onClick = onTools
             )
+            if (state.toolGrants.isNotEmpty()) {
+                item(R.string.thread_menu_ask_again, R.drawable.ic_lock) { actions.onClearToolGrants() }
+            }
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
             item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
         }
@@ -678,6 +699,14 @@ private fun MessageList(
     onUsedMemories: (List<MemoryUi>) -> Unit,
     onMessage: (ChatMessageUi, MessageAction) -> Unit
 ) {
+    val cards =
+        ToolCardState(
+            reminders = state.reminders,
+            notificationsOn = state.notificationsOn,
+            onCancelReminder = actions.onCancelReminder,
+            onAllowNotifications = actions.onAllowNotifications,
+            onOpenNote = actions.onOpenNote
+        )
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Follow the stream until the user scrolls up; resume when they return to the end.
@@ -761,7 +790,8 @@ private fun MessageList(
                             onVariant = actions.onVariant,
                             onAction = { onMessage(message, it) },
                             onDecide = actions.onDecide,
-                            onContinue = { actions.onContinue(message.id) }
+                            onContinue = { actions.onContinue(message.id) },
+                            cards = cards
                         )
                     }
                 }

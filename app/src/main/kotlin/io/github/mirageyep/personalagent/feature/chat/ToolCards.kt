@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -64,7 +65,9 @@ import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.CommandRisk
 import io.github.mirageyep.personalagent.domain.tools.DiffLine
 import io.github.mirageyep.personalagent.domain.tools.DiffResult
@@ -74,14 +77,26 @@ import io.github.mirageyep.personalagent.domain.tools.UrlRisk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** A reply that used tools: its text, thoughts and tool calls in the order they happened. */
+/** What tool cards need besides the reply: live reminder states and the actions on cards. */
+data class ToolCardState(
+    /** Reminder id → its current state. */
+    val reminders: Map<String, ReminderStatus> = emptyMap(),
+    val notificationsOn: Boolean = true,
+    val onCancelReminder: (String) -> Unit = {},
+    val onAllowNotifications: () -> Unit = {},
+    /** Null while there is no Notes page to open. */
+    val onOpenNote: ((String) -> Unit)? = null
+)
+
+/** A reply that used tools: its text, thoughts, searches and tool calls in the order they happened. */
 @Composable
 internal fun ReplyBlocks(
     message: ChatMessageUi,
     showThinking: Boolean,
     textScale: Float,
     now: () -> Long,
-    onDecide: (callId: String, ApprovalDecision) -> Unit
+    onDecide: (callId: String, ApprovalDecision) -> Unit,
+    cards: ToolCardState = ToolCardState()
 ) {
     val lastText = message.blocks.lastOrNull { it is ReplyBlock.Text }?.key
     for (block in message.blocks) {
@@ -99,10 +114,140 @@ internal fun ReplyBlocks(
                 if (block.tool.state == ToolState.WAITING && block.tool.preview != null) {
                     ApprovalCard(block.tool, block.tool.preview, onDecide)
                 } else {
-                    ToolCard(block.tool, now)
+                    ToolCard(block.tool, now, cards)
                 }
+
+            is ReplyBlock.WebSearch -> WebSearchCard(block)
         }
     }
+}
+
+/** The queries of one or more searches and the sources they found; each source opens in the browser. */
+@Composable
+private fun WebSearchCard(block: ReplyBlock.WebSearch) {
+    var open by rememberSaveable(block.key) { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val canOpen = !block.running && (block.sources.isNotEmpty() || block.errorCode != null)
+    val openState = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier =
+                    Modifier
+                        .then(
+                            if (canOpen) {
+                                Modifier
+                                    .semantics { stateDescription = openState }
+                                    .clickable(role = Role.Button) { open = !open }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .padding(horizontal = Spacing.m, vertical = Spacing.xs)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_travel_explore),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(if (block.running) R.string.web_search_running else R.string.web_search_done),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    for (query in block.queries) {
+                        Text(
+                            "“$query”",
+                            style = CodeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                when {
+                    block.running -> BreathingIndicator(size = 10.dp)
+
+                    block.errorCode != null && block.sources.isEmpty() ->
+                        StatusPill(Status.Error, stringResource(R.string.web_search_failed))
+
+                    else ->
+                        StatusPill(
+                            Status.Ok,
+                            pluralStringResource(R.plurals.web_search_sources, block.sources.size, block.sources.size)
+                        )
+                }
+            }
+            AnimatedVisibility(open && canOpen) {
+                Column(Modifier.fillMaxWidth().padding(bottom = Spacing.xs)) {
+                    block.errorCode?.let { code ->
+                        Text(
+                            stringResource(searchErrorText(code)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs)
+                        )
+                    }
+                    for (source in block.sources) {
+                        val label = stringResource(R.string.web_search_open, source.title.ifBlank { source.url })
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role = Role.Button, onClickLabel = label) {
+                                        if (source.url.startsWith("https://") || source.url.startsWith("http://")) {
+                                            runCatching { uriHandler.openUri(source.url) }
+                                        }
+                                    }
+                                    .heightIn(min = Spacing.minTouchTarget)
+                                    .padding(horizontal = Spacing.m, vertical = Spacing.xs)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    source.title.ifBlank { source.url },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    listOfNotNull(domainOf(source.url), source.pageAge).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                painterResource(R.drawable.ic_open_in_new),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun domainOf(url: String): String? = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull()
+
+private fun searchErrorText(code: String): Int = when (code) {
+    "too_many_requests" -> R.string.web_search_error_rate
+    "max_uses_exceeded" -> R.string.web_search_error_limit
+    "invalid_tool_input", "query_too_long" -> R.string.web_search_error_query
+    else -> R.string.web_search_error_unavailable
 }
 
 @Composable
@@ -179,7 +324,7 @@ internal fun toolLabel(name: String): Int = when (name) {
 
 /** A call that is done, running, waiting its turn or was never run. Tapping shows what the model got back. */
 @Composable
-private fun ToolCard(tool: ToolUi, now: () -> Long) {
+private fun ToolCard(tool: ToolUi, now: () -> Long, cards: ToolCardState = ToolCardState()) {
     var open by rememberSaveable(tool.callId) { mutableStateOf(false) }
     val label = stringResource(toolLabel(tool.name))
     val canOpen = tool.output != null
@@ -229,15 +374,45 @@ private fun ToolCard(tool: ToolUi, now: () -> Long) {
                         )
                     }
                 }
-                ToolStatus(tool, now)
+                ToolStatus(tool, now, cards)
             }
+            CardActions(tool, cards)
             AnimatedVisibility(open && canOpen) { ToolOutput(tool.output.orEmpty()) }
         }
     }
 }
 
+/** Cancel a reminder, ask for notifications, open a saved note. */
 @Composable
-private fun ToolStatus(tool: ToolUi, now: () -> Long) {
+private fun CardActions(tool: ToolUi, cards: ToolCardState) {
+    if (tool.state != ToolState.DONE || tool.status != ToolRunStatus.OK) return
+    val id = tool.itemId ?: return
+    val reminder = if (tool.name == EverydayTools.CREATE_REMINDER) cards.reminders[id] else null
+    val showCancel = reminder == ReminderStatus.PENDING
+    val showAllow = reminder != null && !cards.notificationsOn &&
+        (reminder == ReminderStatus.PENDING || reminder == ReminderStatus.MISSED)
+    val openNote = cards.onOpenNote?.takeIf { tool.name == EverydayTools.SAVE_NOTE }
+    if (!showCancel && !showAllow && openNote == null) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s, bottom = Spacing.xs)
+    ) {
+        if (showCancel) {
+            TextButton(onClick = {
+                cards.onCancelReminder(id)
+            }) { Text(stringResource(R.string.reminder_cancel)) }
+        }
+        if (showAllow) {
+            TextButton(onClick = cards.onAllowNotifications) {
+                Text(stringResource(R.string.notifications_allow))
+            }
+        }
+        if (openNote != null) TextButton(onClick = { openNote(id) }) { Text(stringResource(R.string.note_open)) }
+    }
+}
+
+@Composable
+private fun ToolStatus(tool: ToolUi, now: () -> Long, cards: ToolCardState = ToolCardState()) {
     when (tool.state) {
         ToolState.PREPARING -> StatusPill(Status.Neutral, stringResource(R.string.tool_preparing))
 
@@ -267,11 +442,52 @@ private fun ToolStatus(tool: ToolUi, now: () -> Long) {
         ToolState.NOT_RUN -> StatusPill(Status.Neutral, stringResource(R.string.tool_not_run))
 
         ToolState.DONE -> {
-            val (status, text) = doneStatus(tool)
+            val (status, text) = outcomeStatus(tool, cards) ?: doneStatus(tool)
             StatusPill(status, text)
         }
     }
 }
+
+/** What an everyday tool did (PLAN §9.3.12), or null for the general status. */
+@Composable
+private fun outcomeStatus(tool: ToolUi, cards: ToolCardState): Pair<Status, String>? {
+    if (tool.status != ToolRunStatus.OK) return null
+    return when (tool.outcome) {
+        "saved" -> Status.Ok to stringResource(R.string.tool_outcome_saved)
+
+        "appended", "replaced" -> Status.Ok to stringResource(R.string.tool_outcome_updated)
+
+        "found" ->
+            if ((tool.count ?: 0) == 0) {
+                Status.Neutral to stringResource(R.string.tool_outcome_none_found)
+            } else {
+                Status.Ok to pluralStringResource(R.plurals.tool_outcome_found, tool.count ?: 0, tool.count ?: 0)
+            }
+
+        "remembered" -> Status.Ok to stringResource(R.string.tool_outcome_remembered)
+
+        "pending_review" -> Status.Warning to stringResource(R.string.tool_outcome_review)
+
+        "known" -> Status.Neutral to stringResource(R.string.tool_outcome_known)
+
+        "declined", "forgotten", "sensitive" -> Status.Neutral to stringResource(R.string.tool_outcome_not_saved)
+
+        "set" ->
+            when (cards.reminders[tool.itemId]) {
+                ReminderStatus.CANCELLED -> Status.Neutral to stringResource(R.string.reminder_status_cancelled)
+                ReminderStatus.MISSED -> Status.Warning to stringResource(R.string.reminder_missed)
+                ReminderStatus.FIRED -> Status.Ok to stringResource(R.string.tool_done)
+                else -> Status.Ok to (tool.dueAt?.let { shortTime(it) } ?: stringResource(R.string.tool_done))
+            }
+
+        else -> null
+    }
+}
+
+/** "Tue 18:00" in the phone's zone. */
+private fun shortTime(atMillis: Long): String =
+    java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.getDefault())
+        .format(java.time.Instant.ofEpochMilli(atMillis).atZone(java.time.ZoneId.systemDefault()))
 
 @Composable
 private fun doneStatus(tool: ToolUi): Pair<Status, String> = when (tool.status) {
@@ -434,20 +650,36 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                     UrlRisks(preview.risks)
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(value = always, role = Role.Checkbox, onValueChange = { always = it })
-                        .heightIn(min = Spacing.minTouchTarget)
-            ) {
-                Checkbox(checked = always, onCheckedChange = null)
+            val reason = tool.askReason
+            if (reason != null) {
+                // Asked for a reason: allowed once only, so there is nothing to tick.
                 Text(
-                    stringResource(R.string.tool_dont_ask, label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = Spacing.s)
+                    stringResource(
+                        when (reason) {
+                            AskReason.WEB_CONTENT -> R.string.tool_reason_web
+                            AskReason.LOOKS_SECRET -> R.string.tool_reason_secret
+                            AskReason.NEW_ADDRESS -> R.string.tool_reason_new_address
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = always, role = Role.Checkbox, onValueChange = { always = it })
+                            .heightIn(min = Spacing.minTouchTarget)
+                ) {
+                    Checkbox(checked = always, onCheckedChange = null)
+                    Text(
+                        stringResource(R.string.tool_dont_ask, label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = Spacing.s)
+                    )
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
                 TextButton(onClick = { onDecide(tool.callId, ApprovalDecision.DENY) }) {
@@ -457,7 +689,11 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                     onClick = {
                         onDecide(
                             tool.callId,
-                            if (always) ApprovalDecision.ALLOW_IN_THREAD else ApprovalDecision.ALLOW_ONCE
+                            if (always && tool.askReason == null) {
+                                ApprovalDecision.ALLOW_IN_THREAD
+                            } else {
+                                ApprovalDecision.ALLOW_ONCE
+                            }
                         )
                     }
                 ) { Text(stringResource(R.string.tool_allow)) }

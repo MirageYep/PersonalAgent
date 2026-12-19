@@ -33,13 +33,17 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
+import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
@@ -80,6 +84,8 @@ data class ChatMessageUi(
     val inputTokens: Int? = null,
     val outputTokens: Int? = null,
     val costUsd: Double? = null,
+    /** Server-side web searches this reply made. */
+    val webSearches: Int? = null,
     val stopReason: StopReason? = null,
     val errorCode: String? = null,
     val errorMessage: String? = null,
@@ -151,7 +157,11 @@ data class ChatUiState(
     val workspaceRoot: String = AppSettings.DEFAULT_WORKSPACE,
     val workspaceDir: String? = null,
     /** Tools allowed without asking in this thread. */
-    val toolGrants: List<String> = emptyList()
+    val toolGrants: List<String> = emptyList(),
+    /** The reminders this chat set, by id. */
+    val reminders: Map<String, ReminderStatus> = emptyMap(),
+    /** Cupcake may post notifications. */
+    val notificationsOn: Boolean = true
 )
 
 @HiltViewModel(assistedFactory = ChatViewModel.Factory::class)
@@ -173,6 +183,9 @@ constructor(
     memories: MemoryRepository,
     private val memory: MemoryManager,
     private val tools: ToolExecutor,
+    reminderRows: ReminderRepository,
+    private val reminders: RemindersManager,
+    private val notifier: Notifier,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -222,7 +235,14 @@ constructor(
 
     private val termux = MutableStateFlow<ShellStatus?>(null)
 
+    private val notificationsOn = MutableStateFlow(true)
+
     private val replies = combine(coordinator.live, coordinator.toolActivity, termux, ::Triple)
+
+    private val chatReminders =
+        combine(reminderRows.observeForConversation(conversationId), notificationsOn) { list, on ->
+            list.associate { it.id to it.status } to on
+        }
 
     private val chat =
         combine(thread, replies, coordinator.windowStart, catalog, settings.settings) {
@@ -279,6 +299,8 @@ constructor(
                 workspaceDir = conversation.workspaceDir,
                 toolGrants = conversation.toolGrants
             )
+        }.combine(chatReminders) { state, (byId, on) ->
+            if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
         }.flowOn(dispatcher)
 
     private fun toolBlock(model: ModelConfig?, s: AppSettings, shell: ShellStatus?): ToolBlock? = when {
@@ -297,7 +319,17 @@ constructor(
     }
 
     /** Termux may have been installed or allowed in the meantime; called when the screen resumes. */
-    fun refreshTools() = viewModelScope.launch { termux.value = tools.status() }
+    fun refreshTools() = viewModelScope.launch {
+        termux.value = tools.status()
+        notificationsOn.value = notifier.canNotify()
+    }
+
+    /** After the notification permission was asked for. */
+    fun refreshNotifications() {
+        notificationsOn.value = notifier.canNotify()
+    }
+
+    fun cancelReminder(id: String) = viewModelScope.launch { reminders.cancel(id) }
 
     fun setTools(on: Boolean) = viewModelScope.launch { threads.setTools(conversationId, on) }
 
@@ -442,6 +474,7 @@ constructor(
         inputTokens = usage?.inputTokens,
         outputTokens = usage?.outputTokens,
         costUsd = costUsd,
+        webSearches = usage?.webSearchRequests?.takeIf { it > 0 },
         stopReason = stopReason,
         errorCode = errorCode,
         errorMessage = errorMessage,

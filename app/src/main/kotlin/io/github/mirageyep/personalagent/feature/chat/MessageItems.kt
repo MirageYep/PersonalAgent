@@ -201,7 +201,8 @@ internal fun AssistantMessage(
     onAction: (MessageAction) -> Unit,
     onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
     onContinue: () -> Unit = {},
-    now: () -> Long = System::currentTimeMillis
+    now: () -> Long = System::currentTimeMillis,
+    cards: ToolCardState = ToolCardState()
 ) {
     var menu by remember { mutableStateOf(false) }
     val actions = message.availableActions(generating, canRemember)
@@ -231,7 +232,7 @@ internal fun AssistantMessage(
         }
         val thinkingNow = message.streaming && message.text.isEmpty() && message.blocks.isEmpty()
         if (message.blocks.isNotEmpty()) {
-            ReplyBlocks(message, showThinking, textScale, now, onDecide)
+            ReplyBlocks(message, showThinking, textScale, now, onDecide, cards)
         } else {
             when {
                 showThinking && message.thinking.isNotEmpty() -> ThinkingBlock(message, thinkingNow, textScale)
@@ -439,12 +440,16 @@ private fun UsageLine(message: ChatMessageUi) {
     val cost = message.costUsd?.let(CostCalculator::format)
     val tokens = stringResource(R.string.chat_usage, compactTokens(input), compactTokens(output))
     val spoken = stringResource(R.string.chat_usage_cd, input ?: 0, output ?: 0)
+    val searches =
+        message.webSearches?.let { pluralStringResource(R.plurals.chat_usage_searches, it, it) }
     Text(
-        listOfNotNull(tokens, cost).joinToString(" · "),
+        listOfNotNull(tokens, searches, cost).joinToString(" · "),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
-            Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(spoken, cost).joinToString(", ") }
+            Modifier.clearAndSetSemantics {
+                contentDescription = listOfNotNull(spoken, searches, cost).joinToString(", ")
+            }
     )
 }
 
@@ -481,6 +486,8 @@ private fun ChatMessageUi.stopNoteRes(): Int? = when {
     stopReason == StopReason.MAX_TOKENS -> R.string.chat_note_max_tokens
 
     stopReason == StopReason.REFUSAL || stopReason == StopReason.CONTENT_FILTER -> R.string.chat_note_refusal
+
+    stopReason == StopReason.PAUSED -> R.string.chat_note_paused
 
     // A reply that used tools shows its pause or its cards instead.
     blocks.isNotEmpty() -> null

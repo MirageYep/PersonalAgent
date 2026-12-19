@@ -705,6 +705,45 @@
     <string name="channel_approvals_desc">对话等待你允许某个工具时</string>
     <string name="notify_approval_public_title">Cupcake 正在等你</string>
     <string name="notify_approval_public_text">打开 Cupcake 以允许或拒绝。</string>
+    <string name="web_search_done">已联网搜索</string>
+    <string name="web_search_running">正在联网搜索…</string>
+    <string name="web_search_failed">搜索失败</string>
+    <plurals name="web_search_sources">
+        <item quantity="other">%d 个来源</item>
+    </plurals>
+    <string name="web_search_open">打开“%1$s”</string>
+    <string name="web_search_error_rate">现在搜索太频繁</string>
+    <string name="web_search_error_limit">已达到这次回复的搜索上限</string>
+    <string name="web_search_error_query">无法执行这次搜索</string>
+    <string name="web_search_error_unavailable">搜索暂时不可用</string>
+    <string name="tool_outcome_saved">已保存</string>
+    <string name="tool_outcome_updated">已更新</string>
+    <string name="tool_outcome_none_found">未找到</string>
+    <plurals name="tool_outcome_found">
+        <item quantity="other">找到 %d 条</item>
+    </plurals>
+    <string name="tool_outcome_remembered">已记住</string>
+    <string name="tool_outcome_review">待审核</string>
+    <string name="tool_outcome_known">已经记得</string>
+    <string name="tool_outcome_not_saved">未保存</string>
+    <string name="tool_reason_web">因为此对话包含来自网页的文字，所以需要询问。</string>
+    <string name="tool_reason_secret">因为内容看起来像密码、密钥或卡号，所以需要询问。</string>
+    <string name="tool_reason_new_address">因为这个地址没有在对话中出现过，所以需要询问。</string>
+    <string name="reminder_cancel">取消提醒</string>
+    <string name="reminder_cancelled">提醒已取消</string>
+    <string name="reminder_dismiss">忽略</string>
+    <string name="reminder_status_cancelled">已取消</string>
+    <string name="reminder_missed">已错过</string>
+    <string name="notifications_off">Cupcake 的通知已关闭</string>
+    <string name="notifications_allow">允许通知</string>
+    <string name="note_open">打开笔记</string>
+    <plurals name="chat_usage_searches">
+        <item quantity="other">%d 次搜索</item>
+    </plurals>
+    <string name="details_web_searches">联网搜索</string>
+    <string name="chat_note_paused">服务商暂停了这次回复。发送一条消息即可继续。</string>
+    <string name="thread_menu_ask_again">使用工具前重新询问</string>
+    <string name="thread_asks_again">此对话中的工具会重新询问</string>
     <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
     <plurals name="tool_new_file">
         <item quantity="other">新文件 · %d 行</item>
