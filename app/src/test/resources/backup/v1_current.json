@@ -34,7 +34,8 @@
                     "reasoningDialect": "OPENAI_EFFORT",
                     "geminiApiRevision": "2026-05-20",
                     "allowInsecureHttp": false,
-                    "streamIdleTimeoutSec": 300
+                    "streamIdleTimeoutSec": 300,
+                    "webSearch": false
                 },
                 "models": []
             },
@@ -164,7 +165,8 @@
             "createdAt": 101,
             "usage": {
                 "inputTokens": 12,
-                "outputTokens": 3
+                "outputTokens": 3,
+                "webSearchRequests": 1
             },
             "stopReason": "END_TURN",
             "memoryIdsUsed": [
@@ -200,6 +202,47 @@
                     "toolResultJson": "{\"exitCode\":0}",
                     "isError": false,
                     "toolStatus": "OK"
+                },
+                {
+                    "id": "b-3",
+                    "messageId": "b",
+                    "idx": 3,
+                    "type": "SERVER_TOOL_CALL",
+                    "text": "[Searched the web for \"weather\"]",
+                    "toolCallId": "srvtoolu_1",
+                    "toolName": "web_search",
+                    "toolArgsJson": "{\"query\":\"weather\"}",
+                    "isError": false,
+                    "replayFormat": "ANTHROPIC_MESSAGES",
+                    "replayModelId": "claude-sonnet-5-5",
+                    "replayJson": "{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\"}"
+                },
+                {
+                    "id": "b-4",
+                    "messageId": "b",
+                    "idx": 4,
+                    "type": "SERVER_TOOL_RESULT",
+                    "text": "[Web search results:\n1. Weather — https://example.com/w]",
+                    "toolCallId": "srvtoolu_1",
+                    "toolName": "web_search",
+                    "toolResultJson": "{\"sources\":[{\"url\":\"https://example.com/w\",\"title\":\"Weather\"}]}",
+                    "isError": false,
+                    "replayFormat": "ANTHROPIC_MESSAGES",
+                    "replayModelId": "claude-sonnet-5-5",
+                    "replayJson": "{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\"}",
+                    "toolStatus": "OK"
+                },
+                {
+                    "id": "b-5",
+                    "messageId": "b",
+                    "idx": 5,
+                    "type": "TEXT",
+                    "text": "Sunny",
+                    "isError": false,
+                    "replayFormat": "ANTHROPIC_MESSAGES",
+                    "replayModelId": "claude-sonnet-5-5",
+                    "replayJson": "{\"type\":\"text\",\"text\":\"Sunny\",\"citations\":[]}",
+                    "citationsJson": "[{\"url\":\"https://example.com/w\",\"title\":\"Weather\",\"citedText\":\"Sun\"}]"
                 }
             ]
         }
@@ -251,6 +294,35 @@
         },
         "toolMaxSteps": 24,
         "toolTimeoutSec": 300,
-        "termuxWorkspace": "~/code"
-    }
+        "termuxWorkspace": "~/code",
+        "everydayTools": false,
+        "webFetchLocalNetwork": true,
+        "webSearch": false,
+        "webSearchMaxUses": 10,
+        "approvalNotifications": false
+    },
+    "notes": [
+        {
+            "id": "n1",
+            "title": "Boiler",
+            "body": "Serviced in October",
+            "sourceConversationId": "c1",
+            "sourceMessageId": "b",
+            "createdAt": 7,
+            "updatedAt": 8
+        }
+    ],
+    "reminders": [
+        {
+            "id": "r1",
+            "text": "Call Mom",
+            "dueAt": 2000000,
+            "zoneId": "Asia/Shanghai",
+            "status": "PENDING",
+            "sourceConversationId": "c1",
+            "sourceMessageId": "b",
+            "createdAt": 7,
+            "updatedAt": 7
+        }
+    ]
 }

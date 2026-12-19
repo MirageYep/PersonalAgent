@@ -223,4 +223,5 @@ private fun StopReason.labelRes() = when (this) {
     StopReason.CONTENT_FILTER, StopReason.REFUSAL -> R.string.stop_refused
     StopReason.CANCELLED -> R.string.chat_stopped
     StopReason.UNKNOWN -> R.string.stop_unknown
+    StopReason.PAUSED -> R.string.stop_paused
 }

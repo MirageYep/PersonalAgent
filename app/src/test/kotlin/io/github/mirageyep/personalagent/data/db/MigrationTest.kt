@@ -10,6 +10,11 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.domain.model.Note
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -112,7 +117,7 @@ class MigrationTest {
         }
         val db =
             Room.databaseBuilder(context, AppDatabase::class.java, file.path)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(*ALL_MIGRATIONS)
                 .allowMainThreadQueries()
                 .build()
         val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
@@ -194,15 +199,15 @@ class MigrationTest {
     @Test
     fun `2 to 3 adds the tool columns and keeps every thread`() = runTest {
         create(version = 2) { addThread() }
-        val db = open(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
         db.close()
     }
 
     @Test
-    fun `1 to 4 runs every migration`() = runTest {
+    fun `1 to 5 runs every migration`() = runTest {
         create(version = 1) { addThread() }
-        val db = open(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
         db.close()
     }
@@ -210,9 +215,43 @@ class MigrationTest {
     @Test
     fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
         create(version = 3) { addThread() }
-        val db = open(MIGRATION_3_4)
+        val db = open(MIGRATION_3_4, MIGRATION_4_5)
         assertThreadKept(db)
         assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
+        db.close()
+    }
+
+    @Test
+    fun `4 to 5 adds notes, reminders and web search columns and keeps every thread`() = runTest {
+        create(version = 4) { addThread() }
+        val db = open(MIGRATION_4_5)
+        assertThreadKept(db)
+        val message = db.messageDao().get("m1")!!.toDomain()
+        assertThat(message.usage).isNull()
+        assertThat(message.parts.single().citationsJson).isNull()
+
+        // The new tables work and point at the old thread.
+        val notes = NoteRepositoryImpl(db.noteDao())
+        notes.save(Note("n1", "Boiler", "Serviced in October", "c1", "m1", 1, 1))
+        assertThat(notes.search("october", 10).map { it.id }).containsExactly("n1")
+        val reminders = ReminderRepositoryImpl(db.reminderDao())
+        reminders.save(
+            Reminder(
+                "r1",
+                "Call Mom",
+                5_000,
+                "Asia/Shanghai",
+                sourceConversationId = "c1",
+                createdAt = 1,
+                updatedAt = 1
+            )
+        )
+        assertThat(reminders.withStatus(ReminderStatus.PENDING).map { it.id }).containsExactly("r1")
+
+        // Deleting the thread keeps both and clears their links.
+        db.conversationDao().delete("c1")
+        assertThat(notes.get("n1")!!.sourceConversationId to notes.get("n1")!!.sourceMessageId).isEqualTo(null to null)
+        assertThat(reminders.get("r1")!!.sourceConversationId).isNull()
         db.close()
     }
 }

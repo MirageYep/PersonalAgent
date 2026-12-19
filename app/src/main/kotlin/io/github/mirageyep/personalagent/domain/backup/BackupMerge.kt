@@ -10,8 +10,11 @@ import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 
@@ -22,7 +25,9 @@ data class StoredData(
     val personas: List<Persona> = emptyList(),
     val threads: List<Conversation> = emptyList(),
     val messages: List<Message> = emptyList(),
-    val memories: List<Memory> = emptyList()
+    val memories: List<Memory> = emptyList(),
+    val notes: List<Note> = emptyList(),
+    val reminders: List<Reminder> = emptyList()
 )
 
 /** Rows to add, in an order that satisfies every reference. */
@@ -42,7 +47,8 @@ data class RestorePlan(
  * damaged, so every reference is checked: unknown ones are cleared, and messages without their parent are left out.
  */
 object BackupMerge {
-    fun plan(backup: Backup, device: StoredData): RestorePlan {
+    /** [now] decides which reminders in the file were missed. */
+    fun plan(backup: Backup, device: StoredData, now: Long): RestorePlan {
         val providers = backup.providers.distinctBy { it.id }.newTo(device.providers.ids { it.id }) { it.id }
         val providerIds = device.providers.ids { it.id } + providers.map { it.id }
 
@@ -140,9 +146,42 @@ object BackupMerge {
                 )
             }
 
+        val notes =
+            backup.notes.distinctBy { it.id }.newTo(device.notes.ids { it.id }) { it.id }.map { n ->
+                n.copy(
+                    sourceConversationId = n.sourceConversationId?.takeIf { it in threadIds },
+                    sourceMessageId = n.sourceMessageId?.takeIf { it in messageIds }
+                )
+            }
+        val reminders =
+            backup.reminders.distinctBy { it.id }.newTo(device.reminders.ids { it.id }) { it.id }.map { r ->
+                r.copy(
+                    // A reminder that came due while it was only in the file was missed.
+                    status = if (r.status == ReminderStatus.PENDING &&
+                        r.dueAt <= now
+                    ) {
+                        ReminderStatus.MISSED
+                    } else {
+                        r.status
+                    },
+                    sourceConversationId = r.sourceConversationId?.takeIf { it in threadIds },
+                    sourceMessageId = r.sourceMessageId?.takeIf { it in messageIds }
+                )
+            }
+
         val s = backup.settings
         return RestorePlan(
-            add = StoredData(providers.map { it.toProvider() }, models, personas, threads, messages, memories),
+            add =
+                StoredData(
+                    providers.map { it.toProvider() },
+                    models,
+                    personas,
+                    threads,
+                    messages,
+                    memories,
+                    notes,
+                    reminders
+                ),
             replacePersonas = replaced,
             settings =
                 s.copy(
@@ -151,6 +190,8 @@ object BackupMerge {
                     defaultPersonaId = s.defaultPersonaId?.takeIf { it in personaIds },
                     recentModelRefs = s.recentModelRefs.mapNotNull { refs[it] }.distinct(),
                     toolPolicies = importedPolicies(s.toolPolicies),
+                    // Reaching this phone's network is allowed on this device only.
+                    webFetchLocalNetwork = false,
                     onboardingDone = true
                 )
         )

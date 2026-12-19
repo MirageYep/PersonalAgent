@@ -383,6 +383,7 @@
     <string name="stop_tool">请求调用工具</string>
     <string name="stop_refused">拒绝回答或被过滤</string>
     <string name="stop_unknown">未知</string>
+    <string name="stop_paused">被服务商暂停</string>
 
     <!-- Images -->
     <string name="image_attached">附加的图片</string>

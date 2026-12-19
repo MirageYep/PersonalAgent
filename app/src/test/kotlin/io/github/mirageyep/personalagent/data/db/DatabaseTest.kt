@@ -11,7 +11,9 @@ import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -33,10 +35,13 @@ import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.testing.testMemory
 import kotlinx.coroutines.flow.first
@@ -385,5 +390,85 @@ class DatabaseTest {
         repo.saveMemory(testMemory("a", "Memory a").copy(sourceConversationId = "c1", sourceMessageId = "m1"))
         conversations.deleteConversation("c1")
         assertThat(repo.getMemory("a")!!.let { it.sourceConversationId to it.sourceMessageId }).isEqualTo(null to null)
+    }
+
+    private fun note(id: String, title: String, body: String, updatedAt: Long, conversation: String? = null) =
+        Note(id, title, body, conversation, null, createdAt = 1, updatedAt = updatedAt)
+
+    @Test
+    fun `notes are newest first and search title and text literally, Chinese included`() = runTest {
+        val notes = NoteRepositoryImpl(db.noteDao())
+        notes.save(note("n1", "Boiler", "Serviced in October", updatedAt = 1))
+        notes.save(note("n2", "Budget", "Save 50% each month", updatedAt = 3))
+        notes.save(note("n3", "菜谱", "番茄炒蛋：先炒蛋", updatedAt = 2))
+        notes.save(note("n4", "Path", "C:\\temp\\x_y", updatedAt = 4))
+
+        assertThat(notes.observeNotes().first().map { it.id }).containsExactly("n4", "n2", "n3", "n1").inOrder()
+        assertThat(notes.observeNotes("boiler").first().map { it.id }).containsExactly("n1")
+        assertThat(notes.observeNotes("  ").first()).hasSize(4)
+        assertThat(notes.search("october", 10).map { it.id }).containsExactly("n1")
+        assertThat(notes.search("炒蛋", 10).map { it.id }).containsExactly("n3")
+        assertThat(notes.search("菜", 10).map { it.id }).containsExactly("n3")
+        assertThat(notes.search("50%", 10).map { it.id }).containsExactly("n2")
+        assertThat(notes.search("5_", 10)).isEmpty()
+        assertThat(notes.search("\\temp", 10).map { it.id }).containsExactly("n4")
+        assertThat(notes.search("x_y", 10).map { it.id }).containsExactly("n4")
+        assertThat(notes.search("", 2).map { it.id }).containsExactly("n4", "n2").inOrder()
+        assertThat(notes.newest(1).map { it.id }).containsExactly("n4")
+    }
+
+    @Test
+    fun `deleting a note returns it, and deleting its chat keeps it`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation())
+        val notes = NoteRepositoryImpl(db.noteDao())
+        notes.save(note("n1", "Boiler", "Serviced", updatedAt = 1, conversation = "c1"))
+        notes.save(note("n2", "Other", "Text", updatedAt = 2))
+
+        repo.deleteConversation("c1")
+        assertThat(notes.get("n1")!!.sourceConversationId).isNull()
+        assertThat(notes.delete("n2")!!.title).isEqualTo("Other")
+        assertThat(notes.delete("n2")).isNull()
+        assertThat(notes.observeNotes().first().map { it.id }).containsExactly("n1")
+    }
+
+    @Test
+    fun `reminders are listed by status and due time, per chat, and counted`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation())
+        val reminders = ReminderRepositoryImpl(db.reminderDao())
+        fun reminder(id: String, due: Long, status: ReminderStatus, chat: String? = null) =
+            Reminder(id, "Text $id", due, "UTC", status, chat, null, createdAt = 1, updatedAt = 1)
+        reminders.save(reminder("late", 300, ReminderStatus.PENDING, "c1"))
+        reminders.save(reminder("soon", 100, ReminderStatus.PENDING))
+        reminders.save(reminder("missed", 50, ReminderStatus.MISSED, "c1"))
+        reminders.save(reminder("done", 10, ReminderStatus.FIRED))
+
+        assertThat(reminders.withStatus(ReminderStatus.PENDING).map { it.id }).containsExactly("soon", "late").inOrder()
+        assertThat(reminders.count(ReminderStatus.PENDING)).isEqualTo(2)
+        assertThat(
+            reminders.observeReminders(setOf(ReminderStatus.PENDING, ReminderStatus.MISSED)).first().map { it.id }
+        ).containsExactly("missed", "soon", "late").inOrder()
+        assertThat(reminders.observeForConversation("c1").first().map { it.id }).containsExactly("missed", "late")
+
+        reminders.save(reminders.get("soon")!!.copy(status = ReminderStatus.CANCELLED, updatedAt = 2))
+        assertThat(reminders.count(ReminderStatus.PENDING)).isEqualTo(1)
+        repo.deleteConversation("c1")
+        assertThat(reminders.get("late")!!.sourceConversationId).isNull()
+    }
+
+    @Test
+    fun `web search counts and citations are stored with the message`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation())
+        val reply =
+            message("a1", null, "Sunny [1]", 1).copy(
+                usage = TokenUsage(inputTokens = 12, outputTokens = 34, webSearchRequests = 2),
+                parts = listOf(MessagePart("a1-0", "a1", 0, PartType.TEXT, text = "Sunny", citationsJson = "[]"))
+            )
+        repo.saveMessage(reply)
+        val loaded = repo.observeMessages("c1").first().single()
+        assertThat(loaded.usage!!.webSearchRequests).isEqualTo(2)
+        assertThat(loaded.parts.single().citationsJson).isEqualTo("[]")
     }
 }

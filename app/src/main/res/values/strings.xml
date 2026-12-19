@@ -391,6 +391,7 @@
     <string name="stop_tool">Tool requested</string>
     <string name="stop_refused">Declined or filtered</string>
     <string name="stop_unknown">Unknown</string>
+    <string name="stop_paused">Paused by the provider</string>
 
     <!-- Images -->
     <string name="image_attached">Attached image</string>

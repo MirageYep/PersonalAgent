@@ -59,7 +59,13 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
                 ?: d.toolMaxSteps,
             toolTimeoutSec = (this[Keys.toolTimeoutSec] ?: d.toolTimeoutSec)
                 .takeIf { it in AppSettings.TOOL_TIMEOUTS_SEC } ?: d.toolTimeoutSec,
-            termuxWorkspace = this[Keys.termuxWorkspace]?.takeIf { it.isNotBlank() } ?: d.termuxWorkspace
+            termuxWorkspace = this[Keys.termuxWorkspace]?.takeIf { it.isNotBlank() } ?: d.termuxWorkspace,
+            everydayTools = this[Keys.everydayTools] ?: d.everydayTools,
+            webFetchLocalNetwork = this[Keys.webFetchLocalNetwork] ?: d.webFetchLocalNetwork,
+            webSearch = this[Keys.webSearch] ?: d.webSearch,
+            webSearchMaxUses = (this[Keys.webSearchMaxUses] ?: d.webSearchMaxUses)
+                .takeIf { it in AppSettings.WEB_SEARCH_MAX_USES } ?: d.webSearchMaxUses,
+            approvalNotifications = this[Keys.approvalNotifications] ?: d.approvalNotifications
         )
     }
 
@@ -85,6 +91,11 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.toolMaxSteps] = s.toolMaxSteps
         this[Keys.toolTimeoutSec] = s.toolTimeoutSec
         this[Keys.termuxWorkspace] = s.termuxWorkspace
+        this[Keys.everydayTools] = s.everydayTools
+        this[Keys.webFetchLocalNetwork] = s.webFetchLocalNetwork
+        this[Keys.webSearch] = s.webSearch
+        this[Keys.webSearchMaxUses] = s.webSearchMaxUses
+        this[Keys.approvalNotifications] = s.approvalNotifications
     }
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
@@ -130,6 +141,11 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val toolMaxSteps = intPreferencesKey("toolMaxSteps")
         val toolTimeoutSec = intPreferencesKey("toolTimeoutSec")
         val termuxWorkspace = stringPreferencesKey("termuxWorkspace")
+        val everydayTools = booleanPreferencesKey("everydayTools")
+        val webFetchLocalNetwork = booleanPreferencesKey("webFetchLocalNetwork")
+        val webSearch = booleanPreferencesKey("webSearch")
+        val webSearchMaxUses = intPreferencesKey("webSearchMaxUses")
+        val approvalNotifications = booleanPreferencesKey("approvalNotifications")
     }
 
     companion object {

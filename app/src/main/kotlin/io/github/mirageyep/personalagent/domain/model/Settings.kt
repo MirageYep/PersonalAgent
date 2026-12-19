@@ -38,7 +38,17 @@ data class AppSettings(
     /** Upper limit for a command's run time, in seconds. */
     val toolTimeoutSec: Int = 120,
     /** Workspace root in Termux. */
-    val termuxWorkspace: String = DEFAULT_WORKSPACE
+    val termuxWorkspace: String = DEFAULT_WORKSPACE,
+    /** Everyday tools (time, web pages, notes, reminders, remember) in every chat whose model can use tools. */
+    val everydayTools: Boolean = true,
+    /** Lets `web_fetch` open addresses on the local network or on this phone. Never taken from a backup. */
+    val webFetchLocalNetwork: Boolean = false,
+    /** Claude's server-side web search, where the provider offers it. */
+    val webSearch: Boolean = true,
+    /** At most this many web searches per reply; one of [WEB_SEARCH_MAX_USES]. */
+    val webSearchMaxUses: Int = 5,
+    /** A notification when a chat waits for an approval while Cupcake is in the background. */
+    val approvalNotifications: Boolean = true
 ) {
     /** Makes [ref] the default model and moves it to the front of the recents. */
     fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
@@ -59,5 +69,6 @@ data class AppSettings(
         const val DEFAULT_WORKSPACE = "~/cupcake"
         val TOOL_MAX_STEPS = listOf(6, 12, 24, 48)
         val TOOL_TIMEOUTS_SEC = listOf(30, 60, 120, 300, 600)
+        val WEB_SEARCH_MAX_USES = listOf(3, 5, 10)
     }
 }

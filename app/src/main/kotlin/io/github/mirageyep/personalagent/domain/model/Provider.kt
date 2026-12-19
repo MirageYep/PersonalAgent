@@ -101,7 +101,12 @@ data class ProviderOptions(
      * Chat Completions: send each reply's reasoning back as `reasoning_content` in requests with tools, which DeepSeek
      * requires. Null decides by provider (on for DeepSeek's preset and host).
      */
-    val replayReasoning: Boolean? = null
+    val replayReasoning: Boolean? = null,
+    /**
+     * Anthropic Messages: offer Claude's server-side web search (PLAN §9.3.9). Null decides by provider (on for
+     * Anthropic's preset and api.anthropic.com).
+     */
+    val webSearch: Boolean? = null
 )
 
 /**

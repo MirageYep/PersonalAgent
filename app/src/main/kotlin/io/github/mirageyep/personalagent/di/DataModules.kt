@@ -19,18 +19,18 @@ import io.github.mirageyep.personalagent.core.security.TinkSecretStore
 import io.github.mirageyep.personalagent.data.catalog.CatalogRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.ProfileRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.SettingsRepositoryImpl
+import io.github.mirageyep.personalagent.data.db.ALL_MIGRATIONS
 import io.github.mirageyep.personalagent.data.db.AppDatabase
-import io.github.mirageyep.personalagent.data.db.MIGRATION_1_2
-import io.github.mirageyep.personalagent.data.db.MIGRATION_2_3
-import io.github.mirageyep.personalagent.data.db.MIGRATION_3_4
 import io.github.mirageyep.personalagent.data.media.ContentTextFileReader
 import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
@@ -41,9 +41,11 @@ import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
+import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
+import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
 import javax.inject.Qualifier
@@ -69,11 +71,9 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).addMigrations(
-            MIGRATION_1_2,
-            MIGRATION_2_3,
-            MIGRATION_3_4
-        ).build()
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .addMigrations(*ALL_MIGRATIONS)
+            .build()
 
     @Provides fun providerDao(db: AppDatabase) = db.providerDao()
 
@@ -88,6 +88,10 @@ object DatabaseModule {
     @Provides fun memoryDao(db: AppDatabase) = db.memoryDao()
 
     @Provides fun usageDao(db: AppDatabase) = db.usageDao()
+
+    @Provides fun noteDao(db: AppDatabase) = db.noteDao()
+
+    @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 }
 
 @Module
@@ -165,6 +169,12 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun backup(impl: BackupStorageImpl): BackupStorage
+
+    @Binds @Singleton
+    abstract fun notes(impl: NoteRepositoryImpl): NoteRepository
+
+    @Binds @Singleton
+    abstract fun reminders(impl: ReminderRepositoryImpl): ReminderRepository
 }
 
 @Module

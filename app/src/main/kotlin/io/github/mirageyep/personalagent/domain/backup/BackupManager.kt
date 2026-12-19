@@ -72,7 +72,9 @@ constructor(
                 messages = data.messages,
                 memories = data.memories,
                 profile = profile.profile.first(),
-                settings = settings.settings.first()
+                settings = settings.settings.first(),
+                notes = data.notes,
+                reminders = data.reminders
             )
         val json = BackupCodec.encode(backup).toByteArray()
         if (!withImages) {
@@ -132,7 +134,7 @@ constructor(
      *   filled in: the default model, and the profile.
      */
     suspend fun restore(opened: OpenedBackup, replaceSettings: Boolean, reopen: () -> InputStream?): RestorePlan {
-        val plan = storage.restore { BackupMerge.plan(opened.backup, it) }
+        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now()) }
         settings.update { current ->
             if (replaceSettings) {
                 plan.settings.copy(

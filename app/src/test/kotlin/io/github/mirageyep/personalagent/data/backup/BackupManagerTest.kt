@@ -183,7 +183,8 @@ class BackupManagerTest {
                 val plan =
                     BackupMerge.plan(
                         Backup(exportedAt = "", appVersion = ""),
-                        stored
+                        stored,
+                        now = 0
                     )
                 plan.copy(add = plan.add.copy(providers = listOf(testProvider()), messages = listOf(broken)))
             }

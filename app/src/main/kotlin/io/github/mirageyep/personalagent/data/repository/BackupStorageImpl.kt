@@ -30,7 +30,9 @@ constructor(
             personas = dao.personas().map { it.toDomain() },
             threads = dao.conversations().map { it.toDomain() },
             messages = dao.messages().map { it.toDomain() },
-            memories = dao.memories().map { it.toDomain() }
+            memories = dao.memories().map { it.toDomain() },
+            notes = dao.notes().map { it.toDomain() },
+            reminders = dao.reminders().map { it.toDomain() }
         )
     }
 
@@ -48,6 +50,8 @@ constructor(
         // Memories can point at each other in any order, so the links are set once all of them exist.
         dao.addMemories(add.memories.map { it.copy(supersededById = null).toEntity() })
         dao.replaceMemories(add.memories.filter { it.supersededById != null }.map { it.toEntity() })
+        dao.addNotes(add.notes.map { it.toEntity() })
+        dao.addReminders(add.reminders.map { it.toEntity() })
         result
     }
 
