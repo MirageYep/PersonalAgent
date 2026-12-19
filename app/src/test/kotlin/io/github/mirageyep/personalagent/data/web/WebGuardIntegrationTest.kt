@@ -7,7 +7,9 @@ import io.github.mirageyep.personalagent.domain.tools.web.FetchFailure
 import io.github.mirageyep.personalagent.domain.tools.web.WebFetchException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import org.junit.After
@@ -54,6 +56,44 @@ class WebGuardIntegrationTest {
         assertThat(page.status).isEqualTo(200)
         assertThat(String(page.bytes)).contains("local page")
         assertThat(hits.get()).isEqualTo(1)
+    }
+
+    /**
+     * Android cuts a background app's sockets (API 36's APP_BACKGROUND firewall chain). Without retries, a pooled
+     * connection that died meanwhile would fail the next fetch, so no connection is kept between fetches.
+     */
+    @Test
+    fun `a connection the server dropped after a fetch is not reused`() = runBlocking {
+        val connections = AtomicInteger()
+        val dropping = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val serving = thread(isDaemon = true) {
+            while (!dropping.isClosed) {
+                val socket = runCatching { dropping.accept() }.getOrNull() ?: break
+                connections.incrementAndGet()
+                socket.use {
+                    val reader = it.getInputStream().bufferedReader()
+                    while (reader.readLine()?.isNotEmpty() == true) Unit
+                    val body = "<html><body><p>dropped later</p></body></html>"
+                    // A keep-alive response; then the connection goes away without a word.
+                    it.getOutputStream().write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\n\r\n$body")
+                            .toByteArray()
+                    )
+                    it.getOutputStream().flush()
+                }
+            }
+        }
+        try {
+            val fetcher = OkHttpWebPageFetcher(noLanBlock, "test", debugLogging = false)
+            val page = "http://127.0.0.1:${dropping.localPort}/page"
+            assertThat(String(fetcher.fetch(page, allowLocal = true).bytes)).contains("dropped later")
+            Thread.sleep(200)
+            assertThat(String(fetcher.fetch(page, allowLocal = true).bytes)).contains("dropped later")
+            assertThat(connections.get()).isEqualTo(2)
+        } finally {
+            dropping.close()
+            serving.join(1_000)
+        }
     }
 
     @Test

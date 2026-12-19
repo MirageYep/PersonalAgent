@@ -28,10 +28,12 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import okhttp3.ConnectionPool
 import okhttp3.Interceptor
 
 /**
@@ -157,6 +159,9 @@ class OkHttpWebPageFetcher(
                     followRedirects(false)
                     followSslRedirects(false)
                     retryOnConnectionFailure(false)
+                    // No idle connections: Android cuts a background app's sockets, and without retries a dead
+                    // pooled connection would fail the next fetch. One page per call gains little from reuse.
+                    connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
                 }
                 if (debugLogging) addInterceptor(logging())
             }
