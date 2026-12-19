@@ -312,7 +312,7 @@ class ScreenshotTest {
         )
 
     @Test
-    fun tasks_reminders() = snap("tasks_reminders") { Tasks(withReminders) }
+    fun tasks_reminders() = snap("tasks_reminders") { Tasks(withReminders.copy(notificationsOn = true)) }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")

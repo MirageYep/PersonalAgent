@@ -4,6 +4,36 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Everyday tools** in every chat whose model can use tools, with or without Terminal mode: Check the time, Read web
+  page, Search notes, Save note, Set reminder and Remember. Each step shows as a card in the reply. Settings → Tools
+  turns them off or changes what each may do without asking.
+- **Read web page:** ask about a page and Cupcake downloads it itself and gives the model its text. It asks first by
+  default, opens only public addresses unless you allow local ones, and reads up to 2 MB of HTML, text or JSON.
+- **Web search with Claude:** Claude models on Anthropic's API search the web and cite their sources, at most 5
+  searches per reply ($10 per 1,000 searches, counted in the reply's usage). The search card lists the sources, and
+  each opens in the browser.
+- **Notes:** the model saves and finds notes for you, and the Notes button at the top of Home lists, searches and edits
+  them.
+- **Reminders:** "remind me at 6 to call Mom" sets an exact reminder that survives a restart; its notification opens
+  the chat. Upcoming and missed reminders are on the Tasks page.
+- **Remember:** ask the model to remember something and it saves a memory at once, following your memory review
+  setting, with Undo in the chat.
+- **Approval notifications:** when a chat waits for your approval while Cupcake is in the background, a notification
+  says so. It offers only Deny; to allow, open the chat.
+- Provider editor → Advanced → Web search (Claude), for Anthropic-format providers.
+
+### Changed
+- The terminal tasks page is now **Tasks**: reminders first, then chats in Terminal mode and any chat that waits for
+  you.
+- **Settings → Tools** (formerly Coding tools) holds everyday tools, web, notifications and the coding tools.
+- The privacy page has new sections on web pages and search, and on notes and reminders.
+
+### Fixed
+- Claude models with preserved thinking no longer fail with "bound to a different conversation" in long chats: only
+  the current turn's thinking is sent back.
+- On the Memory page, the "deleted" message no longer hides behind the keyboard, so Undo stays in reach.
+
 ## [1.3.1] - 2026-12-18
 
 ### Changed

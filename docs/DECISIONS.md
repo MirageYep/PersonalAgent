@@ -448,3 +448,79 @@ that was often off.
   or "Thinking: not set · Reasoning off", the last two in the accent color.
 
 **Released in 1.3.1** (versionCode 6, 2026-12-18), signed with the DEC-015 key.
+
+## DEC-020: Phase 10b everyday tools choices (2026-12-19)
+
+Phase 10b as planned in PLAN §9.3, with the owner's defaults for its open questions (§9.3.21): everyday tools on in
+every chat whose model can use tools, with one switch; Save note, Set reminder and Remember run without asking while
+Read web page asks; `USE_EXACT_ALARM`; Claude web search on, at most 5 searches per reply. Approval notifications offer
+only Deny, Home gets a Notes button, and the side page is renamed. Nothing was cut.
+
+**Choices**
+- **Default policies** are those of the §2.6 table. Unlike the coding tools, everyday writes run without asking: they
+  change only Cupcake's own data, and each shows in the chat with Undo or Cancel. A write still asks, allowed once
+  only and without "Don't ask again", when the chat holds web content or a note looks like a secret; `web_fetch` also
+  asks for an address that does not appear in the chat. Imports never loosen a policy or allow local addresses.
+- **Web search version `web_search_20250305`:** the same behavior on every model that has search, with no
+  `allowed_callers`, code execution blocks or container ids to carry, and eligible for zero data retention.
+- **Current-turn thinking on Anthropic** (revisits DEC-014): only the thinking after the last user message is sent back.
+  Models with preserved thinking check each replayed block against everything before it and answered 400 "bound to a
+  different conversation" once anything in between changed. The gateway's resend without thinking also catches that
+  error. DeepSeek still gets every turn's `reasoning_content` when tools are offered.
+- **`Message.text()`** joins adjacent TEXT parts directly, without a separator: a cited answer arrives as several text
+  blocks that make one paragraph.
+- **Tasks:** the side page is called Tasks and lists reminders first, then chats in Terminal mode and any chat whose
+  tool call waits or runs.
+- **`USE_EXACT_ALARM`:** granted at install, so reminders need no permission step (Cupcake is sideloaded, D2).
+  `SCHEDULE_EXACT_ALARM` remains for Android 12 (maxSdk 32). Without exact alarms, reminders fall back to inexact ones
+  (up to about an hour late) and the Tools page links to the system setting. This must change before any Google Play
+  listing.
+- **No HTML library:** `HtmlText` is a small pure-Kotlin tokenizer and renderer (headings, lists, tables and links as
+  Markdown; script, style, nav, footer and comments dropped). jsoup was not needed.
+- **D9 exception:** a search card lists its sources as links that open in the browser, and a cited answer carries `[n]`
+  links. Other tool output stays plain monospace text.
+- **One prompt change in existing chats:** from their next message they get the `<everyday_tools>` block in the system
+  prompt, once; after that it stays stable within the thread.
+
+**VERIFY outcomes**
+- Robolectric 4.18.1 has `ShadowAlarmManager.setCanScheduleExactAlarms`.
+- The eight icon names exist in Material Symbols Rounded (`sticky_note_2`, `travel_explore`, `public`, `alarm`,
+  `schedule`, `notifications`, `open_in_new`, `build`). Whether `ic_stat_cupcake` reads well at 24 dp was not judged on
+  a device.
+- On API 36, `adb shell cmd time_zone_detector suggest_manual_time_zone` is refused: the shell lacks
+  `SUGGEST_MANUAL_TIME_AND_ZONE`. `adb shell cmd alarm set-timezone <Olson id>` works.
+- Not verified, for lack of keys: whether citations always arrive as `citations_delta` (a `citations` array on the
+  block's start is read too); whether another Claude model, or a request without the tool, accepts raw search blocks
+  (they go only to the same model with search offered, flat text otherwise); the wording of the disabled-search error
+  (matched on "web search" with "not enabled" or "disabled", otherwise the generic invalid-request card); pause
+  continuations on models that reject prefill; the "bound to a different conversation" matcher; DeepSeek's `""`
+  reasoning (DEC-014); the OpenRouter web plugin tip in the README.
+
+**Emulator acceptance** (`api36`, fake server, PLAN §9.3.16)
+- Steps 2–15 pass:
+  - an upgrade over 1.3.0's database (version 4) keeps every row;
+  - the everyday cards, and the notification permission asked from the reminder card;
+  - an exact `RTC_WAKEUP` alarm (`exactAllowReason=policy_permission`) that fires on time, in forced Doze, and after a
+    reboot without the app being opened (`RescheduleReceiver` ran 24 s after boot);
+  - a zone change keeps the instant, and Tasks shows both zones; cancel from the card and from Tasks; "Missed" with
+    notifications revoked;
+  - `web_fetch`: a local address refused, or asked with its chips once allowed; HTML as text; GBK; offsets; PDF
+    refused; the 2 MB note; redirects;
+  - asking after web content; approval notifications (Allow from the chat, Deny from the shade, a killed process);
+  - Notes; `remember` with Undo and with review; incognito chats without notes or `remember`;
+  - the fake Claude search scripts (replay, a model switch, pause, mixed, search turned off), with no 400 from the
+    server's checks.
+  These runs also stand in for the receiver tests that were left out (alarm, reschedule and approval receivers).
+- Step 16 (backup and "Delete everything") was not run on the device, because it would have wiped the emulator's data;
+  `BackupManagerTest` now covers alarms after a restore and after "Delete everything". Step 17 (zh-CN, dark theme, font
+  scale 2) is covered by the goldens. Step 18 (live keys) was not run.
+- Found and fixed:
+  - API 36 blocks the network of apps in the background (the `APP_BACKGROUND` firewall chain) and cuts their sockets.
+    After an approval waited in the background, the next `web_fetch` reused a dead pooled connection and, with retries
+    off, failed. The web client now keeps no idle connections.
+  - On Notes, and on Memory since 10e, closing an editor sheet over a focused search field brought the keyboard back
+    over the "deleted" snackbar, hiding Undo. Both pages clear focus before a sheet opens and lift the snackbar above
+    the keyboard.
+- Open: the same firewall chain means a reply still streaming when Cupcake leaves the screen can lose its connection
+  (not tested). A notification action gives a short allowance, so Deny from the shade completes. A foreground service
+  for long replies stays out of scope (§9.3).
