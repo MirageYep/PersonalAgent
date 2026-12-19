@@ -5,12 +5,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -33,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,15 +120,22 @@ fun NotesScreen(
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember(initiallyOpen) { mutableStateOf(initiallyOpen) }
+    // A sheet opens over a focused search field: without this, closing it brings the keyboard back over Undo.
+    val focus = LocalFocusManager.current
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)))
+        },
         topBar = {
             PaTopBar(
                 title = stringResource(R.string.notes_title),
                 onBack = actions.onBack,
                 actions = {
-                    IconButton(onClick = { adding = true }) {
+                    IconButton(onClick = {
+                        focus.clearFocus()
+                        adding = true
+                    }) {
                         Icon(painterResource(R.drawable.ic_add), stringResource(R.string.notes_add))
                     }
                 }
@@ -167,7 +180,12 @@ fun NotesScreen(
                     )
                 }
             }
-            items(data.notes, key = { it.id }) { note -> NoteCard(note, row.animateItem()) { editing = note } }
+            items(data.notes, key = { it.id }) { note ->
+                NoteCard(note, row.animateItem()) {
+                    focus.clearFocus()
+                    editing = note
+                }
+            }
         }
     }
     if (adding) NoteEditorSheet(null, actions, onDismiss = { adding = false })
