@@ -670,6 +670,10 @@
     <string name="tool_edit_file">Edit file</string>
     <string name="tool_write_file">Write file</string>
     <string name="tool_run_shell">Run command</string>
+    <string name="tool_get_time">Check the time</string>
+    <string name="tool_search_notes">Search notes</string>
+    <string name="tool_save_note">Save note</string>
+    <string name="tool_remember">Remember</string>
     <string name="tool_preparing">Preparing…</string>
     <string name="tool_running">Running… %1$d s</string>
     <string name="tool_waiting">Waiting for your approval</string>
@@ -692,6 +696,9 @@
     <string name="tool_approve_edit">Change this file?</string>
     <string name="tool_approve_create">Create this file?</string>
     <string name="tool_approve_read">Allow this?</string>
+    <string name="tool_approve_note_new">Save this note?</string>
+    <string name="tool_approve_note_change">Change this note?</string>
+    <string name="tool_approve_memory">Remember this?</string>
     <string name="tool_approve_where">in %1$s · stops after %2$d s</string>
     <plurals name="tool_new_file">
         <item quantity="one">New file · %d line</item>

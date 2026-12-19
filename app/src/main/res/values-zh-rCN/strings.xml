@@ -656,6 +656,10 @@
     <string name="tool_edit_file">编辑文件</string>
     <string name="tool_write_file">写入文件</string>
     <string name="tool_run_shell">运行命令</string>
+    <string name="tool_get_time">查看时间</string>
+    <string name="tool_search_notes">搜索笔记</string>
+    <string name="tool_save_note">保存笔记</string>
+    <string name="tool_remember">记住</string>
     <string name="tool_preparing">准备中…</string>
     <string name="tool_running">正在运行… %1$d 秒</string>
     <string name="tool_waiting">等待你的批准</string>
@@ -677,6 +681,9 @@
     <string name="tool_approve_edit">修改此文件？</string>
     <string name="tool_approve_create">创建此文件？</string>
     <string name="tool_approve_read">允许此操作？</string>
+    <string name="tool_approve_note_new">保存这条笔记？</string>
+    <string name="tool_approve_note_change">修改这条笔记？</string>
+    <string name="tool_approve_memory">记住这件事？</string>
     <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
     <plurals name="tool_new_file">
         <item quantity="other">新文件 · %d 行</item>

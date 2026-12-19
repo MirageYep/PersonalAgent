@@ -21,6 +21,7 @@ import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
@@ -665,7 +666,9 @@ constructor(
                     conversation.incognito,
                     memories,
                     known.learning,
-                    workspace.takeIf { coding }
+                    workspace.takeIf { coding },
+                    everydayTools = offered.any { it.name in EverydayTools.names },
+                    rememberTool = offered.any { it.name == EverydayTools.REMEMBER }
                 )
             )
             // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user turn).

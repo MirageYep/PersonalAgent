@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.feature.chat
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.ToolActivity
 import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
@@ -12,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.ToolDetails
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.domain.tools.everyday.EverydayToolExecutor
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -141,6 +143,10 @@ private fun target(name: String, args: String?): String {
         CodingTools.RUN_SHELL -> str("command")
         CodingTools.SEARCH_TEXT -> str("pattern")
         CodingTools.LIST_DIR -> str("path")?.ifBlank { null } ?: "."
+        EverydayTools.GET_TIME -> str("timezone")
+        EverydayTools.SEARCH_NOTES -> str("query")
+        EverydayTools.SAVE_NOTE -> str("title")?.ifBlank { null } ?: str("text")?.let(EverydayToolExecutor::titleOf)
+        EverydayTools.REMEMBER -> str("content")
         else -> str("path")
     }.orEmpty()
 }

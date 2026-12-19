@@ -12,6 +12,8 @@ import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.data.termux.TermuxPackage
 import io.github.mirageyep.personalagent.data.termux.TermuxResultBus
 import io.github.mirageyep.personalagent.data.termux.TermuxShellRunner
+import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.tools.ToolBox
 import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
@@ -34,7 +36,12 @@ object ToolBoxModule {
 
     @Provides
     @Singleton
-    fun everydayTools(): EverydayToolExecutor = EverydayToolExecutor()
+    fun everydayTools(
+        notes: NoteRepository,
+        memory: MemoryManager,
+        clock: Clock,
+        ids: IdGenerator
+    ): EverydayToolExecutor = EverydayToolExecutor(notes, memory, clock, ids)
 
     @Provides
     @Singleton

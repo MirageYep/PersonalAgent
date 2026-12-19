@@ -8,11 +8,13 @@ import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.BadArgs
 import io.github.mirageyep.personalagent.domain.tools.CommandRisks
 import io.github.mirageyep.personalagent.domain.tools.DiffResult
 import io.github.mirageyep.personalagent.domain.tools.LineDiff
 import io.github.mirageyep.personalagent.domain.tools.Prepared
 import io.github.mirageyep.personalagent.domain.tools.TextEdit
+import io.github.mirageyep.personalagent.domain.tools.ToolArgs
 import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
 import io.github.mirageyep.personalagent.domain.tools.ToolContext
 import io.github.mirageyep.personalagent.domain.tools.ToolDetails

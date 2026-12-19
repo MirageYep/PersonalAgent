@@ -72,11 +72,12 @@ class GenerationCoordinatorToolsTest {
     private fun envelope(header: String, vararg payloads: String) =
         ShellResult(0, "CUPCAKE1 $header\n" + payloads.joinToString("") { Base64.encode(it.toByteArray()) + "\n" }, "")
 
+    /** Coding tools alone: everyday tools have their own tests. */
     private fun toolsTest(
         settings: AppSettings = AppSettings(activeModelRef = "m1"),
         block: suspend TestScope.() -> Unit
     ) = runTest {
-        w = ChatWorld(this, settings) { currentTime }
+        w = ChatWorld(this, settings.copy(everydayTools = false)) { currentTime }
         w.models.rows.value = listOf(testModel(capabilities = ModelCapabilities(tools = true)))
         w.shell.respond = { r ->
             when (r.args.first()) {

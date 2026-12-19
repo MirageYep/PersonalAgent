@@ -63,6 +63,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.CommandRisk
 import io.github.mirageyep.personalagent.domain.tools.DiffLine
@@ -150,8 +151,11 @@ private fun Expander(label: String, open: Boolean, onToggle: () -> Unit) {
 internal fun toolIcon(name: String): Int = when (name) {
     CodingTools.LIST_DIR -> R.drawable.ic_folder_open
     CodingTools.READ_FILE -> R.drawable.ic_description
-    CodingTools.SEARCH_TEXT -> R.drawable.ic_search
+    CodingTools.SEARCH_TEXT, EverydayTools.SEARCH_NOTES -> R.drawable.ic_search
     CodingTools.EDIT_FILE, CodingTools.WRITE_FILE -> R.drawable.ic_edit_document
+    EverydayTools.GET_TIME -> R.drawable.ic_schedule
+    EverydayTools.SAVE_NOTE -> R.drawable.ic_sticky_note_2
+    EverydayTools.REMEMBER -> R.drawable.ic_neurology
     else -> R.drawable.ic_terminal
 }
 
@@ -161,6 +165,10 @@ internal fun toolLabel(name: String): Int = when (name) {
     CodingTools.SEARCH_TEXT -> R.string.tool_search_text
     CodingTools.EDIT_FILE -> R.string.tool_edit_file
     CodingTools.WRITE_FILE -> R.string.tool_write_file
+    EverydayTools.GET_TIME -> R.string.tool_get_time
+    EverydayTools.SEARCH_NOTES -> R.string.tool_search_notes
+    EverydayTools.SAVE_NOTE -> R.string.tool_save_note
+    EverydayTools.REMEMBER -> R.string.tool_remember
     else -> R.string.tool_run_shell
 }
 
@@ -351,6 +359,17 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                                 if (preview.newFile) R.string.tool_approve_create else R.string.tool_approve_edit
 
                             is ToolPreview.Read -> R.string.tool_approve_read
+
+                            is ToolPreview.NoteChange ->
+                                if (preview.noteId ==
+                                    null
+                                ) {
+                                    R.string.tool_approve_note_new
+                                } else {
+                                    R.string.tool_approve_note_change
+                                }
+
+                            is ToolPreview.MemoryChange -> R.string.tool_approve_memory
                         }
                     ),
                     style = MaterialTheme.typography.titleSmall,
@@ -375,6 +394,14 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                 }
 
                 is ToolPreview.Read -> CodeBox(preview.path)
+
+                is ToolPreview.NoteChange -> {
+                    Text(preview.title, style = MaterialTheme.typography.bodyMedium)
+                    CodeBox(preview.text)
+                    Risks(preview.risks)
+                }
+
+                is ToolPreview.MemoryChange -> CodeBox(preview.content)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

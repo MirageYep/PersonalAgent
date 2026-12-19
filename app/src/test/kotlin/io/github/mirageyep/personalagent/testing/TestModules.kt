@@ -53,6 +53,10 @@ object TestDatabaseModule {
     @Provides fun memoryDao(db: AppDatabase) = db.memoryDao()
 
     @Provides fun usageDao(db: AppDatabase) = db.usageDao()
+
+    @Provides fun noteDao(db: AppDatabase) = db.noteDao()
+
+    @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 }
 
 @Module

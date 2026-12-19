@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.domain.tools
 import io.github.mirageyep.personalagent.domain.llm.ToolSpec
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
+import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellStatus
@@ -104,6 +105,18 @@ sealed interface ToolPreview {
 
     /** Shown only when a reading tool is set to ask. */
     data class Read(val tool: String, val path: String) : ToolPreview
+
+    /** A note `save_note` would create ([noteId] null) or change. */
+    data class NoteChange(
+        val title: String,
+        val text: String,
+        val noteId: String?,
+        val append: Boolean,
+        val risks: Set<CommandRisk>
+    ) : ToolPreview
+
+    /** A statement `remember` would save. */
+    data class MemoryChange(val content: String, val type: MemoryType) : ToolPreview
 }
 
 /** The work a prepared call will do; made by the executor that prepared it. */
@@ -141,7 +154,19 @@ data class ToolDetails(
     val removed: Int? = null,
     val truncated: Boolean = false,
     /** Set when Termux could not be reached, so the loop pauses: a `ShellFailure` name. */
-    val failure: String? = null
+    val failure: String? = null,
+    /** Everyday tools: what happened, for the card (PLAN §9.3.2), for example "saved" or "pending_review". */
+    val outcome: String? = null,
+    /** How many items were found. */
+    val count: Int? = null,
+    /** The note or reminder the call made or changed. */
+    val itemId: String? = null,
+    /** A reminder's time (epoch milliseconds). */
+    val dueAt: Long? = null,
+    /** The page's final address. */
+    val url: String? = null,
+    /** The page's text length. */
+    val chars: Int? = null
 )
 
 /** A tool's answer. [content] is exactly what the model gets back and is never empty. */

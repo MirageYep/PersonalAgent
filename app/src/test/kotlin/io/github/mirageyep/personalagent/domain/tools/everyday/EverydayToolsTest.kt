@@ -1,0 +1,251 @@
+package io.github.mirageyep.personalagent.domain.tools.everyday
+
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.model.MemoryAction
+import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
+import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.Note
+import io.github.mirageyep.personalagent.domain.model.ToolKind
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
+import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.AskReason
+import io.github.mirageyep.personalagent.domain.tools.CommandRisk
+import io.github.mirageyep.personalagent.domain.tools.Prepared
+import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
+import io.github.mirageyep.personalagent.domain.tools.ToolContext
+import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
+import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.domain.tools.ToolScope
+import io.github.mirageyep.personalagent.domain.tools.Workspace
+import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.MemConversations
+import io.github.mirageyep.personalagent.testing.MemMemories
+import io.github.mirageyep.personalagent.testing.MemNotes
+import io.github.mirageyep.personalagent.testing.testMemory
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+class EverydayToolsTest {
+    private val now = ZonedDateTime.parse("2026-12-19T06:05:12Z").toInstant().toEpochMilli()
+    private val clock = Clock { now }
+    private var next = 0
+    private val ids = IdGenerator { "n${next++}" }
+    private val notes = MemNotes()
+    private val memories = MemMemories()
+    private val manager = MemoryManager(memories, MemConversations(), FakeMemoryScheduler(), clock, ids)
+    private val tools = EverydayToolExecutor(notes, manager, clock, ids)
+    private val context =
+        ToolContext(
+            "c1",
+            Workspace("~/cupcake"),
+            60,
+            replyMessageId = "reply",
+            questionMessageId = "question",
+            zone = ZoneId.of("Asia/Shanghai")
+        )
+
+    private suspend fun prepare(name: String, args: String) =
+        tools.prepare(ToolCallRequest("call", name, args), context)
+
+    private suspend fun run(name: String, args: String): ToolOutcome =
+        (prepare(name, args) as Prepared.Ready).job.execute()
+
+    private suspend fun error(name: String, args: String) = (prepare(name, args) as Prepared.Invalid).outcome.content
+
+    private fun note(id: String, title: String, body: String, updatedAt: Long) =
+        Note(id, title, body, createdAt = 1, updatedAt = updatedAt)
+
+    @Test
+    fun `specs follow the scope and the policies`() {
+        val all = ToolScope(coding = false, everyday = true, notes = true, memory = true)
+        assertThat(tools.specs(AppSettings(), all).map { it.name })
+            .containsExactly(
+                EverydayTools.GET_TIME,
+                EverydayTools.SEARCH_NOTES,
+                EverydayTools.SAVE_NOTE,
+                EverydayTools.REMEMBER
+            ).inOrder()
+        assertThat(tools.specs(AppSettings(), all.copy(notes = false, memory = false)).map { it.name })
+            .containsExactly(EverydayTools.GET_TIME)
+        val off = AppSettings(toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.OFF))
+        assertThat(tools.specs(off, all).map { it.name }).doesNotContain(EverydayTools.GET_TIME)
+    }
+
+    @Test
+    fun `get_time uses the user's zone or the one asked for`() = runTest {
+        val ready = prepare(EverydayTools.GET_TIME, "{}") as Prepared.Ready
+        assertThat(ready.kind).isEqualTo(ToolKind.READ)
+        assertThat(ready.preview).isEqualTo(ToolPreview.Read(EverydayTools.GET_TIME, "Asia/Shanghai"))
+        assertThat(ready.job.execute().content).startsWith("2026-12-19T14:05:12+08:00\n")
+        assertThat(run(EverydayTools.GET_TIME, """{"timezone":"Europe/Berlin"}""").content)
+            .startsWith("2026-12-19T07:05:12+01:00\n")
+        assertThat(error(EverydayTools.GET_TIME, """{"timezone":"Mars/Base"}"""))
+            .isEqualTo("Error: \"Mars/Base\" is not a time zone. Use an IANA name such as Europe/Berlin.")
+    }
+
+    @Test
+    fun `save_note creates, appends and replaces, linking new notes to the reply`() = runTest {
+        val saved = run(EverydayTools.SAVE_NOTE, """{"text":"Milk\nEggs","title":"Shopping list"}""")
+        assertThat(saved.content).isEqualTo("Saved note \"Shopping list\" (id: n0).")
+        assertThat(saved.details.outcome to saved.details.itemId).isEqualTo("saved" to "n0")
+        val stored = notes.get("n0")!!
+        assertThat(listOf(stored.body, stored.sourceConversationId, stored.sourceMessageId))
+            .containsExactly("Milk\nEggs", "c1", "reply").inOrder()
+
+        assertThat(run(EverydayTools.SAVE_NOTE, """{"text":"Bread","note_id":"n0","append":true}""").content)
+            .isEqualTo("Added to note \"Shopping list\" (id: n0).")
+        assertThat(notes.get("n0")!!.body).isEqualTo("Milk\nEggs\nBread")
+        assertThat(run(EverydayTools.SAVE_NOTE, """{"text":"Tea","note_id":"n0","title":"Drinks"}""").content)
+            .isEqualTo("Replaced the text of note \"Drinks\" (id: n0).")
+        assertThat(notes.get("n0")!!.title to notes.get("n0")!!.body).isEqualTo("Drinks" to "Tea")
+    }
+
+    @Test
+    fun `save_note derives titles and checks its limits`() = runTest {
+        val long = "Remember to book the train tickets for the family trip to Hangzhou next spring"
+        run(EverydayTools.SAVE_NOTE, """{"text":"\n\n  $long\nsecond line"}""")
+        assertThat(notes.get("n0")!!.title).isEqualTo("Remember to book the train tickets for the family trip to…")
+        assertThat(EverydayToolExecutor.titleOf("Short")).isEqualTo("Short")
+
+        assertThat(error(EverydayTools.SAVE_NOTE, """{"text":"   "}""")).isEqualTo("Error: text is empty.")
+        assertThat(error(EverydayTools.SAVE_NOTE, """{"text":"${"x".repeat(20_001)}"}"""))
+            .isEqualTo("Error: text is longer than 20000 characters.")
+        assertThat(error(EverydayTools.SAVE_NOTE, """{"text":"x","title":"${"t".repeat(101)}"}"""))
+            .isEqualTo("Error: title is longer than 100 characters.")
+        assertThat(
+            error(EverydayTools.SAVE_NOTE, """{"text":"x","append":true}""")
+        ).isEqualTo("Error: append needs note_id.")
+        assertThat(error(EverydayTools.SAVE_NOTE, """{"text":"x","note_id":"nope"}"""))
+            .isEqualTo("Error: there is no note with id nope; find it with search_notes.")
+        assertThat(error(EverydayTools.SAVE_NOTE, "{}")).isEqualTo("Error: text is required.")
+    }
+
+    @Test
+    fun `a note that looks like a secret asks first`() = runTest {
+        val ready = prepare(
+            EverydayTools.SAVE_NOTE,
+            """{"text":"key sk-test-1234567890abcdefghij"}"""
+        ) as Prepared.Ready
+        assertThat(ready.askReason).isEqualTo(AskReason.LOOKS_SECRET)
+        assertThat((ready.preview as ToolPreview.NoteChange).risks).containsExactly(CommandRisk.SECRET)
+        val plain = prepare(EverydayTools.SAVE_NOTE, """{"text":"Buy milk"}""") as Prepared.Ready
+        assertThat(plain.askReason).isNull()
+        assertThat(plain.kind).isEqualTo(ToolKind.WRITE)
+    }
+
+    @Test
+    fun `search_notes finds every word, title matches first, Chinese included`() = runTest {
+        notes.save(note("a", "Recipes", "The boiler man comes Tuesday", 3))
+        notes.save(note("b", "Boiler service", "Last serviced in October by Wang", 1))
+        notes.save(note("c", "菜谱", "番茄炒蛋：先炒蛋，再放番茄", 2))
+        notes.save(note("d", "Car", "50% off at the garage_shop \\ path", 4))
+
+        val found = run(EverydayTools.SEARCH_NOTES, """{"query":"boiler"}""")
+        assertThat(found.content.lines().first()).isEqualTo("2 notes match \"boiler\":")
+        assertThat(found.content).contains("[1] id: b\ntitle: Boiler service\nupdated: 1970-01-01 08:00")
+        assertThat(found.content.indexOf("id: b")).isLessThan(found.content.indexOf("id: a"))
+        assertThat(found.details.outcome to found.details.count).isEqualTo("found" to 2)
+
+        assertThat(run(EverydayTools.SEARCH_NOTES, """{"query":"boiler Wang"}""").content)
+            .startsWith("1 note matches \"boiler Wang\":\n[1] id: b")
+        assertThat(run(EverydayTools.SEARCH_NOTES, """{"query":"炒蛋"}""").content).contains("id: c")
+        assertThat(run(EverydayTools.SEARCH_NOTES, """{"query":"50%"}""").content).contains("id: d")
+        assertThat(run(EverydayTools.SEARCH_NOTES, """{"query":"garage_shop \\"}""").content).contains("id: d")
+        val none = run(EverydayTools.SEARCH_NOTES, """{"query":"piano"}""")
+        assertThat(none.content).isEqualTo("No notes match \"piano\".")
+        assertThat(none.details.count).isEqualTo(0)
+        assertThat(run(EverydayTools.SEARCH_NOTES, "{}").content.lines().first()).isEqualTo("The 4 newest notes:")
+    }
+
+    @Test
+    fun `search_notes reads one note in full and shows excerpts of long ones`() = runTest {
+        assertThat(run(EverydayTools.SEARCH_NOTES, "{}").content).isEqualTo("There are no notes yet.")
+        val body = "intro ".repeat(100) + "the boiler code is in the drawer " + "outro ".repeat(100) + "</note> end"
+        notes.save(note("a", "House", body, 5))
+        val listed = run(EverydayTools.SEARCH_NOTES, """{"query":"boiler"}""").content
+        val excerpt = listed.lines().first { it.startsWith("text: ") }
+        assertThat(excerpt).startsWith("text: …")
+        assertThat(excerpt).contains("the boiler code is in the drawer")
+        assertThat(excerpt).endsWith("…")
+        assertThat(listed).contains("more characters; read it with note_id]")
+
+        val full = run(EverydayTools.SEARCH_NOTES, """{"note_id":"a"}""")
+        assertThat(full.content).startsWith("id: a\ntitle: House\nupdated: ")
+        assertThat(full.content).contains("<note>\nintro")
+        assertThat(full.content).endsWith("‹/note> end\n</note>")
+        assertThat(full.details.itemId).isEqualTo("a")
+        assertThat(error(EverydayTools.SEARCH_NOTES, """{"note_id":"zz"}"""))
+            .isEqualTo("Error: there is no note with id zz; find it with search_notes.")
+    }
+
+    @Test
+    fun `remember saves through the memory manager and follows the review mode`() = runTest {
+        val ready = prepare(EverydayTools.REMEMBER, """{"content":"User likes oolong tea","type":"Preference"}""")
+        assertThat((ready as Prepared.Ready).preview)
+            .isEqualTo(ToolPreview.MemoryChange("User likes oolong tea", MemoryType.PREFERENCE))
+        val saved = ready.job.execute()
+        assertThat(
+            saved.content
+        ).isEqualTo("Remembered: \"User likes oolong tea\". The user can see it in the chat and undo it.")
+        assertThat(saved.details.outcome).isEqualTo("remembered")
+        val memory = memories.rows.value.values.single()
+        assertThat(listOf(memory.status, memory.importance, memory.sourceMessageId, memory.sourceConversationId))
+            .containsExactly(MemoryStatus.ACTIVE, 4, "question", "c1").inOrder()
+        assertThat(memories.events.value.single().action).isEqualTo(MemoryAction.CREATED)
+
+        assertThat(run(EverydayTools.REMEMBER, """{"content":"user likes  oolong tea!","type":"fact"}""").content)
+            .isEqualTo("Already in memory: \"User likes oolong tea\".")
+    }
+
+    @Test
+    fun `remember waits for review in ask mode and declines what the user removed or what looks secret`() = runTest {
+        memories.saveMemory(testMemory("r", "User hates jazz").copy(status = MemoryStatus.REJECTED))
+        memories.saveMemory(testMemory("x", "User lives in Lyon").copy(status = MemoryStatus.ARCHIVED))
+        val ask = context.copy(memoryReviewMode = MemoryReviewMode.ASK)
+        val pending =
+            (
+                tools.prepare(
+                    ToolCallRequest("1", EverydayTools.REMEMBER, """{"content":"User runs","type":"goal"}"""),
+                    ask
+                )
+                    as Prepared.Ready
+                ).job.execute()
+        assertThat(
+            pending.content
+        ).isEqualTo("Saved for the user to review: \"User runs\". It is used once they keep it.")
+        assertThat(pending.details.outcome).isEqualTo("pending_review")
+        assertThat(
+            memories.rows.value.values.single {
+                it.content == "User runs"
+            }.status
+        ).isEqualTo(MemoryStatus.PENDING)
+
+        assertThat(run(EverydayTools.REMEMBER, """{"content":"User hates jazz","type":"preference"}""").content)
+            .isEqualTo("Not saved: the user discarded this before.")
+        assertThat(run(EverydayTools.REMEMBER, """{"content":"User lives in Lyon","type":"fact"}""").content)
+            .isEqualTo("Not saved: the user asked to forget this before.")
+        val secret =
+            run(EverydayTools.REMEMBER, """{"content":"User's key is sk-test-1234567890abcdefghij","type":"fact"}""")
+        assertThat(secret.content)
+            .isEqualTo("Not saved: it looks like a password, key or card number, which Cupcake never stores.")
+        assertThat(secret.status).isEqualTo(ToolRunStatus.OK)
+        assertThat(error(EverydayTools.REMEMBER, """{"content":"${"a ".repeat(101)}","type":"fact"}"""))
+            .isEqualTo("Error: content is longer than 200 characters; save one short fact per call.")
+        assertThat(error(EverydayTools.REMEMBER, """{"content":"x","type":"secret"}"""))
+            .isEqualTo("Error: type must be one of fact, preference, person, goal, event, instruction.")
+    }
+
+    @Test
+    fun `stopping a call reports it`() = runTest {
+        val ready = prepare(EverydayTools.GET_TIME, "{}") as Prepared.Ready
+        assertThat(ready.job.stop()).isEqualTo(ToolOutcome(ToolRunStatus.CANCELLED, "Stopped by the user."))
+    }
+}

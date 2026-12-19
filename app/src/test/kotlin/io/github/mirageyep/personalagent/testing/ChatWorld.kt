@@ -36,6 +36,7 @@ class FakeMemoryScheduler : MemoryScheduler {
 class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activeModelRef = "m1"), now: () -> Long) {
     val conversations = MemConversations()
     val memories = MemMemories()
+    val notes = MemNotes()
     val settings = MemSettings(settings)
     val profile = MemProfile(UserProfile(timeZoneId = "UTC"))
     val usage = MemUsage()
@@ -76,7 +77,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
-            testToolBox(shell, ids, clock),
+            testToolBox(shell, ids, clock, notes, manager),
             StartupGate().apply { open() },
             clock,
             ids,

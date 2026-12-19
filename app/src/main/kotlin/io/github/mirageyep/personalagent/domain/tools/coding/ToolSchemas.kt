@@ -2,11 +2,10 @@ package io.github.mirageyep.personalagent.domain.tools.coding
 
 import io.github.mirageyep.personalagent.domain.llm.ToolSpec
 import io.github.mirageyep.personalagent.domain.model.CodingTools
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import io.github.mirageyep.personalagent.domain.tools.SchemaJson.boolean
+import io.github.mirageyep.personalagent.domain.tools.SchemaJson.integer
+import io.github.mirageyep.personalagent.domain.tools.SchemaJson.schema
+import io.github.mirageyep.personalagent.domain.tools.SchemaJson.string
 
 /**
  * What models are offered (PLAN §9.2.3). Fixed texts: the project path is in the system prompt, so these never change
@@ -14,27 +13,6 @@ import kotlinx.serialization.json.putJsonObject
  * are in the descriptions and enforced in [CodingToolExecutor].
  */
 object ToolSchemas {
-    private class Param(val name: String, val type: String, val description: String)
-
-    private fun string(name: String, description: String) = Param(name, "string", description)
-
-    private fun integer(name: String, description: String) = Param(name, "integer", description)
-
-    private fun boolean(name: String, description: String) = Param(name, "boolean", description)
-
-    private fun schema(vararg params: Param, required: List<String> = emptyList()): String = buildJsonObject {
-        put("type", "object")
-        putJsonObject("properties") {
-            for (p in params) {
-                putJsonObject(p.name) {
-                    put("type", p.type)
-                    put("description", p.description)
-                }
-            }
-        }
-        if (required.isNotEmpty()) putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
-    }.toString()
-
     val LIST_DIR =
         ToolSpec(
             CodingTools.LIST_DIR,
