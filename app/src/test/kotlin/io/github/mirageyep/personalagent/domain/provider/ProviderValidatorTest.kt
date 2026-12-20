@@ -194,4 +194,13 @@ class ProviderValidatorTest {
         assertThat(back.headers.last()).isEqualTo(HeaderDraft("X-S", "", secret = true, hasStoredSecret = true))
         assertThat(ProviderValidator.validate(back)).isEmpty()
     }
+
+    @Test
+    fun `the prompt caching option survives a save`() {
+        listOf(null, true, false).forEach { choice ->
+            val saved = ProviderValidator.toProvider(valid.copy(promptCaching = choice), "p", 0, 0, 0)
+            assertThat(saved.options.promptCaching).isEqualTo(choice)
+            assertThat(ProviderDraft.fromProvider(saved, null, emptySet()).promptCaching).isEqualTo(choice)
+        }
+    }
 }

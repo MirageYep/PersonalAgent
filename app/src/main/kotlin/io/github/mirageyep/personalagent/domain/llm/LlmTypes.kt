@@ -82,7 +82,9 @@ data class ChatRequest(
     /** False drops replayed thinking blocks (used after history was trimmed or a signature was rejected). */
     val replayThinking: Boolean = true,
     /** The provider's server-side web search (PLAN §9.3.9); null when it is not offered. */
-    val webSearch: WebSearchSpec? = null
+    val webSearch: WebSearchSpec? = null,
+    /** Prompt cache marks (PLAN §9.4.5); null sends none. Only chat replies set it. */
+    val cache: PromptCacheSpec? = null
 )
 
 sealed interface StreamEvent {

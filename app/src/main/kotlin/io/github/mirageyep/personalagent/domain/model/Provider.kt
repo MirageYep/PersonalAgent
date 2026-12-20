@@ -106,7 +106,12 @@ data class ProviderOptions(
      * Anthropic Messages: offer Claude's server-side web search (PLAN §9.3.9). Null decides by provider (on for
      * Anthropic's preset and api.anthropic.com).
      */
-    val webSearch: Boolean? = null
+    val webSearch: Boolean? = null,
+    /**
+     * Anthropic Messages: mark each chat's start for the prompt cache (PLAN §9.4). Null decides by provider (on for
+     * Anthropic's preset and api.anthropic.com).
+     */
+    val promptCaching: Boolean? = null
 )
 
 /**

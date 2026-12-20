@@ -45,6 +45,8 @@ data class ProviderDraft(
     val replayReasoning: Boolean? = ProviderOptions().replayReasoning,
     /** Anthropic Messages: Claude's server-side web search; null is automatic (on for Anthropic's API). */
     val webSearch: Boolean? = ProviderOptions().webSearch,
+    /** Anthropic Messages: prompt cache marks; null is automatic (on for Anthropic's API). */
+    val promptCaching: Boolean? = ProviderOptions().promptCaching,
     val anthropicVersion: String = ProviderOptions().anthropicVersion,
     val extraBodyText: String = "",
     val allowInsecureHttp: Boolean = false,
@@ -123,6 +125,7 @@ data class ProviderDraft(
             reasoningDialect = options.reasoningDialect,
             replayReasoning = options.replayReasoning,
             webSearch = options.webSearch,
+            promptCaching = options.promptCaching,
             anthropicVersion = options.anthropicVersion,
             extraBodyText = extraBody?.let { PrettyJson.encodeToString(JsonObject.serializer(), it) }.orEmpty(),
             allowInsecureHttp = options.allowInsecureHttp,
@@ -287,6 +290,7 @@ object ProviderValidator {
                 allowInsecureHttp = d.allowInsecureHttp,
                 replayReasoning = d.replayReasoning,
                 webSearch = d.webSearch,
+                promptCaching = d.promptCaching,
                 streamIdleTimeoutSec =
                     d.timeoutSecText.trim().toIntOrNull()?.coerceIn(TIMEOUT_RANGE)
                         ?: ProviderOptions().streamIdleTimeoutSec

@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
@@ -166,11 +167,15 @@ class BackupTest {
                 )
         )
 
-    /** Adds every field added for everyday tools (schema 5) to [toolSample]. */
+    /** Adds every field added for everyday tools (schema 5) and prompt caching (schema 6) to [toolSample]. */
     private val everydaySample =
         toolSample.copy(
             providers =
-                listOf(BackupProvider.of(provider.copy(options = provider.options.copy(webSearch = false)))),
+                listOf(
+                    BackupProvider.of(
+                        provider.copy(options = provider.options.copy(webSearch = false, promptCaching = true))
+                    )
+                ),
             messages =
                 toolSample.messages.map { m ->
                     if (m.id != "b") {
@@ -188,7 +193,8 @@ class BackupTest {
                             )
                         }
                         m.copy(
-                            usage = m.usage!!.copy(webSearchRequests = 1),
+                            usage =
+                                m.usage!!.copy(webSearchRequests = 1, cacheWriteTokens = 600, cacheWrite1hTokens = 400),
                             parts =
                                 m.parts +
                                     replay("""{"type":"server_tool_use","id":"srvtoolu_1"}""").copy(
@@ -227,7 +233,8 @@ class BackupTest {
                     webFetchLocalNetwork = true,
                     webSearch = false,
                     webSearchMaxUses = 10,
-                    approvalNotifications = false
+                    approvalNotifications = false,
+                    promptCache = PromptCacheMode.FIVE_MINUTES
                 ),
             notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
             reminders =

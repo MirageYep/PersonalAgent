@@ -756,7 +756,9 @@ constructor(
                     // Tool loops need it (DEC-014); Anthropic gets only the current turn's (PLAN §9.3.10). Plain chat
                     // leaves it out, so edits, trimming and persona changes do not invalidate it (DEC-008).
                     replayThinking = replay,
-                    webSearch = webSearch
+                    webSearch = webSearch,
+                    // Chat replies only: titles, memory and tests never repeat a prompt (PLAN §9.4.4).
+                    cache = PromptCacheSupport.spec(resolved.target.provider.provider, s)
                 )
         }
 

@@ -35,7 +35,8 @@
                     "geminiApiRevision": "2026-05-20",
                     "allowInsecureHttp": false,
                     "streamIdleTimeoutSec": 300,
-                    "webSearch": false
+                    "webSearch": false,
+                    "promptCaching": true
                 },
                 "models": []
             },
@@ -166,7 +167,9 @@
             "usage": {
                 "inputTokens": 12,
                 "outputTokens": 3,
-                "webSearchRequests": 1
+                "cacheWriteTokens": 600,
+                "webSearchRequests": 1,
+                "cacheWrite1hTokens": 400
             },
             "stopReason": "END_TURN",
             "memoryIdsUsed": [
@@ -299,7 +302,8 @@
         "webFetchLocalNetwork": true,
         "webSearch": false,
         "webSearchMaxUses": 10,
-        "approvalNotifications": false
+        "approvalNotifications": false,
+        "promptCache": "FIVE_MINUTES"
     },
     "notes": [
         {
