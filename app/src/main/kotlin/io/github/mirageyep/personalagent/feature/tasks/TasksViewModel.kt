@@ -10,7 +10,11 @@ import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.threads.activeAt
 import io.github.mirageyep.personalagent.domain.tools.Workspace
@@ -21,6 +25,7 @@ import io.github.mirageyep.personalagent.feature.chat.toolBlocks
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Where a terminal chat stands. */
 enum class TaskState {
@@ -57,10 +63,29 @@ data class TaskUi(
     val steps: Int,
     /** The latest calls, oldest first. */
     val recent: List<ToolUi>,
-    val activeAt: Long
+    val activeAt: Long,
+    /** Terminal mode is on; other chats are listed only while a call waits or runs. */
+    val terminal: Boolean = true,
+    /** For such a chat: the tool that waits or runs. */
+    val activeTool: String? = null
 )
 
-data class TasksUiState(val loading: Boolean = true, val tasks: List<TaskUi> = emptyList())
+/** A reminder on the Tasks page: upcoming, or missed while notifications were off. */
+data class ReminderRowUi(
+    val id: String,
+    val text: String,
+    val dueAt: Long,
+    val zoneId: String,
+    val missed: Boolean,
+    val conversationId: String?
+)
+
+data class TasksUiState(
+    val loading: Boolean = true,
+    val tasks: List<TaskUi> = emptyList(),
+    val reminders: List<ReminderRowUi> = emptyList(),
+    val notificationsOn: Boolean = true
+)
 
 /** The chats with terminal mode on, newest first, with what they ran and whether they are done. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,11 +95,19 @@ class TasksViewModel
 constructor(
     conversations: ConversationRepository,
     settings: SettingsRepository,
-    coordinator: GenerationCoordinator
+    coordinator: GenerationCoordinator,
+    reminderRows: ReminderRepository,
+    private val reminders: RemindersManager,
+    private val notifier: Notifier
 ) : ViewModel() {
     private val threads: Flow<List<Pair<Conversation, List<Message>>>> =
-        conversations.observeConversations(archived = false)
-            .map { all -> all.filter { it.toolsEnabled }.sortedByDescending { it.activeAt }.take(MAX_TASKS) }
+        combine(
+            conversations.observeConversations(archived = false),
+            coordinator.toolActivity.map { it.keys }.distinctUntilChanged()
+        ) { all, active ->
+            // Other chats only while something needs the user or runs, so nothing that waits is hidden.
+            all.filter { it.toolsEnabled || it.id in active }.sortedByDescending { it.activeAt }.take(MAX_TASKS)
+        }
             .distinctUntilChanged()
             .flatMapLatest { list ->
                 if (list.isEmpty()) {
@@ -84,16 +117,38 @@ constructor(
                 }
             }
 
+    private val notificationsOn = MutableStateFlow(notifier.canNotify())
+
+    private val reminderList =
+        reminderRows.observeReminders(setOf(ReminderStatus.PENDING, ReminderStatus.MISSED)).map { list ->
+            list.map {
+                ReminderRowUi(
+                    it.id,
+                    it.text,
+                    it.dueAt,
+                    it.zoneId,
+                    it.status == ReminderStatus.MISSED,
+                    it.sourceConversationId
+                )
+            }
+        }
+
     val state: StateFlow<TasksUiState> =
         combine(threads, coordinator.live, coordinator.toolActivity, settings.settings) { list, live, activity, s ->
-            TasksUiState(
-                loading = false,
-                tasks =
-                    list.map { (c, messages) ->
-                        summarize(c, messages, live[c.id], activity[c.id], s.termuxWorkspace)
-                    }
-            )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+            list.map { (c, messages) -> summarize(c, messages, live[c.id], activity[c.id], s.termuxWorkspace) }
+        }.combine(reminderList) { tasks, rows -> tasks to rows }
+            .combine(notificationsOn) { (tasks, rows), on ->
+                TasksUiState(loading = false, tasks = tasks, reminders = rows, notificationsOn = on)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+
+    fun cancelReminder(id: String) = viewModelScope.launch { reminders.cancel(id) }
+
+    fun dismissReminder(id: String) = viewModelScope.launch { reminders.dismiss(id) }
+
+    /** After notifications were asked for, and when the page shows. */
+    fun refreshNotifications() {
+        notificationsOn.value = notifier.canNotify()
+    }
 
     companion object {
         const val MAX_TASKS = 30
@@ -146,7 +201,9 @@ constructor(
                 state = state,
                 steps = tools.size,
                 recent = tools.takeLast(RECENT),
-                activeAt = conversation.activeAt
+                activeAt = conversation.activeAt,
+                terminal = conversation.toolsEnabled,
+                activeTool = activity?.toolName
             )
         }
     }

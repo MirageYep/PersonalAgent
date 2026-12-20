@@ -64,7 +64,7 @@ constructor(
                     val old = all[op.id]?.takeIf { it.status in LIVE } ?: return@count false
                     val content = accept(op.content, known) ?: return@count false
                     if (mode == MemoryReviewMode.ASK && old.status == MemoryStatus.ACTIVE) {
-                        propose(old, content, conversationId, op.evidence)
+                        proposeReplacement(old, content, conversationId, op.evidence)
                     } else {
                         val m =
                             old.copy(
@@ -99,7 +99,7 @@ constructor(
     }
 
     /** A pending replacement; [approve] archives the old statement. */
-    private suspend fun propose(old: Memory, content: String, conversationId: String, evidence: String?) {
+    private suspend fun proposeReplacement(old: Memory, content: String, conversationId: String, evidence: String?) {
         old.supersededById?.let { memories.deleteMemory(it) } // an earlier proposal nobody looked at
         val m =
             newMemory(content, old.type, conversationId, evidence).copy(
@@ -110,6 +110,66 @@ constructor(
         memories.saveMemory(m)
         memories.saveMemory(old.copy(supersededById = m.id))
         log(m, MemoryAction.CREATED, old.content, content, conversationId)
+    }
+
+    /** What became of a statement the `remember` tool proposed. */
+    sealed interface Proposal {
+        data class Saved(val memory: Memory, val pending: Boolean) : Proposal
+
+        /** Already ACTIVE or PENDING. */
+        data class Known(val existing: Memory) : Proposal
+
+        /** The user rejected it before. */
+        data class Declined(val existing: Memory) : Proposal
+
+        /** The user archived ("forgot") it before. */
+        data class Forgotten(val existing: Memory) : Proposal
+
+        data object Sensitive : Proposal
+
+        data object Empty : Proposal
+    }
+
+    /**
+     * Saves one statement the user asked a chat to remember (PLAN §9.3.7), the way an extracted ADD is saved: cleaned,
+     * filtered, deduplicated over every status, PENDING in Ask mode, with a CREATED event that shows the "Remembered"
+     * chip with Undo below the reply. Importance 4, because the user asked for it.
+     */
+    suspend fun propose(
+        content: String,
+        type: MemoryType,
+        mode: MemoryReviewMode,
+        conversationId: String,
+        questionMessageId: String?
+    ): Proposal = change {
+        val clean = MemoryText.clean(content)
+        val key = MemoryText.key(clean)
+        if (key.isEmpty()) return@change Proposal.Empty
+        if (SensitiveContentFilter.isSensitive(clean)) return@change Proposal.Sensitive
+        val existing =
+            memories.observeMemories(MemoryStatus.entries.toSet()).first().firstOrNull {
+                MemoryText.key(it.content) ==
+                    key
+            }
+        when (existing?.status) {
+            MemoryStatus.ACTIVE, MemoryStatus.PENDING -> Proposal.Known(existing)
+
+            MemoryStatus.REJECTED -> Proposal.Declined(existing)
+
+            MemoryStatus.ARCHIVED -> Proposal.Forgotten(existing)
+
+            null -> {
+                val pending = mode == MemoryReviewMode.ASK
+                val m =
+                    newMemory(clean, type, conversationId, questionMessageId).copy(
+                        importance = USER_ASKED_IMPORTANCE,
+                        status = if (pending) MemoryStatus.PENDING else MemoryStatus.ACTIVE
+                    )
+                memories.saveMemory(m)
+                log(m, MemoryAction.CREATED, null, clean, conversationId)
+                Proposal.Saved(m, pending)
+            }
+        }
     }
 
     private fun newMemory(content: String, type: MemoryType, conversationId: String?, messageId: String?): Memory {
@@ -231,6 +291,7 @@ constructor(
 
     private companion object {
         val LIVE = setOf(MemoryStatus.ACTIVE, MemoryStatus.PENDING)
+        const val USER_ASKED_IMPORTANCE = 4
     }
 }
 

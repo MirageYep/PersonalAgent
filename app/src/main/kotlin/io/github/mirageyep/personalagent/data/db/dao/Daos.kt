@@ -13,12 +13,15 @@ import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageWithParts
 import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
+import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
 import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
+import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import kotlinx.coroutines.flow.Flow
 
 // All DAOs are suspend/Flow only (no Cursor / SupportSQLite) to keep the later Room 3 move mechanical.
@@ -251,6 +254,61 @@ interface UsageDao {
     fun observeCostSince(since: Long): Flow<Double>
 }
 
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC")
+    fun observeAll(): Flow<List<NoteEntity>>
+
+    @Query(
+        """SELECT * FROM notes WHERE title LIKE :pattern ESCAPE '\' OR body LIKE :pattern ESCAPE '\'
+           ORDER BY updated_at DESC, rowid DESC"""
+    )
+    fun observeMatching(pattern: String): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun get(id: String): NoteEntity?
+
+    @Upsert
+    suspend fun upsert(note: NoteEntity)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun delete(id: String)
+
+    /** Deletes a note and returns it, for Undo. */
+    @Transaction
+    suspend fun take(id: String): NoteEntity? = get(id)?.also { delete(id) }
+
+    @Query(
+        """SELECT * FROM notes WHERE title LIKE :pattern ESCAPE '\' OR body LIKE :pattern ESCAPE '\'
+           ORDER BY updated_at DESC, rowid DESC LIMIT :limit"""
+    )
+    suspend fun search(pattern: String, limit: Int): List<NoteEntity>
+
+    @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC LIMIT :limit")
+    suspend fun newest(limit: Int): List<NoteEntity>
+}
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders WHERE status IN (:statuses) ORDER BY due_at, rowid")
+    fun observeByStatus(statuses: List<ReminderStatus>): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE source_conversation_id = :conversationId ORDER BY due_at, rowid")
+    fun observeForConversation(conversationId: String): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    suspend fun get(id: String): ReminderEntity?
+
+    @Upsert
+    suspend fun upsert(reminder: ReminderEntity)
+
+    @Query("SELECT * FROM reminders WHERE status = :status ORDER BY due_at, rowid")
+    suspend fun withStatus(status: ReminderStatus): List<ReminderEntity>
+
+    @Query("SELECT COUNT(*) FROM reminders WHERE status = :status")
+    suspend fun count(status: ReminderStatus): Int
+}
+
 /** Whole tables, for backups. Inserting skips rows that exist, so restoring can never overwrite anything. */
 @Dao
 interface BackupDao {
@@ -273,6 +331,12 @@ interface BackupDao {
     @Query("SELECT * FROM memories ORDER BY created_at")
     suspend fun memories(): List<MemoryEntity>
 
+    @Query("SELECT * FROM notes ORDER BY created_at")
+    suspend fun notes(): List<NoteEntity>
+
+    @Query("SELECT * FROM reminders ORDER BY created_at")
+    suspend fun reminders(): List<ReminderEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addProviders(rows: List<ProviderEntity>)
 
@@ -293,6 +357,12 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addMemories(rows: List<MemoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addNotes(rows: List<NoteEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addReminders(rows: List<ReminderEntity>)
 
     @Upsert
     suspend fun replacePersonas(rows: List<PersonaEntity>)

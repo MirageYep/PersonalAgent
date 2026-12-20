@@ -1,0 +1,26 @@
+{
+  "model": "gpt-6",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Weather in Berlin?"
+    },
+    {
+      "role": "assistant",
+      "content": "I'll search.\n\n[Searched the web for \"weather Berlin today\"]\n\n[Web search results:\n1. Berlin weather — https://weather.example/berlin]\n\nHere: it is sunny"
+    },
+    {
+      "role": "user",
+      "content": "And tomorrow?"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "max_tokens": 16000
+}

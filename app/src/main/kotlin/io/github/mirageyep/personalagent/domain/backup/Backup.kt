@@ -5,8 +5,10 @@ import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.provider.ExportedProvider
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
@@ -35,7 +37,9 @@ data class Backup(
     val messages: List<Message> = emptyList(),
     val memories: List<Memory> = emptyList(),
     val profile: UserProfile = UserProfile(),
-    val settings: AppSettings = AppSettings()
+    val settings: AppSettings = AppSettings(),
+    val notes: List<Note> = emptyList(),
+    val reminders: List<Reminder> = emptyList()
 ) {
     companion object {
         const val TYPE = "personalagent.backup"

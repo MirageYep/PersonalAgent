@@ -14,6 +14,9 @@ object ContextWindowPlanner {
     const val UNKNOWN_CONTEXT = 32_768
     const val DEFAULT_MAX_OUTPUT = 16_000
     const val IMAGE_TOKENS = 1_600
+
+    /** What one set of web search results is counted as. */
+    const val SEARCH_RESULT_TOKENS = 2_000
     private const val PER_MESSAGE = 4
     private const val CHARS_PER_TOKEN = 3.5
     private const val SAFETY_MARGIN = 0.10
@@ -36,6 +39,11 @@ object ContextWindowPlanner {
             is LlmPart.ToolCall -> estimateText(part.name + part.argumentsJson)
 
             is LlmPart.ToolResult -> estimateText(part.content)
+
+            is LlmPart.ServerToolCall -> estimateText(part.flat)
+
+            // Encrypted search results cannot be measured; they are counted as a typical result set.
+            is LlmPart.ServerToolResult -> estimateText(part.flat) + SEARCH_RESULT_TOKENS
         }
     }
 

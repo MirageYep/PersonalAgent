@@ -65,6 +65,23 @@ class ToolsScreensScreenshotTest {
     }
 
     @Test
+    fun tools_settings_notifications_off() = snap("tools_settings_notifications_off") {
+        ToolsSettingsScreen(
+            settings.copy(webSearch = false),
+            ready,
+            {},
+            {},
+            {},
+            notificationsOn = false,
+            exactAlarms = false
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1400dp-xhdpi")
+    fun tools_settings_zh() = snap("tools_settings_zh") { ToolsSettingsScreen(settings, ready, {}, {}, {}) }
+
+    @Test
     fun termux_setup_missing() = snap("termux_setup_missing") {
         TermuxSetupScreen(
             ShellStatus(ShellReadiness.NOT_INSTALLED),

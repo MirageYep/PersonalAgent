@@ -8,13 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -39,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,16 +153,27 @@ fun MemoryScreen(
     val filter = state.filter
     val leaveArchive = { actions.onFilter(filter.copy(archived = false)) }
     BackHandler(enabled = filter.archived, onBack = leaveArchive)
+    // A sheet opens over a focused search field: without this, closing it brings the keyboard back over Undo.
+    val focus = LocalFocusManager.current
+    val open = { memory: MemoryUi ->
+        focus.clearFocus()
+        editing = memory
+    }
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)))
+        },
         topBar = {
             PaTopBar(
                 title = stringResource(if (filter.archived) R.string.threads_archived else R.string.nav_memory),
                 onBack = if (filter.archived) leaveArchive else actions.onBack,
                 actions = {
                     if (!filter.archived) {
-                        IconButton(onClick = { adding = true }) {
+                        IconButton(onClick = {
+                            focus.clearFocus()
+                            adding = true
+                        }) {
                             Icon(painterResource(R.drawable.ic_add), stringResource(R.string.memory_add))
                         }
                     }
@@ -214,12 +231,12 @@ fun MemoryScreen(
             val (pinned, others) = state.shown.partition { it.pinned && !filter.archived }
             if (pinned.isNotEmpty()) {
                 item(key = "pinned-header") { SectionHeader(stringResource(R.string.threads_pinned), row) }
-                items(pinned, key = { it.id }) { MemoryCard(it, row.animateItem()) { editing = it } }
+                items(pinned, key = { it.id }) { MemoryCard(it, row.animateItem()) { open(it) } }
                 if (others.isNotEmpty()) {
                     item(key = "other-header") { SectionHeader(stringResource(R.string.memory_others), row) }
                 }
             }
-            items(others, key = { it.id }) { MemoryCard(it, row.animateItem()) { editing = it } }
+            items(others, key = { it.id }) { MemoryCard(it, row.animateItem()) { open(it) } }
             if (!filter.archived && state.archivedCount > 0) {
                 item(key = "archive") {
                     Box(row) {

@@ -18,6 +18,10 @@ data object HomeKey : NavKey
 @Serializable
 data object MemoryKey : NavKey
 
+/** The notes the user keeps, optionally opening one at once (from a chat's card). */
+@Serializable
+data class NotesKey(val noteId: String? = null) : NavKey
+
 @Serializable
 data object SettingsKey : NavKey
 

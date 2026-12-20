@@ -15,7 +15,9 @@ data class TokenUsage(
     val cacheWriteTokens: Int? = null,
     val reasoningTokens: Int? = null,
     /** Cost reported by the provider itself (OpenRouter); wins over local pricing when present. */
-    val reportedCostUsd: Double? = null
+    val reportedCostUsd: Double? = null,
+    /** Server-side web searches (Anthropic `usage.server_tool_use.web_search_requests`); billed per search. */
+    val webSearchRequests: Int? = null
 ) {
     /** Field-wise overlay: values present in [newer] win (stream usage is cumulative). */
     fun mergedWith(newer: TokenUsage): TokenUsage = TokenUsage(
@@ -24,7 +26,8 @@ data class TokenUsage(
         cacheReadTokens = newer.cacheReadTokens ?: cacheReadTokens,
         cacheWriteTokens = newer.cacheWriteTokens ?: cacheWriteTokens,
         reasoningTokens = newer.reasoningTokens ?: reasoningTokens,
-        reportedCostUsd = newer.reportedCostUsd ?: reportedCostUsd
+        reportedCostUsd = newer.reportedCostUsd ?: reportedCostUsd,
+        webSearchRequests = newer.webSearchRequests ?: webSearchRequests
     )
 }
 
@@ -44,8 +47,20 @@ fun TokenUsage?.plusOrNull(other: TokenUsage?): TokenUsage? {
                 null
             } else {
                 (reportedCostUsd ?: 0.0) + (other.reportedCostUsd ?: 0.0)
-            }
+            },
+        webSearchRequests = sum(webSearchRequests, other.webSearchRequests)
     )
 }
 
-enum class StopReason { END_TURN, MAX_TOKENS, TOOL_USE, STOP_SEQUENCE, CONTENT_FILTER, REFUSAL, CANCELLED, UNKNOWN }
+/** [PAUSED]: the provider paused a long turn (Anthropic `pause_turn`); sending the reply back resumes it. */
+enum class StopReason {
+    END_TURN,
+    MAX_TOKENS,
+    TOOL_USE,
+    STOP_SEQUENCE,
+    CONTENT_FILTER,
+    REFUSAL,
+    CANCELLED,
+    UNKNOWN,
+    PAUSED
+}

@@ -12,12 +12,14 @@ import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellFailure
@@ -70,11 +72,12 @@ class GenerationCoordinatorToolsTest {
     private fun envelope(header: String, vararg payloads: String) =
         ShellResult(0, "CUPCAKE1 $header\n" + payloads.joinToString("") { Base64.encode(it.toByteArray()) + "\n" }, "")
 
+    /** Coding tools alone: everyday tools have their own tests. */
     private fun toolsTest(
         settings: AppSettings = AppSettings(activeModelRef = "m1"),
         block: suspend TestScope.() -> Unit
     ) = runTest {
-        w = ChatWorld(this, settings) { currentTime }
+        w = ChatWorld(this, settings.copy(everydayTools = false, webSearch = false)) { currentTime }
         w.models.rows.value = listOf(testModel(capabilities = ModelCapabilities(tools = true)))
         w.shell.respond = { r ->
             when (r.args.first()) {
@@ -153,6 +156,28 @@ class GenerationCoordinatorToolsTest {
     }
 
     @Test
+    fun `with tools offered, earlier plain replies keep their thinking for the provider`() = toolsTest {
+        script(
+            {
+                emit(StreamEvent.ThinkingDelta("Plan"))
+                emit(StreamEvent.ThinkingComplete("sig", ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, "m", "{}")))
+                emit(StreamEvent.TextDelta("Hello."))
+                emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(inputTokens = 10, outputTokens = 2)))
+            },
+            answer("Again.")
+        )
+        w.coordinator.send("c1", "First")
+        advanceUntilIdle()
+        w.coordinator.send("c1", "Second")
+        advanceUntilIdle()
+        val second = w.gateway.streamed.last().second
+        assertThat(second.replayThinking).isTrue()
+        val earlier = second.messages.first { it.role == LlmRole.ASSISTANT }
+        assertThat(earlier.parts.filterIsInstance<LlmPart.Thinking>().single().text).isEqualTo("Plan")
+        assertThat(earlier.parts.filterIsInstance<LlmPart.Text>().single().text).isEqualTo("Hello.")
+    }
+
+    @Test
     fun `asking tools wait for approval, then allow once and allow for the thread`() = toolsTest {
         script(
             toolCall("t1", CodingTools.RUN_SHELL, """{"command":"echo hello"}"""),
@@ -181,6 +206,54 @@ class GenerationCoordinatorToolsTest {
         assertThat(w.conversations.getConversation("c1")!!.toolGrants).containsExactly(CodingTools.RUN_SHELL)
         assertThat(reply().status).isEqualTo(MessageStatus.COMPLETE)
         assertThat(w.coordinator.toolActivity.value).isEmpty()
+    }
+
+    @Test
+    fun `text from the web makes allowed commands ask, and allowing for the thread stores no grant`() = toolsTest(
+        AppSettings(activeModelRef = "m1", toolPolicies = mapOf(CodingTools.RUN_SHELL to ToolPolicy.AUTO))
+    ) {
+        // An earlier reply searched the web.
+        w.conversations.saveMessage(
+            Message(
+                "u0",
+                "c1",
+                null,
+                0,
+                MessageRole.USER,
+                MessageStatus.COMPLETE,
+                createdAt = 1,
+                parts = listOf(
+                    MessagePart("u0-0", "u0", 0, PartType.TEXT, text = "Search it")
+                )
+            )
+        )
+        w.conversations.saveMessage(
+            Message(
+                "a0",
+                "c1",
+                "u0",
+                1,
+                MessageRole.ASSISTANT,
+                MessageStatus.COMPLETE,
+                createdAt = 2,
+                parts = listOf(
+                    MessagePart("a0-0", "a0", 0, PartType.SERVER_TOOL_RESULT, text = "[Web search found nothing]"),
+                    MessagePart("a0-1", "a0", 1, PartType.TEXT, text = "Nothing found.")
+                )
+            )
+        )
+        w.conversations.updateConversation("c1") { it.copy(activeLeafId = "a0") }
+        script(toolCall("t1", CodingTools.RUN_SHELL, """{"command":"echo hello"}"""), answer("Ran it."))
+        w.coordinator.send("c1", "Run it")
+        runCurrent()
+        val waiting = w.coordinator.toolActivity.value.getValue("c1")
+        assertThat(waiting.state).isEqualTo(ToolActivity.State.WAITING)
+        assertThat(waiting.askReason).isEqualTo(AskReason.WEB_CONTENT)
+        w.coordinator.decide("c1", "t1", ApprovalDecision.ALLOW_IN_THREAD)
+        advanceUntilIdle()
+        assertThat(w.shell.requests.map { it.args.last() }).containsExactly("echo hello")
+        assertThat(w.conversations.getConversation("c1")!!.toolGrants).isEmpty()
+        assertThat(reply().status).isEqualTo(MessageStatus.COMPLETE)
     }
 
     @Test

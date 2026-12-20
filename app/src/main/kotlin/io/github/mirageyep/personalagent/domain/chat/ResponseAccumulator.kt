@@ -1,16 +1,29 @@
 package io.github.mirageyep.personalagent.domain.chat
 
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.llm.Citation
 import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
+import io.github.mirageyep.personalagent.domain.llm.ServerToolText
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.WebSearchResult
 import io.github.mirageyep.personalagent.domain.llm.plusOrNull
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
 import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+private val DOMAIN_JSON = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+}
 
 /**
  * Collects stream events into ordered message parts. Written by the stream and the agent loop, read by the
@@ -29,12 +42,16 @@ internal class ResponseAccumulator(private val messageId: String, private val id
         var isError = false
         var status: ToolRunStatus? = null
         var resultJson: String? = null
+        var citations: String? = null
     }
 
     private val parts = ArrayList<Part>()
 
     /** Tool calls of the current step by their stream index. */
     private val callsByIndex = HashMap<Int, Part>()
+
+    /** Server tool calls (web search) of the current step by their stream index. */
+    private val serverByIndex = HashMap<Int, Part>()
 
     /** Increases whenever the visible content changes. */
     @get:Synchronized
@@ -104,6 +121,47 @@ internal class ResponseAccumulator(private val messageId: String, private val id
                 version++
             }
 
+            is StreamEvent.ServerToolStart -> {
+                serverByIndex[event.index] = newServerCall(event.id, event.name)
+                version++
+            }
+
+            is StreamEvent.ServerToolCall -> {
+                val part =
+                    serverByIndex[event.index]
+                        ?: newServerCall(event.id, event.name).also { serverByIndex[event.index] = it }
+                part.finalArgs = event.inputJson
+                part.replay = event.replay
+                part.text.setLength(0)
+                part.text.append(ServerToolText.call(queryOf(event.inputJson)))
+                version++
+            }
+
+            is StreamEvent.ServerToolResult -> {
+                parts +=
+                    Part(ids.newId(), PartType.SERVER_TOOL_RESULT).apply {
+                        callId = event.toolUseId
+                        toolName = event.name
+                        text.append(ServerToolText.result(event.result))
+                        resultJson = DOMAIN_JSON.encodeToString(WebSearchResult.serializer(), event.result)
+                        isError = event.result.errorCode != null
+                        status = if (isError) ToolRunStatus.ERROR else ToolRunStatus.OK
+                        replay = event.replay
+                        closed = true
+                    }
+                version++
+            }
+
+            // Each text block of a search answer is its own part, with its citations (PLAN §9.3.9).
+            is StreamEvent.TextBlockEnd -> parts.lastOrNull()?.takeIf { it.type == PartType.TEXT && !it.closed }?.let {
+                it.replay = event.replay
+                it.citations =
+                    event.citations.takeIf { c -> c.isNotEmpty() }
+                        ?.let { c -> DOMAIN_JSON.encodeToString(ListSerializer(Citation.serializer()), c) }
+                it.closed = true
+                version++
+            }
+
             is StreamEvent.UsageUpdate -> stepUsage = stepUsage?.mergedWith(event.usage) ?: event.usage
 
             is StreamEvent.Completed -> {
@@ -122,6 +180,7 @@ internal class ResponseAccumulator(private val messageId: String, private val id
         stepUsage = null
         earlierUsage = earlierUsage.plusOrNull(step)
         callsByIndex.clear()
+        serverByIndex.clear()
         return step
     }
 
@@ -171,6 +230,7 @@ internal class ResponseAccumulator(private val messageId: String, private val id
                     isError = p.isError
                     status = p.toolStatus
                     resultJson = p.toolResultJson
+                    citations = p.citationsJson
                     if (type == PartType.TOOL_RESULT && status == ToolRunStatus.RUNNING) {
                         status = ToolRunStatus.UNKNOWN
                         isError = true
@@ -185,7 +245,8 @@ internal class ResponseAccumulator(private val messageId: String, private val id
 
     @Synchronized
     fun parts(): List<MessagePart> = parts.filter {
-        it.text.isNotEmpty() || it.replay != null || it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT
+        it.text.isNotEmpty() || it.replay != null || it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT ||
+            it.type == PartType.SERVER_TOOL_CALL || it.type == PartType.SERVER_TOOL_RESULT
     }.mapIndexed { index, p ->
         MessagePart(
             id = p.id,
@@ -193,17 +254,36 @@ internal class ResponseAccumulator(private val messageId: String, private val id
             idx = index,
             type = p.type,
             text = p.text.toString().takeIf { p.type != PartType.TOOL_CALL },
+            citationsJson = p.citations,
             signature = p.signature,
             replayFormat = p.replay?.apiFormat,
             replayModelId = p.replay?.modelId,
             replayJson = p.replay?.json,
             toolCallId = p.callId,
             toolName = p.toolName,
-            toolArgsJson = if (p.type == PartType.TOOL_CALL) p.finalArgs ?: p.args.toString() else null,
+            toolArgsJson =
+                when (p.type) {
+                    PartType.TOOL_CALL -> p.finalArgs ?: p.args.toString()
+                    PartType.SERVER_TOOL_CALL -> p.finalArgs
+                    else -> null
+                },
             toolResultJson = p.resultJson,
             isError = p.isError,
             toolStatus = p.status
         )
+    }
+
+    private fun newServerCall(id: String, name: String) = Part(ids.newId(), PartType.SERVER_TOOL_CALL).also {
+        it.callId = id
+        it.toolName = name
+        it.closed = true
+        parts += it
+    }
+
+    private fun queryOf(inputJson: String): String = try {
+        (DOMAIN_JSON.parseToJsonElement(inputJson) as? JsonObject)?.get("query")?.jsonPrimitive?.contentOrNull.orEmpty()
+    } catch (e: IllegalArgumentException) {
+        ""
     }
 
     private fun newCall(id: String, name: String) = Part(ids.newId(), PartType.TOOL_CALL).also {

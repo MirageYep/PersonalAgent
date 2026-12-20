@@ -177,6 +177,21 @@ class LlmGatewayImplTest {
     }
 
     @Test
+    fun `thinking bound to a different conversation is retried once without replayed thinking`() = runTest {
+        val bound =
+            LlmError.InvalidRequest(
+                ErrorDetails(
+                    400,
+                    "invalid_request_error",
+                    "messages.3.content.0: The block is bound to a different conversation"
+                )
+            )
+        val adapter = FakeAdapter(scripts = listOf(failing(bound), flowOf(*okEvents.toTypedArray())))
+        gateway(adapter).stream(target(), request, UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.replayThinking }).containsExactly(true, false).inOrder()
+    }
+
+    @Test
     fun `url policy and lan access are enforced before calling the adapter`() = runTest {
         val adapter = FakeAdapter(scripts = listOf(flowOf(*okEvents.toTypedArray())))
         val insecure = target(provider(ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "http://api.example.com"))

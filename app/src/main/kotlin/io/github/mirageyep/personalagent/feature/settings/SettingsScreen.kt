@@ -189,7 +189,7 @@ fun SettingsScreen(
                 ListRow(
                     title = stringResource(R.string.settings_tools),
                     supporting = stringResource(R.string.settings_tools_summary),
-                    leadingIcon = R.drawable.ic_terminal,
+                    leadingIcon = R.drawable.ic_build,
                     trailing = { Chevron() },
                     onClick = onToolsClick
                 )

@@ -19,14 +19,18 @@ import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
+import io.github.mirageyep.personalagent.di.NotifyModule
 import io.github.mirageyep.personalagent.di.ToolsModule
 import io.github.mirageyep.personalagent.di.WorkModule
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellRunner
+import io.github.mirageyep.personalagent.domain.tools.web.WebPageFetcher
 import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -53,6 +57,10 @@ object TestDatabaseModule {
     @Provides fun memoryDao(db: AppDatabase) = db.memoryDao()
 
     @Provides fun usageDao(db: AppDatabase) = db.usageDao()
+
+    @Provides fun noteDao(db: AppDatabase) = db.noteDao()
+
+    @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 }
 
 @Module
@@ -122,4 +130,32 @@ object TestToolsModule {
     @Provides
     @Singleton
     fun shellRunner(fake: FakeShellRunner): ShellRunner = fake
+
+    @Provides
+    @Singleton
+    fun fakeWeb(): FakeWebPageFetcher = FakeWebPageFetcher()
+
+    @Provides
+    @Singleton
+    fun webPageFetcher(fake: FakeWebPageFetcher): WebPageFetcher = fake
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [NotifyModule::class])
+object TestNotifyModule {
+    @Provides
+    @Singleton
+    fun fakeNotifier(): FakeNotifier = FakeNotifier()
+
+    @Provides
+    @Singleton
+    fun notifier(fake: FakeNotifier): Notifier = fake
+
+    @Provides
+    @Singleton
+    fun fakeAlarms(): FakeAlarmScheduler = FakeAlarmScheduler()
+
+    @Provides
+    @Singleton
+    fun alarms(fake: FakeAlarmScheduler): AlarmScheduler = fake
 }

@@ -2,16 +2,24 @@ package io.github.mirageyep.personalagent.feature.chat
 
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.ToolActivity
+import io.github.mirageyep.personalagent.domain.llm.Citation
+import io.github.mirageyep.personalagent.domain.llm.WebSearchResult
+import io.github.mirageyep.personalagent.domain.llm.WebSource
 import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.ToolDetails
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.domain.tools.everyday.EverydayToolExecutor
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,6 +35,16 @@ sealed interface ReplyBlock {
     data class Tool(val tool: ToolUi) : ReplyBlock {
         override val key: String get() = tool.callId
     }
+
+    /** One or more web searches in a row (PLAN §9.3.12): their queries and the sources they found. */
+    data class WebSearch(
+        override val key: String,
+        val queries: List<String>,
+        val sources: List<WebSource>,
+        /** A search of a live reply still waits for its results. */
+        val running: Boolean,
+        val errorCode: String? = null
+    ) : ReplyBlock
 }
 
 enum class ToolState {
@@ -55,32 +73,146 @@ data class ToolUi(
     val removed: Int? = null,
     /** Set while it waits for approval. */
     val preview: ToolPreview? = null,
-    val since: Long? = null
+    val since: Long? = null,
+    /** Everyday tools: what happened ("saved", "found", "set"…, PLAN §9.3.2). */
+    val outcome: String? = null,
+    val count: Int? = null,
+    /** The note or reminder the call made or changed. */
+    val itemId: String? = null,
+    val dueAt: Long? = null,
+    /** Why a waiting call asks although its policy would let it run. */
+    val askReason: AskReason? = null
 )
 
 enum class PauseReason { STEP_LIMIT, SETUP }
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** Blocks for a reply with tool parts; empty for a plain reply. [activity] is this thread's waiting or running call. */
+/**
+ * Blocks for a reply with client or server tool parts or cited text; empty for a plain reply. [activity] is this
+ * thread's waiting or running call. Adjacent text parts (the blocks of one cited answer) become one text, with a
+ * `[n]` link after each cited part, numbered by first appearance in the reply.
+ */
 internal fun Message.toolBlocks(activity: ToolActivity?): List<ReplyBlock> {
     val sorted = parts.sortedBy { it.idx }
-    if (sorted.none { it.type == PartType.TOOL_CALL }) return emptyList()
+    if (sorted.none { it.type in BLOCK_TYPES || (it.type == PartType.TEXT && it.citationsJson != null) }) {
+        return emptyList()
+    }
     val results = sorted.filter { it.type == PartType.TOOL_RESULT }.associateBy { it.toolCallId }
+    val searchResults = sorted.filter { it.type == PartType.SERVER_TOOL_RESULT }.associateBy { it.toolCallId }
     val live = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
-    return sorted.mapNotNull { part ->
+    val blocks = ArrayList<ReplyBlock>()
+    val numbers = LinkedHashMap<String, Int>()
+    var text: StringBuilder? = null
+    var textKey = ""
+
+    fun flushText() {
+        text?.takeIf { it.isNotBlank() }?.let { blocks += ReplyBlock.Text(textKey, it.toString()) }
+        text = null
+    }
+
+    for (part in sorted) {
         when (part.type) {
-            PartType.TEXT -> part.text?.takeIf { it.isNotBlank() }?.let { ReplyBlock.Text(part.id, it) }
-
-            PartType.THINKING -> part.text?.takeIf { it.isNotBlank() }?.let { ReplyBlock.Thinking(part.id, it) }
-
-            PartType.TOOL_CALL -> part.toolCallId?.let { id ->
-                ReplyBlock.Tool(toolUi(part, results[id], activity?.takeIf { it.callId == id }, live))
+            PartType.TEXT -> {
+                val body = part.text.orEmpty()
+                if (text == null) {
+                    text = StringBuilder()
+                    textKey = part.id
+                }
+                text!!.append(withCitations(body, citationsOf(part), numbers))
             }
 
-            else -> null
+            PartType.THINKING -> {
+                flushText()
+                part.text?.takeIf { it.isNotBlank() }?.let { blocks += ReplyBlock.Thinking(part.id, it) }
+            }
+
+            PartType.TOOL_CALL -> {
+                flushText()
+                part.toolCallId?.let { id ->
+                    blocks += ReplyBlock.Tool(toolUi(part, results[id], activity?.takeIf { it.callId == id }, live))
+                }
+            }
+
+            PartType.SERVER_TOOL_CALL -> {
+                flushText()
+                val result = searchResults[part.toolCallId]?.let(::searchResultOf)
+                val query = queryOf(part.toolArgsJson)
+                val running = result == null && live
+                // Searches in a row, with only thoughts between them, share one card.
+                val previous = blocks.lastOrNull { it !is ReplyBlock.Thinking } as? ReplyBlock.WebSearch
+                if (previous != null && blocks.last().let { it is ReplyBlock.WebSearch || it is ReplyBlock.Thinking }) {
+                    val merged =
+                        previous.copy(
+                            queries = previous.queries + listOfNotNull(query.ifEmpty { null }),
+                            sources = (previous.sources + result?.sources.orEmpty()).distinctBy { it.url },
+                            running = previous.running || running,
+                            errorCode = previous.errorCode ?: result?.errorCode
+                        )
+                    blocks[blocks.indexOf(previous)] = merged
+                } else {
+                    blocks +=
+                        ReplyBlock.WebSearch(
+                            part.id,
+                            listOfNotNull(query.ifEmpty { null }),
+                            result?.sources.orEmpty(),
+                            running,
+                            result?.errorCode
+                        )
+                }
+            }
+
+            else -> Unit
         }
     }
+    flushText()
+    return blocks
+}
+
+private val BLOCK_TYPES = setOf(PartType.TOOL_CALL, PartType.SERVER_TOOL_CALL, PartType.SERVER_TOOL_RESULT)
+
+private fun citationsOf(part: MessagePart): List<Citation> = part.citationsJson?.let {
+    try {
+        json.decodeFromString(ListSerializer(Citation.serializer()), it)
+    } catch (e: SerializationException) {
+        null
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+}.orEmpty()
+
+private fun searchResultOf(part: MessagePart): WebSearchResult = part.toolResultJson?.let {
+    try {
+        json.decodeFromString(WebSearchResult.serializer(), it)
+    } catch (e: SerializationException) {
+        null
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+} ?: WebSearchResult()
+
+private fun queryOf(args: String?): String = try {
+    (
+        args?.let {
+            json.parseToJsonElement(it)
+        } as? JsonObject
+        )?.let { (it["query"] as? JsonPrimitive)?.content }.orEmpty()
+} catch (e: SerializationException) {
+    ""
+}
+
+/**
+ * "[\[1\]](url)" for each distinct source of [citations], before the text's trailing whitespace: a link that reads
+ * "[1]" (the brackets are escaped, or Markdown would take them as a link of their own).
+ */
+internal fun withCitations(text: String, citations: List<Citation>, numbers: MutableMap<String, Int>): String {
+    val urls =
+        citations.map { it.url }.distinct()
+            .filter { it.startsWith("https://") || it.startsWith("http://") }
+    if (urls.isEmpty()) return text
+    val markers = urls.joinToString("") { url -> " [\\[${numbers.getOrPut(url) { numbers.size + 1 }}\\]]($url)" }
+    val body = text.trimEnd()
+    return body + markers + text.substring(body.length)
 }
 
 private fun toolUi(call: MessagePart, result: MessagePart?, activity: ToolActivity?, live: Boolean): ToolUi {
@@ -112,9 +244,14 @@ private fun toolUi(call: MessagePart, result: MessagePart?, activity: ToolActivi
             else -> result?.toolStatus
         }
     return ToolUi(
+        outcome = details?.outcome,
+        count = details?.count,
+        itemId = details?.itemId,
+        dueAt = details?.dueAt,
+        askReason = activity?.askReason,
         callId = call.toolCallId.orEmpty(),
         name = name,
-        kind = CodingTools.kinds[name] ?: ToolKind.RUN,
+        kind = ToolCatalog.kind(name) ?: ToolKind.RUN,
         target = target(name, call.toolArgsJson),
         state = state,
         status = status,
@@ -140,6 +277,12 @@ private fun target(name: String, args: String?): String {
         CodingTools.RUN_SHELL -> str("command")
         CodingTools.SEARCH_TEXT -> str("pattern")
         CodingTools.LIST_DIR -> str("path")?.ifBlank { null } ?: "."
+        EverydayTools.GET_TIME -> str("timezone")
+        EverydayTools.WEB_FETCH -> str("url")
+        EverydayTools.SEARCH_NOTES -> str("query")
+        EverydayTools.SAVE_NOTE -> str("title")?.ifBlank { null } ?: str("text")?.let(EverydayToolExecutor::titleOf)
+        EverydayTools.CREATE_REMINDER -> str("text")
+        EverydayTools.REMEMBER -> str("content")
         else -> str("path")
     }.orEmpty()
 }

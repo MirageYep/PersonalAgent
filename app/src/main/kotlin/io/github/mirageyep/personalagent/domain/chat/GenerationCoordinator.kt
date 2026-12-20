@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.WebSearchSupport
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFile
@@ -21,6 +22,7 @@ import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
@@ -30,13 +32,18 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
+import io.github.mirageyep.personalagent.domain.model.ToolKind
+import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.Prepared
 import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
 import io.github.mirageyep.personalagent.domain.tools.ToolContext
@@ -45,9 +52,12 @@ import io.github.mirageyep.personalagent.domain.tools.ToolDetails
 import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
 import io.github.mirageyep.personalagent.domain.tools.ToolPolicies
+import io.github.mirageyep.personalagent.domain.tools.ToolScope
 import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
+import io.github.mirageyep.personalagent.domain.tools.WebContent
 import io.github.mirageyep.personalagent.domain.tools.Workspace
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
+import io.github.mirageyep.personalagent.domain.tools.web.KnownUrls
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -90,6 +100,7 @@ constructor(
     private val attachments: AttachmentStore,
     private val memory: ChatMemory,
     private val tools: ToolExecutor,
+    private val notifier: Notifier,
     private val startup: StartupGate,
     private val clock: Clock,
     private val ids: IdGenerator,
@@ -412,6 +423,12 @@ constructor(
         private var history: List<LlmMessage> = emptyList()
         private var budgetText = ""
         private var toolContext: ToolContext? = null
+
+        /** Tools or web search are offered: replies carry their thinking and provider blocks (PLAN §9.3.10). */
+        private var replay = false
+        private var pauses = 0
+        private var path: List<Message> = emptyList()
+        private var threadTitle: String? = null
         private val grants = HashSet<String>()
         private var maxSteps = AppSettings().toolMaxSteps
 
@@ -446,6 +463,11 @@ constructor(
                 steps++
                 gateway.stream(target, request(), UsagePurpose.CHAT).collect { received.add(it, clock.now()) }
                 recordStep()
+                // A long turn paused by the provider resumes with nothing added (PLAN §9.3.10).
+                if (received.stopReason == StopReason.PAUSED && pauses < MAX_PAUSES && steps < maxSteps) {
+                    pauses++
+                    continue
+                }
                 if (received.unansweredCalls().isEmpty()) return
                 if (!runCalls()) return
                 // Paused; Continue starts a fresh budget.
@@ -469,7 +491,9 @@ constructor(
                     put(call, ToolOutcome(ToolRunStatus.SKIPPED, SKIPPED))
                     continue
                 }
-                val prepared = tools.prepare(call, context)
+                // Addresses found so far, also in this reply's results (PLAN §9.3.4).
+                val known = KnownUrls.of(path) + KnownUrls.ofParts(received.parts())
+                val prepared = tools.prepare(call, context.copy(knownUrls = known))
                 if (prepared is Prepared.Invalid) {
                     val cutOff =
                         received.stopReason == StopReason.MAX_TOKENS && "not valid JSON" in prepared.outcome.content
@@ -480,13 +504,21 @@ constructor(
                     continue
                 }
                 val ready = prepared as Prepared.Ready
-                when (ToolPolicies.decide(CodingTools.policy(current, call.name), call.name in grants)) {
+                val gate =
+                    ToolPolicies.gate(
+                        ToolCatalog.policy(current, call.name),
+                        call.name in grants,
+                        ToolCatalog.kind(call.name) ?: ToolKind.RUN,
+                        webInContext = WebContent.inMessages(path) || WebContent.inParts(received.parts()),
+                        forced = ready.askReason
+                    )
+                when (gate.decision) {
                     ToolDecision.BLOCKED -> {
                         put(call, ToolOutcome.error(TOOL_OFF))
                         continue
                     }
 
-                    ToolDecision.ASK -> when (awaitApproval(call, ready)) {
+                    ToolDecision.ASK -> when (awaitApproval(call, ready, gate.reason, current.approvalNotifications)) {
                         ApprovalDecision.DENY -> {
                             put(call, ToolOutcome(ToolRunStatus.DENIED, DENIED))
                             declined = true
@@ -494,7 +526,8 @@ constructor(
                             continue
                         }
 
-                        ApprovalDecision.ALLOW_IN_THREAD -> grant(call.name)
+                        // A call that asks for a reason is allowed once: the reason may come up again.
+                        ApprovalDecision.ALLOW_IN_THREAD -> if (gate.reason == null) grant(call.name)
 
                         ApprovalDecision.ALLOW_ONCE -> Unit
                     }
@@ -506,17 +539,25 @@ constructor(
             return true
         }
 
-        private suspend fun awaitApproval(call: ToolCallRequest, ready: Prepared.Ready): ApprovalDecision {
+        private suspend fun awaitApproval(
+            call: ToolCallRequest,
+            ready: Prepared.Ready,
+            reason: AskReason?,
+            notify: Boolean
+        ): ApprovalDecision {
             val answer = CompletableDeferred<ApprovalDecision>()
             val key = approvalKey(conversationId, call.callId)
             approvals[key] = answer
-            showActivity(call, ready, ToolActivity.State.WAITING)
+            showActivity(call, ready, ToolActivity.State.WAITING, reason)
             persist(snapshot())
+            // Shown only while Cupcake is in the background (PLAN §9.3.8).
+            if (notify) notifier.approvalWaiting(conversationId, call.callId, threadTitle, ready.preview)
             try {
                 return answer.await()
             } finally {
                 approvals.remove(key)
                 _toolActivity.update { it - conversationId }
+                notifier.approvalEnded(conversationId)
             }
         }
 
@@ -543,9 +584,23 @@ constructor(
             return outcome
         }
 
-        private fun showActivity(call: ToolCallRequest, ready: Prepared.Ready, state: ToolActivity.State) {
+        private fun showActivity(
+            call: ToolCallRequest,
+            ready: Prepared.Ready,
+            state: ToolActivity.State,
+            reason: AskReason? = null
+        ) {
             val activity =
-                ToolActivity(placeholder.id, call.callId, call.name, ready.kind, state, ready.preview, clock.now())
+                ToolActivity(
+                    placeholder.id,
+                    call.callId,
+                    call.name,
+                    ready.kind,
+                    state,
+                    ready.preview,
+                    clock.now(),
+                    reason
+                )
             _toolActivity.update { it + (conversationId to activity) }
         }
 
@@ -561,6 +616,7 @@ constructor(
 
         private suspend fun prepare() {
             val conversation = conversations.getConversation(conversationId) ?: throw LlmError.NoModel()
+            threadTitle = conversation.title
             val resolved = resolver.resolve(conversation)
             chat = resolved
             val model = resolved.target.model
@@ -568,14 +624,44 @@ constructor(
             maxSteps = s.toolMaxSteps
             grants += conversation.toolGrants
             val workspace = Workspace(s.termuxWorkspace, conversation.workspaceDir)
-            val specs = if (conversation.toolsEnabled && model.capabilities.tools) tools.specs(s) else emptyList()
-            val active = specs.isNotEmpty() && tools.status().readiness == ShellReadiness.READY
-            toolContext = if (active) ToolContext(conversationId, workspace, s.toolTimeoutSec) else null
-            val offered = if (active) specs else emptyList()
-
-            val path =
-                ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
+            path = ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
             val known = memory.plan(conversation, resolved.persona, path)
+            val about = profile.profile.first()
+            val zone = PromptBuilder.zone(about)
+
+            // PLAN §9.3.1. Termux is asked only when coding tools could be offered.
+            val canUseTools = model.capabilities.tools
+            val wantsCoding =
+                conversation.toolsEnabled && canUseTools &&
+                    CodingTools.names.any { ToolCatalog.policy(s, it) != ToolPolicy.OFF }
+            val scope =
+                ToolScope(
+                    coding = wantsCoding && tools.status().readiness == ShellReadiness.READY,
+                    everyday = s.everydayTools && canUseTools,
+                    notes = !conversation.incognito,
+                    memory = known.learning
+                )
+            val offered = tools.specs(s, scope)
+            val coding = offered.any { it.name in CodingTools.kinds }
+            toolContext =
+                if (offered.isEmpty()) {
+                    null
+                } else {
+                    ToolContext(
+                        conversationId,
+                        workspace,
+                        s.toolTimeoutSec,
+                        offered = offered.mapTo(HashSet()) { it.name },
+                        replyMessageId = placeholder.id,
+                        questionMessageId = placeholder.parentId,
+                        zone = zone,
+                        memoryReviewMode = s.memoryReviewMode,
+                        webLocalAddresses = s.webFetchLocalNetwork
+                    )
+                }
+            val active = toolContext != null
+            val webSearch = WebSearchSupport.spec(resolved.target.provider.provider, model, s, zone)
+            replay = active || webSearch != null
             base =
                 placeholder.copy(
                     memoryIdsUsed = known.all.map { it.id },
@@ -592,8 +678,6 @@ constructor(
             userText = path.lastOrNull()?.text().orEmpty()
             firstExchange = path.size == 1 && !resumed
 
-            val about = profile.profile.first()
-            val zone = PromptBuilder.zone(about)
             val locale = Locale.getDefault().toLanguageTag()
 
             fun system(memories: List<Memory>) = PromptBuilder.system(
@@ -605,14 +689,17 @@ constructor(
                     conversation.incognito,
                     memories,
                     known.learning,
-                    workspace.takeIf { active }
+                    workspace.takeIf { coding },
+                    everydayTools = offered.any { it.name in EverydayTools.names },
+                    rememberTool = offered.any { it.name == EverydayTools.REMEMBER }
                 )
             )
-            // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user turn).
+            // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user
+            // turn).
             val entries =
                 path.filter {
                     it.text().isNotBlank() || it.images().isNotEmpty() || it.files().isNotEmpty() ||
-                        ToolTranscript.hasToolParts(it)
+                        ToolTranscript.needsTranscript(it)
                 }
                     .flatMap { m ->
                         when {
@@ -629,8 +716,10 @@ constructor(
                                 )
                             )
 
-                            ToolTranscript.hasToolParts(m) ->
-                                ToolTranscript.toLlmMessages(m.parts, replayThinking = active, replayCalls = active)
+                            // With tools, every reply carries its thinking: DeepSeek requires each turn's reasoning
+                            // back, and Anthropic's adapter keeps only the current turn's (PLAN §9.3.10).
+                            replay || ToolTranscript.needsTranscript(m) ->
+                                ToolTranscript.toLlmMessages(m.parts, replayThinking = replay, replayCalls = active)
                                     .map { m to it }
 
                             else -> listOf(m to LlmMessage.assistant(m.text()))
@@ -662,17 +751,24 @@ constructor(
                     reasoningEffort = resolved.effort,
                     includeThinking = s.showThinking && model.defaults.showThinking,
                     tools = offered,
-                    // Tool loops need it (DEC-014). Plain chat leaves it out, so edits, trimming and persona changes do
-                    // not invalidate it (DEC-008).
-                    replayThinking = active
+                    // Tool loops need it (DEC-014); Anthropic gets only the current turn's (PLAN §9.3.10). Plain chat
+                    // leaves it out, so edits, trimming and persona changes do not invalidate it (DEC-008).
+                    replayThinking = replay,
+                    webSearch = webSearch
                 )
         }
 
         /** The history plus this reply so far. The current turn is never cut; old tool output is dropped if needed. */
         private fun request(): ChatRequest {
             val request = checkNotNull(template)
-            val active = toolContext != null
-            val current = ToolTranscript.toLlmMessages(received.parts(), replayThinking = active, replayCalls = active)
+            val current =
+                ToolTranscript.toLlmMessages(
+                    received.parts(),
+                    replayThinking = replay,
+                    replayCalls = toolContext != null,
+                    // Paused content goes back unchanged, open search included.
+                    keepOpenServerCalls = true
+                )
             if (current.isEmpty()) return request
             val model = checkNotNull(chat).target.model
             val messages = history + current
@@ -745,7 +841,12 @@ constructor(
         private suspend fun recordStep() {
             val tokens = received.finishStep() ?: return
             val target = chat?.target ?: return
-            val stepCost = CostCalculator.cost(tokens, target.model.pricing)
+            val stepCost =
+                CostCalculator.cost(
+                    tokens,
+                    target.model.pricing,
+                    WebSearchSupport.pricePerSearch(target.provider.provider)
+                )
             if (stepCost != null) cost = (cost ?: 0.0) + stepCost
             usage.record(
                 UsageEvent(
@@ -822,6 +923,9 @@ constructor(
         /** Newest images win; more would make requests slow and expensive. */
         const val MAX_IMAGES = 20
 
+        /** Provider pauses (`pause_turn`) one reply may resume. */
+        const val MAX_PAUSES = 5
+
         const val TOOLS_OFF = "tools are off in this thread, so this call was not run."
         const val TOOL_OFF = "this tool is turned off by the user."
         const val SKIPPED = "Skipped: the user declined an earlier call in this step."
@@ -890,8 +994,26 @@ constructor(
     }
 }
 
-/** The visible answer (or question) text, without thinking. */
-fun Message.text(): String = parts.filter { it.type == PartType.TEXT }.joinToString("\n\n") { it.text.orEmpty() }
+/**
+ * The visible answer (or question) text, without thinking: adjacent text parts (the blocks of one cited answer) are joined as they are, text parts with other
+ * parts between them by a blank line.
+ */
+fun Message.text(): String {
+    val sb = StringBuilder()
+    var textSeen = false
+    var previousWasText = false
+    for (part in parts) {
+        if (part.type == PartType.TEXT) {
+            if (textSeen && !previousWasText) sb.append("\n\n")
+            sb.append(part.text.orEmpty())
+            textSeen = true
+            previousWasText = true
+        } else {
+            previousWasText = false
+        }
+    }
+    return sb.toString()
+}
 
 /** Text files attached to a user message, in order. */
 fun Message.files(): List<TextFile> = parts.filter { it.type == PartType.FILE && it.text != null }.sortedBy { it.idx }

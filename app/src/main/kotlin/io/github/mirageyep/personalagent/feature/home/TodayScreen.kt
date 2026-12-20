@@ -111,6 +111,7 @@ data class TodayUiState(
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodayActions(
     val onOpenSessions: () -> Unit = {},
+    val onOpenNotes: () -> Unit = {},
     val onOpenMemory: () -> Unit = {},
     val onNewChat: () -> Unit = {},
     val onAddProvider: () -> Unit = {},
@@ -133,6 +134,7 @@ fun TodayRoute(
     onOpenPersonas: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenMemory: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
     request: LaunchRequest? = null,
     onRequestConsumed: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
@@ -156,7 +158,9 @@ fun TodayRoute(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(request) {
         when (request) {
-            null, is LaunchRequest.ImportProviders -> return@LaunchedEffect
+            // Handled by the app shell.
+            null, is LaunchRequest.ImportProviders, is LaunchRequest.OpenChat, LaunchRequest.OpenTasks ->
+                return@LaunchedEffect
 
             LaunchRequest.NewThread -> focus.requestFocus()
 
@@ -201,6 +205,7 @@ fun TodayRoute(
                     onOpenSessions()
                 },
                 onOpenMemory = onOpenMemory,
+                onOpenNotes = onOpenNotes,
                 onNewChat = {
                     text.clearText()
                     viewModel.reset()
@@ -317,6 +322,12 @@ private fun HomeTopBar(actions: TodayActions) {
             }
         },
         actions = {
+            IconButton(onClick = actions.onOpenNotes) {
+                Icon(
+                    painterResource(R.drawable.ic_sticky_note_2),
+                    contentDescription = stringResource(R.string.nav_notes)
+                )
+            }
             IconButton(onClick = actions.onOpenMemory) {
                 Icon(painterResource(R.drawable.ic_neurology), contentDescription = stringResource(R.string.nav_memory))
             }

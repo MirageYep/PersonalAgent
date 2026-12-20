@@ -9,10 +9,11 @@ between them in two taps. Cupcake remembers what matters to you, and you can alw
 > or build it yourself, see below.
 
 <p>
-  <img src="docs/screenshots/today.png" width="19%" alt="Home: a short greeting, Memory and New chat at the top, and the composer">
+  <img src="docs/screenshots/today.png" width="19%" alt="Home: a short greeting, Notes, Memory and New chat at the top, and the composer">
   <img src="docs/screenshots/chat.png" width="19%" alt="A chat with a table and the memories that were used">
   <img src="docs/screenshots/chats.png" width="19%" alt="The chats in the drawer, with Settings in the corner">
-  <img src="docs/screenshots/tasks.png" width="19%" alt="Terminal tasks, a swipe away from Home: what each chat ran">
+  <img src="docs/screenshots/tasks.png" width="19%" alt="Tasks, a swipe away from Home: reminders, then what each chat ran">
+  <img src="docs/screenshots/notes.png" width="19%" alt="Notes: the notes you and the model saved, with search">
   <img src="docs/screenshots/memory.png" width="19%" alt="Memory: search, and every memory on its own card">
   <img src="docs/screenshots/chat_dark.png" width="19%" alt="The same chat in dark mode">
 </p>
@@ -31,8 +32,9 @@ Ollama or LM Studio and enter its address.
 
 - **Move or back up your data:** Settings → Your data. The file holds everything except API keys, and it is not
   encrypted, so keep it somewhere safe.
-- **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for the
-  terminal tasks. At the top right, the brain opens Memory and the pencil starts over. Choose the model and how hard it
+- **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for Tasks
+  (reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat (the
+  pencil). Choose the model and how hard it
   thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode, a persona or incognito
   for the next chat.
 - **Thinking levels:** each model offers its own levels: the values sent to its API, such as `low`, `high`, `max` or
@@ -40,6 +42,32 @@ Ollama or LM Studio and enter its address.
 - **Your language:** set it in Settings → About you. Memories are written in it (by default, your device's language).
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
+
+## Everyday tools
+
+In every chat whose model can use tools (turn on Tools on the model's page), the model can:
+
+- **check the time;**
+- **read a web page** you mention. Cupcake downloads it itself, like a browser, so the website sees your IP address
+  (no cookies or accounts are sent), and the page's text goes to the chat's provider. By default it asks first. It
+  opens only public addresses unless you turn on Settings → Tools → Open local addresses, and reads up to 2 MB of HTML,
+  text or JSON;
+- **search, save and change notes**, which you find with the Notes button at the top of Home;
+- **set reminders:** an exact alarm, then a notification that opens the chat. See and cancel them on the Tasks page;
+- **remember** something you ask it to, following your memory review setting, with Undo in the chat.
+
+Saving runs without asking, but every step shows as a card in the reply, with Undo or Cancel where it applies; once a
+chat has read a web page or searched the web, Cupcake asks before anything is saved. One switch in Settings → Tools
+turns everyday tools off, and each tool can be set to ask or to stay off. They add about 1,500 tokens to each message.
+
+- **Web search:** Claude models on Anthropic's API search the web and cite their sources, at most 5 searches per reply
+  ($10 per 1,000 searches, shown in each reply's usage). The searches run at Anthropic. Other providers have no search
+  yet; with OpenRouter you can try its web plugin by putting `{"plugins":[{"id":"web"}]}` in the provider's
+  Advanced → Extra JSON body (not tested with Cupcake).
+- **Notifications:** Cupcake asks for permission the first time a reminder needs it. A notification also tells you when
+  a chat waits for your approval while Cupcake is in the background.
+- **Reminders on time:** reminders use exact alarms and survive a restart. If they arrive late on your phone, set
+  Cupcake's battery use to "Unrestricted" in Android's app settings.
 
 ## Coding with Termux
 
@@ -50,12 +78,12 @@ you allow it, and you see the exact command or diff first.
 1. Install Termux from [F-Droid](https://f-droid.org/packages/com.termux/) or
    [GitHub](https://github.com/termux/termux-app/releases) (0.118 or newer; the Google Play build does not work).
 2. Open it once and wait for the `$` prompt.
-3. In Cupcake: Settings → Coding tools → Set up Termux. Allow Cupcake to run commands, copy the line shown into Termux,
+3. In Cupcake: Settings → Tools → Set up Termux. Allow Cupcake to run commands, copy the line shown into Termux,
    and tap Test.
 4. Turn on **Terminal mode** with **+** in the composer (or start with the Coder persona), with a model that has the
    Tools capability. Files live in `~/cupcake` in Termux; each thread can use a project folder inside it. Swipe left
-   on Home for the **terminal tasks**: these chats with the commands they ran and whether they are done, waiting for
-   you or still running.
+   on Home for **Tasks**: these chats with the commands they ran and whether they are done, waiting for you or still
+   running.
 
 Install the tools you want the model to use in Termux, for example `pkg install -y python git nodejs`. File contents the
 model reads and command output are sent to the chat's provider.

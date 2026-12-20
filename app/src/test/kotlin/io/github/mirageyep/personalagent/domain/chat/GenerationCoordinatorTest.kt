@@ -30,10 +30,10 @@ import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
-import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import io.github.mirageyep.personalagent.testing.FakeAttachmentStore
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
+import io.github.mirageyep.personalagent.testing.FakeNotifier
 import io.github.mirageyep.personalagent.testing.FakeShellRunner
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
@@ -46,6 +46,7 @@ import io.github.mirageyep.personalagent.testing.MemSettings
 import io.github.mirageyep.personalagent.testing.MemUsage
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testToolBox
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -89,7 +90,8 @@ class GenerationCoordinatorTest {
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, catalog)),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
-            CodingToolExecutor(shell, ids, clock),
+            testToolBox(shell, ids, clock),
+            FakeNotifier(),
             StartupGate().apply { open() },
             clock,
             ids,

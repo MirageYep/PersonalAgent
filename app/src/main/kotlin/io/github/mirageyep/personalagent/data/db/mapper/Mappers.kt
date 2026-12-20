@@ -7,8 +7,10 @@ import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageWithParts
 import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
+import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
 import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
+import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
@@ -22,10 +24,12 @@ import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -229,17 +233,18 @@ fun Message.toEntity() = MessageEntity(
     stopReason = stopReason,
     errorCode = errorCode,
     errorMessage = errorMessage,
-    memoryIdsUsed = memoryIdsUsed.joinToString(",")
+    memoryIdsUsed = memoryIdsUsed.joinToString(","),
+    webSearchRequests = usage?.webSearchRequests
 )
 
 fun MessagePart.toEntity() = MessagePartEntity(
     id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
-    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus, fileName
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus, fileName, citationsJson
 )
 
 fun MessagePartEntity.toDomain() = MessagePart(
     id, messageId, idx, type, text, mimeType, localPath, width, height, toolCallId, toolName, toolArgsJson,
-    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus, fileName
+    toolResultJson, isError, signature, replayFormat, replayModelId, replayJson, toolStatus, fileName, citationsJson
 )
 
 fun MessageWithParts.toDomain(): Message {
@@ -250,7 +255,8 @@ fun MessageWithParts.toDomain(): Message {
         m.cacheReadTokens,
         m.cacheWriteTokens,
         m.reasoningTokens,
-        m.reportedCostUsd
+        m.reportedCostUsd,
+        m.webSearchRequests
     ).any {
         it !=
             null
@@ -279,7 +285,8 @@ fun MessageWithParts.toDomain(): Message {
                     m.cacheReadTokens,
                     m.cacheWriteTokens,
                     m.reasoningTokens,
-                    m.reportedCostUsd
+                    m.reportedCostUsd,
+                    m.webSearchRequests
                 )
             } else {
                 null
@@ -313,5 +320,19 @@ fun MemoryEventEntity.toDomain() = MemoryEvent(id, memoryId, action, oldContent,
 
 fun UsageEvent.toEntity() = UsageEventEntity(
     id, at, purpose, providerId, modelIdSnapshot, conversationId, usage.inputTokens, usage.outputTokens,
-    usage.cacheReadTokens, usage.cacheWriteTokens, usage.reasoningTokens, costUsd
+    usage.cacheReadTokens, usage.cacheWriteTokens, usage.reasoningTokens, costUsd, usage.webSearchRequests
+)
+
+// ---- Notes and reminders ----
+
+fun Note.toEntity() = NoteEntity(id, title, body, sourceConversationId, sourceMessageId, createdAt, updatedAt)
+
+fun NoteEntity.toDomain() = Note(id, title, body, sourceConversationId, sourceMessageId, createdAt, updatedAt)
+
+fun Reminder.toEntity() = ReminderEntity(
+    id, text, dueAt, zoneId, status, sourceConversationId, sourceMessageId, createdAt, updatedAt, firedAt
+)
+
+fun ReminderEntity.toDomain() = Reminder(
+    id, text, dueAt, zoneId, status, sourceConversationId, sourceMessageId, createdAt, updatedAt, firedAt
 )

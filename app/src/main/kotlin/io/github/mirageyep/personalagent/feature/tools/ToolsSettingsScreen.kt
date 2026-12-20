@@ -1,5 +1,8 @@
 package io.github.mirageyep.personalagent.feature.tools
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -33,10 +37,15 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
+import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.tools.Workspace
@@ -53,11 +62,30 @@ fun ToolsSettingsRoute(
 ) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val termux by viewModel.termux.collectAsStateWithLifecycle()
+    val notificationsOn by viewModel.notificationsOn.collectAsStateWithLifecycle()
+    val exactAlarms by viewModel.exactAlarms.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val allowNotifications = rememberNotificationPermissionRequest { viewModel.refreshPermissions() }
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
+        viewModel.refreshPermissions()
         onPauseOrDispose {}
     }
-    ToolsSettingsScreen(settings ?: return, termux, { viewModel.edit(it) }, onBack, onOpenSetup)
+    ToolsSettingsScreen(
+        settings ?: return,
+        termux,
+        { viewModel.edit(it) },
+        onBack,
+        onOpenSetup,
+        notificationsOn = notificationsOn,
+        exactAlarms = exactAlarms,
+        onAllowNotifications = allowNotifications,
+        onExactAlarms = {
+            val intent =
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+            runCatching { context.startActivity(intent) }
+        }
+    )
 }
 
 @Composable
@@ -67,7 +95,11 @@ fun ToolsSettingsScreen(
     onEdit: ((AppSettings) -> AppSettings) -> Unit,
     onBack: () -> Unit,
     onOpenSetup: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    notificationsOn: Boolean = true,
+    exactAlarms: Boolean = true,
+    onAllowNotifications: () -> Unit = {},
+    onExactAlarms: () -> Unit = {}
 ) {
     var editingRoot by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -75,6 +107,34 @@ fun ToolsSettingsScreen(
         topBar = { PaTopBar(title = stringResource(R.string.settings_tools), onBack = onBack) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            EverydaySettings(settings, onEdit)
+            RowGroup(title = stringResource(R.string.tools_group_notifications)) {
+                if (!notificationsOn) {
+                    ListRow(
+                        title = stringResource(R.string.notifications_off),
+                        supporting = stringResource(R.string.notifications_allow),
+                        leadingIcon = R.drawable.ic_notifications,
+                        trailing = { Chevron() },
+                        onClick = onAllowNotifications
+                    )
+                }
+                SwitchRow(
+                    title = stringResource(R.string.tools_approval_notify),
+                    checked = settings.approvalNotifications,
+                    onChange = { on -> onEdit { it.copy(approvalNotifications = on) } },
+                    supporting = stringResource(R.string.tools_approval_notify_summary)
+                )
+                if (!exactAlarms) {
+                    ListRow(
+                        title = stringResource(R.string.tools_exact_alarms),
+                        supporting = stringResource(R.string.tools_exact_alarms_off),
+                        leadingIcon = R.drawable.ic_alarm,
+                        trailing = { Chevron() },
+                        onClick = onExactAlarms
+                    )
+                }
+            }
+            SectionHeader(stringResource(R.string.tools_group_coding))
             RowGroup(title = stringResource(R.string.tools_section_termux)) {
                 ListRow(
                     title = stringResource(R.string.tools_action_setup),
@@ -101,7 +161,7 @@ fun ToolsSettingsScreen(
             ) {
                 RowGroup(title = stringResource(group)) {
                     for (name in CodingTools.names.filter { CodingTools.kinds[it] == kind }) {
-                        PolicyRow(name, kind, CodingTools.policy(settings, name)) { policy ->
+                        PolicyRow(name, kind, ToolCatalog.policy(settings, name)) { policy ->
                             onEdit { it.copy(toolPolicies = it.toolPolicies + (name to policy)) }
                         }
                     }
@@ -151,6 +211,84 @@ fun ToolsSettingsScreen(
             }, onCancel = close)
         }
     }
+}
+
+/** Everyday tools and the web (PLAN §9.3.12): one switch, a policy per tool, local addresses and web search. */
+@Composable
+private fun EverydaySettings(settings: AppSettings, onEdit: ((AppSettings) -> AppSettings) -> Unit) {
+    RowGroup(title = stringResource(R.string.tools_group_everyday)) {
+        SwitchRow(
+            title = stringResource(R.string.tools_everyday_switch),
+            checked = settings.everydayTools,
+            onChange = { on -> onEdit { it.copy(everydayTools = on) } },
+            supporting = stringResource(R.string.tools_everyday_switch_summary)
+        )
+        if (settings.everydayTools) {
+            for (name in EverydayTools.names) {
+                EverydayPolicyRow(name, ToolCatalog.policy(settings, name)) { policy ->
+                    onEdit { it.copy(toolPolicies = it.toolPolicies + (name to policy)) }
+                }
+            }
+        }
+    }
+    if (settings.everydayTools) {
+        Text(
+            stringResource(R.string.tools_ask_after_web),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.l)
+        )
+    }
+    RowGroup(title = stringResource(R.string.tools_group_web)) {
+        SwitchRow(
+            title = stringResource(R.string.tools_local_addresses),
+            checked = settings.webFetchLocalNetwork,
+            onChange = { on -> onEdit { it.copy(webFetchLocalNetwork = on) } },
+            supporting = stringResource(R.string.tools_local_addresses_summary)
+        )
+        SwitchRow(
+            title = stringResource(R.string.tools_web_search),
+            checked = settings.webSearch,
+            onChange = { on -> onEdit { it.copy(webSearch = on) } },
+            supporting = stringResource(R.string.tools_web_search_summary)
+        )
+        if (settings.webSearch) {
+            ChoiceRow(
+                title = stringResource(R.string.tools_web_search_uses),
+                choices = AppSettings.WEB_SEARCH_MAX_USES.map { Choice(it, it.toString()) },
+                selected = settings.webSearchMaxUses,
+                onSelect = { uses -> onEdit { it.copy(webSearchMaxUses = uses) } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EverydayPolicyRow(name: String, policy: ToolPolicy, onSelect: (ToolPolicy) -> Unit) {
+    val auto = if (name == EverydayTools.WEB_FETCH) R.string.tool_policy_auto_risky else R.string.tool_policy_auto
+    ChoiceRow(
+        title = stringResource(toolLabel(name)),
+        choices =
+            listOf(
+                Choice(ToolPolicy.ASK, stringResource(R.string.tool_policy_ask)),
+                Choice(ToolPolicy.AUTO, stringResource(auto)),
+                Choice(ToolPolicy.OFF, stringResource(R.string.tool_policy_off))
+            ),
+        selected = policy,
+        onSelect = onSelect,
+        about =
+            stringResource(
+                when (name) {
+                    EverydayTools.GET_TIME -> R.string.tools_about_get_time
+                    EverydayTools.WEB_FETCH -> R.string.tools_about_web_fetch
+                    EverydayTools.SEARCH_NOTES -> R.string.tools_about_search_notes
+                    EverydayTools.SAVE_NOTE -> R.string.tools_about_save_note
+                    EverydayTools.CREATE_REMINDER -> R.string.tools_about_create_reminder
+                    else -> R.string.tools_about_remember
+                }
+            ),
+        leadingIcon = toolIcon(name)
+    )
 }
 
 @Composable

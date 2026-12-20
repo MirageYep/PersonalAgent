@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.domain.backup
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.CodingTools
@@ -12,8 +13,11 @@ import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UserProfile
@@ -30,6 +34,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class BackupTest {
+    private companion object {
+        const val NOW = 1_000_000L
+    }
+
     private val provider =
         testProvider().copy(
             headers = listOf(HeaderSpec("X-Title", "Cupcake"), HeaderSpec("X-Key", "sk-test-hidden", secret = true))
@@ -158,6 +166,85 @@ class BackupTest {
                 )
         )
 
+    /** Adds every field added for everyday tools (schema 5) to [toolSample]. */
+    private val everydaySample =
+        toolSample.copy(
+            providers =
+                listOf(BackupProvider.of(provider.copy(options = provider.options.copy(webSearch = false)))),
+            messages =
+                toolSample.messages.map { m ->
+                    if (m.id != "b") {
+                        m
+                    } else {
+                        val replay = { json: String ->
+                            MessagePart(
+                                id = "",
+                                messageId = "b",
+                                idx = 0,
+                                type = PartType.TEXT,
+                                replayFormat = ApiFormat.ANTHROPIC_MESSAGES,
+                                replayModelId = "claude-sonnet-5-5",
+                                replayJson = json
+                            )
+                        }
+                        m.copy(
+                            usage = m.usage!!.copy(webSearchRequests = 1),
+                            parts =
+                                m.parts +
+                                    replay("""{"type":"server_tool_use","id":"srvtoolu_1"}""").copy(
+                                        id = "b-3",
+                                        idx = 3,
+                                        type = PartType.SERVER_TOOL_CALL,
+                                        text = "[Searched the web for \"weather\"]",
+                                        toolCallId = "srvtoolu_1",
+                                        toolName = "web_search",
+                                        toolArgsJson = """{"query":"weather"}"""
+                                    ) +
+                                    replay("""{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1"}""").copy(
+                                        id = "b-4",
+                                        idx = 4,
+                                        type = PartType.SERVER_TOOL_RESULT,
+                                        text = "[Web search results:\n1. Weather — https://example.com/w]",
+                                        toolCallId = "srvtoolu_1",
+                                        toolName = "web_search",
+                                        toolResultJson =
+                                            """{"sources":[{"url":"https://example.com/w","title":"Weather"}]}""",
+                                        toolStatus = ToolRunStatus.OK
+                                    ) +
+                                    replay("""{"type":"text","text":"Sunny","citations":[]}""").copy(
+                                        id = "b-5",
+                                        idx = 5,
+                                        text = "Sunny",
+                                        citationsJson =
+                                            """[{"url":"https://example.com/w","title":"Weather","citedText":"Sun"}]"""
+                                    )
+                        )
+                    }
+                },
+            settings =
+                toolSample.settings.copy(
+                    everydayTools = false,
+                    webFetchLocalNetwork = true,
+                    webSearch = false,
+                    webSearchMaxUses = 10,
+                    approvalNotifications = false
+                ),
+            notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
+            reminders =
+                listOf(
+                    Reminder(
+                        "r1",
+                        "Call Mom",
+                        dueAt = 2_000_000,
+                        zoneId = "Asia/Shanghai",
+                        sourceConversationId = "c1",
+                        sourceMessageId = "b",
+                        createdAt = 7,
+                        updatedAt = 7
+                    )
+                )
+        )
+
     private fun decode(text: String) = (BackupCodec.decode(text) as BackupResult.Ok).backup
 
     private fun error(text: String) = (BackupCodec.decode(text) as BackupResult.Failed).error
@@ -193,13 +280,13 @@ class BackupTest {
     fun `the current format is stable`() {
         val golden = File("src/test/resources/backup/v1_current.json")
         val json = Json { prettyPrint = true }
-        val now = json.parseToJsonElement(BackupCodec.encode(toolSample))
+        val now = json.parseToJsonElement(BackupCodec.encode(everydaySample))
         if (!golden.exists()) {
             golden.writeText(json.encodeToString(JsonElement.serializer(), now) + "\n")
             fail("Wrote ${golden.path}; review it and run again.")
         }
         assertThat(now).isEqualTo(json.parseToJsonElement(golden.readText()))
-        assertThat(decode(golden.readText())).isEqualTo(toolSample)
+        assertThat(decode(golden.readText())).isEqualTo(everydaySample)
     }
 
     private fun assertContains(actual: JsonElement, expected: JsonElement, path: String) {
@@ -223,7 +310,7 @@ class BackupTest {
 
     @Test
     fun `restoring never lets tools run without asking`() {
-        val plan = BackupMerge.plan(toolSample, StoredData(personas = BuiltinPersonas.all(50)))
+        val plan = BackupMerge.plan(toolSample, StoredData(personas = BuiltinPersonas.all(50)), NOW)
         assertThat(plan.add.threads.single().toolGrants).isEmpty()
         assertThat(plan.add.threads.single().toolsEnabled).isTrue()
         assertThat(plan.settings.toolPolicies)
@@ -255,7 +342,7 @@ class BackupTest {
     @Test
     fun `a new phone gets everything`() {
         val device = StoredData(personas = BuiltinPersonas.all(50))
-        val plan = BackupMerge.plan(sample, device)
+        val plan = BackupMerge.plan(sample, device, NOW)
         assertThat(plan.add.providers.map { it.id }).containsExactly("p1")
         assertThat(plan.add.threads).isEqualTo(sample.threads)
         assertThat(plan.add.messages).isEqualTo(sample.messages)
@@ -278,7 +365,7 @@ class BackupTest {
                 // Forgotten and learned again: another id, the same statement.
                 listOf(testMemory("other", "user likes TEA."))
             )
-        val plan = BackupMerge.plan(sample, device)
+        val plan = BackupMerge.plan(sample, device, NOW)
         assertThat(plan.add).isEqualTo(StoredData())
         assertThat(plan.replacePersonas).isEmpty()
         assertThat(plan.images).isEmpty()
@@ -287,7 +374,7 @@ class BackupTest {
     @Test
     fun `a model that exists under another id is reused`() {
         val device = StoredData(providers = listOf(provider), models = listOf(testModel(id = "here")))
-        val plan = BackupMerge.plan(sample, device)
+        val plan = BackupMerge.plan(sample, device, NOW)
         assertThat(plan.add.models).isEmpty()
         assertThat(plan.add.threads.single().modelOverrideRef).isEqualTo("here")
         assertThat(plan.add.messages.map { it.modelRef }.toSet()).containsExactly("here")
@@ -300,12 +387,14 @@ class BackupTest {
         val builtins = BuiltinPersonas.all(50)
         val edited = builtins[0].copy(systemPrompt = "Mine", updatedAt = 99)
         val backup = sample.copy(personas = listOf(edited, builtins[1]))
-        assertThat(BackupMerge.plan(backup, StoredData(personas = builtins)).replacePersonas).containsExactly(edited)
+        assertThat(
+            BackupMerge.plan(backup, StoredData(personas = builtins), NOW).replacePersonas
+        ).containsExactly(edited)
         val own = listOf(builtins[0].copy(greeting = "Hey")) + builtins.drop(1)
-        assertThat(BackupMerge.plan(backup, StoredData(personas = own)).replacePersonas).isEmpty()
+        assertThat(BackupMerge.plan(backup, StoredData(personas = own), NOW).replacePersonas).isEmpty()
         // A file cannot add another undeletable or default persona.
         val fake = sample.copy(personas = listOf(custom.copy(isBuiltin = true, isDefault = true)))
-        assertThat(BackupMerge.plan(fake, StoredData(personas = builtins)).add.personas).containsExactly(custom)
+        assertThat(BackupMerge.plan(fake, StoredData(personas = builtins), NOW).add.personas).containsExactly(custom)
     }
 
     @Test
@@ -335,7 +424,7 @@ class BackupTest {
                         testMemory("k3", "  ")
                     )
             )
-        val plan = BackupMerge.plan(backup, StoredData())
+        val plan = BackupMerge.plan(backup, StoredData(), NOW)
         assertThat(plan.add.models).isEmpty()
         val thread = plan.add.threads.single()
         assertThat(thread.personaId to thread.modelOverrideRef).isEqualTo(null to null)
@@ -348,5 +437,40 @@ class BackupTest {
         val memory: Memory = plan.add.memories.single()
         assertThat(listOf(memory.id, memory.sourceMessageId, memory.supersededById)).containsExactly("k1", null, null)
         assertThat(plan.settings.activeModelRef).isNull()
+    }
+
+    @Test
+    fun `notes and reminders are restored, missed reminders say so, and local addresses stay off`() {
+        val backup =
+            everydaySample.copy(
+                reminders =
+                    everydaySample.reminders +
+                        everydaySample.reminders[0].copy(id = "r2", dueAt = NOW - 1) +
+                        everydaySample.reminders[0].copy(id = "r3", dueAt = 10, status = ReminderStatus.FIRED) +
+                        everydaySample.reminders[0].copy(
+                            id = "r4",
+                            sourceConversationId = "gone",
+                            sourceMessageId = "gone"
+                        )
+            )
+        val plan = BackupMerge.plan(backup, StoredData(personas = BuiltinPersonas.all(50)), NOW)
+        assertThat(plan.add.notes).isEqualTo(everydaySample.notes)
+        assertThat(plan.add.reminders.map { it.id to it.status })
+            .containsExactly(
+                "r1" to ReminderStatus.PENDING,
+                "r2" to ReminderStatus.MISSED,
+                "r3" to ReminderStatus.FIRED,
+                "r4" to ReminderStatus.PENDING
+            ).inOrder()
+        val unknown = plan.add.reminders.last()
+        assertThat(unknown.sourceConversationId to unknown.sourceMessageId).isEqualTo(null to null)
+        assertThat(plan.settings.webFetchLocalNetwork).isFalse()
+        assertThat(plan.settings.webSearchMaxUses).isEqualTo(10)
+
+        // Restoring again adds nothing.
+        val device = StoredData(notes = plan.add.notes, reminders = plan.add.reminders)
+        val again = BackupMerge.plan(backup, device, NOW)
+        assertThat(again.add.notes).isEmpty()
+        assertThat(again.add.reminders).isEmpty()
     }
 }

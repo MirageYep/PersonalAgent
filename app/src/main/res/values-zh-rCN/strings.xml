@@ -171,6 +171,11 @@
     <string name="editor_replay_reasoning_auto">自动（DeepSeek 开启）</string>
     <string name="editor_replay_reasoning_on">开启</string>
     <string name="editor_replay_reasoning_off">关闭</string>
+    <string name="editor_web_search">联网搜索（Claude）</string>
+    <string name="editor_web_search_auto">自动（api.anthropic.com 上开启）</string>
+    <string name="editor_web_search_on">开启</string>
+    <string name="editor_web_search_off">关闭</string>
+    <string name="editor_web_search_about">Claude 的服务端联网搜索。在 Anthropic API 上每 1,000 次搜索收费 10 美元。</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">额外 JSON 请求体</string>
     <string name="editor_extra_body_hint">合并到每个请求中，例如 {\"provider\": {\"sort\": \"price\"}}</string>
@@ -317,6 +322,7 @@
     <string name="chat_error_blocked_url">不允许使用此服务商地址。请使用 https://，或在其设置中允许明文 http。</string>
     <string name="chat_error_filtered">内容被服务商的过滤器拦截。</string>
     <string name="chat_error_parse">Cupcake 无法读取服务商返回的内容。</string>
+    <string name="error_web_search_disabled">这个 Anthropic 账户关闭了联网搜索。请在“设置 → 工具”中关闭它，或在 Claude Console 中允许。</string>
     <string name="chat_error_unknown">出了点问题。</string>
 
     <!-- Threads -->
@@ -383,6 +389,7 @@
     <string name="stop_tool">请求调用工具</string>
     <string name="stop_refused">拒绝回答或被过滤</string>
     <string name="stop_unknown">未知</string>
+    <string name="stop_paused">被服务商暂停</string>
 
     <!-- Images -->
     <string name="image_attached">附加的图片</string>
@@ -621,7 +628,7 @@
     <string name="onboarding_point_memory">看得见的记忆</string>
     <string name="onboarding_point_memory_body">Cupcake 会记住重要的事，你可以修改或删除其中任何内容。</string>
     <string name="onboarding_point_privacy">注重隐私</string>
-    <string name="onboarding_point_privacy_body">无需账号，没有跟踪。数据保存在此设备上，消息只会发送给你的服务商。</string>
+    <string name="onboarding_point_privacy_body">无需账号，没有跟踪。数据保存在此设备上。消息只会发送给你的服务商；只有当对话读取某个网站的网页时，才会访问该网站。</string>
     <string name="onboarding_privacy">详细了解隐私</string>
     <string name="onboarding_restore">我有备份</string>
     <string name="onboarding_connect_title">连接模型</string>
@@ -655,6 +662,12 @@
     <string name="tool_edit_file">编辑文件</string>
     <string name="tool_write_file">写入文件</string>
     <string name="tool_run_shell">运行命令</string>
+    <string name="tool_get_time">查看时间</string>
+    <string name="tool_web_fetch">读取网页</string>
+    <string name="tool_search_notes">搜索笔记</string>
+    <string name="tool_save_note">保存笔记</string>
+    <string name="tool_create_reminder">设置提醒</string>
+    <string name="tool_remember">记住</string>
     <string name="tool_preparing">准备中…</string>
     <string name="tool_running">正在运行… %1$d 秒</string>
     <string name="tool_waiting">等待你的批准</string>
@@ -676,6 +689,79 @@
     <string name="tool_approve_edit">修改此文件？</string>
     <string name="tool_approve_create">创建此文件？</string>
     <string name="tool_approve_read">允许此操作？</string>
+    <string name="tool_approve_note_new">保存这条笔记？</string>
+    <string name="tool_approve_note_change">修改这条笔记？</string>
+    <string name="tool_approve_memory">记住这件事？</string>
+    <string name="tool_approve_reminder">设置这个提醒？</string>
+    <string name="tool_approve_web">打开这个网页？</string>
+    <string name="tool_approve_web_where">Cupcake 会下载它，并把其中的文字发给此对话的模型。</string>
+    <string name="tool_web_cached">此对话刚读过这个网页，不会再次下载。</string>
+    <string name="tool_risk_not_encrypted">未加密</string>
+    <string name="tool_risk_local">本地地址</string>
+    <string name="tool_risk_sends_data">地址中带有数据</string>
+    <string name="tool_risk_new_address">对话中未出现过</string>
+    <string name="channel_reminders">提醒</string>
+    <string name="channel_reminders_desc">在对话中设置的提醒</string>
+    <string name="notify_reminder_set_in">在“%1$s”中设置</string>
+    <string name="notify_reminder_set_in_chat">在对话中设置</string>
+    <string name="notify_reminder_late">本应在 %1$s 提醒</string>
+    <string name="notify_reminder_public">提醒</string>
+    <string name="channel_approvals">批准</string>
+    <string name="channel_approvals_desc">对话等待你允许某个工具时</string>
+    <string name="notify_approval_public_title">Cupcake 正在等你</string>
+    <string name="notify_approval_public_text">打开 Cupcake 以允许或拒绝。</string>
+    <string name="web_search_done">已联网搜索</string>
+    <string name="web_search_running">正在联网搜索…</string>
+    <string name="web_search_failed">搜索失败</string>
+    <plurals name="web_search_sources">
+        <item quantity="other">%d 个来源</item>
+    </plurals>
+    <string name="web_search_open">打开“%1$s”</string>
+    <string name="web_search_error_rate">现在搜索太频繁</string>
+    <string name="web_search_error_limit">已达到这次回复的搜索上限</string>
+    <string name="web_search_error_query">无法执行这次搜索</string>
+    <string name="web_search_error_unavailable">搜索暂时不可用</string>
+    <string name="tool_outcome_saved">已保存</string>
+    <string name="tool_outcome_updated">已更新</string>
+    <string name="tool_outcome_none_found">未找到</string>
+    <plurals name="tool_outcome_found">
+        <item quantity="other">找到 %d 条</item>
+    </plurals>
+    <string name="tool_outcome_remembered">已记住</string>
+    <string name="tool_outcome_review">待审核</string>
+    <string name="tool_outcome_known">已经记得</string>
+    <string name="tool_outcome_not_saved">未保存</string>
+    <string name="tool_reason_web">因为此对话包含来自网页的文字，所以需要询问。</string>
+    <string name="tool_reason_secret">因为内容看起来像密码、密钥或卡号，所以需要询问。</string>
+    <string name="tool_reason_new_address">因为这个地址没有在对话中出现过，所以需要询问。</string>
+    <string name="reminder_cancel">取消提醒</string>
+    <string name="reminder_cancelled">提醒已取消</string>
+    <string name="reminder_dismiss">忽略</string>
+    <string name="reminder_status_cancelled">已取消</string>
+    <string name="reminder_missed">已错过</string>
+    <string name="notifications_off">Cupcake 的通知已关闭</string>
+    <string name="notifications_allow">允许通知</string>
+    <string name="note_open">打开笔记</string>
+    <string name="note_edit">编辑笔记</string>
+    <string name="nav_notes">笔记</string>
+    <string name="notes_title">笔记</string>
+    <string name="notes_add">新建笔记</string>
+    <string name="notes_search">搜索笔记</string>
+    <string name="notes_empty_title">还没有笔记</string>
+    <string name="notes_empty_body">让 Cupcake 帮你记下内容，或点按 + 添加笔记。</string>
+    <string name="notes_none_match">没有匹配的笔记。</string>
+    <string name="note_title">标题</string>
+    <string name="note_text">内容</string>
+    <string name="note_from_chat">来自对话</string>
+    <string name="note_open_chat">打开对话</string>
+    <string name="note_deleted">笔记已删除</string>
+    <plurals name="chat_usage_searches">
+        <item quantity="other">%d 次搜索</item>
+    </plurals>
+    <string name="details_web_searches">联网搜索</string>
+    <string name="chat_note_paused">服务商暂停了这次回复。发送一条消息即可继续。</string>
+    <string name="thread_menu_ask_again">使用工具前重新询问</string>
+    <string name="thread_asks_again">此对话中的工具会重新询问</string>
     <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
     <plurals name="tool_new_file">
         <item quantity="other">新文件 · %d 行</item>
@@ -707,8 +793,8 @@
     <string name="tools_action_settings">工具设置</string>
 
     <!-- Coding tools: settings, Termux setup, thread sheet (Phase 10a) -->
-    <string name="settings_tools">编程工具</string>
-    <string name="settings_tools_summary">Termux、批准与限制</string>
+    <string name="settings_tools">工具</string>
+    <string name="settings_tools_summary">网页、笔记、提醒、Termux</string>
     <string name="termux_status_ready">就绪 · %1$s</string>
     <string name="termux_status_not_installed">未安装</string>
     <string name="termux_status_unsupported">Google Play 版本，不受支持</string>
@@ -737,7 +823,29 @@
     <string name="tools_timeout_about">超过此时间仍在运行的命令会被停止。</string>
     <string name="tools_timeout_seconds">%1$d 秒</string>
     <string name="tools_timeout_minutes">%1$d 分钟</string>
-    <string name="tools_privacy">开启编程工具后，模型读取的文件和命令输出会发送给对话所用的服务商。命令在你手机上的 Termux 中运行。</string>
+    <string name="tools_privacy">工具会把读取到的内容发送给对话所用的服务商：终端模式下是文件和命令输出，其他情况下是网页和笔记。网页由你的手机下载；命令在 Termux 中运行。</string>
+    <string name="tools_group_everyday">日常工具</string>
+    <string name="tools_everyday_switch">日常工具</string>
+    <string name="tools_everyday_switch_summary">在所有模型支持工具的对话中可用。每条消息会多出约 1,500 个 token。</string>
+    <string name="tools_about_get_time">不会有任何内容离开你的手机。</string>
+    <string name="tools_about_web_fetch">Cupcake 会自己下载网页，因此网站能看到你的 IP 地址。网页文字会发送给对话所用的服务商。即使设为直接允许，对于对话中没出现过的地址，Cupcake 仍会询问。</string>
+    <string name="tools_about_search_notes">找到的笔记会发送给对话所用的服务商。</string>
+    <string name="tools_about_save_note">新建和修改的笔记会显示在对话中。可在“笔记”中编辑或删除。</string>
+    <string name="tools_about_create_reminder">到时会显示一条通知。可在对话或“任务”中取消。</string>
+    <string name="tools_about_remember">遵循你的记忆审核设置。可在对话中撤销。</string>
+    <string name="tools_ask_after_web">对话读过网页或联网搜索之后，任何工具在保存或修改内容前，Cupcake 都会先询问，即使该工具设为直接允许。</string>
+    <string name="tools_group_web">网页</string>
+    <string name="tools_local_addresses">允许打开本地地址</string>
+    <string name="tools_local_addresses_summary">让“读取网页”可以打开你的局域网或这台手机上的地址，例如路由器或 Termux 中的服务器。</string>
+    <string name="tools_web_search">Claude 联网搜索</string>
+    <string name="tools_web_search_summary">通过 Anthropic API 使用的 Claude 模型可以联网搜索并注明来源。每 1,000 次搜索 10 美元，另加 token 费用。</string>
+    <string name="tools_web_search_uses">每次回复的搜索次数</string>
+    <string name="tools_group_notifications">通知</string>
+    <string name="tools_approval_notify">需要批准时通知我</string>
+    <string name="tools_approval_notify_summary">Cupcake 在后台时，如果有对话在等你批准，就显示一条通知。</string>
+    <string name="tools_exact_alarms">准时提醒</string>
+    <string name="tools_exact_alarms_off">已关闭：提醒最多可能晚一个小时。点按即可允许。</string>
+    <string name="tools_group_coding">编程工具（终端模式）</string>
     <string name="termux_setup_intro">编程工具在 Termux（Android 上的 Linux 环境）中运行。Cupcake 向它发送命令；修改文件或运行命令之前都会先征得你的允许。</string>
     <string name="termux_step_install">从 F-Droid 或 GitHub 安装 Termux</string>
     <string name="termux_step_install_play">Google Play 版本无法运行 Cupcake 的命令。请先卸载（Termux 中的文件会丢失），再从 F-Droid 或 GitHub 安装。</string>
@@ -786,6 +894,10 @@
     <string name="persona_tools_summary">使用此角色的新对话可以处理文件并在 Termux 中运行命令</string>
     <string name="privacy_tools_title">编程工具</string>
     <string name="privacy_tools_body">开启编程工具后，模型在 Termux 中读取的文件和命令输出会发送给对话所用的服务商。命令在本设备的 Termux 中运行。命令本身可能会使用网络（例如安装软件包），但只有在你允许之后才会运行。</string>
+    <string name="privacy_web_title">网页与搜索</string>
+    <string name="privacy_web_body">对话读取网页时，你的手机会像浏览器一样直接从网站下载：网站能看到你的 IP 地址，但不会发送 Cookie 或账号。网页文字随后会发送给对话所用的服务商。除非你允许本地地址，Cupcake 只打开公网地址，并且默认在每个网页前询问。使用 Claude 时，联网搜索在 Anthropic 进行：你的搜索和结果会经过 Anthropic。</string>
+    <string name="privacy_reminders_title">笔记与提醒</string>
+    <string name="privacy_reminders_body">笔记和提醒只保存在此设备和你的备份中。Android 以通知形式显示提醒；锁屏上只显示“提醒”二字。</string>
     <!-- 首页、抽屉与任务（DEC-016） -->
     <string name="greeting_morning_name">早上好，%1$s。</string>
     <string name="greeting_afternoon_name">下午好，%1$s。</string>
@@ -832,9 +944,13 @@
     <plurals name="file_chars">
         <item quantity="other">%1$d 个字符</item>
     </plurals>
-    <string name="tasks_title">终端任务</string>
-    <string name="tasks_empty_title">还没有终端任务</string>
-    <string name="tasks_empty_body">在对话中点按 + 开启终端模式。它运行的命令和是否完成都会显示在这里。</string>
+    <string name="tasks_title">任务</string>
+    <string name="tasks_empty_title">这里还没有内容</string>
+    <string name="tasks_empty_body">你在对话中设置的提醒、开启终端模式的对话，以及正在等你处理的对话都会显示在这里。</string>
+    <string name="tasks_reminders">提醒</string>
+    <string name="tasks_chats">对话</string>
+    <string name="tasks_notifications_off">通知已关闭，提醒无法弹出。</string>
+    <string name="tasks_waiting_tool">等待：%1$s</string>
     <plurals name="tasks_steps">
         <item quantity="other">%1$d 步</item>
     </plurals>

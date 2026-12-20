@@ -175,6 +175,11 @@
     <string name="editor_replay_reasoning_auto">Automatic (on for DeepSeek)</string>
     <string name="editor_replay_reasoning_on">On</string>
     <string name="editor_replay_reasoning_off">Off</string>
+    <string name="editor_web_search">Web search (Claude)</string>
+    <string name="editor_web_search_auto">Automatic (on for api.anthropic.com)</string>
+    <string name="editor_web_search_on">On</string>
+    <string name="editor_web_search_off">Off</string>
+    <string name="editor_web_search_about">Claude\'s server-side web search. On Anthropic\'s API it costs $10 per 1,000 searches.</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">Extra JSON body</string>
     <string name="editor_extra_body_hint">Merged into every request, e.g. {\"provider\": {\"sort\": \"price\"}}</string>
@@ -325,6 +330,7 @@
     <string name="chat_error_blocked_url">The provider\'s address is not allowed. Use https://, or allow plain http in its settings.</string>
     <string name="chat_error_filtered">The provider\'s content filter blocked this.</string>
     <string name="chat_error_parse">The provider sent a reply Cupcake could not read.</string>
+    <string name="error_web_search_disabled">Web search is turned off for this Anthropic account. Turn it off in Settings → Tools, or allow it in the Claude Console.</string>
     <string name="chat_error_unknown">Something went wrong.</string>
 
     <!-- Threads -->
@@ -391,6 +397,7 @@
     <string name="stop_tool">Tool requested</string>
     <string name="stop_refused">Declined or filtered</string>
     <string name="stop_unknown">Unknown</string>
+    <string name="stop_paused">Paused by the provider</string>
 
     <!-- Images -->
     <string name="image_attached">Attached image</string>
@@ -631,7 +638,7 @@
     <string name="onboarding_point_memory">Memory you can see</string>
     <string name="onboarding_point_memory_body">Cupcake remembers what matters. You can change or delete all of it.</string>
     <string name="onboarding_point_privacy">Private</string>
-    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device; messages go only to your providers.</string>
+    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device. Messages go only to your providers, and a website is contacted only when a chat reads one of its pages.</string>
     <string name="onboarding_privacy">Read more about privacy</string>
     <string name="onboarding_restore">I have a backup</string>
     <string name="onboarding_connect_title">Connect a model</string>
@@ -669,6 +676,12 @@
     <string name="tool_edit_file">Edit file</string>
     <string name="tool_write_file">Write file</string>
     <string name="tool_run_shell">Run command</string>
+    <string name="tool_get_time">Check the time</string>
+    <string name="tool_web_fetch">Read web page</string>
+    <string name="tool_search_notes">Search notes</string>
+    <string name="tool_save_note">Save note</string>
+    <string name="tool_create_reminder">Set reminder</string>
+    <string name="tool_remember">Remember</string>
     <string name="tool_preparing">Preparing…</string>
     <string name="tool_running">Running… %1$d s</string>
     <string name="tool_waiting">Waiting for your approval</string>
@@ -691,6 +704,82 @@
     <string name="tool_approve_edit">Change this file?</string>
     <string name="tool_approve_create">Create this file?</string>
     <string name="tool_approve_read">Allow this?</string>
+    <string name="tool_approve_note_new">Save this note?</string>
+    <string name="tool_approve_note_change">Change this note?</string>
+    <string name="tool_approve_memory">Remember this?</string>
+    <string name="tool_approve_reminder">Set this reminder?</string>
+    <string name="tool_approve_web">Open this web page?</string>
+    <string name="tool_approve_web_where">Cupcake downloads it and sends its text to the chat\'s model.</string>
+    <string name="tool_web_cached">Read earlier in this chat; nothing is downloaded again.</string>
+    <string name="tool_risk_not_encrypted">Not encrypted</string>
+    <string name="tool_risk_local">Local address</string>
+    <string name="tool_risk_sends_data">Sends data in the address</string>
+    <string name="tool_risk_new_address">Not mentioned in the chat</string>
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_reminders_desc">Reminders you set in a chat</string>
+    <string name="notify_reminder_set_in">Set in “%1$s”</string>
+    <string name="notify_reminder_set_in_chat">Set in a chat</string>
+    <string name="notify_reminder_late">Was due at %1$s</string>
+    <string name="notify_reminder_public">Reminder</string>
+    <string name="channel_approvals">Approvals</string>
+    <string name="channel_approvals_desc">When a chat waits for you to allow a tool</string>
+    <string name="notify_approval_public_title">Cupcake is waiting for you</string>
+    <string name="notify_approval_public_text">Open Cupcake to allow or deny.</string>
+    <string name="web_search_done">Searched the web</string>
+    <string name="web_search_running">Searching the web…</string>
+    <string name="web_search_failed">Search failed</string>
+    <plurals name="web_search_sources">
+        <item quantity="one">%d source</item>
+        <item quantity="other">%d sources</item>
+    </plurals>
+    <string name="web_search_open">Open %1$s</string>
+    <string name="web_search_error_rate">Too many searches right now</string>
+    <string name="web_search_error_limit">Search limit for this reply reached</string>
+    <string name="web_search_error_query">The search could not be run</string>
+    <string name="web_search_error_unavailable">Search is unavailable right now</string>
+    <string name="tool_outcome_saved">Saved</string>
+    <string name="tool_outcome_updated">Updated</string>
+    <string name="tool_outcome_none_found">None found</string>
+    <plurals name="tool_outcome_found">
+        <item quantity="one">%d found</item>
+        <item quantity="other">%d found</item>
+    </plurals>
+    <string name="tool_outcome_remembered">Remembered</string>
+    <string name="tool_outcome_review">For review</string>
+    <string name="tool_outcome_known">Already known</string>
+    <string name="tool_outcome_not_saved">Not saved</string>
+    <string name="tool_reason_web">Asked because this chat contains text from the web.</string>
+    <string name="tool_reason_secret">Asked because it looks like a password, key or card number.</string>
+    <string name="tool_reason_new_address">Asked because this address does not appear in the chat.</string>
+    <string name="reminder_cancel">Cancel reminder</string>
+    <string name="reminder_cancelled">Reminder cancelled</string>
+    <string name="reminder_dismiss">Dismiss</string>
+    <string name="reminder_status_cancelled">Cancelled</string>
+    <string name="reminder_missed">Missed</string>
+    <string name="notifications_off">Notifications are off for Cupcake</string>
+    <string name="notifications_allow">Allow notifications</string>
+    <string name="note_open">Open note</string>
+    <string name="note_edit">Edit note</string>
+    <string name="nav_notes">Notes</string>
+    <string name="notes_title">Notes</string>
+    <string name="notes_add">New note</string>
+    <string name="notes_search">Search notes</string>
+    <string name="notes_empty_title">No notes yet</string>
+    <string name="notes_empty_body">Ask Cupcake to note something down, or add a note with +.</string>
+    <string name="notes_none_match">No notes match.</string>
+    <string name="note_title">Title</string>
+    <string name="note_text">Note</string>
+    <string name="note_from_chat">From a chat</string>
+    <string name="note_open_chat">Open chat</string>
+    <string name="note_deleted">Note deleted</string>
+    <plurals name="chat_usage_searches">
+        <item quantity="one">%d search</item>
+        <item quantity="other">%d searches</item>
+    </plurals>
+    <string name="details_web_searches">Web searches</string>
+    <string name="chat_note_paused">The provider paused this reply. Send a message to go on.</string>
+    <string name="thread_menu_ask_again">Ask again before tools</string>
+    <string name="thread_asks_again">Tools ask again in this chat</string>
     <string name="tool_approve_where">in %1$s · stops after %2$d s</string>
     <plurals name="tool_new_file">
         <item quantity="one">New file · %d line</item>
@@ -724,8 +813,8 @@
     <string name="tools_action_settings">Tool settings</string>
 
     <!-- Coding tools: settings, Termux setup, thread sheet (Phase 10a) -->
-    <string name="settings_tools">Coding tools</string>
-    <string name="settings_tools_summary">Termux, approvals, limits</string>
+    <string name="settings_tools">Tools</string>
+    <string name="settings_tools_summary">Web, notes, reminders, Termux</string>
     <string name="tools_section_termux" translatable="false">Termux</string>
     <string name="termux_status_ready">Ready · %1$s</string>
     <string name="termux_status_not_installed">Not installed</string>
@@ -756,7 +845,29 @@
     <string name="tools_timeout_about">A command still running after this is stopped.</string>
     <string name="tools_timeout_seconds">%1$d s</string>
     <string name="tools_timeout_minutes">%1$d min</string>
-    <string name="tools_privacy">With coding tools on, files the model reads and command output are sent to the chat\'s provider. Commands run on your phone, in Termux.</string>
+    <string name="tools_privacy">Tools send what they read to the chat\'s provider: files and command output in Terminal mode, web pages and notes otherwise. Web pages are downloaded by your phone; commands run in Termux.</string>
+    <string name="tools_group_everyday">Everyday tools</string>
+    <string name="tools_everyday_switch">Everyday tools</string>
+    <string name="tools_everyday_switch_summary">In every chat whose model can use tools. They add about 1,500 tokens to each message.</string>
+    <string name="tools_about_get_time">Nothing leaves your phone.</string>
+    <string name="tools_about_web_fetch">Cupcake downloads the page itself, so the website sees your IP address. Its text goes to the chat\'s provider. Even when allowed, Cupcake asks for an address that does not appear in the chat.</string>
+    <string name="tools_about_search_notes">Notes it finds are sent to the chat\'s provider.</string>
+    <string name="tools_about_save_note">New and changed notes show in the chat. Edit or delete them under Notes.</string>
+    <string name="tools_about_create_reminder">Shows a notification at the time. Cancel it in the chat or under Tasks.</string>
+    <string name="tools_about_remember">Follows your memory review setting. Undo it in the chat.</string>
+    <string name="tools_ask_after_web">After a chat reads a web page or searches the web, Cupcake asks before any tool saves or changes something, even tools set to Allow without asking.</string>
+    <string name="tools_group_web">Web</string>
+    <string name="tools_local_addresses">Open local addresses</string>
+    <string name="tools_local_addresses_summary">Lets Read web page open addresses on your network or on this phone, such as a router or a server in Termux.</string>
+    <string name="tools_web_search">Web search with Claude</string>
+    <string name="tools_web_search_summary">Claude models on Anthropic\'s API can search the web and cite sources. $10 per 1,000 searches, plus tokens.</string>
+    <string name="tools_web_search_uses">Searches per reply</string>
+    <string name="tools_group_notifications">Notifications</string>
+    <string name="tools_approval_notify">Tell me when approval is needed</string>
+    <string name="tools_approval_notify_summary">A notification when a chat waits for you while Cupcake is in the background.</string>
+    <string name="tools_exact_alarms">Exact reminder times</string>
+    <string name="tools_exact_alarms_off">Off: reminders may come up to an hour late. Tap to allow.</string>
+    <string name="tools_group_coding">Coding tools (Terminal mode)</string>
     <string name="termux_setup_intro">Coding tools run in Termux, a Linux environment for Android. Cupcake sends it commands, and nothing that changes files or runs a command happens before you allow it.</string>
     <string name="termux_step_install">Install Termux from F-Droid or GitHub</string>
     <string name="termux_step_install_play">The Google Play build can\'t run Cupcake\'s commands. Uninstall it first (Termux\'s files are lost), then install it from F-Droid or GitHub.</string>
@@ -809,6 +920,10 @@
     <string name="persona_tools_summary">New threads with this persona can work on files and run commands in Termux</string>
     <string name="privacy_tools_title">Coding tools</string>
     <string name="privacy_tools_body">With coding tools on, files the model reads in Termux and the output of commands are sent to the chat\'s provider. Commands run on this device, in Termux. A command may use the network itself, for example to install packages, but only after you allow it.</string>
+    <string name="privacy_web_title">Web pages and search</string>
+    <string name="privacy_web_body">When a chat reads a web page, your phone downloads it straight from the website, like a browser: the site sees your IP address, but no cookies or accounts are sent. The page\'s text then goes to the chat\'s provider. Cupcake opens only public addresses unless you allow local ones, and by default asks before each page. With Claude, web search runs at Anthropic: your searches and their results go through Anthropic.</string>
+    <string name="privacy_reminders_title">Notes and reminders</string>
+    <string name="privacy_reminders_body">Notes and reminders are stored only on this device and in your backups. Android shows reminders as notifications; the lock screen shows only the word “Reminder”.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
@@ -856,9 +971,13 @@
         <item quantity="one">%1$d character</item>
         <item quantity="other">%1$d characters</item>
     </plurals>
-    <string name="tasks_title">Terminal tasks</string>
-    <string name="tasks_empty_title">No terminal tasks yet</string>
-    <string name="tasks_empty_body">Turn on Terminal mode with + in a chat. Its commands and whether it is done show up here.</string>
+    <string name="tasks_title">Tasks</string>
+    <string name="tasks_empty_title">Nothing here yet</string>
+    <string name="tasks_empty_body">Reminders you set in a chat, chats in Terminal mode and chats that wait for you show up here.</string>
+    <string name="tasks_reminders">Reminders</string>
+    <string name="tasks_chats">Chats</string>
+    <string name="tasks_notifications_off">Notifications are off, so reminders cannot pop up.</string>
+    <string name="tasks_waiting_tool">Waiting: %1$s</string>
     <plurals name="tasks_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>

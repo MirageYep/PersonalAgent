@@ -209,7 +209,7 @@ class HomeHostTest {
         val actions =
             rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode()
                 .config[SemanticsActions.CustomActions]
-        rule.runOnUiThread { actions.single { it.label == "Terminal tasks" }.action() }
+        rule.runOnUiThread { actions.single { it.label == "Tasks" }.action() }
         rule.waitForIdle()
         assertThat(tasks.isOpen).isTrue()
         // Covered, Home is out of their reach.

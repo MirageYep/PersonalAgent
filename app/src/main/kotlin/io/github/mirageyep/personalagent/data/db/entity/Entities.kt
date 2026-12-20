@@ -22,6 +22,7 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
@@ -192,7 +193,8 @@ data class MessageEntity(
     @ColumnInfo(name = "error_code") val errorCode: String?,
     @ColumnInfo(name = "error_message") val errorMessage: String?,
     /** CSV of memory ids injected for this reply. */
-    @ColumnInfo(name = "memory_ids_used") val memoryIdsUsed: String
+    @ColumnInfo(name = "memory_ids_used") val memoryIdsUsed: String,
+    @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null
 )
 
 @Entity(
@@ -220,7 +222,8 @@ data class MessagePartEntity(
     @ColumnInfo(name = "replay_model_id") val replayModelId: String?,
     @ColumnInfo(name = "replay_json") val replayJson: String?,
     @ColumnInfo(name = "tool_status") val toolStatus: ToolRunStatus? = null,
-    @ColumnInfo(name = "file_name") val fileName: String? = null
+    @ColumnInfo(name = "file_name") val fileName: String? = null,
+    @ColumnInfo(name = "citations_json") val citationsJson: String? = null
 )
 
 data class MessageWithParts(
@@ -291,5 +294,47 @@ data class UsageEventEntity(
     @ColumnInfo(name = "cache_read_tokens") val cacheReadTokens: Int?,
     @ColumnInfo(name = "cache_write_tokens") val cacheWriteTokens: Int?,
     @ColumnInfo(name = "reasoning_tokens") val reasoningTokens: Int?,
-    @ColumnInfo(name = "cost_usd") val costUsd: Double?
+    @ColumnInfo(name = "cost_usd") val costUsd: Double?,
+    @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null
+)
+
+/** Notes (schema 5, PLAN §9.3.5). Deleting the chat that saved a note keeps the note. */
+@Entity(
+    tableName = "notes",
+    foreignKeys = [
+        ForeignKey(ConversationEntity::class, ["id"], ["source_conversation_id"], onDelete = SET_NULL),
+        ForeignKey(MessageEntity::class, ["id"], ["source_message_id"], onDelete = SET_NULL)
+    ],
+    indices = [Index("updated_at"), Index("source_conversation_id"), Index("source_message_id")]
+)
+data class NoteEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val body: String,
+    @ColumnInfo(name = "source_conversation_id") val sourceConversationId: String?,
+    @ColumnInfo(name = "source_message_id") val sourceMessageId: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
+)
+
+/** One-time reminders (schema 5, PLAN §9.3.6). Deleting the chat that set one keeps it. */
+@Entity(
+    tableName = "reminders",
+    foreignKeys = [
+        ForeignKey(ConversationEntity::class, ["id"], ["source_conversation_id"], onDelete = SET_NULL),
+        ForeignKey(MessageEntity::class, ["id"], ["source_message_id"], onDelete = SET_NULL)
+    ],
+    indices = [Index("status", "due_at"), Index("source_conversation_id"), Index("source_message_id")]
+)
+data class ReminderEntity(
+    @PrimaryKey val id: String,
+    val text: String,
+    @ColumnInfo(name = "due_at") val dueAt: Long,
+    @ColumnInfo(name = "zone_id") val zoneId: String,
+    val status: ReminderStatus,
+    @ColumnInfo(name = "source_conversation_id") val sourceConversationId: String?,
+    @ColumnInfo(name = "source_message_id") val sourceMessageId: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "fired_at") val firedAt: Long?
 )

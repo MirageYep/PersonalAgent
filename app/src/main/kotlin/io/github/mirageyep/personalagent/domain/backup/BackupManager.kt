@@ -6,6 +6,8 @@ import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -56,6 +58,8 @@ constructor(
     private val attachments: AttachmentStore,
     private val coordinator: GenerationCoordinator,
     private val scheduler: MemoryScheduler,
+    private val reminders: RemindersManager,
+    private val notifier: Notifier,
     private val clock: Clock
 ) {
     /** Writes to [out] and closes it. */
@@ -72,7 +76,9 @@ constructor(
                 messages = data.messages,
                 memories = data.memories,
                 profile = profile.profile.first(),
-                settings = settings.settings.first()
+                settings = settings.settings.first(),
+                notes = data.notes,
+                reminders = data.reminders
             )
         val json = BackupCodec.encode(backup).toByteArray()
         if (!withImages) {
@@ -132,7 +138,7 @@ constructor(
      *   filled in: the default model, and the profile.
      */
     suspend fun restore(opened: OpenedBackup, replaceSettings: Boolean, reopen: () -> InputStream?): RestorePlan {
-        val plan = storage.restore { BackupMerge.plan(opened.backup, it) }
+        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now()) }
         settings.update { current ->
             if (replaceSettings) {
                 plan.settings.copy(
@@ -156,6 +162,7 @@ constructor(
             }
         }
         if (opened.images > 0 && plan.images.isNotEmpty()) restoreImages(plan.images, reopen)
+        reminders.rescheduleAll()
         return plan
     }
 
@@ -181,6 +188,8 @@ constructor(
     suspend fun deleteEverything() {
         scheduler.cancelAll()
         coordinator.stopAll()
+        reminders.cancelAllAlarms()
+        notifier.cancelAll()
         storage.deleteEverything()
         settings.update { AppSettings() }
         profile.update { UserProfile() }

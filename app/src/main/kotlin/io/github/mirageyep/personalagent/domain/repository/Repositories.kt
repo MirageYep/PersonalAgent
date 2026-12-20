@@ -11,9 +11,12 @@ import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCatalog
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -188,4 +191,38 @@ interface CatalogRepository {
     suspend fun presets(): PresetCatalog
 
     suspend fun models(): ModelCatalog
+}
+
+interface NoteRepository {
+    /** Newest first; with a [query], only notes whose title or text contains it. */
+    fun observeNotes(query: String = ""): Flow<List<Note>>
+
+    suspend fun get(id: String): Note?
+
+    suspend fun save(note: Note)
+
+    /** Returns the deleted note, for Undo. */
+    suspend fun delete(id: String): Note?
+
+    /** Notes whose title or text contains [term], newest first. */
+    suspend fun search(term: String, limit: Int): List<Note>
+
+    suspend fun newest(limit: Int): List<Note>
+}
+
+interface ReminderRepository {
+    /** Reminders with one of [statuses], by due time. */
+    fun observeReminders(statuses: Set<ReminderStatus>): Flow<List<Reminder>>
+
+    /** The reminders one chat set, by due time. */
+    fun observeForConversation(conversationId: String): Flow<List<Reminder>>
+
+    suspend fun get(id: String): Reminder?
+
+    suspend fun save(reminder: Reminder)
+
+    /** By due time. */
+    suspend fun withStatus(status: ReminderStatus): List<Reminder>
+
+    suspend fun count(status: ReminderStatus): Int
 }

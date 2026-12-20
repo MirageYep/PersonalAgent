@@ -38,3 +38,46 @@ object CodingTools {
         return settings.toolPolicies[name] ?: defaultPolicy(kind)
     }
 }
+
+/** The everyday tools of Phase 10b (PLAN §9.3.3), in the order they are offered. Names are part of stored threads. */
+object EverydayTools {
+    const val GET_TIME = "get_time"
+    const val WEB_FETCH = "web_fetch"
+    const val SEARCH_NOTES = "search_notes"
+    const val SAVE_NOTE = "save_note"
+    const val CREATE_REMINDER = "create_reminder"
+    const val REMEMBER = "remember"
+
+    val names: List<String> = listOf(GET_TIME, WEB_FETCH, SEARCH_NOTES, SAVE_NOTE, CREATE_REMINDER, REMEMBER)
+}
+
+/**
+ * Every client tool, coding then everyday, in the order they are offered (PLAN §9.3.2). Everyday tools that only change
+ * Cupcake's own data run without asking by default; reading a web page asks (DEC-020).
+ */
+object ToolCatalog {
+    data class Info(val name: String, val kind: ToolKind, val defaultPolicy: ToolPolicy)
+
+    val all: Map<String, Info> =
+        LinkedHashMap<String, Info>().apply {
+            CodingTools.kinds.forEach { (name, kind) -> put(name, Info(name, kind, CodingTools.defaultPolicy(kind))) }
+            listOf(
+                Info(EverydayTools.GET_TIME, ToolKind.READ, ToolPolicy.AUTO),
+                Info(EverydayTools.WEB_FETCH, ToolKind.READ, ToolPolicy.ASK),
+                Info(EverydayTools.SEARCH_NOTES, ToolKind.READ, ToolPolicy.AUTO),
+                Info(EverydayTools.SAVE_NOTE, ToolKind.WRITE, ToolPolicy.AUTO),
+                Info(EverydayTools.CREATE_REMINDER, ToolKind.WRITE, ToolPolicy.AUTO),
+                Info(EverydayTools.REMEMBER, ToolKind.WRITE, ToolPolicy.AUTO)
+            ).forEach { put(it.name, it) }
+        }
+
+    fun kind(name: String?): ToolKind? = all[name]?.kind
+
+    fun defaultPolicy(name: String): ToolPolicy? = all[name]?.defaultPolicy
+
+    /** The policy in [settings], or the tool's default. Unknown tools are [ToolPolicy.OFF]. */
+    fun policy(settings: AppSettings, name: String): ToolPolicy {
+        val info = all[name] ?: return ToolPolicy.OFF
+        return settings.toolPolicies[name] ?: info.defaultPolicy
+    }
+}

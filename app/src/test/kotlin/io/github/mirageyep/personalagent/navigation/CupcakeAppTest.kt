@@ -156,10 +156,10 @@ class CupcakeAppTest {
         awaitHome()
 
         composeRule.onRoot().performTouchInput { swipeLeft() }
-        await("No terminal tasks yet")
+        await("Nothing here yet")
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("No terminal tasks yet").fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithText("Nothing here yet").fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
     }

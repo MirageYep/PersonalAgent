@@ -16,7 +16,9 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - SDK descriptor workaround (if lint can't parse the SDK): `./scripts/fix-sdk-platform-xml.sh`
 - Fake LLM for manual tests: `python3 tools/fake-llm-server/server.py` (emulator base URL `http://10.0.2.2:8787/v1`)
 - Emulator: reuse the existing `api36` AVD (disk is tight; do not create new AVDs):
-  `emulator -avd api36 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -partition-size 4096`
+  `emulator -avd api36 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -partition-size 4096`.
+  Run `./gradlew --stop` first and build nothing while it runs (it freezes). Change the time zone with
+  `adb shell cmd alarm set-timezone <Olson id>` (`cmd time_zone_detector` is refused on API 36).
 
 ## Conventions
 - Single `:app` module; packages `core/ domain/ data/ feature/ di/ navigation/`. `domain` is pure Kotlin.
@@ -31,8 +33,9 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
 - Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
   `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
 - No navigation bar: Home lives in `HomeHost`, with the chats drawer (swipe toward the end, ☰) and the full-screen
-  terminal tasks page (swipe toward the start, `SidePageState`); Settings opens from the drawer's bottom corner, Memory
-  from Home's top bar (a pushed `MemoryKey`). Home, drawer and tasks goldens are recorded inside `HomeHost`.
+  Tasks page (reminders and tool chats; swipe toward the start, `SidePageState`); Settings opens from the drawer's
+  bottom corner, Notes (`NotesKey`) and Memory (`MemoryKey`) from Home's top bar. Home, drawer and tasks goldens are
+  recorded inside `HomeHost`.
   Transitions are in `theme/Slides.kt`.
 - Thinking levels are per model (`ModelCapabilities.reasoningEfforts`), edited at the top of the model's page
   (`ModelEditorKey`, `ModelDraft`). `ReasoningEffort`
@@ -66,6 +69,20 @@ user decisions are in its Section 0.1 (D1–D5) and override the rest. Record an
   workspace happens there. Tests use `FakeShellRunner` (`testing/ShellRunners.kt`). Tools never touch `SecretStore`
   (`ArchitectureTest`). One reply is one message whose parts hold every step's calls and results; every call gets
   exactly one result (`ToolTranscript`). Keep the `<workspace>` block and the tool list stable within a thread.
+- Everyday tools (`domain/tools/everyday`) run in every chat with a Tools model unless `AppSettings.everydayTools` is
+  off; incognito drops notes and `remember`. `ToolBox` wraps the coding and everyday executors, `ToolCatalog` has each
+  tool's kind and default policy, `ToolScope` is per request, and `ToolPolicies.gate()` adds ask reasons (web content,
+  looks secret, new address) that override Allow and allow once only. `web_fetch` uses its own guarded client in
+  `data/web` (never the LLM client): addresses are checked as written, on every DNS answer and at connect; it keeps no
+  idle connections (API 36 cuts a background app's sockets).
+- Web search (Anthropic `web_search_20250305`): server parts and cited TEXT parts keep their raw blocks, replayed only
+  to the same Anthropic model with search offered; any other request gets `ServerToolText`. Open server calls are
+  dropped from history, `PAUSED` resumes up to 5 times, Anthropic gets only the current turn's thinking, and
+  `Message.text()` joins adjacent TEXT parts directly.
+- Reminders: `RemindersManager` is an `AlarmHandler` (multibound) behind `AlarmScheduler`; alarms are rescheduled at app
+  start, boot, update and time, zone or exact-alarm changes. `Notifier` has `reminders` and `approvals` channels; ask
+  for `POST_NOTIFICATIONS` only in context (`rememberNotificationPermissionRequest`); notifications open chats through
+  `AppIntents`. The fake server also serves `/v1/messages` (Anthropic, search scripts and replay checks) and `/pages/*`.
 - Emulator: after a cold boot Wi-Fi may be on but not connected; run
   `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`.
 - Text files sent with a message are `PartType.FILE` parts (`fileName`, contents in `text`); `Message.text()` excludes

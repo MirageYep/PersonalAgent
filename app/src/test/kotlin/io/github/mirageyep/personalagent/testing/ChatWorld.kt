@@ -14,8 +14,8 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
-import io.github.mirageyep.personalagent.domain.tools.coding.CodingToolExecutor
 import kotlinx.coroutines.CoroutineScope
 
 /** Remembers what was asked for; tests run the extractor themselves. */
@@ -37,6 +37,7 @@ class FakeMemoryScheduler : MemoryScheduler {
 class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activeModelRef = "m1"), now: () -> Long) {
     val conversations = MemConversations()
     val memories = MemMemories()
+    val notes = MemNotes()
     val settings = MemSettings(settings)
     val profile = MemProfile(UserProfile(timeZoneId = "UTC"))
     val usage = MemUsage()
@@ -47,12 +48,17 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val store = FakeAttachmentStore()
     val scheduler = FakeMemoryScheduler()
     val shell = FakeShellRunner()
+    val web = FakeWebPageFetcher()
+    val reminderRows = MemReminders()
+    val alarms = FakeAlarmScheduler()
+    val notifier = FakeNotifier()
     private var next = 0
     private val ids = IdGenerator { "id${next++}" }
     private val clock = Clock { now() }
     private val resolver = TargetResolver(providers, models, personas, this.settings)
     private val utility = UtilityModel(providers, models, this.settings, MemCatalog())
     val manager = MemoryManager(memories, conversations, scheduler, clock, ids)
+    val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, clock, ids)
     val extractor =
         MemoryExtractor(
             conversations,
@@ -77,7 +83,8 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
-            CodingToolExecutor(shell, ids, clock),
+            testToolBox(shell, ids, clock, notes, manager, web, reminders),
+            notifier,
             StartupGate().apply { open() },
             clock,
             ids,

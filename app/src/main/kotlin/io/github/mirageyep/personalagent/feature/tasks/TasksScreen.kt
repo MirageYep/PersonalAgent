@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,37 +33,56 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.feature.chat.ToolState
 import io.github.mirageyep.personalagent.feature.chat.ToolUi
+import io.github.mirageyep.personalagent.feature.chat.reminderTime
 import io.github.mirageyep.personalagent.feature.chat.toolIcon
 import io.github.mirageyep.personalagent.feature.chat.toolLabel
 
 @Composable
 fun TasksRoute(onOpenChat: (String) -> Unit, onBack: () -> Unit, viewModel: TasksViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    TasksScreen(state, onOpenChat, onBack = onBack)
+    val allow = rememberNotificationPermissionRequest { viewModel.refreshNotifications() }
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshNotifications()
+        onPauseOrDispose {}
+    }
+    TasksScreen(
+        state,
+        onOpenChat,
+        onBack = onBack,
+        onCancelReminder = viewModel::cancelReminder,
+        onDismissReminder = viewModel::dismissReminder,
+        onAllowNotifications = allow
+    )
 }
 
 /**
- * Chats with terminal mode on: whether each is done, waits for you or still runs, and its latest commands. It covers
- * Home, which a swipe toward the end, Back or [onBack] brings back.
+ * Reminders, chats in terminal mode, and any chat that waits for you: whether each is done, waits or still runs, and
+ * its latest calls. It covers Home, which a swipe toward the end, Back or [onBack] brings back.
  */
 @Composable
 fun TasksScreen(
     state: TasksUiState,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onCancelReminder: (String) -> Unit = {},
+    onDismissReminder: (String) -> Unit = {},
+    onAllowNotifications: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier,
@@ -70,7 +91,7 @@ fun TasksScreen(
         when {
             state.loading -> Unit
 
-            state.tasks.isEmpty() ->
+            state.tasks.isEmpty() && state.reminders.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     EmptyState(
                         icon = R.drawable.ic_terminal,
@@ -79,21 +100,117 @@ fun TasksScreen(
                     )
                 }
 
-            else ->
+            else -> {
+                val row = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = Spacing.screenCompact, vertical = Spacing.s),
                     verticalArrangement = Arrangement.spacedBy(Spacing.m),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    if (state.reminders.isNotEmpty()) {
+                        item(key = "reminders") { SectionHeader(stringResource(R.string.tasks_reminders), row) }
+                        if (!state.notificationsOn) {
+                            item(key = "notifications-off") { NotificationsBanner(onAllowNotifications, row) }
+                        }
+                        items(state.reminders, key = { "r:" + it.id }) { reminder ->
+                            ReminderRow(
+                                reminder,
+                                onOpen = onOpen,
+                                onCancel = { onCancelReminder(reminder.id) },
+                                onDismiss = { onDismissReminder(reminder.id) },
+                                modifier = row.animateItem()
+                            )
+                        }
+                        if (state.tasks.isNotEmpty()) {
+                            item(key = "chats") { SectionHeader(stringResource(R.string.tasks_chats), row) }
+                        }
+                    }
                     items(state.tasks, key = { it.id }) { task ->
-                        TaskCard(
-                            task,
-                            { onOpen(task.id) },
-                            Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth().animateItem()
-                        )
+                        TaskCard(task, { onOpen(task.id) }, row.animateItem())
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationsBanner(onAllow: () -> Unit, modifier: Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.s, bottom = Spacing.s)
+        ) {
+            Text(
+                stringResource(R.string.tasks_notifications_off),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onAllow) { Text(stringResource(R.string.notifications_allow)) }
+        }
+    }
+}
+
+/** A reminder: its text, when it is due, and Cancel; a missed one says so and can be dismissed. */
+@Composable
+private fun ReminderRow(
+    reminder: ReminderRowUi,
+    onOpen: (String) -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier
+) {
+    Surface(
+        onClick = { reminder.conversationId?.let(onOpen) },
+        enabled = reminder.conversationId != null,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.padding(start = Spacing.l, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_alarm),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    reminder.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    listOfNotNull(
+                        reminderTime(reminder.dueAt, reminder.zoneId),
+                        relativeSoon(reminder.dueAt).takeIf { !reminder.missed }
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (reminder.missed) {
+                StatusPill(Status.Warning, stringResource(R.string.reminder_missed))
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.reminder_dismiss)) }
+            } else {
+                IconButton(onClick = onCancel) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.reminder_cancel)
+                    )
+                }
+            }
         }
     }
 }
@@ -123,7 +240,14 @@ private fun TaskCard(task: TaskUi, onClick: () -> Unit, modifier: Modifier = Mod
             }
             Text(
                 listOf(
-                    task.folder,
+                    if (task.terminal) {
+                        task.folder
+                    } else {
+                        stringResource(
+                            R.string.tasks_waiting_tool,
+                            stringResource(toolLabel(task.activeTool.orEmpty()))
+                        )
+                    },
                     pluralStringResource(R.plurals.tasks_steps, task.steps, task.steps),
                     DateUtils.getRelativeTimeSpanString(context, task.activeAt).toString()
                 ).joinToString(" · "),
@@ -206,4 +330,11 @@ private fun CommandLine(tool: ToolUi) {
             modifier = Modifier.weight(1f)
         )
     }
+}
+
+/** "in 5 days" for the coming week; nothing for later or past times, where the date already says it. */
+private fun relativeSoon(dueAt: Long, now: Long = System.currentTimeMillis()): String? {
+    val ahead = dueAt - now
+    if (ahead <= 0 || ahead > DateUtils.WEEK_IN_MILLIS) return null
+    return DateUtils.getRelativeTimeSpanString(dueAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
 }

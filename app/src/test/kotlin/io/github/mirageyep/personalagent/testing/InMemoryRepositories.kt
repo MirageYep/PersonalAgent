@@ -22,6 +22,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelCatalog
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
@@ -34,6 +35,7 @@ import io.github.mirageyep.personalagent.domain.repository.ConversationRepositor
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
+import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -366,3 +368,26 @@ fun testMemory(
     createdAt = at,
     updatedAt = at
 )
+
+class MemNotes(vararg initial: Note) : NoteRepository {
+    val rows = MutableStateFlow(initial.associateBy { it.id })
+
+    private fun newestFirst(list: Collection<Note>) = list.sortedByDescending { it.updatedAt }
+
+    override fun observeNotes(query: String) = rows.map { r ->
+        newestFirst(r.values.filter { query.isBlank() || it.matches(query.trim()) })
+    }
+
+    override suspend fun get(id: String) = rows.value[id]
+
+    override suspend fun save(note: Note) = rows.update { it + (note.id to note) }
+
+    override suspend fun delete(id: String): Note? = rows.value[id]?.also { rows.update { r -> r - id } }
+
+    override suspend fun search(term: String, limit: Int) =
+        newestFirst(rows.value.values.filter { term.isBlank() || it.matches(term.trim()) }).take(limit)
+
+    override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
+
+    private fun Note.matches(q: String) = title.contains(q, ignoreCase = true) || body.contains(q, ignoreCase = true)
+}

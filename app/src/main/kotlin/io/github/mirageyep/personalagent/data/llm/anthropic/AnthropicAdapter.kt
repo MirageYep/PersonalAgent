@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.data.llm.sse.sseEvents
 import io.github.mirageyep.personalagent.data.llm.str
 import io.github.mirageyep.personalagent.data.llm.supported
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.Citation
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
@@ -26,6 +27,9 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
+import io.github.mirageyep.personalagent.domain.llm.WebSearchResult
+import io.github.mirageyep.personalagent.domain.llm.WebSearchSupport
+import io.github.mirageyep.personalagent.domain.llm.WebSource
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
@@ -34,6 +38,7 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -154,7 +159,8 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                         request.stop.forEach { add(JsonPrimitive(it)) }
                     }
                 }
-                if (request.tools.isNotEmpty()) {
+                val webSearch = request.webSearch
+                if (request.tools.isNotEmpty() || webSearch != null) {
                     putJsonArray("tools") {
                         for (t in request.tools) {
                             add(
@@ -169,22 +175,70 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                                 }
                             )
                         }
+                        // The server tool comes last, so the function tools keep their place (PLAN §9.3.9).
+                        if (webSearch != null) {
+                            add(
+                                buildJsonObject {
+                                    put("type", WebSearchSupport.TYPE)
+                                    put("name", WebSearchSupport.TOOL_NAME)
+                                    put("max_uses", webSearch.maxUses)
+                                    webSearch.timezone?.let { zone ->
+                                        putJsonObject("user_location") {
+                                            put("type", "approximate")
+                                            put("timezone", zone)
+                                        }
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
                 put("stream", true)
             }
         }
 
-        /** Messages with the replay rule applied; consecutive same-role turns are merged. */
+        /**
+         * Messages with the replay rule applied; consecutive same-role turns are merged. Thinking is replayed only for
+         * the current turn (after the last user message): models with preserved thinking check every replayed block
+         * against all that came before it, which fails once the prompt changed or a block in between is missing.
+         * Leaving out all older thinking is allowed (PLAN §9.3.10).
+         */
         private fun messages(request: ChatRequest): JsonArray {
             val flattenedCalls = HashSet<String>()
             val turns = ArrayList<Pair<String, MutableList<JsonObject>>>()
-            for (message in request.messages) {
+            val currentTurn = request.messages.indexOfLast { it.role == LlmRole.USER } + 1
+            for ((index, message) in request.messages.withIndex()) {
                 val role = if (message.role == LlmRole.ASSISTANT) "assistant" else "user"
                 val blocks = ArrayList<JsonObject>()
                 for (part in message.parts) {
                     when (part) {
-                        is LlmPart.Text -> if (part.text.isNotEmpty()) blocks += textBlock(part.text)
+                        is LlmPart.Text -> {
+                            val raw = part.replay?.takeIf {
+                                request.serverBlocksMatch(it)
+                            }?.let { parseJsonOrNull(it.json).obj() }
+                            if (raw !=
+                                null
+                            ) {
+                                blocks += raw
+                            } else if (part.text.isNotEmpty()) {
+                                blocks += textBlock(part.text)
+                            }
+                        }
+
+                        // Raw only for the same model with the tool offered; any other request gets the text.
+                        is LlmPart.ServerToolCall -> {
+                            val raw = part.replay?.takeIf {
+                                request.serverBlocksMatch(it)
+                            }?.let { parseJsonOrNull(it.json).obj() }
+                            blocks += raw ?: textBlock(part.flat)
+                        }
+
+                        is LlmPart.ServerToolResult -> {
+                            val raw = part.replay?.takeIf {
+                                request.serverBlocksMatch(it)
+                            }?.let { parseJsonOrNull(it.json).obj() }
+                            blocks += raw ?: textBlock(part.flat)
+                        }
 
                         is LlmPart.Image ->
                             blocks +=
@@ -199,7 +253,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
 
                         is LlmPart.Thinking -> {
                             val replay = part.replay
-                            if (request.replayThinking && replay != null &&
+                            if (request.replayThinking && index >= currentTurn && replay != null &&
                                 replay.matches(ApiFormat.ANTHROPIC_MESSAGES, request.modelId)
                             ) {
                                 parseJsonOrNull(replay.json).obj()?.let { blocks += it }
@@ -255,6 +309,13 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             }
         }
 
+        /**
+         * Web search blocks and cited text go back raw only to the same model, with the tool offered: whether the API
+         * takes them otherwise is not documented (VERIFY), so plain text is the fallback (PLAN §9.3.9).
+         */
+        private fun ChatRequest.serverBlocksMatch(replay: ProviderReplay) =
+            webSearch != null && replay.matches(ApiFormat.ANTHROPIC_MESSAGES, modelId)
+
         private fun textBlock(text: String) = buildJsonObject {
             put("type", "text")
             put("text", text)
@@ -300,7 +361,8 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             "tool_use" -> StopReason.TOOL_USE
             "stop_sequence" -> StopReason.STOP_SEQUENCE
             "refusal" -> StopReason.REFUSAL
-            else -> StopReason.UNKNOWN // pause_turn and future values
+            "pause_turn" -> StopReason.PAUSED
+            else -> StopReason.UNKNOWN
         }
     }
 
@@ -309,6 +371,12 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
         private class Block(val type: String, val id: String? = null, val name: String? = null) {
             val text = StringBuilder()
             var signature: String? = null
+
+            /** A server tool call's start block, sent back with its input filled in. */
+            var start: JsonObject? = null
+
+            /** Web search citations on a text block, as received. */
+            val citations = ArrayList<JsonElement>()
         }
 
         private val blocks = HashMap<Int, Block>()
@@ -350,9 +418,21 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             block ?: return emptyList()
             return when (val type = block.str("type")) {
                 "text" -> {
-                    blocks[index] = Block("text")
-                    block.str("text")?.takeIf { it.isNotEmpty() }?.let { listOf(StreamEvent.TextDelta(it)) }
-                        ?: emptyList()
+                    val b = Block("text")
+                    blocks[index] = b
+                    // VERIFY: citations may also arrive on the block's start (PLAN §9.3.9).
+                    (block["citations"] as? JsonArray)?.let { b.citations.addAll(it) }
+                    block.str("text")?.takeIf { it.isNotEmpty() }?.let {
+                        b.text.append(it)
+                        listOf(StreamEvent.TextDelta(it))
+                    } ?: emptyList()
+                }
+
+                "server_tool_use" -> {
+                    val id = block.str("id").orEmpty()
+                    val name = block.str("name").orEmpty()
+                    blocks[index] = Block("server_tool_use", id, name).also { it.start = block }
+                    listOf(StreamEvent.ServerToolStart(index, id, name))
                 }
 
                 "thinking" -> {
@@ -380,16 +460,52 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
 
                 else -> {
                     if (type != null) blocks[index] = Block(type)
-                    emptyList()
+                    // A server tool's result arrives whole (in practice web_search_tool_result).
+                    val toolUseId = block.str("tool_use_id")
+                    if (type != null && type.endsWith("_tool_result") && toolUseId != null) {
+                        listOf(
+                            StreamEvent.ServerToolResult(
+                                toolUseId,
+                                type.removeSuffix("_tool_result"),
+                                searchResult(block["content"]),
+                                ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, modelId, block.toString())
+                            )
+                        )
+                    } else {
+                        emptyList()
+                    }
                 }
             }
+        }
+
+        private fun searchResult(content: JsonElement?): WebSearchResult = when (content) {
+            is JsonArray ->
+                WebSearchResult(
+                    sources =
+                        content.mapNotNull { it as? JsonObject }.filter { it.str("type") == "web_search_result" }.map {
+                            WebSource(it.str("url").orEmpty(), it.str("title").orEmpty(), it.str("page_age"))
+                        }
+                )
+
+            is JsonObject -> WebSearchResult(errorCode = content.str("error_code") ?: "unknown")
+
+            else -> WebSearchResult()
         }
 
         private fun blockDelta(index: Int, delta: JsonObject?): List<StreamEvent> {
             delta ?: return emptyList()
             val block = blocks[index]
             return when (delta.str("type")) {
-                "text_delta" -> delta.str("text")?.let { listOf(StreamEvent.TextDelta(it)) } ?: emptyList()
+                "text_delta" ->
+                    delta.str("text")?.let {
+                        block?.text?.append(it)
+                        listOf(StreamEvent.TextDelta(it))
+                    } ?: emptyList()
+
+                "citations_delta" -> {
+                    delta["citation"]?.let { block?.citations?.add(it) }
+                    emptyList()
+                }
 
                 "thinking_delta" ->
                     delta.str("thinking")?.let {
@@ -405,7 +521,14 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                 "input_json_delta" ->
                     delta.str("partial_json")?.takeIf { it.isNotEmpty() }?.let {
                         block?.text?.append(it)
-                        listOf(StreamEvent.ToolCallDelta(index, it))
+                        // A server tool's input is not a client call: it is reported once complete.
+                        if (block?.type ==
+                            "server_tool_use"
+                        ) {
+                            emptyList()
+                        } else {
+                            listOf(StreamEvent.ToolCallDelta(index, it))
+                        }
                     } ?: emptyList()
 
                 else -> emptyList()
@@ -425,6 +548,44 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                     listOf(
                         StreamEvent.ThinkingComplete(
                             block.signature,
+                            ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, modelId, raw.toString())
+                        )
+                    )
+                }
+
+                "text" -> {
+                    if (block.citations.isEmpty()) {
+                        listOf(StreamEvent.TextBlockEnd(emptyList(), null))
+                    } else {
+                        val raw =
+                            buildJsonObject {
+                                put("type", "text")
+                                put("text", block.text.toString())
+                                put("citations", JsonArray(block.citations))
+                            }
+                        listOf(
+                            StreamEvent.TextBlockEnd(
+                                block.citations.mapNotNull { citation(it) },
+                                ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, modelId, raw.toString())
+                            )
+                        )
+                    }
+                }
+
+                "server_tool_use" -> {
+                    val input = block.text.toString().ifBlank { "{}" }
+                    val raw =
+                        JsonObject(
+                            (block.start ?: JsonObject(emptyMap())).toMutableMap().apply {
+                                put("input", parseJsonOrNull(input) ?: JsonObject(emptyMap()))
+                            }
+                        )
+                    listOf(
+                        StreamEvent.ServerToolCall(
+                            index,
+                            block.id.orEmpty(),
+                            block.name.orEmpty(),
+                            input,
                             ProviderReplay(ApiFormat.ANTHROPIC_MESSAGES, modelId, raw.toString())
                         )
                     )
@@ -454,6 +615,12 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             }
         }
 
+        private fun citation(element: JsonElement): Citation? {
+            val c = element as? JsonObject ?: return null
+            val url = c.str("url") ?: return null
+            return Citation(url, c.str("title").orEmpty(), c.str("cited_text").orEmpty())
+        }
+
         /** Anthropic usage is cumulative; `input_tokens` excludes cache reads/writes, so the total is rebuilt. */
         private fun updateUsage(u: JsonObject): StreamEvent {
             val uncached = u.int("input_tokens")
@@ -463,7 +630,8 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                 TokenUsage(
                     outputTokens = u.int("output_tokens"),
                     cacheReadTokens = cacheRead,
-                    cacheWriteTokens = cacheWrite
+                    cacheWriteTokens = cacheWrite,
+                    webSearchRequests = u.obj("server_tool_use")?.int("web_search_requests")
                 )
             var merged = usage.mergedWith(partial)
             if (uncached != null) {

@@ -13,7 +13,7 @@ object CostCalculator {
      * `(in − cacheRead − cacheWrite)·pIn + cacheRead·pCacheRead + cacheWrite·pCacheWrite + out·pOut`, over 1e6.
      * Missing cache prices fall back to the input price; a provider-reported cost wins; unknown prices give null.
      */
-    fun cost(usage: TokenUsage?, pricing: ModelPricing?): Double? {
+    fun cost(usage: TokenUsage?, pricing: ModelPricing?, perSearchUsd: Double? = null): Double? {
         if (usage == null) return null
         usage.reportedCostUsd?.let { return it }
         val pIn = pricing?.inputPerMTok ?: return null
@@ -27,7 +27,9 @@ object CostCalculator {
                 cacheRead * (pricing.cacheReadPerMTok ?: pIn) +
                 cacheWrite * (pricing.cacheWritePerMTok ?: pIn) +
                 (usage.outputTokens ?: 0) * pOut
-        return total / 1_000_000.0
+        // Server-side web searches are billed per search on top of tokens.
+        val searches = (usage.webSearchRequests ?: 0) * (perSearchUsd ?: 0.0)
+        return total / 1_000_000.0 + searches
     }
 
     /** `$0`, `<$0.0001`, `$0.0042` (4 decimals under a cent), otherwise 4 significant digits (`$1.50`, `$12.35`). */

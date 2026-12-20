@@ -36,8 +36,12 @@ data class Message(
     val parts: List<MessagePart> = emptyList()
 )
 
-/** [FILE] is a text file attached to a user message: its contents in `text`, its name in `fileName`. */
-enum class PartType { TEXT, THINKING, IMAGE, TOOL_CALL, TOOL_RESULT, FILE }
+/**
+ * [FILE] is a text file attached to a user message: its contents in `text`, its name in `fileName`.
+ * [SERVER_TOOL_CALL] and [SERVER_TOOL_RESULT] are a provider's own tool (Anthropic web search, PLAN §9.3.9): the raw
+ * blocks are kept in the replay fields, a readable version in `text`.
+ */
+enum class PartType { TEXT, THINKING, IMAGE, TOOL_CALL, TOOL_RESULT, FILE, SERVER_TOOL_CALL, SERVER_TOOL_RESULT }
 
 @Serializable
 data class MessagePart(
@@ -63,5 +67,7 @@ data class MessagePart(
     /** For [PartType.TOOL_RESULT]: what became of the call. */
     val toolStatus: ToolRunStatus? = null,
     /** For [PartType.FILE]: the name the file had on the device. */
-    val fileName: String? = null
+    val fileName: String? = null,
+    /** For a [PartType.TEXT] part with web search citations: a JSON list of `Citation`. */
+    val citationsJson: String? = null
 )

@@ -8,15 +8,16 @@ import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.tools.BadArgs
 import io.github.mirageyep.personalagent.domain.tools.CommandRisks
 import io.github.mirageyep.personalagent.domain.tools.DiffResult
 import io.github.mirageyep.personalagent.domain.tools.LineDiff
 import io.github.mirageyep.personalagent.domain.tools.Prepared
 import io.github.mirageyep.personalagent.domain.tools.TextEdit
+import io.github.mirageyep.personalagent.domain.tools.ToolArgs
 import io.github.mirageyep.personalagent.domain.tools.ToolCallRequest
 import io.github.mirageyep.personalagent.domain.tools.ToolContext
 import io.github.mirageyep.personalagent.domain.tools.ToolDetails
-import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.ToolJob
 import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
@@ -34,14 +35,13 @@ import java.security.MessageDigest
 import kotlin.io.encoding.Base64
 
 /** The six coding tools (PLAN §9.2.3), each a command of the wrapper script run in Termux. */
-class CodingToolExecutor(private val shell: ShellRunner, private val ids: IdGenerator, private val clock: Clock) :
-    ToolExecutor {
-    override fun specs(settings: AppSettings): List<ToolSpec> =
+class CodingToolExecutor(private val shell: ShellRunner, private val ids: IdGenerator, private val clock: Clock) {
+    fun specs(settings: AppSettings): List<ToolSpec> =
         ToolSchemas.all.filter { CodingTools.policy(settings, it.name) != ToolPolicy.OFF }
 
-    override suspend fun status(): ShellStatus = shell.status()
+    suspend fun status(): ShellStatus = shell.status()
 
-    override suspend fun prepare(call: ToolCallRequest, context: ToolContext): Prepared {
+    suspend fun prepare(call: ToolCallRequest, context: ToolContext): Prepared {
         val kind = CodingTools.kinds[call.name] ?: return invalid(call, "there is no tool named \"${call.name}\".")
         return try {
             val args = ToolArgs.parse(call.argumentsJson)
