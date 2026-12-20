@@ -4,8 +4,9 @@ A calm, private personal AI agent for Android. Bring your own models: connect An
 OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatible endpoint, and switch
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
-> **Status:** 1.4.0 (Phases 0–8 and 10a–10f of the [project plan](docs/PLAN.md)). Chat, threads, images, memory, personas,
-> backups, everyday tools (web pages, notes and reminders), web search with Claude and coding with Termux work.
+> **Status:** 1.5.0 (Phases 0–8, 9a and 10a–10f of the [project plan](docs/PLAN.md)). Chat, threads, images, memory,
+> personas, backups, everyday tools (web pages, notes and reminders), web search and prompt caching with Claude, and
+> coding with Termux work.
 > Download the APK from [Releases](https://github.com/MirageYep/PersonalAgent/releases) or build it yourself, see below.
 
 <p>
