@@ -205,7 +205,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 5 runs every migration`() = runTest {
+    fun `1 to 6 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -215,7 +215,7 @@ class MigrationTest {
     @Test
     fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
         create(version = 3) { addThread() }
-        val db = open(MIGRATION_3_4, MIGRATION_4_5)
+        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
         assertThreadKept(db)
         assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
         db.close()
@@ -224,7 +224,7 @@ class MigrationTest {
     @Test
     fun `4 to 5 adds notes, reminders and web search columns and keeps every thread`() = runTest {
         create(version = 4) { addThread() }
-        val db = open(MIGRATION_4_5)
+        val db = open(MIGRATION_4_5, MIGRATION_5_6)
         assertThreadKept(db)
         val message = db.messageDao().get("m1")!!.toDomain()
         assertThat(message.usage).isNull()
@@ -252,6 +252,37 @@ class MigrationTest {
         db.conversationDao().delete("c1")
         assertThat(notes.get("n1")!!.sourceConversationId to notes.get("n1")!!.sourceMessageId).isEqualTo(null to null)
         assertThat(reminders.get("r1")!!.sourceConversationId).isNull()
+        db.close()
+    }
+
+    @Test
+    fun `5 to 6 adds one-hour cache writes and keeps every thread and its usage`() = runTest {
+        create(version = 5) {
+            addThread()
+            update(
+                "messages",
+                ContentValues().apply {
+                    put("in_tokens", 3_640)
+                    put("cache_write_tokens", 600)
+                },
+                "id = 'm1'",
+                null
+            )
+            add(
+                "usage_events",
+                "id" to "u1",
+                "at" to 1,
+                "purpose" to "CHAT",
+                "in_tokens" to 3_640,
+                "cache_write_tokens" to 600,
+                "cost_usd" to 0
+            )
+        }
+        val db = open(MIGRATION_5_6)
+        assertThreadKept(db)
+        val usage = db.messageDao().get("m1")!!.toDomain().usage!!
+        assertThat(usage.cacheWriteTokens to usage.cacheWrite1hTokens).isEqualTo(600 to null)
+        assertThat(db.usageDao().observeCostSince(0).first()).isEqualTo(0.0)
         db.close()
     }
 }

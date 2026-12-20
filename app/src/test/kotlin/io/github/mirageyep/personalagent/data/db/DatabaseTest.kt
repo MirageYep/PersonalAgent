@@ -43,6 +43,8 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.TitleSource
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.testing.testMemory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -470,5 +472,19 @@ class DatabaseTest {
         val loaded = repo.observeMessages("c1").first().single()
         assertThat(loaded.usage!!.webSearchRequests).isEqualTo(2)
         assertThat(loaded.parts.single().citationsJson).isEqualTo("[]")
+    }
+
+    @Test
+    fun `one-hour cache writes are stored with the message and the usage event`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        repo.saveConversation(conversation())
+        val usage =
+            TokenUsage(inputTokens = 3_640, outputTokens = 120, cacheWriteTokens = 600, cacheWrite1hTokens = 400)
+        repo.saveMessage(message("a1", null, "Hi", 1).copy(usage = usage))
+        assertThat(repo.observeMessages("c1").first().single().usage).isEqualTo(usage)
+        val event = UsageEvent("u1", 1, UsagePurpose.CHAT, null, null, "c1", usage, 0.01).toEntity()
+        assertThat(event.cacheWrite1hTokens).isEqualTo(400)
+        db.usageDao().insert(event)
+        assertThat(db.usageDao().observeCostSince(0).first()).isEqualTo(0.01)
     }
 }
