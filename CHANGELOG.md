@@ -4,6 +4,25 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Prompt caching for Claude:** on Anthropic's API, each chat's start (instructions, tools and messages so far) is
+  read from Anthropic's prompt cache, so later messages and every tool step cost less and start sooner. Settings →
+  Chat → Prompt caching keeps it for 1 hour (default) or 5 minutes, or turns it off; tool steps always use 5 minutes.
+- Provider editor → Advanced → Prompt caching, for Anthropic-format providers (Automatic: on for api.anthropic.com).
+- Cache read and cache write prices on each model's page.
+- The usage line under a reply shows how many input tokens came from the cache; the details sheet shows writes kept
+  for an hour.
+- The privacy page has a section on prompt caching.
+
+### Changed
+- Costs count cache writes and reads at Anthropic's prices for Claude (reads 0.1×, 5-minute writes 1.25×, one-hour
+  writes 2× the input price, or the model's own cache prices), and every Claude model in the catalog has exact cache
+  prices.
+
+### Fixed
+- Chats with OpenAI's GPT-6 Astra and GPT-6.1+ Sol on OpenAI's API no longer offer tools, which those models accept
+  only through the Responses API (coming in a later release); plain chat works.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

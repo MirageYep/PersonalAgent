@@ -85,6 +85,14 @@ user decisions are in its Section 0.1 (D1–D9) and override the rest. Record an
   `AppIntents`. The fake server also serves `/v1/messages` (Anthropic, search scripts and replay checks) and `/pages/*`.
 - Emulator: after a cold boot Wi-Fi may be on but not connected; run
   `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`.
+- Prompt caching (PLAN §9.4): the coordinator sets `ChatRequest.cache` for chat replies only
+  (`PromptCacheSupport.spec`); `AnthropicCache.mark` places at most three marks (the system prompt, the previous
+  question and the last user turn; 5 minutes on tool results) and never touches assistant blocks. Anything that changes
+  the tools, the system prompt or an earlier message costs a cache miss. Costs use `CostCalculator.cost(…, rule)`;
+  Anthropic-format providers use `CachePriceRule.ANTHROPIC`. A new `ProviderOptions` field must also be copied in
+  `ProviderValidator.toProvider`, or saving resets it.
+- `ToolSupport.toolsNeedResponses` hides tools from GPT-6 Astra and Sol on OpenAI's Chat Completions until Phase 9b.
+  The fake server simulates the cache (`--cache-seconds`, `--refuse-cache-control`).
 - Text files sent with a message are `PartType.FILE` parts (`fileName`, contents in `text`); `Message.text()` excludes
   them. Memories are written in `UserProfile.language` (`MemoryExtractor.language`).
 - Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files
