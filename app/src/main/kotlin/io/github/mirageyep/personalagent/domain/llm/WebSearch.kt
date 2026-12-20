@@ -4,8 +4,6 @@ import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Provider
-import java.net.URI
-import java.net.URISyntaxException
 import java.time.ZoneId
 import kotlinx.serialization.Serializable
 
@@ -39,14 +37,8 @@ object WebSearchSupport {
 
     fun offered(provider: Provider, model: ModelConfig, settings: AppSettings): Boolean = settings.webSearch &&
         model.capabilities.tools && provider.apiFormat == ApiFormat.ANTHROPIC_MESSAGES &&
-        (provider.options.webSearch ?: isAnthropicApi(provider))
-
-    /** Automatic means on for Anthropic's own API only; other Anthropic-format endpoints may not have the tool. */
-    fun isAnthropicApi(provider: Provider): Boolean = provider.presetId == "anthropic" || try {
-        URI(provider.baseUrl.trim()).host?.lowercase() == "api.anthropic.com"
-    } catch (e: URISyntaxException) {
-        false
-    }
+        // Automatic means on for Anthropic's own API only; other Anthropic-format endpoints may not have the tool.
+        (provider.options.webSearch ?: ProviderHosts.isAnthropicApi(provider))
 
     fun pricePerSearch(provider: Provider): Double? =
         USD_PER_SEARCH.takeIf { provider.apiFormat == ApiFormat.ANTHROPIC_MESSAGES }

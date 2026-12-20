@@ -1,0 +1,100 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 16000,
+  "system": [
+    {
+      "type": "text",
+      "text": "You are Cupcake.",
+      "cache_control": {
+        "type": "ephemeral",
+        "ttl": "1h"
+      }
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Weather in Berlin?",
+          "cache_control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll search."
+        },
+        {
+          "type": "server_tool_use",
+          "id": "srvtoolu_01",
+          "name": "web_search",
+          "input": {
+            "query": "weather Berlin today"
+          }
+        },
+        {
+          "type": "web_search_tool_result",
+          "tool_use_id": "srvtoolu_01",
+          "content": [
+            {
+              "type": "web_search_result",
+              "url": "https://weather.example/berlin",
+              "title": "Berlin weather",
+              "encrypted_content": "ZmFrZS0x"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": "it is sunny",
+          "citations": [
+            {
+              "type": "web_search_result_location",
+              "url": "https://weather.example/berlin",
+              "title": "Berlin weather",
+              "cited_text": "Sunny",
+              "encrypted_index": "aW5kZXgx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "And tomorrow?",
+          "cache_control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        }
+      ]
+    }
+  ],
+  "thinking": {
+    "type": "adaptive",
+    "display": "summarized"
+  },
+  "tools": [
+    {
+      "type": "web_search_20250305",
+      "name": "web_search",
+      "max_uses": 5,
+      "user_location": {
+        "type": "approximate",
+        "timezone": "Asia/Shanghai"
+      }
+    }
+  ],
+  "stream": true
+}

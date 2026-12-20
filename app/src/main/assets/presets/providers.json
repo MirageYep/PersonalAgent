@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.14",
+  "catalogVersion": "2026.12.20",
   "presets": [
     {
       "id": "anthropic",
@@ -43,7 +43,8 @@
           "pricing": {
             "inputPerMTok": 2,
             "outputPerMTok": 10,
-            "cacheReadPerMTok": 0.1
+            "cacheReadPerMTok": 0.1,
+            "cacheWritePerMTok": 2.5
           }
         },
         {
@@ -70,7 +71,8 @@
           "pricing": {
             "inputPerMTok": 4,
             "outputPerMTok": 20,
-            "cacheReadPerMTok": 0.2
+            "cacheReadPerMTok": 0.2,
+            "cacheWritePerMTok": 5
           }
         },
         {
@@ -96,7 +98,9 @@
           },
           "pricing": {
             "inputPerMTok": 0.1,
-            "outputPerMTok": 0.5
+            "outputPerMTok": 0.5,
+            "cacheReadPerMTok": 0.01,
+            "cacheWritePerMTok": 0.125
           }
         },
         {
@@ -123,7 +127,8 @@
           "pricing": {
             "inputPerMTok": 8,
             "outputPerMTok": 40,
-            "cacheReadPerMTok": 0.2
+            "cacheReadPerMTok": 0.2,
+            "cacheWritePerMTok": 10
           }
         }
       ]

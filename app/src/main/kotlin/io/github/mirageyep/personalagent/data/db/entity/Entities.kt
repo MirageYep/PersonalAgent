@@ -194,7 +194,8 @@ data class MessageEntity(
     @ColumnInfo(name = "error_message") val errorMessage: String?,
     /** CSV of memory ids injected for this reply. */
     @ColumnInfo(name = "memory_ids_used") val memoryIdsUsed: String,
-    @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null
+    @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null,
+    @ColumnInfo(name = "cache_write_1h_tokens") val cacheWrite1hTokens: Int? = null
 )
 
 @Entity(
@@ -295,7 +296,8 @@ data class UsageEventEntity(
     @ColumnInfo(name = "cache_write_tokens") val cacheWriteTokens: Int?,
     @ColumnInfo(name = "reasoning_tokens") val reasoningTokens: Int?,
     @ColumnInfo(name = "cost_usd") val costUsd: Double?,
-    @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null
+    @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null,
+    @ColumnInfo(name = "cache_write_1h_tokens") val cacheWrite1hTokens: Int? = null
 )
 
 /** Notes (schema 5, PLAN §9.3.5). Deleting the chat that saved a note keeps the note. */

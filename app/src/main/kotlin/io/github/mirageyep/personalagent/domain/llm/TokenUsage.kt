@@ -17,7 +17,9 @@ data class TokenUsage(
     /** Cost reported by the provider itself (OpenRouter); wins over local pricing when present. */
     val reportedCostUsd: Double? = null,
     /** Server-side web searches (Anthropic `usage.server_tool_use.web_search_requests`); billed per search. */
-    val webSearchRequests: Int? = null
+    val webSearchRequests: Int? = null,
+    /** The part of [cacheWriteTokens] kept for an hour (Anthropic `cache_creation.ephemeral_1h_input_tokens`). */
+    val cacheWrite1hTokens: Int? = null
 ) {
     /** Field-wise overlay: values present in [newer] win (stream usage is cumulative). */
     fun mergedWith(newer: TokenUsage): TokenUsage = TokenUsage(
@@ -27,7 +29,8 @@ data class TokenUsage(
         cacheWriteTokens = newer.cacheWriteTokens ?: cacheWriteTokens,
         reasoningTokens = newer.reasoningTokens ?: reasoningTokens,
         reportedCostUsd = newer.reportedCostUsd ?: reportedCostUsd,
-        webSearchRequests = newer.webSearchRequests ?: webSearchRequests
+        webSearchRequests = newer.webSearchRequests ?: webSearchRequests,
+        cacheWrite1hTokens = newer.cacheWrite1hTokens ?: cacheWrite1hTokens
     )
 }
 
@@ -48,7 +51,8 @@ fun TokenUsage?.plusOrNull(other: TokenUsage?): TokenUsage? {
             } else {
                 (reportedCostUsd ?: 0.0) + (other.reportedCostUsd ?: 0.0)
             },
-        webSearchRequests = sum(webSearchRequests, other.webSearchRequests)
+        webSearchRequests = sum(webSearchRequests, other.webSearchRequests),
+        cacheWrite1hTokens = sum(cacheWrite1hTokens, other.cacheWrite1hTokens)
     )
 }
 

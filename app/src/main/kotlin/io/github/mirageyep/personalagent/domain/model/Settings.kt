@@ -7,6 +7,9 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 /** AUTO applies memory changes and shows "Remembered" chips with Undo; ASK puts them in the review inbox. */
 enum class MemoryReviewMode { AUTO, ASK }
 
+/** How long Claude keeps a chat's start in Anthropic's prompt cache (PLAN §9.4). Stored by name: never rename. */
+enum class PromptCacheMode { OFF, FIVE_MINUTES, ONE_HOUR }
+
 @Serializable
 data class AppSettings(
     /** Global default model (model ref). */
@@ -48,7 +51,9 @@ data class AppSettings(
     /** At most this many web searches per reply; one of [WEB_SEARCH_MAX_USES]. */
     val webSearchMaxUses: Int = 5,
     /** A notification when a chat waits for an approval while Cupcake is in the background. */
-    val approvalNotifications: Boolean = true
+    val approvalNotifications: Boolean = true,
+    /** Prompt caching for Claude; tool steps always keep it for 5 minutes. */
+    val promptCache: PromptCacheMode = PromptCacheMode.ONE_HOUR
 ) {
     /** Makes [ref] the default model and moves it to the front of the recents. */
     fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)

@@ -53,6 +53,10 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
                     (it.contains("signature", ignoreCase = true) && it.contains("thinking", ignoreCase = true)) ||
                         it.contains("bound to a different conversation", ignoreCase = true)
                 }
+
+        /** The endpoint refused prompt cache marks (PLAN §9.4.7); its message names `cache_control`. */
+        val isPromptCacheProblem: Boolean
+            get() = details.providerMessage.orEmpty().contains("cache_control", ignoreCase = true)
     }
 
     /** The provider's server-side web search is turned off for this account (an admin setting at Anthropic). */

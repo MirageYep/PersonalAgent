@@ -78,5 +78,14 @@ private val NOTES_AND_REMINDERS_SQL =
         "CREATE INDEX IF NOT EXISTS `index_reminders_source_message_id` ON `reminders` (`source_message_id`)"
     )
 
+/** Prompt caching (Phase 9a, PLAN §9.4.12): the part of cache writes kept for an hour. */
+val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `messages` ADD COLUMN `cache_write_1h_tokens` INTEGER")
+            db.execSQL("ALTER TABLE `usage_events` ADD COLUMN `cache_write_1h_tokens` INTEGER")
+        }
+    }
+
 /** Every migration, oldest first. */
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

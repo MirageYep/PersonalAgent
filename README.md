@@ -42,6 +42,13 @@ Ollama or LM Studio and enter its address.
 - **Your language:** set it in Settings → About you. Memories are written in it (by default, your device's language).
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
+- **Prompt caching (Claude):** on Anthropic's API, Claude keeps the start of each chat (the instructions, the tools and
+  the messages so far) in Anthropic's prompt cache, so later messages and tool steps cost less and start sooner. Reading
+  from the cache costs a tenth of the input price or less; saving to it costs 2× the input price for 1 hour (the
+  default) or 1.25× for 5 minutes. Settings → Chat → Prompt caching changes how long, or turns it off. A reply's usage
+  line says how many input tokens came from the cache. A new model, a changed persona or memory, a different thinking
+  level or web search turned on or off starts the cache over. For other Anthropic-compatible servers, turn it on in
+  the provider's Advanced section.
 
 ## Everyday tools
 

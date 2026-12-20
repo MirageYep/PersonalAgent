@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
+import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
@@ -141,6 +142,17 @@ class PreferencesRepositoriesTest {
 
         repo.update { it.copy(webSearchMaxUses = 7) }
         assertThat(repo.settings.first().webSearchMaxUses).isEqualTo(5)
+    }
+
+    @Test
+    fun `the prompt cache setting round-trips and an unknown name reads as the default`() = runTest {
+        val ds = store("settings_cache")
+        val repo = SettingsRepositoryImpl(ds)
+        assertThat(repo.settings.first().promptCache).isEqualTo(PromptCacheMode.ONE_HOUR)
+        repo.update { it.copy(promptCache = PromptCacheMode.OFF) }
+        assertThat(repo.settings.first().promptCache).isEqualTo(PromptCacheMode.OFF)
+        ds.edit { it[stringPreferencesKey("promptCache")] = "FOREVER" }
+        assertThat(repo.settings.first().promptCache).isEqualTo(PromptCacheMode.ONE_HOUR)
     }
 
     @Test

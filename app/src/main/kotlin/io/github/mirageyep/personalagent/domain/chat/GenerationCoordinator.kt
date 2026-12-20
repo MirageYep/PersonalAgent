@@ -11,9 +11,11 @@ import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.llm.PromptCacheSupport
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.ToolSupport
 import io.github.mirageyep.personalagent.domain.llm.WebSearchSupport
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
@@ -630,7 +632,7 @@ constructor(
             val zone = PromptBuilder.zone(about)
 
             // PLAN §9.3.1. Termux is asked only when coding tools could be offered.
-            val canUseTools = model.capabilities.tools
+            val canUseTools = ToolSupport.canUseTools(resolved.target.provider.provider, model)
             val wantsCoding =
                 conversation.toolsEnabled && canUseTools &&
                     CodingTools.names.any { ToolCatalog.policy(s, it) != ToolPolicy.OFF }
@@ -754,7 +756,9 @@ constructor(
                     // Tool loops need it (DEC-014); Anthropic gets only the current turn's (PLAN §9.3.10). Plain chat
                     // leaves it out, so edits, trimming and persona changes do not invalidate it (DEC-008).
                     replayThinking = replay,
-                    webSearch = webSearch
+                    webSearch = webSearch,
+                    // Chat replies only: titles, memory and tests never repeat a prompt (PLAN §9.4.4).
+                    cache = PromptCacheSupport.spec(resolved.target.provider.provider, s)
                 )
         }
 
@@ -845,7 +849,8 @@ constructor(
                 CostCalculator.cost(
                     tokens,
                     target.model.pricing,
-                    WebSearchSupport.pricePerSearch(target.provider.provider)
+                    WebSearchSupport.pricePerSearch(target.provider.provider),
+                    PromptCacheSupport.priceRule(target.provider.provider)
                 )
             if (stepCost != null) cost = (cost ?: 0.0) + stepCost
             usage.record(

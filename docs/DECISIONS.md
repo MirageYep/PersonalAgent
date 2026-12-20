@@ -526,3 +526,60 @@ only Deny, Home gets a Notes button, and the side page is renamed. Nothing was c
   for long replies stays out of scope (§9.3).
 
 **Released in 1.4.0** (versionCode 7, 2026-12-19), signed with the DEC-015 key.
+
+## DEC-021: Phase 9a prompt caching choices (2026-12-20)
+
+Phase 9 is split into six releases (PLAN §9.4.1); 9a is Anthropic prompt caching, honest cache costs and a stopgap
+for GPT-6 tools, as planned in PLAN §9.4.2–§9.4.19. The owner chose the defaults for its open questions: 1 hour by
+default with 5 minutes for tool steps, on by default only for Anthropic's API, the GPT-6 stopgap in 1.5.0 (no 1.4.1),
+and caching before the Responses adapter. Nothing was cut.
+
+**Choices**
+- **Order within Phase 9:** caching comes before the OpenAI Responses adapter, although §9 used to say Responses would
+  come first. Caching is smaller and pays off at once for the default provider, whose chats carry about 1,500 tokens of
+  tool definitions since 10b. GPT-6 Astra and Sol get no tools over Chat Completions until 9b (see below).
+- **Explicit marks, not the top-level `cache_control`:** at most three, on the system prompt (or the last tool without
+  one), the previous question and the last user turn. The positions are tested by goldens, gateways that refuse the
+  top-level field are not hit, and the previous-question mark still finds the last write after a long cited answer or
+  a tool turn, where the automatic mark's 20-block look-back would miss. Marks never go on assistant blocks, so
+  replayed blocks go back exactly as received.
+- **Lifetimes:** the setting's lifetime (1 hour by default) for the system prompt and questions; 5 minutes on tool
+  results, which also keeps every one-hour mark ahead of the 5-minute ones.
+- **Price rule per format:** `CachePriceRule.ANTHROPIC` fills in missing cache prices with Anthropic's multipliers
+  (reads 0.1×, 5-minute writes 1.25×, one-hour writes 2×); other formats keep the input price. Rows saved by 1.4.0 have
+  no write price and fetches never overwrite saved rows (DEC-007), so the rule prices them right without a data
+  migration. Every Anthropic model in the presets and the catalog also gets exact cache prices (catalog 2026.12.20).
+- **Schema 6** adds `cache_write_1h_tokens` to `messages` and `usage_events`. The backup format stays version 1.
+- **Refused marks:** a 400 naming `cache_control` makes the gateway resend once without marks; that provider gets none
+  until the app restarts. Nothing had streamed, so nothing is paid twice.
+- **Thinking replay unchanged** (current turn only, DEC-020). After a tool turn, the next turn writes that turn's steps
+  to the cache once more.
+- **GPT-6 stopgap:** OpenAI's guides (read 2026-12-20) say GPT-6 Astra and GPT-6.1 Sol need the Responses API for tool
+  calling. On OpenAI's API (preset `openai` or host `api.openai.com`) over Chat Completions, `gpt-6(.N)-astra` and
+  `gpt-6.N-sol` (N ≥ 1) are offered no tools, and Terminal mode shows the "model can't use tools" banner. 9b replaces it.
+- **Deferred beyond Phase 9:** Anthropic dynamic filtering (`web_search_20260318`) and the server-side web fetch.
+- **Settings → Chat summary** now reads "Enter key, thinking, effort, caching" (zh: 回车键、思考过程与强度、用量、缓存),
+  so the new row is found; the English line drops "usage" to fit on one line.
+
+**VERIFY outcomes** (no Anthropic or OpenAI key was available)
+- Not verified: whether `message_delta.usage` repeats `cache_creation` (a later event without it keeps the earlier
+  count, tested); whether `thinking.display` invalidates the cache; the wording of a real refusal (the matcher needs only
+  "cache_control"); which GPT-6 models really reject tools on Chat Completions; real cache reads and one-hour writes.
+  `AnthropicLiveTest` has a case for the last one.
+
+**Emulator acceptance** (`api36`, fake server, PLAN §9.4.14)
+- Step 2: the debug app's database at version 5 (23 threads, 103 messages, 156 usage events) upgraded to 6 with every
+  row kept.
+- Step 3: a custom Anthropic provider at `10.0.2.2:8787` on Automatic sent no marks.
+- Step 4: with the provider option On (saved through the editor), the first message sent `marks=1h,1h` and wrote 1,549
+  tokens; the second read 1,549 and wrote 133, and the usage line said "1.5K cached".
+- Step 5: `demo everyday` ran five steps with `marks=1h,1h,5m` and growing reads, with no 400; the next message read up
+  to the previous question.
+- Step 6 (with `--cache-seconds 5`): after the entries expired, the read was 0 and a new write followed.
+- Step 7: "Keep for 5 minutes" sent only `5m` marks; Off sent none.
+- Step 8: with `--refuse-cache-control`, one 400, then the same request without marks, and the next message without
+  marks at once.
+- Not run on the device: step 9 (cost by hand; `GenerationCoordinatorCacheTest` checks the same numbers) and step 10
+  (GPT-6 through the OpenAI preset; `ToolSupportTest` and `GenerationCoordinatorEverydayTest` cover it, the Terminal
+  mode banner only by reading the code). Step 11 is covered by the en and zh goldens; dark and font scale 2 were not
+  recorded for the new rows. Step 12 needs keys.

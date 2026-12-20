@@ -69,10 +69,22 @@ class ModelEditorTest {
         assertThat(saved.capabilities.reasoningEfforts.map { it.value }).containsExactly("none", "turbo").inOrder()
         assertThat(saved.capabilities.canDisableReasoning).isTrue()
         assertThat(saved.defaults.reasoningEffort).isNull()
-        // The cache prices are not on the page and stay.
+        // Prices left alone stay.
         assertThat(saved.pricing).isEqualTo(ModelPricing(cacheReadPerMTok = 0.2))
         assertThat(draft.copy(name = " ").valid).isFalse()
         assertThat(draft.copy(context = "0").valid).isFalse()
+    }
+
+    @Test
+    fun `cache prices are edited, validated and emptied`() {
+        val draft = ModelDraft.from(thinker)
+        assertThat(draft.priceCacheRead to draft.priceCacheWrite).isEqualTo("0.2" to "")
+        val set = draft.copy(priceCacheRead = "0.1", priceCacheWrite = "2.5").applyTo(thinker)
+        assertThat(set.pricing).isEqualTo(ModelPricing(2.0, 10.0, cacheReadPerMTok = 0.1, cacheWritePerMTok = 2.5))
+        assertThat(draft.copy(priceCacheWrite = "-1").valid).isFalse()
+        assertThat(draft.copy(priceCacheRead = "x").valid).isFalse()
+        val empty = draft.copy(priceIn = "", priceOut = "", priceCacheRead = "", priceCacheWrite = "")
+        assertThat(empty.applyTo(thinker).pricing).isNull()
     }
 
     @Test

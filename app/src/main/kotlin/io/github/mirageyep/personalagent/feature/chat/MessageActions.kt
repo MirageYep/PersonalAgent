@@ -181,6 +181,7 @@ internal fun MessageDetailsContent(message: ChatMessageUi, modifier: Modifier = 
             add(R.string.details_output to message.outputTokens?.let(::grouped))
             add(R.string.details_cache_read to d.cacheReadTokens?.takeIf { it > 0 }?.let(::grouped))
             add(R.string.details_cache_write to d.cacheWriteTokens?.takeIf { it > 0 }?.let(::grouped))
+            add(R.string.details_cache_write_long to d.cacheWrite1hTokens?.takeIf { it > 0 }?.let(::grouped))
             add(R.string.details_reasoning to d.reasoningTokens?.takeIf { it > 0 }?.let(::grouped))
             add(R.string.details_web_searches to message.webSearches?.toString())
             add(R.string.details_cost to message.costUsd?.let(CostCalculator::format))

@@ -93,4 +93,13 @@ class AgentLoopLogicTest {
         assertThat(null.plusOrNull(b)).isEqualTo(b)
         assertThat(a.plusOrNull(null)).isEqualTo(a)
     }
+
+    @Test
+    fun `one-hour cache writes are summed and merged like the other counts`() {
+        val a = TokenUsage(cacheWriteTokens = 600, cacheWrite1hTokens = 400)
+        val b = TokenUsage(cacheWriteTokens = 100)
+        assertThat(a.plusOrNull(b)).isEqualTo(TokenUsage(cacheWriteTokens = 700, cacheWrite1hTokens = 400))
+        assertThat(a.mergedWith(TokenUsage(outputTokens = 5)).cacheWrite1hTokens).isEqualTo(400)
+        assertThat(a.mergedWith(TokenUsage(cacheWrite1hTokens = 0)).cacheWrite1hTokens).isEqualTo(0)
+    }
 }

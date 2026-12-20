@@ -25,6 +25,7 @@ import io.github.mirageyep.personalagent.domain.tools.shell.ShellStatus
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -111,6 +112,26 @@ class GenerationCoordinatorEverydayTest {
         w.coordinator.send("c1", "Again")
         advanceUntilIdle()
         assertThat(requests.last().tools).isEmpty()
+    }
+
+    @Test
+    fun `GPT-6 Astra on OpenAI's Chat Completions gets no tools, Luna does`() = everydayTest {
+        w.providers.rows.value =
+            listOf(
+                testProvider(name = "OpenAI", presetId = "openai")
+                    .copy(apiFormat = ApiFormat.OPENAI_CHAT, baseUrl = "https://api.openai.com/v1")
+            )
+        w.models.rows.value =
+            listOf(testModel(modelId = "gpt-6.3-astra", capabilities = ModelCapabilities(tools = true)))
+        w.coordinator.send("c1", "Hi")
+        advanceUntilIdle()
+        assertThat(requests.last().tools).isEmpty()
+        assertThat(requests.last().system).doesNotContain("<everyday_tools>")
+        w.models.rows.value =
+            listOf(testModel(modelId = "gpt-6-luna", capabilities = ModelCapabilities(tools = true)))
+        w.coordinator.send("c1", "Again")
+        advanceUntilIdle()
+        assertThat(requests.last().tools.map { it.name }).containsExactlyElementsIn(notesAndTime)
     }
 
     @Test

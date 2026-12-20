@@ -234,7 +234,8 @@ fun Message.toEntity() = MessageEntity(
     errorCode = errorCode,
     errorMessage = errorMessage,
     memoryIdsUsed = memoryIdsUsed.joinToString(","),
-    webSearchRequests = usage?.webSearchRequests
+    webSearchRequests = usage?.webSearchRequests,
+    cacheWrite1hTokens = usage?.cacheWrite1hTokens
 )
 
 fun MessagePart.toEntity() = MessagePartEntity(
@@ -256,7 +257,8 @@ fun MessageWithParts.toDomain(): Message {
         m.cacheWriteTokens,
         m.reasoningTokens,
         m.reportedCostUsd,
-        m.webSearchRequests
+        m.webSearchRequests,
+        m.cacheWrite1hTokens
     ).any {
         it !=
             null
@@ -286,7 +288,8 @@ fun MessageWithParts.toDomain(): Message {
                     m.cacheWriteTokens,
                     m.reasoningTokens,
                     m.reportedCostUsd,
-                    m.webSearchRequests
+                    m.webSearchRequests,
+                    m.cacheWrite1hTokens
                 )
             } else {
                 null
@@ -320,7 +323,8 @@ fun MemoryEventEntity.toDomain() = MemoryEvent(id, memoryId, action, oldContent,
 
 fun UsageEvent.toEntity() = UsageEventEntity(
     id, at, purpose, providerId, modelIdSnapshot, conversationId, usage.inputTokens, usage.outputTokens,
-    usage.cacheReadTokens, usage.cacheWriteTokens, usage.reasoningTokens, costUsd, usage.webSearchRequests
+    usage.cacheReadTokens, usage.cacheWriteTokens, usage.reasoningTokens, costUsd, usage.webSearchRequests,
+    usage.cacheWrite1hTokens
 )
 
 // ---- Notes and reminders ----

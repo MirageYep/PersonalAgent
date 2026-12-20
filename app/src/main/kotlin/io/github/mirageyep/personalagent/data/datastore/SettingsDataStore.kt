@@ -65,7 +65,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             webSearch = this[Keys.webSearch] ?: d.webSearch,
             webSearchMaxUses = (this[Keys.webSearchMaxUses] ?: d.webSearchMaxUses)
                 .takeIf { it in AppSettings.WEB_SEARCH_MAX_USES } ?: d.webSearchMaxUses,
-            approvalNotifications = this[Keys.approvalNotifications] ?: d.approvalNotifications
+            approvalNotifications = this[Keys.approvalNotifications] ?: d.approvalNotifications,
+            promptCache = enumOr(this[Keys.promptCache], d.promptCache)
         )
     }
 
@@ -96,6 +97,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.webSearch] = s.webSearch
         this[Keys.webSearchMaxUses] = s.webSearchMaxUses
         this[Keys.approvalNotifications] = s.approvalNotifications
+        this[Keys.promptCache] = s.promptCache.name
     }
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
@@ -146,6 +148,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val webSearch = booleanPreferencesKey("webSearch")
         val webSearchMaxUses = intPreferencesKey("webSearchMaxUses")
         val approvalNotifications = booleanPreferencesKey("approvalNotifications")
+        val promptCache = stringPreferencesKey("promptCache")
     }
 
     companion object {

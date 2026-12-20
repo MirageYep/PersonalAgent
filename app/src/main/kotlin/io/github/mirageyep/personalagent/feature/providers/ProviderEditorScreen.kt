@@ -499,6 +499,27 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            // Other servers' cache billing is unknown, so Automatic is on only for Anthropic (PLAN §9.4.4).
+            ChoiceField(
+                label = stringResource(R.string.editor_prompt_cache),
+                options = listOf(null, true, false),
+                selected = d.promptCaching,
+                optionLabel = {
+                    stringResource(
+                        when (it) {
+                            null -> R.string.editor_prompt_cache_auto
+                            true -> R.string.editor_prompt_cache_on
+                            false -> R.string.editor_prompt_cache_off
+                        }
+                    )
+                },
+                onSelect = { v -> onEdit(null) { it.copy(promptCaching = v) } }
+            )
+            Text(
+                stringResource(R.string.editor_prompt_cache_about),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Field(
             value = d.extraBodyText,

@@ -15,6 +15,7 @@ import io.github.mirageyep.personalagent.domain.chat.files
 import io.github.mirageyep.personalagent.domain.chat.images
 import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.ToolSupport
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
@@ -107,7 +108,9 @@ data class ChatMessageUi(
     /** Model calls this reply made. */
     val steps: Int = 1,
     /** A tool of this reply changed files or ran a command; regenerating does not undo that. */
-    val changedThings: Boolean = false
+    val changedThings: Boolean = false,
+    /** Input tokens read from the prompt cache. */
+    val cachedTokens: Int? = null
 ) {
     val streaming: Boolean get() = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
 }
@@ -123,7 +126,8 @@ data class MessageDetails(
     val cacheWriteTokens: Int? = null,
     val reasoningTokens: Int? = null,
     val ttftMs: Long? = null,
-    val durationMs: Long? = null
+    val durationMs: Long? = null,
+    val cacheWrite1hTokens: Int? = null
 )
 
 data class ChatUiState(
@@ -293,7 +297,12 @@ constructor(
                 enterToSend = s.enterToSend,
                 textScale = s.textScale,
                 toolsOn = conversation.toolsEnabled,
-                toolBlock = if (conversation.toolsEnabled) toolBlock(model, s, shell) else null,
+                toolBlock =
+                    if (conversation.toolsEnabled) {
+                        toolBlock(model, c.providers.firstOrNull { it.id == model?.providerId }, s, shell)
+                    } else {
+                        null
+                    },
                 termux = shell,
                 workspaceRoot = s.termuxWorkspace,
                 workspaceDir = conversation.workspaceDir,
@@ -303,20 +312,21 @@ constructor(
             if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
         }.flowOn(dispatcher)
 
-    private fun toolBlock(model: ModelConfig?, s: AppSettings, shell: ShellStatus?): ToolBlock? = when {
-        model?.capabilities?.tools != true -> ToolBlock.MODEL_HAS_NO_TOOLS
+    private fun toolBlock(model: ModelConfig?, provider: Provider?, s: AppSettings, shell: ShellStatus?): ToolBlock? =
+        when {
+            model == null || !ToolSupport.canUseTools(provider, model) -> ToolBlock.MODEL_HAS_NO_TOOLS
 
-        CodingTools.names.all { ToolCatalog.policy(s, it) == ToolPolicy.OFF } -> ToolBlock.ALL_TOOLS_OFF
+            CodingTools.names.all { ToolCatalog.policy(s, it) == ToolPolicy.OFF } -> ToolBlock.ALL_TOOLS_OFF
 
-        else ->
-            when (shell?.readiness) {
-                ShellReadiness.NOT_INSTALLED -> ToolBlock.TERMUX_NOT_INSTALLED
-                ShellReadiness.UNSUPPORTED_BUILD -> ToolBlock.TERMUX_UNSUPPORTED
-                ShellReadiness.TOO_OLD -> ToolBlock.TERMUX_TOO_OLD
-                ShellReadiness.NEEDS_PERMISSION -> ToolBlock.TERMUX_PERMISSION
-                ShellReadiness.READY, null -> null
-            }
-    }
+            else ->
+                when (shell?.readiness) {
+                    ShellReadiness.NOT_INSTALLED -> ToolBlock.TERMUX_NOT_INSTALLED
+                    ShellReadiness.UNSUPPORTED_BUILD -> ToolBlock.TERMUX_UNSUPPORTED
+                    ShellReadiness.TOO_OLD -> ToolBlock.TERMUX_TOO_OLD
+                    ShellReadiness.NEEDS_PERMISSION -> ToolBlock.TERMUX_PERMISSION
+                    ShellReadiness.READY, null -> null
+                }
+        }
 
     /** Termux may have been installed or allowed in the meantime; called when the screen resumes. */
     fun refreshTools() = viewModelScope.launch {
@@ -475,6 +485,7 @@ constructor(
         outputTokens = usage?.outputTokens,
         costUsd = costUsd,
         webSearches = usage?.webSearchRequests?.takeIf { it > 0 },
+        cachedTokens = usage?.cacheReadTokens?.takeIf { it > 0 },
         stopReason = stopReason,
         errorCode = errorCode,
         errorMessage = errorMessage,
@@ -493,7 +504,8 @@ constructor(
                     cacheWriteTokens = usage?.cacheWriteTokens,
                     reasoningTokens = usage?.reasoningTokens,
                     ttftMs = ttftMs,
-                    durationMs = durationMs
+                    durationMs = durationMs,
+                    cacheWrite1hTokens = usage?.cacheWrite1hTokens
                 )
             }
     )

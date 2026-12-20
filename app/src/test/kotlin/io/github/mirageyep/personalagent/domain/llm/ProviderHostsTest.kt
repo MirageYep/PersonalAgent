@@ -1,0 +1,26 @@
+package io.github.mirageyep.personalagent.domain.llm
+
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.testing.testProvider
+import org.junit.Test
+
+class ProviderHostsTest {
+    private fun at(url: String, preset: String? = null) = testProvider(presetId = preset).copy(baseUrl = url)
+
+    @Test
+    fun `presets and hosts are recognized`() {
+        assertThat(ProviderHosts.isAnthropicApi(at("https://example.com", "anthropic"))).isTrue()
+        assertThat(ProviderHosts.isAnthropicApi(at(" https://API.anthropic.com:443/ "))).isTrue()
+        assertThat(ProviderHosts.isOpenAiApi(at("https://example.com", "openai"))).isTrue()
+        assertThat(ProviderHosts.isOpenAiApi(at("https://api.openai.com/v1"))).isTrue()
+    }
+
+    @Test
+    fun `other hosts and malformed addresses are not`() {
+        assertThat(ProviderHosts.isAnthropicApi(at("http://10.0.2.2:8787"))).isFalse()
+        assertThat(ProviderHosts.isAnthropicApi(at("https://api.anthropic.com.evil.example"))).isFalse()
+        assertThat(ProviderHosts.isOpenAiApi(at("https://api.openai.com/v1", "openrouter"))).isTrue()
+        assertThat(ProviderHosts.isOpenAiApi(at("ht tp://api.openai.com"))).isFalse()
+        assertThat(ProviderHosts.isOpenAiApi(at("https://api.anthropic.com"))).isFalse()
+    }
+}
