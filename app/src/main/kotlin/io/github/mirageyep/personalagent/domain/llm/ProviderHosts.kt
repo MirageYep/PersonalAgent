@@ -1,0 +1,23 @@
+package io.github.mirageyep.personalagent.domain.llm
+
+import io.github.mirageyep.personalagent.domain.model.Provider
+import java.net.URI
+import java.net.URISyntaxException
+
+/** Recognizes the vendors' own APIs, for features that are automatic only there (PLAN §9.3.9, §9.4.4). */
+object ProviderHosts {
+    /** Preset `anthropic` or host `api.anthropic.com`. */
+    fun isAnthropicApi(provider: Provider): Boolean = matches(provider, "anthropic", "api.anthropic.com")
+
+    /** Preset `openai` or host `api.openai.com`. */
+    fun isOpenAiApi(provider: Provider): Boolean = matches(provider, "openai", "api.openai.com")
+
+    private fun matches(provider: Provider, preset: String, host: String): Boolean =
+        provider.presetId == preset || host(provider.baseUrl) == host
+
+    private fun host(url: String): String? = try {
+        URI(url.trim()).host?.lowercase()
+    } catch (e: URISyntaxException) {
+        null
+    }
+}
