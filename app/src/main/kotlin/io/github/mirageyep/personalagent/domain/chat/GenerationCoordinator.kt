@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.llm.PromptCacheSupport
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
@@ -846,7 +847,8 @@ constructor(
                 CostCalculator.cost(
                     tokens,
                     target.model.pricing,
-                    WebSearchSupport.pricePerSearch(target.provider.provider)
+                    WebSearchSupport.pricePerSearch(target.provider.provider),
+                    PromptCacheSupport.priceRule(target.provider.provider)
                 )
             if (stepCost != null) cost = (cost ?: 0.0) + stepCost
             usage.record(

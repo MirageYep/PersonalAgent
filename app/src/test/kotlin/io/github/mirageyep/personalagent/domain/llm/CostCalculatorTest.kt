@@ -37,6 +37,37 @@ class CostCalculatorTest {
     }
 
     @Test
+    fun `Anthropic's rule prices reads, 5-minute and one-hour writes`() {
+        // PLAN §9.4.9: 40 uncached, 3,000 read, 600 written (400 of them for an hour), 120 out.
+        val usage =
+            TokenUsage(
+                inputTokens = 3_640,
+                outputTokens = 120,
+                cacheReadTokens = 3_000,
+                cacheWriteTokens = 600,
+                cacheWrite1hTokens = 400
+            )
+        val exact = ModelPricing(2.0, 10.0, cacheReadPerMTok = 0.1, cacheWritePerMTok = 2.5)
+        assertThat(CostCalculator.cost(usage, exact, rule = CachePriceRule.ANTHROPIC)).isWithin(1e-12).of(0.00368)
+        // Without cache prices the rule fills them in from the $2 input price: reads 0.1x, writes 1.25x and 2x.
+        val bare = ModelPricing(2.0, 10.0)
+        assertThat(CostCalculator.cost(usage, bare, rule = CachePriceRule.ANTHROPIC))
+            .isWithin(1e-12).of((40 * 2 + 3_000 * 0.2 + 200 * 2.5 + 400 * 4 + 120 * 10) / 1e6)
+        // Every other format: the input price for all cache counts, one-hour writes included.
+        assertThat(CostCalculator.cost(usage, bare)).isWithin(1e-12).of((3_640 * 2 + 120 * 10) / 1e6)
+    }
+
+    @Test
+    fun `one-hour writes above all writes are clamped and search fees still add`() {
+        val usage = TokenUsage(inputTokens = 100, outputTokens = 0, cacheWriteTokens = 100, cacheWrite1hTokens = 500)
+        val p = ModelPricing(1.0, 1.0)
+        assertThat(CostCalculator.cost(usage, p, perSearchUsd = 0.01, rule = CachePriceRule.ANTHROPIC))
+            .isWithin(1e-12).of(100 * 2.0 / 1e6)
+        assertThat(CostCalculator.cost(usage.copy(webSearchRequests = 2), p, 0.01, CachePriceRule.ANTHROPIC))
+            .isWithin(1e-12).of(100 * 2.0 / 1e6 + 0.02)
+    }
+
+    @Test
     fun formatting() {
         assertThat(CostCalculator.format(0.0)).isEqualTo("$0")
         assertThat(CostCalculator.format(0.00004)).isEqualTo("<$0.0001")

@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.PromptCacheSupport
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
@@ -131,7 +132,11 @@ class LlmGatewayImpl(
             toolCalls = calls,
             stopReason = stop,
             usage = usage,
-            costUsd = CostCalculator.cost(usage, target.model.pricing),
+            costUsd = CostCalculator.cost(
+                usage,
+                target.model.pricing,
+                rule = PromptCacheSupport.priceRule(target.provider.provider)
+            ),
             ttftMs = firstContentAt?.let { it - started },
             durationMs = end - started,
             responseModel = model
@@ -231,7 +236,12 @@ class LlmGatewayImpl(
                 modelIdSnapshot = target.model.modelId,
                 conversationId = null,
                 usage = tokens,
-                costUsd = CostCalculator.cost(tokens, target.model.pricing)
+                costUsd =
+                    CostCalculator.cost(
+                        tokens,
+                        target.model.pricing,
+                        rule = PromptCacheSupport.priceRule(target.provider.provider)
+                    )
             )
         )
     }

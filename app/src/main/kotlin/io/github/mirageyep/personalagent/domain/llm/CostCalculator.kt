@@ -7,25 +7,47 @@ import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.max
 
-/** Cost math (PLAN §4.9). Prices are USD per million tokens. */
+/**
+ * How a provider prices the cache, as multiples of the input price: [read], 5-minute [write] and one-hour [writeLong].
+ * They fill in cache prices a model lacks (PLAN §9.4.9).
+ */
+enum class CachePriceRule(val read: Double, val write: Double, val writeLong: Double) {
+    /** Missing cache prices are the input price (every format but Anthropic's). */
+    INPUT_PRICE(1.0, 1.0, 1.0),
+
+    /** Anthropic's multipliers: reads 0.1×, 5-minute writes 1.25×, one-hour writes 2×. */
+    ANTHROPIC(0.1, 1.25, 2.0)
+}
+
+/** Cost math (PLAN §4.9, §9.4.9). Prices are USD per million tokens. */
 object CostCalculator {
     /**
-     * `(in − cacheRead − cacheWrite)·pIn + cacheRead·pCacheRead + cacheWrite·pCacheWrite + out·pOut`, over 1e6.
-     * Missing cache prices fall back to the input price; a provider-reported cost wins; unknown prices give null.
+     * `uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong + out·pOut`, over 1e6, plus search fees.
+     * Missing cache prices come from [rule]; a provider-reported cost wins; unknown input or output prices give null.
      */
-    fun cost(usage: TokenUsage?, pricing: ModelPricing?, perSearchUsd: Double? = null): Double? {
+    fun cost(
+        usage: TokenUsage?,
+        pricing: ModelPricing?,
+        perSearchUsd: Double? = null,
+        rule: CachePriceRule = CachePriceRule.INPUT_PRICE
+    ): Double? {
         if (usage == null) return null
         usage.reportedCostUsd?.let { return it }
         val pIn = pricing?.inputPerMTok ?: return null
         val pOut = pricing.outputPerMTok ?: return null
+        val pRead = pricing.cacheReadPerMTok ?: (rule.read * pIn)
+        val pWrite = pricing.cacheWritePerMTok ?: (rule.write * pIn)
+        val pWriteLong = pWrite * rule.writeLong / rule.write
         val input = usage.inputTokens ?: 0
         val cacheRead = usage.cacheReadTokens ?: 0
         val cacheWrite = usage.cacheWriteTokens ?: 0
+        val write1h = (usage.cacheWrite1hTokens ?: 0).coerceIn(0, cacheWrite)
         val uncached = max(0, input - cacheRead - cacheWrite)
         val total =
             uncached * pIn +
-                cacheRead * (pricing.cacheReadPerMTok ?: pIn) +
-                cacheWrite * (pricing.cacheWritePerMTok ?: pIn) +
+                cacheRead * pRead +
+                (cacheWrite - write1h) * pWrite +
+                write1h * pWriteLong +
                 (usage.outputTokens ?: 0) * pOut
         // Server-side web searches are billed per search on top of tokens.
         val searches = (usage.webSearchRequests ?: 0) * (perSearchUsd ?: 0.0)

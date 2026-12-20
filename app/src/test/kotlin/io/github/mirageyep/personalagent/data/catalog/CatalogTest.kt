@@ -85,4 +85,19 @@ class CatalogTest {
     fun `assets contain no key-shaped strings`() {
         assertThat(presetsText).doesNotContainMatch("sk-(ant|proj|or)-|AIza")
     }
+
+    @Test
+    fun `every Anthropic model has exact cache prices`() {
+        val pricings =
+            presets.presets.single { it.id == "anthropic" }.suggestedModels.map { it.modelId to it.pricing } +
+                models.models.filter { it.presetId == "anthropic" }.map { it.modelId to it.pricing }
+        assertThat(pricings).isNotEmpty()
+        pricings.forEach { (id, pricing) ->
+            val p = pricing!!
+            assertWithMessage("$id write").that(p.cacheWritePerMTok).isWithin(1e-9).of(1.25 * p.inputPerMTok!!)
+            assertWithMessage("$id read").that(p.cacheReadPerMTok!!).isAtMost(0.1 * p.inputPerMTok!! + 1e-9)
+        }
+        val haiku = models.models.single { it.modelId == "claude-haiku-5-5" }.pricing!!
+        assertThat(haiku.cacheReadPerMTok to haiku.cacheWritePerMTok).isEqualTo(0.01 to 0.125)
+    }
 }
