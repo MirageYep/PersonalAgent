@@ -524,3 +524,5 @@ only Deny, Home gets a Notes button, and the side page is renamed. Nothing was c
 - Open: the same firewall chain means a reply still streaming when Cupcake leaves the screen can lose its connection
   (not tested). A notification action gives a short allowance, so Deny from the shade completes. A foreground service
   for long replies stays out of scope (§9.3).
+
+**Released in 1.4.0** (versionCode 7, 2026-12-19), signed with the DEC-015 key.

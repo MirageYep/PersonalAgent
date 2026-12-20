@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
 ### Added
 - **Everyday tools** in every chat whose model can use tools, with or without Terminal mode: Check the time, Read web
   page, Search notes, Save note, Set reminder and Remember. Each step shows as a card in the reply. Settings → Tools
