@@ -108,7 +108,9 @@ data class ChatMessageUi(
     /** Model calls this reply made. */
     val steps: Int = 1,
     /** A tool of this reply changed files or ran a command; regenerating does not undo that. */
-    val changedThings: Boolean = false
+    val changedThings: Boolean = false,
+    /** Input tokens read from the prompt cache. */
+    val cachedTokens: Int? = null
 ) {
     val streaming: Boolean get() = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
 }
@@ -124,7 +126,8 @@ data class MessageDetails(
     val cacheWriteTokens: Int? = null,
     val reasoningTokens: Int? = null,
     val ttftMs: Long? = null,
-    val durationMs: Long? = null
+    val durationMs: Long? = null,
+    val cacheWrite1hTokens: Int? = null
 )
 
 data class ChatUiState(
@@ -482,6 +485,7 @@ constructor(
         outputTokens = usage?.outputTokens,
         costUsd = costUsd,
         webSearches = usage?.webSearchRequests?.takeIf { it > 0 },
+        cachedTokens = usage?.cacheReadTokens?.takeIf { it > 0 },
         stopReason = stopReason,
         errorCode = errorCode,
         errorMessage = errorMessage,
@@ -500,7 +504,8 @@ constructor(
                     cacheWriteTokens = usage?.cacheWriteTokens,
                     reasoningTokens = usage?.reasoningTokens,
                     ttftMs = ttftMs,
-                    durationMs = durationMs
+                    durationMs = durationMs,
+                    cacheWrite1hTokens = usage?.cacheWrite1hTokens
                 )
             }
     )

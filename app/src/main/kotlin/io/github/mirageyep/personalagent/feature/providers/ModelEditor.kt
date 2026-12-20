@@ -67,6 +67,8 @@ data class ModelDraft(
     val maxOutput: String = "",
     val priceIn: String = "",
     val priceOut: String = "",
+    val priceCacheRead: String = "",
+    val priceCacheWrite: String = "",
     val vision: Boolean = false,
     val reasoning: Boolean = false,
     val tools: Boolean = false,
@@ -75,19 +77,20 @@ data class ModelDraft(
     val defaultLevel: ReasoningEffort? = null
 ) {
     private val countsOk get() = listOf(context, maxOutput).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
-    private val pricesOk get() = listOf(priceIn, priceOut).all { it.isEmpty() || (it.toDoubleOrNull() ?: -1.0) >= 0 }
+    private val pricesOk
+        get() = listOf(priceIn, priceOut, priceCacheRead, priceCacheWrite).all {
+            it.isEmpty() || (it.toDoubleOrNull() ?: -1.0) >= 0
+        }
     val valid: Boolean get() = name.isNotBlank() && countsOk && pricesOk
 
     fun applyTo(model: ModelConfig): ModelConfig {
         val pricing =
-            if (priceIn.isEmpty() && priceOut.isEmpty()) {
-                model.pricing?.copy(inputPerMTok = null, outputPerMTok = null)?.takeIf { it != ModelPricing() }
-            } else {
-                (model.pricing ?: ModelPricing()).copy(
-                    inputPerMTok = priceIn.toDoubleOrNull(),
-                    outputPerMTok = priceOut.toDoubleOrNull()
-                )
-            }
+            ModelPricing(
+                inputPerMTok = priceIn.toDoubleOrNull(),
+                outputPerMTok = priceOut.toDoubleOrNull(),
+                cacheReadPerMTok = priceCacheRead.toDoubleOrNull(),
+                cacheWritePerMTok = priceCacheWrite.toDoubleOrNull()
+            ).takeIf { it != ModelPricing() }
         return model.copy(
             displayName = name.trim(),
             contextWindow = context.toIntOrNull(),
@@ -113,6 +116,8 @@ data class ModelDraft(
             maxOutput = model.maxOutputTokens?.toString().orEmpty(),
             priceIn = model.pricing?.inputPerMTok?.toString().orEmpty(),
             priceOut = model.pricing?.outputPerMTok?.toString().orEmpty(),
+            priceCacheRead = model.pricing?.cacheReadPerMTok?.toString().orEmpty(),
+            priceCacheWrite = model.pricing?.cacheWritePerMTok?.toString().orEmpty(),
             vision = model.capabilities.vision,
             reasoning = model.capabilities.reasoning,
             tools = model.capabilities.tools,
@@ -276,6 +281,27 @@ fun ModelEditorScreen(
                             decimal = true
                         )
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        NumberField(
+                            draft.priceCacheRead,
+                            { v -> onEdit { it.copy(priceCacheRead = v) } },
+                            R.string.model_price_cache_read,
+                            Modifier.weight(1f),
+                            decimal = true
+                        )
+                        NumberField(
+                            draft.priceCacheWrite,
+                            { v -> onEdit { it.copy(priceCacheWrite = v) } },
+                            R.string.model_price_cache_write,
+                            Modifier.weight(1f),
+                            decimal = true
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.model_price_cache_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             RowGroup(title = stringResource(R.string.model_section_capabilities)) {

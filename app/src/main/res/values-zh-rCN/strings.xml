@@ -969,4 +969,25 @@
     <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型也会更改它。</string>
     <string name="profile_language">你的语言</string>
     <string name="profile_language_hint">记忆会用这种语言记录。留空则使用此设备的语言：%1$s</string>
+    <string name="chat_settings_cache">提示缓存（Claude）</string>
+    <string name="chat_settings_cache_summary">在 Anthropic API 上，Claude 可以把对话的开头保留一段时间，之后的消息更便宜，回复也更快。同一条回复中的工具步骤始终保留 5 分钟。</string>
+    <string name="chat_settings_cache_hour">保留 1 小时</string>
+    <string name="chat_settings_cache_hour_summary">适合隔一会儿才回复的对话。写入缓存按输入价格的 2 倍计费，读取只需十分之一或更少。</string>
+    <string name="chat_settings_cache_minutes">保留 5 分钟</string>
+    <string name="chat_settings_cache_minutes_summary">适合连续快速的对话。写入缓存按输入价格的 1.25 倍计费。</string>
+    <string name="chat_settings_cache_off">关闭</string>
+    <string name="chat_settings_cache_off_summary">每条消息都按完整的输入价格计费。</string>
+    <string name="editor_prompt_cache">提示缓存</string>
+    <string name="editor_prompt_cache_auto">自动（api.anthropic.com 上开启）</string>
+    <string name="editor_prompt_cache_on">开启</string>
+    <string name="editor_prompt_cache_off">关闭</string>
+    <string name="editor_prompt_cache_about">为服务器的提示缓存标记每个对话的开头。大多数兼容 Anthropic 的服务器都接受这些标记；如果你的服务器对缓存的 token 收费更低，请开启。</string>
+    <string name="model_price_cache_read">缓存读取 $/百万</string>
+    <string name="model_price_cache_write">缓存写入 $/百万</string>
+    <string name="model_price_cache_hint">留空时，Claude 模型按 Anthropic 的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
+    <string name="chat_usage_cached">输入 %1$s（缓存 %2$s），输出 %3$s</string>
+    <string name="chat_usage_cached_cd">输入 %1$d 个 token，其中 %2$d 个来自缓存，输出 %3$d 个 token</string>
+    <string name="details_cache_write_long">写入缓存（1 小时）</string>
+    <string name="privacy_cache_title">提示缓存</string>
+    <string name="privacy_cache_body">开启提示缓存后，Anthropic 会把每个对话开头的处理结果在内存中保留最多 5 分钟或 1 小时，让下一条消息更便宜。它不会写入磁盘，也不会与其他账号共享。可在“设置 → 对话”中关闭。</string>
 </resources>

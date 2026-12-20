@@ -438,8 +438,24 @@ private fun UsageLine(message: ChatMessageUi) {
     val output = message.outputTokens
     if (input == null && output == null) return
     val cost = message.costUsd?.let(CostCalculator::format)
-    val tokens = stringResource(R.string.chat_usage, compactTokens(input), compactTokens(output))
-    val spoken = stringResource(R.string.chat_usage_cd, input ?: 0, output ?: 0)
+    val cached = message.cachedTokens
+    val tokens =
+        if (cached != null) {
+            stringResource(
+                R.string.chat_usage_cached,
+                compactTokens(input),
+                compactTokens(cached),
+                compactTokens(output)
+            )
+        } else {
+            stringResource(R.string.chat_usage, compactTokens(input), compactTokens(output))
+        }
+    val spoken =
+        if (cached != null) {
+            stringResource(R.string.chat_usage_cached_cd, input ?: 0, cached, output ?: 0)
+        } else {
+            stringResource(R.string.chat_usage_cd, input ?: 0, output ?: 0)
+        }
     val searches =
         message.webSearches?.let { pluralStringResource(R.plurals.chat_usage_searches, it, it) }
     Text(

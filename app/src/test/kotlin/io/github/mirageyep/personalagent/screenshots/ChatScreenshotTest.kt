@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -131,6 +132,36 @@ class ChatScreenshotTest {
         show { Chat(conversation) }
         composeRule.onNodeWithText("Thought for 6 seconds").performClick()
         capture("chat_light")
+    }
+
+    @Test
+    fun chat_usage_cached() {
+        show {
+            Chat(
+                conversation.copy(
+                    messages =
+                        listOf(
+                            ChatMessageUi("1", fromUser = true, text = "And on Saturday?"),
+                            ChatMessageUi(
+                                "2",
+                                fromUser = false,
+                                text = "Saturday stays an easy 5 km.",
+                                modelName = "Claude Sonnet 5.5",
+                                providerId = "p",
+                                inputTokens = 1_234,
+                                outputTokens = 340,
+                                costUsd = 0.0061,
+                                stopReason = StopReason.END_TURN,
+                                cachedTokens = 1_100
+                            )
+                        )
+                )
+            )
+        }
+        composeRule.onNodeWithContentDescription(
+            "Tokens in: 1234, 1100 of them from the cache, tokens out: 340, $0.0061"
+        ).assertExists()
+        capture("chat_usage_cached")
     }
 
     @Test
@@ -282,9 +313,11 @@ class ChatScreenshotTest {
                                 modelId = "claude-sonnet-5-5",
                                 providerName = "Anthropic",
                                 cacheReadTokens = 1_024,
+                                cacheWriteTokens = 600,
                                 reasoningTokens = 210,
                                 ttftMs = 6_200,
-                                durationMs = 9_840
+                                durationMs = 9_840,
+                                cacheWrite1hTokens = 400
                             )
                     )
                 )

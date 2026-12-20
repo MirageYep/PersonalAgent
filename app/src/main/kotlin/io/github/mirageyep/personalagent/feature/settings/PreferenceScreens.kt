@@ -33,6 +33,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 import kotlin.math.roundToInt
@@ -169,7 +170,34 @@ fun ChatSettingsScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -
                     onSelect = { effort -> onEdit { it.copy(defaultEffort = effort) } },
                     about = stringResource(R.string.chat_settings_effort_summary)
                 )
+                ChoiceRow(
+                    title = stringResource(R.string.chat_settings_cache),
+                    choices = promptCacheChoices(),
+                    selected = settings.promptCache,
+                    onSelect = { mode -> onEdit { it.copy(promptCache = mode) } },
+                    about = stringResource(R.string.chat_settings_cache_summary)
+                )
             }
         }
     }
 }
+
+/** Settings → Chat → Prompt caching (PLAN §9.4.11). */
+@Composable
+internal fun promptCacheChoices(): List<Choice<PromptCacheMode>> = listOf(
+    Choice(
+        PromptCacheMode.ONE_HOUR,
+        stringResource(R.string.chat_settings_cache_hour),
+        stringResource(R.string.chat_settings_cache_hour_summary)
+    ),
+    Choice(
+        PromptCacheMode.FIVE_MINUTES,
+        stringResource(R.string.chat_settings_cache_minutes),
+        stringResource(R.string.chat_settings_cache_minutes_summary)
+    ),
+    Choice(
+        PromptCacheMode.OFF,
+        stringResource(R.string.chat_settings_cache_off),
+        stringResource(R.string.chat_settings_cache_off_summary)
+    )
+)

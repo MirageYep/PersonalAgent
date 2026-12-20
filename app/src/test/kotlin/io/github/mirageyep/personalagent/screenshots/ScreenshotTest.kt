@@ -8,12 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheetContent
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
@@ -25,6 +27,7 @@ import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
@@ -67,6 +70,7 @@ import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
 import io.github.mirageyep.personalagent.feature.settings.ThirdParty
+import io.github.mirageyep.personalagent.feature.settings.promptCacheChoices
 import io.github.mirageyep.personalagent.feature.tasks.ReminderRowUi
 import io.github.mirageyep.personalagent.feature.tasks.TaskState
 import io.github.mirageyep.personalagent.feature.tasks.TaskUi
@@ -466,6 +470,28 @@ class ScreenshotTest {
 
     @Test
     fun chat_settings() = snap("chat_settings") { ChatSettingsScreen(AppSettings(), {}, {}) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun chat_settings_zh() = snap("chat_settings_zh") { ChatSettingsScreen(AppSettings(), {}, {}) }
+
+    @Composable
+    private fun PromptCacheSheet() = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        ChoiceSheetContent(
+            stringResource(R.string.chat_settings_cache),
+            promptCacheChoices(),
+            PromptCacheMode.ONE_HOUR,
+            onSelect = {},
+            about = stringResource(R.string.chat_settings_cache_summary)
+        )
+    }
+
+    @Test
+    fun prompt_cache_sheet() = snap("prompt_cache_sheet") { PromptCacheSheet() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun prompt_cache_sheet_zh() = snap("prompt_cache_sheet_zh") { PromptCacheSheet() }
 
     @Test
     fun data_light() = snap("data_light") { DataScreen(false, true, {}, {}, {}, {}, {}) }

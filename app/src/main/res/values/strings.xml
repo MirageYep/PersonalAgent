@@ -997,4 +997,25 @@
     <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too.</string>
     <string name="profile_language">Your language</string>
     <string name="profile_language_hint">Memories are written in it. Leave empty to use this device\'s: %1$s</string>
+    <string name="chat_settings_cache">Prompt caching (Claude)</string>
+    <string name="chat_settings_cache_summary">Claude on Anthropic\'s API can keep the start of a chat, so later messages cost less and start sooner. Tool steps within a reply always keep it for 5 minutes.</string>
+    <string name="chat_settings_cache_hour">Keep for 1 hour</string>
+    <string name="chat_settings_cache_hour_summary">Best when you reply now and then. Saving to the cache costs twice the input price; reading it costs a tenth or less.</string>
+    <string name="chat_settings_cache_minutes">Keep for 5 minutes</string>
+    <string name="chat_settings_cache_minutes_summary">Best for quick back-and-forth. Saving costs 1.25 times the input price.</string>
+    <string name="chat_settings_cache_off">Off</string>
+    <string name="chat_settings_cache_off_summary">Every message pays the full input price.</string>
+    <string name="editor_prompt_cache">Prompt caching</string>
+    <string name="editor_prompt_cache_auto">Automatic (on for api.anthropic.com)</string>
+    <string name="editor_prompt_cache_on">On</string>
+    <string name="editor_prompt_cache_off">Off</string>
+    <string name="editor_prompt_cache_about">Marks the start of each chat for the server\'s prompt cache. Most Anthropic-compatible servers accept the marks; turn it on if yours charges less for cached tokens.</string>
+    <string name="model_price_cache_read">Cache read $/M</string>
+    <string name="model_price_cache_write">Cache write $/M</string>
+    <string name="model_price_cache_hint">Empty: Claude models use Anthropic\'s rates (read 0.1×, write 1.25× the input price), others the input price.</string>
+    <string name="chat_usage_cached">%1$s in (%2$s cached), %3$s out</string>
+    <string name="chat_usage_cached_cd">Tokens in: %1$d, %2$d of them from the cache, tokens out: %3$d</string>
+    <string name="details_cache_write_long">Written to cache for 1 hour</string>
+    <string name="privacy_cache_title">Prompt caching</string>
+    <string name="privacy_cache_body">With prompt caching on, Anthropic keeps a processed copy of the start of each chat in memory for up to 5 minutes or 1 hour, so the next message costs less. It is not written to disk or shared with other accounts. Turn it off under Settings → Chat.</string>
 </resources>
