@@ -541,7 +541,7 @@
     <!-- Settings -->
     <string name="settings_section_privacy">Privacy and data</string>
     <string name="settings_appearance_summary">Theme, colors, chat text size</string>
-    <string name="settings_chat_summary">Enter key, thinking, usage, effort</string>
+    <string name="settings_chat_summary">Enter key, thinking, effort, caching</string>
     <string name="settings_secure">Hide screen contents</string>
     <string name="settings_secure_summary">Blocks screenshots and hides Cupcake in the list of recent apps</string>
     <string name="settings_data_summary">Export, import, delete everything</string>

@@ -531,7 +531,7 @@
     <!-- Settings -->
     <string name="settings_section_privacy">隐私与数据</string>
     <string name="settings_appearance_summary">主题、颜色、对话文字大小</string>
-    <string name="settings_chat_summary">回车键、思考过程、用量、思考强度</string>
+    <string name="settings_chat_summary">回车键、思考过程与强度、用量、缓存</string>
     <string name="settings_secure">隐藏屏幕内容</string>
     <string name="settings_secure_summary">禁止截屏，并在最近使用的应用列表中隐藏 Cupcake 的内容</string>
     <string name="settings_data_summary">导出、导入、删除所有内容</string>
