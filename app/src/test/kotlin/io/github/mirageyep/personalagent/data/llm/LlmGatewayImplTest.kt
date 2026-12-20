@@ -5,12 +5,14 @@ import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.FAKE_KEY
 import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.provider
 import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.target
+import io.github.mirageyep.personalagent.domain.llm.CacheLifetime
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.PromptCacheSpec
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
@@ -189,6 +191,48 @@ class LlmGatewayImplTest {
         val adapter = FakeAdapter(scripts = listOf(failing(bound), flowOf(*okEvents.toTypedArray())))
         gateway(adapter).stream(target(), request, UsagePurpose.CHAT).toList()
         assertThat(adapter.requests.map { it.replayThinking }).containsExactly(true, false).inOrder()
+    }
+
+    @Test
+    fun `rejected cache marks are resent once without them, and that provider gets none afterwards`() = runTest {
+        val refused =
+            LlmError.InvalidRequest(
+                ErrorDetails(400, "invalid_request_error", "system.0.cache_control: Extra inputs are not permitted")
+            )
+        val cached = request.copy(cache = PromptCacheSpec(CacheLifetime.ONE_HOUR))
+        val ok = { flowOf(*okEvents.toTypedArray()) }
+        val adapter = FakeAdapter(scripts = listOf(failing(refused), ok(), ok(), ok()))
+        val g = gateway(adapter)
+        g.stream(target(), cached, UsagePurpose.CHAT).toList()
+        g.stream(target(), cached, UsagePurpose.CHAT).toList()
+        val other = target(provider(ApiFormat.ANTHROPIC_MESSAGES).copy(id = "p2"))
+        g.stream(other, cached, UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.cache != null }).containsExactly(true, false, false, true).inOrder()
+        assertThat(sleeps).isEmpty()
+    }
+
+    @Test
+    fun `no cache resend after content, for other errors, or without marks`() = runTest {
+        val refused =
+            LlmError.InvalidRequest(ErrorDetails(400, "invalid_request_error", "cache_control: too many blocks"))
+        val cached = request.copy(cache = PromptCacheSpec(CacheLifetime.ONE_HOUR))
+        val afterContent = FakeAdapter(scripts = listOf(failing(refused, StreamEvent.TextDelta("Hi"))))
+        assertThat(
+            runCatching { gateway(afterContent).stream(target(), cached, UsagePurpose.CHAT).toList() }
+                .exceptionOrNull()
+        ).isSameInstanceAs(refused)
+        val other = LlmError.InvalidRequest(ErrorDetails(400, "invalid_request_error", "max_tokens: too large"))
+        val otherError = FakeAdapter(scripts = listOf(failing(other)))
+        assertThat(
+            runCatching { gateway(otherError).stream(target(), cached, UsagePurpose.CHAT).toList() }
+                .exceptionOrNull()
+        ).isSameInstanceAs(other)
+        val noMarks = FakeAdapter(scripts = listOf(failing(refused)))
+        assertThat(
+            runCatching { gateway(noMarks).stream(target(), request, UsagePurpose.CHAT).toList() }
+                .exceptionOrNull()
+        ).isSameInstanceAs(refused)
+        assertThat(afterContent.requests.size + otherError.requests.size + noMarks.requests.size).isEqualTo(3)
     }
 
     @Test

@@ -41,7 +41,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -120,8 +119,13 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             return buildJsonObject {
                 put("model", request.modelId)
                 put("max_tokens", request.maxOutputTokens)
-                request.system?.takeIf { it.isNotBlank() }?.let { put("system", it) }
-                put("messages", messages(request))
+                val cache = request.cache
+                val system = request.system?.takeIf { it.isNotBlank() }
+                if (system != null) {
+                    if (cache != null) put("system", AnthropicCache.system(system, cache)) else put("system", system)
+                }
+                val turns = turns(request).let { if (cache != null) AnthropicCache.mark(it, cache) else it }
+                put("messages", JsonArray(turns.map { it.toJson() }))
                 if (adaptive) {
                     val chosenEffort: ReasoningEffort?
                     if (effort == ReasoningEffort.NONE && caps.canDisableReasoning) {
@@ -161,7 +165,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                 }
                 val webSearch = request.webSearch
                 if (request.tools.isNotEmpty() || webSearch != null) {
-                    putJsonArray("tools") {
+                    val tools = buildList {
                         for (t in request.tools) {
                             add(
                                 buildJsonObject {
@@ -192,6 +196,9 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                             )
                         }
                     }
+                    // Without a system prompt, M1 goes on the last tool (PLAN §9.4.5).
+                    val marked = if (cache != null && system == null) AnthropicCache.lastTool(tools, cache) else tools
+                    put("tools", JsonArray(marked))
                 }
                 put("stream", true)
             }
@@ -203,7 +210,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
          * against all that came before it, which fails once the prompt changed or a block in between is missing.
          * Leaving out all older thinking is allowed (PLAN §9.3.10).
          */
-        private fun messages(request: ChatRequest): JsonArray {
+        private fun turns(request: ChatRequest): List<AnthropicCache.Turn> {
             val flattenedCalls = HashSet<String>()
             val turns = ArrayList<Pair<String, MutableList<JsonObject>>>()
             val currentTurn = request.messages.indexOfLast { it.role == LlmRole.USER } + 1
@@ -297,16 +304,12 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                 val last = turns.lastOrNull()
                 if (last != null && last.first == role) last.second += blocks else turns += role to blocks
             }
-            return buildJsonArray {
-                for ((role, blocks) in turns) {
-                    add(
-                        buildJsonObject {
-                            put("role", role)
-                            put("content", JsonArray(blocks))
-                        }
-                    )
-                }
-            }
+            return turns.map { (role, blocks) -> AnthropicCache.Turn(role, blocks) }
+        }
+
+        private fun AnthropicCache.Turn.toJson() = buildJsonObject {
+            put("role", role)
+            put("content", JsonArray(blocks))
         }
 
         /**
@@ -631,7 +634,8 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                     outputTokens = u.int("output_tokens"),
                     cacheReadTokens = cacheRead,
                     cacheWriteTokens = cacheWrite,
-                    webSearchRequests = u.obj("server_tool_use")?.int("web_search_requests")
+                    webSearchRequests = u.obj("server_tool_use")?.int("web_search_requests"),
+                    cacheWrite1hTokens = u.obj("cache_creation")?.int("ephemeral_1h_input_tokens")
                 )
             var merged = usage.mergedWith(partial)
             if (uncached != null) {

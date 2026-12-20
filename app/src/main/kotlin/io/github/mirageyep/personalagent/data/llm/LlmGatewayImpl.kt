@@ -36,6 +36,7 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -44,7 +45,8 @@ import kotlinx.coroutines.flow.flow
 /**
  * Selects the adapter by API format, enforces [UrlPolicy] and LAN access, retries transient failures before any
  * content arrives (never for connection tests), recovers once from rejected thinking signatures by resending
- * without replayed thinking, and records usage for non-chat purposes (chat usage is the coordinator's job).
+ * without replayed thinking, and once from rejected prompt cache marks by resending without them (that provider then
+ * gets no marks until the app restarts). Records usage for non-chat purposes (chat usage is the coordinator's job).
  */
 class LlmGatewayImpl(
     adapters: List<ChatAdapter>,
@@ -56,11 +58,14 @@ class LlmGatewayImpl(
 ) : LlmGateway {
     private val adapters = adapters.associateBy { it.format }
 
+    /** Providers that refused prompt cache marks in this process (PLAN §9.4.7). */
+    private val cacheRefused: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override fun stream(target: ResolvedTarget, request: ChatRequest, purpose: UsagePurpose): Flow<StreamEvent> = flow {
         val provider = target.provider.provider
         val check = preflight(target.provider)
         val adapter = adapterFor(provider.apiFormat)
-        var current = request
+        var current = if (provider.id in cacheRefused) request.copy(cache = null) else request
         var attempt = 1
         var strippedThinking = false
         while (true) {
@@ -83,6 +88,11 @@ class LlmGatewayImpl(
             if (!strippedThinking && error is LlmError.InvalidRequest && error.isThinkingSignatureProblem) {
                 strippedThinking = true
                 current = current.copy(replayThinking = false)
+                continue
+            }
+            if (current.cache != null && error is LlmError.InvalidRequest && error.isPromptCacheProblem) {
+                cacheRefused += provider.id
+                current = current.copy(cache = null)
                 continue
             }
             val wait = RetryPolicy.delayBeforeRetry(error, attempt) ?: throw error
