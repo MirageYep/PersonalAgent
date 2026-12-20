@@ -583,3 +583,5 @@ and caching before the Responses adapter. Nothing was cut.
   (GPT-6 through the OpenAI preset; `ToolSupportTest` and `GenerationCoordinatorEverydayTest` cover it, the Terminal
   mode banner only by reading the code). Step 11 is covered by the en and zh goldens; dark and font scale 2 were not
   recorded for the new rows. Step 12 needs keys.
+
+**Released in 1.5.0** (versionCode 8, 2026-12-20), signed with the DEC-015 key.

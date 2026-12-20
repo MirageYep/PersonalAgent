@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-20
+
 ### Added
 - **Prompt caching for Claude:** on Anthropic's API, each chat's start (instructions, tools and messages so far) is
   read from Anthropic's prompt cache, so later messages and every tool step cost less and start sooner. Settings →
