@@ -4539,6 +4539,8 @@ The release commit (`chore(release): 1.5.0`) follows separately, as in earlier r
 6. Order of the later steps: 9b Responses, 9c Gemini, 9d usage, 9e Modes, 9f sharing. Should Responses come before caching? [The order in §9.4.1; no]
 7. Release as 1.5.0 (versionCode 8)? [Yes]
 
+**Decided** (2026-12-20): the owner chose the default for questions 1, 2, 3 (the stopgap ships in 1.5.0, no 1.4.1) and 6. Questions 4, 5 and 7 keep their defaults; the release number is settled when the release is cut.
+
 #### 9.4.20 Phase 9b outline: OpenAI Responses
 
 Branch `phase/9b-openai-responses`. Proposed release 1.6.0. Size L, about 10 commits. Room: none, or 7 if existing OpenAI providers are switched by a data migration.
@@ -4761,7 +4763,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - ~~Journal thread vs Today + threads?~~ **Decided:** Today + threads (D3).
 - Phase 10a questions, with defaults: see §9.2.14.
 - Phase 10b questions: decided, see §9.3.21.
-- Phase 9a questions, with defaults: see §9.4.19.
+- Phase 9a questions: decided, see §9.4.19.
 
 ---
 
