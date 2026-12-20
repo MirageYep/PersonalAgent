@@ -1,7 +1,7 @@
 # Cupcake (PersonalAgent): agent notes
 
 Android personal AI agent app. The source of truth for scope, architecture and roadmap is `docs/PLAN.md`; confirmed
-user decisions are in its Section 0.1 (D1–D5) and override the rest. Record any deviation in `docs/DECISIONS.md`.
+user decisions are in its Section 0.1 (D1–D9) and override the rest. Record any deviation in `docs/DECISIONS.md`.
 
 ## Commands
 - Full check (Definition of Done): `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug`

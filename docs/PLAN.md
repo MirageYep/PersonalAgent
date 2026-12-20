@@ -316,6 +316,7 @@ All opt-in:
 - Image attachments are re-encoded, which strips EXIF data including GPS.
 - With coding tools on (Phase 10a), file contents the agent reads and command output are sent to the chat's provider. Commands run locally in Termux; a command may itself use the network (for example `pkg install`) only after the user approves it.
 - With everyday tools (Phase 10b), the text of web pages and notes a chat reads goes to the chat's provider. Claude's web search runs at Anthropic, so searches and their results go through Anthropic. Notes and reminders stay on the device and in backups; lock screens show only "Reminder".
+- With prompt caching (Phase 9a), Anthropic keeps a processed copy of the start of a chat in memory for up to an hour.
 
 ---
 
@@ -527,6 +528,7 @@ interface LlmGateway {
   - Thinking display: `thinking: {type:"adaptive", display:"summarized"}` when `includeThinking`.
   - Turning reasoning off: Effort = NONE maps to `thinking:{type:"disabled"}` only if `canDisableReasoning`. Some current models reject "disabled", for example Opus 5.5.
   - **Never send `temperature`/`top_p`/`top_k` with version `2026-10-21`.** They were removed and cause a 400. Send temperature only if the version is `2023-06-01` and the model allows it.
+  - **Prompt caching (Phase 9a):** at most three `cache_control` marks (system, previous question, last user message), and `cache_creation.ephemeral_1h_input_tokens` in usage; see §9.4.5 and §9.4.7.
 - **Stream mapping:**
 
   | Event | Maps to |
@@ -570,14 +572,15 @@ interface LlmGateway {
   - `pricing.prompt/completion/input_cache_read/input_cache_write` in USD **per token** as strings (multiply by 1e6);
   - `architecture.input_modalities` (contains "image" → vision);
   - `supported_parameters` (contains "tools" / "reasoning").
-- Note: OpenAI GPT-6.x works with Chat Completions for plain chat. Tool calling on GPT-6 Astra/Sol **requires the Responses API**, which is why adapter C is needed before tools ship.
+- Note: OpenAI GPT-6.x works with Chat Completions for plain chat. Tool calling on GPT-6 Astra/Sol **requires the Responses API**, Confirmed in OpenAI's function-calling guide (2026-12-20): GPT-6 Astra and GPT-6.1 Sol need the Responses API for tool calling. Until 9b, Cupcake offers them no tools over Chat Completions (§9.4.10).
 
-**C. OpenAI Responses (`OPENAI_RESPONSES`, Phase 9)**
+**C. OpenAI Responses (`OPENAI_RESPONSES`, Phase 9b; outline in §9.4.20)**
 - `POST {baseUrl}/responses` with `instructions`, `input` items, `store: false`, `include: ["reasoning.encrypted_content"]`, `reasoning: {effort, summary:"auto"}`, `max_output_tokens`, `stream: true`.
 - Events: `response.created`, `response.output_text.delta`, `response.reasoning_summary_text.delta`, `response.output_item.added/done`, `response.function_call_arguments.delta/done`, `response.completed` (usage: `input_tokens`, `output_tokens`, `input_tokens_details.cached_tokens`, `output_tokens_details.reasoning_tokens`), `response.failed`, `error`.
 - Reasoning items are kept as replay. **VERIFY** event names against the docs when implementing.
+- As of 2026-12-20, `include: ["reasoning.encrypted_content"]` is legacy but accepted, and `reasoning.context` (`auto`, `current_turn`, `all_turns`) exists.
 
-**D. Gemini native Interactions (`GEMINI_INTERACTIONS`, Phase 9)**
+**D. Gemini native Interactions (`GEMINI_INTERACTIONS`, Phase 9c; outline in §9.4.21)**
 - Google now treats `generateContent` as legacy and the Interactions API as the default.
 - `POST https://generativelanguage.googleapis.com/v1beta/interactions`, headers `x-goog-api-key`, `Api-Revision: 2026-05-20`.
 - Body: `model`, `system_instruction`, `generation_config {max_output_tokens, thinking_level}`, `store: false`, `stream: true`.
@@ -663,7 +666,7 @@ sealed class LlmError(msg: String, cause: Throwable? = null) : Exception(msg, ca
 | id | Format | Base URL | Notes / suggested models |
 |---|---|---|---|
 | anthropic | ANTHROPIC_MESSAGES | https://api.anthropic.com | `claude-sonnet-5-5` ($2/$10), `claude-opus-5-5` ($4/$20), `claude-haiku-5-5` (utility), `claude-fable-5-2` ($8/$40) |
-| openai | OPENAI_CHAT (→ RESPONSES in Phase 9) | https://api.openai.com/v1 | systemRole `developer`, maxTokensField `max_completion_tokens`; `gpt-6.2-sol` ($2/$10), `gpt-6.3-astra` ($8/$40, no temperature), `gpt-6-luna` (utility, $0.10/$0.50) |
+| openai | OPENAI_CHAT (→ RESPONSES in Phase 9b) | https://api.openai.com/v1 | systemRole `developer`, maxTokensField `max_completion_tokens`; `gpt-6.2-sol` ($2/$10), `gpt-6.3-astra` ($8/$40, no temperature), `gpt-6-luna` (utility, $0.10/$0.50) |
 | gemini-openai | OPENAI_CHAT, Bearer | https://generativelanguage.googleapis.com/v1beta/openai | `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-3.5-flash-lite` (utility) |
 | openrouter | OPENAI_CHAT, dialect OPENROUTER | https://openrouter.ai/api/v1 | optional headers `HTTP-Referer`, `X-Title: Cupcake`; extraBody `{"usage":{"include":true}}` (**VERIFY**: docs unreachable during research) |
 | deepseek | OPENAI_CHAT | https://api.deepseek.com | `deepseek-flash`, `deepseek-v4-pro`; streams `reasoning_content` |
@@ -681,8 +684,8 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
 ```
 - **Fetch merge:** remote ids are matched against local rows. New ids start disabled. Missing ids are flagged "not listed by provider" and never auto-deleted. User edits are preserved.
 - **Cost:**
-  `cost = (in − cacheRead − cacheWrite)·pIn + cacheRead·pCacheRead + cacheWrite·pCacheWrite + out·pOut`, all divided by 1e6.
-  - Missing cache prices fall back to `pIn`.
+  `cost = (in − cacheRead − cacheWrite)·pIn + cacheRead·pCacheRead + write5m·pCacheWrite + write1h·pCacheWriteLong + out·pOut`, all divided by 1e6 (Phase 9a, §9.4.9).
+  - Missing cache prices come from the provider's price rule: Anthropic Messages providers use Anthropic's multipliers (read 0.1×, 5-minute write 1.25×, 1-hour write 2× the input price); every other format falls back to `pIn`.
   - Reasoning tokens are already counted inside output.
   - `reportedCostUsd` (OpenRouter) wins when present.
   - Unknown price: show tokens only.
@@ -704,7 +707,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Secret header values are omitted.
   - Base URLs over `http://` on non-LAN hosts are flagged.
 - **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile and settings.
-- **Post-MVP:** QR encoding of the same link via zxing (fits when under about 2.5 KB), scanning via Google Code Scanner (no camera permission; requires Play services), and parsing pasted CC Switch links (**VERIFY** the `ccswitch://` schema first).
+- **Post-MVP:** QR encoding of the same link via zxing (fits when under about 2.5 KB), scanning with CameraX and ZXing, or from a picture (Phase 9f; no Play services, D2), and parsing pasted CC Switch links (**VERIFY** the `ccswitch://` schema first).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
 System prompt order: base + persona, then time context, then `<about_user>`, then `<memories>`, then style.
@@ -743,7 +746,7 @@ Return ONLY JSON: {"operations":[{"op":"ADD","type":"FACT|PREFERENCE|PERSON|GOAL
 
 ## 5. Data model (Room 2.8.5, `AppDatabase` version 1, `exportSchema = true`)
 
-Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13.
+Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12.
 
 All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are stored as `TEXT` names.
 
@@ -961,8 +964,7 @@ kotlinxCoroutines = "1.11.0"
 tink = "1.24.0"
 coil = "3.6.3"
 markdownRenderer = "0.46.0"
-zxing = "3.5.4"                    # Phase 9
-codeScanner = "16.1.0"             # Phase 9 (needs Google Play services)
+zxing = "3.5.4"                    # Phase 9f (QR; no Play services, see D2)
 biometric = "1.4.0"                # Phase 12
 junit4 = "4.13.2"
 robolectric = "4.18.1"
@@ -1020,7 +1022,6 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" 
 markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
-play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 junit = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
@@ -1292,7 +1293,7 @@ PersonalAgent/
 **Post-MVP:**
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
-- **Phase 9, provider power features:** OpenAI Responses adapter (becomes the OpenAI preset default); Gemini Interactions adapter; Anthropic prompt caching (`cache_control` on system and the latest turns); models.dev refresh (6.9 MB `api.json` parsed as a stream; **VERIFY** license); usage dashboard; QR export/import; Quick Settings tile for the active model; "Modes" (saved persona + model + effort); "ping all providers"; CC Switch link import. If 10a confirms that GPT-6 tool calling needs the Responses API, the Responses adapter comes first and may be pulled ahead of 10b on request.
+- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default (1.6.0); 9c Gemini Interactions adapter with grounding (1.7.0); 9d usage page and models.dev prices (1.8.0); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
@@ -2268,7 +2269,7 @@ When a reply waits for an approval while Cupcake is in the background, a notific
   - OpenAI's `web_search` arrives with the Responses adapter (Phase 9);
   - Gemini grounding arrives with the Gemini native adapter (Phase 9);
   - OpenRouter's web plugin can be tried today through the provider's extra JSON body (README tip, unverified).
-- Anthropic's dynamic filtering (`web_search_20260318`) and its server-side web fetch: Phase 9, together with prompt caching and a live key.
+- Anthropic's dynamic filtering (`web_search_20260318`) and its server-side web fetch: deferred beyond Phase 9 (§9.4.1).
 - Notes with Markdown, tags or folders.
 - Exporting a thread with its sources.
 - A notification when a reply finishes in the background.
@@ -2990,7 +2991,7 @@ interface Notifier {
     - no `allowed_callers` per model;
     - no code execution blocks or container ids to carry;
     - ZDR-eligible.
-  - Dynamic filtering would save tokens in long search threads and adds no fee. It moves to Phase 9, with a live key.
+  - Dynamic filtering would save tokens in long search threads and adds no fee. It is deferred beyond Phase 9 (§9.4.1).
 - **`max_uses`** = `AppSettings.webSearchMaxUses`: 3, 5 or 10, default 5. That caps search fees at $0.05 per reply.
 - **`user_location`** is `{"type":"approximate","timezone":"<zone>"}` only.
   - The zone is `PromptBuilder.zone(profile)`, which is already in the system prompt, so no new personal data leaves the phone.
@@ -3843,6 +3844,870 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 
 **Decided** (2026-12-19): the owner chose the default for questions 1–4. Questions 5 and 6 keep their defaults; the release number (7) is settled when the release is cut.
 
+### 9.4 Phase 9: provider power features
+
+**Goal.** Make the providers people already use cheaper and more capable, and make setups quicker to switch and share:
+- Claude reuses the start of a chat from Anthropic's prompt cache, and costs count cache reads and writes at Anthropic's prices;
+- OpenAI and Gemini get native adapters, with their tool calling, thinking and web search;
+- a usage page shows what was spent, by model and by day, with prices refreshed from models.dev;
+- saved Modes, a Quick Settings tile and "Test all" make switching quick;
+- QR codes and CC Switch links move providers between devices.
+
+**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. Only 9a is specified in full here (§9.4.2–§9.4.19). 9b–9f are outlines, to be specified before their branches start.
+
+#### 9.4.1 Sub-milestones and order
+
+| Step | Branch | Proposed release | Scope | Size | Room |
+|---|---|---|---|---|---|
+| 9a | `phase/9a-prompt-caching` | 1.5.0 | Anthropic prompt caching; cache prices and one-hour cache writes in costs; no tools for GPT-6 Astra/Sol over Chat Completions until 9b | S–M, 9 commits | 6 |
+| 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search` | L | none, or 7 for a data migration |
+| 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thought signatures; Google Search grounding | L | none |
+| 9d | `phase/9d-usage` | 1.8.0 | Usage page; price refresh from models.dev | M | maybe an index |
+| 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M | a `modes` table |
+| 9f | `phase/9f-sharing` | 1.10.0 | QR export and import (ZXing); CC Switch links | M | none |
+
+**Why this order**
+1. **9a first: prompt caching.**
+   - It is the smallest and safest step: one adapter, usage parsing, cost math and three settings rows. With caching off, requests are byte-identical to 1.4.0.
+   - It pays off at once for the default provider (§4.8). Since 10b, every message in a chat whose model can use tools carries about 1,500 tokens of tool definitions on top of the system prompt, and every tool step sends the whole chat again. Cache reads cost 5% of the input price on Sonnet and Opus 5.5 (10% on most models, 2.5% on Fable 5.2).
+   - It brings the cache accounting that 9b–9d reuse: one-hour writes, cache prices on the model page, a price rule per API format.
+2. **9b next: OpenAI Responses.**
+   - OpenAI's guides (read 2026-12-20) say GPT-6 Astra and GPT-6.1 Sol need the Responses API for tool calling, and that Chat Completions does not support it for them. Since 10b, Cupcake offers tools in every chat whose model has the Tools capability, so chats with these models likely fail on Chat Completions (not checked with a key).
+   - 9a's second commit stops offering tools to them over Chat Completions (§9.4.10); it can ship alone as 1.4.1. 9b brings tools back through Responses, plus OpenAI's `web_search`.
+   - 9b is about twice 9a's size and riskier (a new stream format, encrypted reasoning items), so it does not hold 9a back.
+3. **9c then: Gemini Interactions.** Gemini already works, tools included, through its OpenAI-compatible endpoint (10a keeps its thought signatures; unverified live). The native adapter adds Google Search grounding and native thinking. It follows 9b's patterns.
+4. **9d: usage page and prices.** Most useful once every format reports cache and reasoning tokens. models.dev prices then fill in the models 9b and 9c add.
+5. **9e and 9f last.** Convenience features that do not depend on the adapters. They can swap places, or move earlier, on request.
+
+**Cut or deferred**
+- **Anthropic dynamic filtering** (`web_search_20260209` / `web_search_20260318`) **and the server-side web fetch** (`web_fetch_20260318`): out of Phase 9.
+  - They need a live key, bring code execution blocks and container ids into the replay path, and are not eligible for zero data retention by default.
+  - With 9a, earlier search results are read from cache at 5% of the input price, so the token saving shrinks.
+  - The client `web_fetch` (§9.3.4) already covers fetching, with stricter local guards.
+- **OpenRouter's `cache_control` for Claude models** (in Chat Completions content parts): not in 9a; a candidate for 9b.
+- **Mid-conversation system messages and per-message effort**, which would keep the cache when a setting or the effort changes: later (Phase 12).
+- **Gemini explicit context caching:** out. 9c reports implicit cache reads.
+
+#### 9.4.2 Phase 9a: prompt caching and honest cache costs
+
+**Goal.** In a chat with Claude on Anthropic's API, the system prompt, the tool definitions and the chat so far are read from Anthropic's prompt cache instead of being billed in full again. A second message within the hour, and every tool step, costs a fraction of the first. The usage line and the details sheet show what came from the cache. Costs count cache writes and reads at Anthropic's prices.
+
+**Scope**
+- Cache marks (`cache_control`) in Anthropic Messages requests: at most three per request, at positions chosen by a pure function (§9.4.5).
+- A setting for how long the cache is kept (1 hour, 5 minutes, Off), and a provider option (Automatic, On, Off).
+- Usage: one-hour cache writes parsed, stored (schema 6) and priced.
+- Cost: a cache price rule per API format; exact cache prices for every Anthropic model in the presets and the catalog; cache prices on the model page.
+- One resend without marks when an endpoint rejects them.
+- Cached tokens in the usage line, one-hour writes in the details sheet, a privacy section.
+- A stopgap: no tools for OpenAI GPT-6 Astra and Sol over Chat Completions (§9.4.10).
+- Schema 6. The backup format stays `personalagent.backup` version 1.
+
+**Not in scope**
+- Caching on other formats. OpenAI, DeepSeek and Gemini cache on their own and already report cached tokens. OpenAI's `prompt_cache_key` comes with 9b.
+- The top-level automatic `cache_control` field, cache pre-warming (`max_tokens: 0`) and cache diagnostics.
+- Mid-conversation system messages and per-message effort (keeping the cache across a settings change).
+- Caching titles, memory extraction and connection tests: their prompts are short or never repeat.
+- A change to the thinking replay rule (current turn only, §9.3.10).
+- Haiku 5.5's higher price for prompts over 100,000 tokens (DEC-006).
+- The usage page (9d).
+
+Branch `phase/9a-prompt-caching` from `main` (1.4.0). One PR. No new commit scope. Proposed release **1.5.0** (versionCode 8, or 9 if a 1.4.1 ships first); the owner decides.
+
+#### 9.4.3 Facts relied on
+
+Checked 2026-12-20 on Anthropic's prompt caching, tool use with prompt caching, thinking, streaming and web search pages.
+- **Opt-in.** Two ways:
+  - a top-level `cache_control` (automatic: the API puts the mark on the last cacheable block; Amazon Bedrock's `bedrock-runtime` answers it with a 400);
+  - `cache_control` on content blocks.
+
+  At most **4 marks** per request; the automatic one takes a slot.
+- **Prefix.** The order is `tools`, then `system`, then `messages`. A mark covers everything up to and including its block.
+- **Writes and reads.**
+  - A mark writes one entry, for the prefix that ends at its block.
+  - A read looks back from each mark at most **20 block positions** for an entry that an earlier request wrote. A run of `tool_use` blocks counts as one position, and so does a run of `tool_result` blocks.
+  - The look-back never finds stable content that nobody marked.
+- **Lifetimes.**
+  - `{"type":"ephemeral"}` keeps an entry 5 minutes; `{"type":"ephemeral","ttl":"1h"}` keeps it an hour.
+  - Each read refreshes the entry at no cost. The lifetime counts from the start of the request.
+  - In one request, 1-hour marks must come before 5-minute marks.
+- **Minimum length.**
+  - 512 tokens for Fable 5.x, Mythos 5.x, Opus 5.5, Opus 5, Sonnet 5.5 and Haiku 5.5;
+  - 1,024 for Opus 4.8, Sonnet 5 and Sonnet 4.6;
+  - 2,048 for Opus 4.7;
+  - 4,096 for Opus 4.6 and Haiku 4.5.
+
+  A shorter prefix is not cached, and no error is returned.
+- **What can carry a mark.** Tool definitions, system text blocks, user and assistant text, images, `tool_use` and `tool_result` blocks. Not thinking blocks, empty text blocks, or sub-blocks such as citations.
+- **Prices**, USD per million tokens:
+  - writes for 5 minutes cost 1.25× the input price and writes for 1 hour 2×;
+  - reads cost 0.1×, except on Opus 5.5 and Sonnet 5.5 (0.05×) and on Fable and Mythos 5.2 and 5.1 (0.025×).
+
+  | Model | Input | 5-min write | 1-hour write | Read | Output |
+  |---|---|---|---|---|---|
+  | Fable 5.2 | 8 | 10 | 16 | 0.20 | 40 |
+  | Fable 5.1 | 10 | 12.50 | 20 | 0.25 | 50 |
+  | Opus 5.5 | 4 | 5 | 8 | 0.20 | 20 |
+  | Opus 5, 4.8, 4.7, 4.6 | 5 | 6.25 | 10 | 0.50 | 25 |
+  | Sonnet 5.5 | 2 | 2.50 | 4 | 0.10 | 10 |
+  | Sonnet 5 | 2 | 2.50 | 4 | 0.20 | 10 |
+  | Sonnet 4.6 | 3 | 3.75 | 6 | 0.30 | 15 |
+  | Haiku 5.5 (prompts up to 100K) | 0.10 | 0.125 | 0.20 | 0.01 | 0.50 |
+  | Haiku 4.5 | 1 | 1.25 | 2 | 0.10 | 5 |
+
+- **Usage.**
+  - `input_tokens` counts only what comes after the last mark; `cache_read_input_tokens` and `cache_creation_input_tokens` count the rest.
+  - `cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens` split the writes; they add up to `cache_creation_input_tokens`.
+  - In a stream they come in `message_start`, and `message_delta.usage` is cumulative.
+  - The adapter already rebuilds the total as input + read + creation (DEC-006).
+- **What invalidates.**
+  - A change to the tool definitions invalidates everything.
+  - Turning web search on or off invalidates the system prompt and the messages.
+  - Adding or removing images invalidates the messages, and so does a change of `tool_choice`.
+  - A change of thinking mode or effort invalidates the messages, and on some models everything. The docs say: "Treat any thinking or top-level effort change as invalidating the whole cache."
+- **Thinking.**
+  - On models that keep earlier turns' thinking (Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5, Fable, Mythos), thinking that is sent back stays in context and in the cache.
+  - Leaving out earlier turns' thinking is allowed.
+  - Within a tool loop, thinking is cached together with the tool results.
+- **Server tools.** When a request has at least one mark, the API adds its own 5-minute mark after each server tool result (web search). Those writes appear under `ephemeral_5m_input_tokens`, even when all our marks are 1-hour.
+- Caching works on every active Claude model. It is isolated per organization and workspace, and eligible for zero data retention. The cache holds processed data in memory only, for its lifetime.
+
+#### 9.4.4 Decisions
+
+1. **Explicit marks, not the top-level field.**
+   - The positions are ours, so goldens test them.
+   - No 400 from gateways that refuse the top-level field.
+   - A mark on the previous question (§9.4.5) still finds the last write after a long cited answer or a tool turn. The automatic mark's 20-position look-back misses there:
+     - a cited search answer can run past 20 blocks;
+     - Cupcake drops earlier turns' thinking (§9.3.10), so nothing written after the previous question matches in the next turn.
+2. **Three marks at most** (of four): the system prompt, the previous question and the last user message. The fourth slot stays free.
+3. **Lifetimes.** The setting picks the lifetime of the marks on the system prompt and on questions: **1 hour** by default. A mark on tool results always lasts 5 minutes, because the next step follows within seconds. This also keeps 1-hour marks ahead of 5-minute ones.
+   - Why 1 hour: on a phone, the next message often comes after more than 5 minutes.
+     - With 5-minute entries, every such message writes the whole chat again at 1.25×, which is more than no caching.
+     - With 1-hour entries, the extra cost over 5 minutes is 0.75× of the small new part of each turn.
+   - The worst case of 1 hour (a single plain question pays 2× the input once) is small in money. The worst case of 5 minutes (a long chat answered every 10 minutes) is not.
+4. **Where it is on.** All of these must hold:
+   - the setting is not Off;
+   - the provider speaks Anthropic Messages;
+   - the provider option is on. Automatic means on for Anthropic's API (preset `anthropic` or host `api.anthropic.com`), as for web search (§9.3.9).
+
+   Other Anthropic-compatible servers usually accept the marks, since they serve Claude Code, which sends them. But their billing is unknown, so the user turns caching on for them.
+5. **Only chat replies.** The coordinator sets `ChatRequest.cache`. Titles, memory extraction and connection tests send none: their prompts are short or never repeat.
+6. **Rejected marks.**
+   - A 400 that names `cache_control` makes the gateway resend once without marks.
+   - From then on, that provider gets no marks until the app restarts.
+   - Nothing was streamed yet, so nothing is paid twice.
+7. **The thinking replay rule stays as it is** (current turn only, DEC-020). The cost: after a tool turn, the next turn writes that turn's steps to the cache once more, without their thinking. Revisit with live numbers (open question 4).
+8. **Honest cost.**
+   - One-hour writes are counted apart (schema 6).
+   - Anthropic's multipliers fill in missing cache prices.
+   - Every Anthropic model in the presets and the catalog gets its exact cache prices (§9.4.9).
+
+#### 9.4.5 Where the cache marks go
+
+`AnthropicCache.mark(turns, spec)` in `data/llm/anthropic/AnthropicCache.kt` is pure. `buildBody` applies it after the replay rule and the same-role merge:
+```
+turns     = the messages as built today (roles "user" and "assistant", blocks as JSON)
+question  = a user turn with at least one block whose type is not "tool_result"
+tail      = the last user turn
+previous  = the last user turn before tail that is a question
+long      = cacheControl(spec.lifetime)
+
+M1  system prompt, sent as [{"type":"text","text":…,"cache_control":long}]
+    no system prompt: on the last entry of "tools" (function or server tool); neither: no M1
+M2  the last block of previous, with long                     (no previous: no M2)
+M3  the last block of tail: long if tail is a question, else cacheControl(FIVE_MINUTES)
+
+cacheControl(FIVE_MINUTES) = {"type":"ephemeral"}
+cacheControl(ONE_HOUR)     = {"type":"ephemeral","ttl":"1h"}
+```
+
+| Request | M1 | M2 | M3 |
+|---|---|---|---|
+| First message of a chat | system (long) | none | the question (long) |
+| A later message, no tools used | system | previous question (long) | the new question (long) |
+| Tool step 2 and later | system | this turn's question (long) | the newest tool results (5 min) |
+| Resume after `pause_turn` (the request ends with assistant content) | system | as above | the last user turn |
+| Setting "Keep for 5 minutes" | every mark is `{"type":"ephemeral"}` | | |
+
+Why this finds earlier writes:
+- **M1** hits on every request of a chat. The system prompt and the tool list are byte-stable within a thread (DEC-008, DEC-014, DEC-020). New chats whose system prompt holds no memories share the entry.
+- **M2** sits exactly where an earlier request put M3:
+  - the previous turn's first step wrote the prefix that ends at its question, and nothing before that question changes;
+  - within a tool loop, M2 sits on this turn's question, which step 1 wrote.
+- **M3** writes what the next step or turn reads. In a tool loop, its look-back also finds the previous step's M3 a few positions back.
+
+Rules the marks never break (tested):
+- never more than three marks;
+- never on `thinking`, `redacted_thinking` or empty text. The last block of a user turn is text or `tool_result`, and empty text is never sent;
+- never a 1-hour mark after a 5-minute mark;
+- never on an assistant block, so raw replayed blocks (thinking, `tool_use`, search blocks, cited text) go back exactly as received;
+- removing every `cache_control`, and turning the one-block system array back into a string, gives the body built without caching.
+
+First message (golden `anthropic_cache_first_turn.json`):
+```json
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 16000,
+  "system": [{"type": "text", "text": "You are Cupcake.", "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "Hi", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}
+  ],
+  "thinking": {"type": "adaptive", "display": "summarized"},
+  "stream": true
+}
+```
+
+Tool step 2 (golden `anthropic_cache_tool_step.json`, messages only):
+```json
+[
+  {"role": "user", "content": [{"type": "text", "text": "Hi"}]},
+  {"role": "assistant", "content": [{"type": "text", "text": "Hello!"}]},
+  {"role": "user", "content": [{"type": "text", "text": "Fix the failing test", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]},
+  {"role": "assistant", "content": [
+    {"type": "thinking", "thinking": "Read it.", "signature": "c2lnLWE="},
+    {"type": "tool_use", "id": "toolu_A", "name": "read_file", "input": {"path": "main.py"}}
+  ]},
+  {"role": "user", "content": [
+    {"type": "tool_result", "tool_use_id": "toolu_A", "content": "     1\tdef add(a, b): return a - b",
+     "cache_control": {"type": "ephemeral"}}
+  ]}
+]
+```
+
+What still costs a cache miss. This is accepted, and DEC-021 and the README record it.
+- The first message on another model (caches are per model).
+- A change to the tools.
+- A change to the system prompt: the persona, a setting, or a memory in the system prompt that is edited or updated by learning.
+- A change to an earlier message, for example an edited memory that was sent with an earlier turn.
+- A change of thinking level, or of "Show thinking" (`display`; **VERIFY** whether it counts).
+- Web search turned on or off.
+- The oldest images beyond the newest 20 being replaced by a note (DEC-009).
+- A chat longer than the context window. While the window slides, only M1 hits. When memories of cut turns move into the system prompt, M1 misses on those requests too.
+
+#### 9.4.6 Types and settings
+
+New fields are appended at the end of each class, with defaults, because mappers and tests use positional arguments.
+```kotlin
+// domain/model/Settings.kt
+enum class PromptCacheMode { OFF, FIVE_MINUTES, ONE_HOUR }          // stored by name: never rename
+AppSettings(..., val promptCache: PromptCacheMode = PromptCacheMode.ONE_HOUR)
+
+// domain/model/Provider.kt
+ProviderOptions(..., val promptCaching: Boolean? = null)            // Anthropic Messages; null = automatic
+
+// domain/llm/PromptCache.kt (new)
+enum class CacheLifetime { FIVE_MINUTES, ONE_HOUR }
+/** What a request asks of the provider's prompt cache. [lifetime] is for the system prompt and questions. */
+data class PromptCacheSpec(val lifetime: CacheLifetime)
+object PromptCacheSupport {
+    /** Null when the setting is Off, the format is not Anthropic Messages, or the provider option says no. */
+    fun spec(provider: Provider, settings: AppSettings): PromptCacheSpec?
+    /** ANTHROPIC for Anthropic Messages providers, INPUT_PRICE for every other format. */
+    fun priceRule(provider: Provider): CachePriceRule
+}
+
+// domain/llm/ProviderHosts.kt (new; WebSearchSupport.isAnthropicApi moves here, WebSearchSupport calls it)
+object ProviderHosts {
+    fun isAnthropicApi(provider: Provider): Boolean   // preset "anthropic" or host api.anthropic.com
+    fun isOpenAiApi(provider: Provider): Boolean      // preset "openai" or host api.openai.com
+}
+
+// domain/llm/LlmTypes.kt
+ChatRequest(..., val cache: PromptCacheSpec? = null)
+
+// domain/llm/TokenUsage.kt: the part of cacheWriteTokens kept for an hour; merged and summed like the others
+TokenUsage(..., val cacheWrite1hTokens: Int? = null)
+
+// domain/llm/CostCalculator.kt (§9.4.9)
+enum class CachePriceRule(val read: Double, val write: Double, val writeLong: Double) {
+    INPUT_PRICE(1.0, 1.0, 1.0),
+    ANTHROPIC(0.1, 1.25, 2.0),
+}
+fun cost(usage: TokenUsage?, pricing: ModelPricing?, perSearchUsd: Double? = null,
+         rule: CachePriceRule = CachePriceRule.INPUT_PRICE): Double?
+
+// domain/llm/LlmError.kt
+val InvalidRequest.isPromptCacheProblem: Boolean   // the provider's message contains "cache_control"
+```
+- `PromptCacheSupport.spec` returns `PromptCacheSpec(ONE_HOUR)` or `PromptCacheSpec(FIVE_MINUTES)` from the setting, when both hold:
+  - `provider.apiFormat == ANTHROPIC_MESSAGES`;
+  - `provider.options.promptCaching ?: ProviderHosts.isAnthropicApi(provider)`.
+- DataStore: new key `promptCache`, a string holding the enum name; an unknown value reads as the default. `SCHEMA_VERSION` stays 1.
+- `ProviderDraft.promptCaching: Boolean?`: copied in `fromParts` and written by `ProviderValidator.toProvider`. That function builds `ProviderOptions` field by field, so a field it leaves out is reset on save.
+
+#### 9.4.7 Anthropic adapter and gateway
+
+**`AnthropicAdapter.buildBody`** (only when `request.cache != null`; otherwise unchanged)
+- `system` becomes a one-block array with M1.
+- No system prompt but tools: M1 goes on the last `tools` entry.
+- `messages(request)` returns the merged turns. `AnthropicCache.mark` adds M2 and M3: it copies the last block of those turns with `cache_control` added (`JsonObject(block + ("cache_control" to …))`). Then the turns become JSON as today.
+- `extraBody` is still merged last. A top-level `cache_control` put there takes the fourth slot.
+
+**Stream**
+- `updateUsage` also reads `cache_creation.ephemeral_1h_input_tokens` into `cacheWrite1hTokens`.
+- Values present in a later event win, as for the other counts. So a `message_delta` without `cache_creation` keeps the number from `message_start`.
+- **VERIFY** with a live key whether `message_delta.usage` repeats `cache_creation`.
+
+**Gateway** (`LlmGatewayImpl.stream`)
+- A new in-memory set `cacheRefused` of provider ids, kept for the life of the process.
+- Before calling the adapter, a provider in the set gets `cache = null`.
+- On a failure before any content, when the error is an `InvalidRequest` with `isPromptCacheProblem` and `current.cache != null`:
+  - add the provider to the set;
+  - resend once with `cache = null`, like the thinking-signature resend, in the same attempt loop.
+- **VERIFY** the wording of a real refusal (for example from a compatible server). The matcher only needs "cache_control".
+
+**Usage mapping**
+
+| Anthropic field | `TokenUsage` |
+|---|---|
+| `input_tokens` + `cache_read_input_tokens` + `cache_creation_input_tokens` | `inputTokens` (as today) |
+| `cache_read_input_tokens` | `cacheReadTokens` |
+| `cache_creation_input_tokens` | `cacheWriteTokens` |
+| `cache_creation.ephemeral_1h_input_tokens` | `cacheWrite1hTokens` (new) |
+| `cache_creation.ephemeral_5m_input_tokens` | not stored (`cacheWriteTokens − cacheWrite1hTokens`) |
+
+#### 9.4.8 Coordinator
+
+`GenerationCoordinator.Reply.prepare()`, changes only:
+```
+cache = PromptCacheSupport.spec(provider, s)
+canUseTools = model.capabilities.tools && !ToolSupport.toolsNeedResponses(provider, model)   // §9.4.10
+template = ChatRequest(..., cache = cache)
+```
+- `request()` copies the template, so every step and the resume after `pause_turn` carry the same spec. The marks follow the messages (§9.4.5).
+- `recordStep()`: `CostCalculator.cost(tokens, pricing, WebSearchSupport.pricePerSearch(provider), PromptCacheSupport.priceRule(provider))`.
+- `LlmGatewayImpl.record()` and `complete()` (titles, memory, tests) pass `PromptCacheSupport.priceRule(target.provider.provider)` too.
+- `TitleGenerator`, `MemoryExtractor` and the connection test build requests without `cache`.
+- Coordinator tests that compare whole requests set `promptCache = OFF`, as 10b did with `everydayTools` and `webSearch`.
+
+#### 9.4.9 Cost
+
+```
+pRead      = pricing.cacheReadPerMTok  ?: rule.read  × pIn
+pWrite     = pricing.cacheWritePerMTok ?: rule.write × pIn        (5-minute writes)
+pWriteLong = pWrite × rule.writeLong / rule.write                 (1-hour writes)
+write1h    = min(cacheWrite1hTokens, cacheWriteTokens)
+write5m    = cacheWriteTokens − write1h
+uncached   = max(0, inputTokens − cacheReadTokens − cacheWriteTokens)
+cost = (uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong + out·pOut) / 1e6
+       + webSearchRequests × perSearchUsd
+```
+- Missing counts are 0. An unknown input or output price gives null, as today. A provider-reported cost (OpenRouter) still wins.
+- `INPUT_PRICE` keeps today's behavior for every other format: missing cache prices fall back to the input price.
+- `ANTHROPIC` fills in what saved rows lack:
+  - rows saved by 1.4.0 have no write price, and Haiku 5.5 rows have no read price;
+  - fetches never overwrite saved rows (DEC-007);
+  - so the rule gives them Anthropic's documented prices, with no data migration.
+- Example (Sonnet 5.5): 40 uncached, 3,000 read, 600 written (400 of them for an hour), 120 out.
+  - With the cache: (40×2 + 3,000×0.10 + 200×2.50 + 400×4 + 120×10) / 1e6 = **$0.00368**.
+  - Without the cache: (3,640×2 + 120×10) / 1e6 = $0.00848.
+- **Presets and catalog** (`presets/providers.json`, `catalog/models.json`, `catalogVersion` "2026.12.20"):
+  - every Anthropic model gets `cacheReadPerMTok` and `cacheWritePerMTok` (the 5-minute price) from the table in §9.4.3;
+  - new for Haiku 5.5: read 0.01, write 0.125;
+  - `CatalogTest` checks that every Anthropic entry has both prices, that write = 1.25 × input, and that read ≤ 0.1 × input.
+- Haiku 5.5 prompts over 100,000 tokens cost five times as much. This is still not modeled (DEC-006).
+
+#### 9.4.10 GPT-6 tools on Chat Completions (stopgap)
+
+- **Facts** (OpenAI's reasoning and function-calling guides, read 2026-12-20):
+  - "GPT-6 Astra and GPT-6.1 Sol require the Responses API for tool calling";
+  - "Chat Completions doesn't support function calling with GPT-6 Astra or GPT-6.1 Sol".
+
+  Since 10b, Cupcake offers tools in every chat whose model has the Tools capability. The `openai` preset gives `gpt-6.3-astra` and `gpt-6.2-sol` that capability.
+- `domain/llm/ToolSupport.kt`:
+  ```kotlin
+  object ToolSupport {
+      /** OpenAI models whose tools work only through the Responses API (until 9b's adapter). */
+      fun toolsNeedResponses(provider: Provider, model: ModelConfig): Boolean =
+          provider.apiFormat == ApiFormat.OPENAI_CHAT && ProviderHosts.isOpenAiApi(provider) &&
+              RESPONSES_ONLY.containsMatchIn(model.modelId)
+
+      private val RESPONSES_ONLY = Regex("""^gpt-6(\.\d+)?-astra\b|^gpt-6\.[1-9]\d*-sol\b""")
+  }
+  ```
+- The coordinator offers such a model no tools. The system prompt then has no tool blocks, which changes it once in those chats (as in DEC-020). Plain chat works.
+- In Terminal mode, `ChatViewModel.toolBlock()` shows the existing "model can't use tools" banner for these models. It finds the model's provider in the catalog it already loads.
+- Nothing stored changes, and the model page still shows Tools on. 9b's adapter speaks OPENAI_RESPONSES, which this rule does not match.
+- **VERIFY** with an OpenAI key:
+  - that `gpt-6.2-sol` and `gpt-6.3-astra` reject tools on Chat Completions;
+  - whether `gpt-6-sol` (6.0) and `gpt-6.1-terra` do.
+
+  Match only what fails.
+- This is the second commit, so it can be cherry-picked onto a `release/1.4.1` branch.
+
+#### 9.4.11 UI and strings
+
+**Settings → Chat** (`ChatSettingsScreen`): a `ChoiceRow` "Prompt caching (Claude)" after "Default effort", with these choices:
+- **Keep for 1 hour**, with its own supporting line;
+- **Keep for 5 minutes**, with its own supporting line;
+- **Off**, with its own supporting line;
+- and an about text. All texts are in the table below.
+
+**Provider editor** (Anthropic format, Advanced, after Web search): a choice "Prompt caching" with Automatic (on for api.anthropic.com), On and Off, and an about line below it.
+
+**Model page** (`ModelEditorScreen`, Details):
+- "Cache read $/M tokens" and "Cache write $/M tokens", after the input and output prices, with a hint.
+- `ModelDraft` gains `priceCacheRead` and `priceCacheWrite`. They are validated like the other prices; empty means null.
+- `applyTo` sets `cacheReadPerMTok` and `cacheWritePerMTok`. Pricing with all four prices empty becomes null.
+
+**Chat**
+- **Usage line:** when `cacheReadTokens > 0`, it reads "1.2K in (1.1K cached), 340 out · $0.0061". New field `ChatMessageUi.cachedTokens` (appended). The content description says how many input tokens came from the cache.
+- **Details sheet:** a row "Written to cache for 1 hour" after "Written to cache", shown when the count is above 0. New field `MessageDetails.cacheWrite1hTokens` (appended).
+
+**Privacy page**: a section "Prompt caching" after "What is sent".
+
+**Strings**: every string goes in `values/` and `values-zh-rCN/`. zh terms follow the existing strings: prompt caching 提示缓存, cache 缓存, write 写入, read 读取.
+
+| id | en | zh-rCN |
+|---|---|---|
+| chat_settings_cache | Prompt caching (Claude) | 提示缓存（Claude） |
+| chat_settings_cache_summary | Claude on Anthropic's API can keep the start of a chat, so later messages cost less and start sooner. Tool steps within a reply always keep it for 5 minutes. | 在 Anthropic API 上，Claude 可以把对话的开头保留一段时间，之后的消息更便宜，回复也更快。同一条回复中的工具步骤始终保留 5 分钟。 |
+| chat_settings_cache_hour | Keep for 1 hour | 保留 1 小时 |
+| chat_settings_cache_hour_summary | Best when you reply now and then. Saving to the cache costs twice the input price; reading it costs a tenth or less. | 适合隔一会儿才回复的对话。写入缓存按输入价格的 2 倍计费，读取只需十分之一或更少。 |
+| chat_settings_cache_minutes | Keep for 5 minutes | 保留 5 分钟 |
+| chat_settings_cache_minutes_summary | Best for quick back-and-forth. Saving costs 1.25 times the input price. | 适合连续快速的对话。写入缓存按输入价格的 1.25 倍计费。 |
+| chat_settings_cache_off / _off_summary | Off / Every message pays the full input price. | 关闭 / 每条消息都按完整的输入价格计费。 |
+| editor_prompt_cache | Prompt caching | 提示缓存 |
+| editor_prompt_cache_auto | Automatic (on for api.anthropic.com) | 自动（api.anthropic.com 上开启） |
+| editor_prompt_cache_on / _off | On / Off | 开启 / 关闭 |
+| editor_prompt_cache_about | Marks the start of each chat for the server's prompt cache. Most Anthropic-compatible servers accept the marks; turn it on if yours charges less for cached tokens. | 为服务器的提示缓存标记每个对话的开头。大多数兼容 Anthropic 的服务器都接受这些标记；如果你的服务器对缓存的 token 收费更低，请开启。 |
+| model_price_cache_read | Cache read $/M tokens | 缓存读取 $/百万 token |
+| model_price_cache_write | Cache write $/M tokens | 缓存写入 $/百万 token |
+| model_price_cache_hint | Empty: Claude models use Anthropic's rates (read 0.1×, write 1.25× the input price), others the input price. | 留空时，Claude 模型按 Anthropic 的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。 |
+| chat_usage_cached | %1$s in (%2$s cached), %3$s out | 输入 %1$s（缓存 %2$s），输出 %3$s |
+| chat_usage_cached_cd | Tokens in: %1$d, %2$d of them from the cache, tokens out: %3$d | 输入 %1$d 个 token，其中 %2$d 个来自缓存，输出 %3$d 个 token |
+| details_cache_write_long | Written to cache for 1 hour | 写入缓存（1 小时） |
+| privacy_cache_title | Prompt caching | 提示缓存 |
+| privacy_cache_body | With prompt caching on, Anthropic keeps a processed copy of the start of each chat in memory for up to 5 minutes or 1 hour, so the next message costs less. It is not written to disk or shared with other accounts. Turn it off under Settings → Chat. | 开启提示缓存后，Anthropic 会把每个对话开头的处理结果在内存中保留最多 5 分钟或 1 小时，让下一条消息更便宜。它不会写入磁盘，也不会与其他账号共享。可在“设置 → 对话”中关闭。 |
+
+No new icons.
+
+#### 9.4.12 Data model, migration, backups, layering
+
+**Room version 6** (`MIGRATION_5_6` in `data/db/Migrations.kt`; add it to `ALL_MIGRATIONS`; commit `6.json`):
+```sql
+ALTER TABLE `messages` ADD COLUMN `cache_write_1h_tokens` INTEGER;
+ALTER TABLE `usage_events` ADD COLUMN `cache_write_1h_tokens` INTEGER;
+```
+- `MessageEntity.cacheWrite1hTokens` and `UsageEventEntity.cacheWrite1hTokens`: `@ColumnInfo(name = "cache_write_1h_tokens") val …: Int? = null`, appended.
+- Mappers change in `Message.toEntity()`, `MessageWithParts.toDomain()` (including `hasUsage`) and `UsageEvent.toEntity()`. `TokenUsage` takes the new value as its last positional argument.
+- As before, older versions cannot read data or backups written by 1.5.0.
+
+**Domain fields** (appended):
+- domain: `TokenUsage.cacheWrite1hTokens`, `ProviderOptions.promptCaching`, `AppSettings.promptCache`, `ChatRequest.cache`;
+- features: `ProviderDraft.promptCaching`, `ModelDraft.priceCacheRead` and `priceCacheWrite`, `ChatMessageUi.cachedTokens`, `MessageDetails.cacheWrite1hTokens`.
+
+**Backups** (the format stays version 1)
+- `v1.json` stays frozen. The additive check passes, since only keys are added.
+- Regenerate `v1_current.json`: delete it, run `BackupTest`, review, commit. It must include `settings.promptCache`, a provider with `promptCaching = true`, and a reply whose usage has `cacheWrite1hTokens`.
+- `BackupMerge`: nothing new. The cache setting comes with the other settings when the user imports settings.
+- Provider files (`TransferCodec`) carry `options.promptCaching` like the other options. It is not secret.
+
+**Layering**: `domain/llm` stays pure Kotlin, and `AnthropicCache` lives in `data/llm/anthropic`. No new `ArchitectureTest` rule.
+
+**New files**
+- `domain/llm/{PromptCache.kt, ProviderHosts.kt, ToolSupport.kt}`
+- `data/llm/anthropic/AnthropicCache.kt`
+- `app/schemas/…/6.json`
+- tests, goldens and the fixture listed in §9.4.13
+
+#### 9.4.13 Testing
+
+**Pure logic (JVM)**
+- `PromptCacheSupportTest`: every combination of the setting, the format, the provider option and the host.
+- `CostCalculatorTest`:
+  - the example in §9.4.9;
+  - `ANTHROPIC` fallbacks; explicit cache prices win;
+  - `cacheWrite1hTokens` above `cacheWriteTokens` is clamped;
+  - `INPUT_PRICE` keeps the existing cases; search fees still add.
+- `TokenUsage`: `mergedWith` and `plusOrNull` carry `cacheWrite1hTokens`.
+- `ToolSupportTest`:
+  - blocked: `gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.3-astra-2026-11-01`;
+  - not blocked: `gpt-6-luna`, `gpt-6-sol`, `gpt-6.1-terra`, `gpt-5.6-sol`, OpenRouter's `openai/gpt-6.3-astra`, and any id on Anthropic format or another host.
+- `ProviderHostsTest`: presets, hosts, ports, malformed URLs.
+
+**Adapter** (`AnthropicPromptCacheTest`, new)
+- New JSON goldens (a missing golden is written and the test fails, so review it):
+  - `anthropic_cache_first_turn.json`
+  - `anthropic_cache_next_turn.json`
+  - `anthropic_cache_tool_step.json`
+  - `anthropic_cache_five_minutes.json`
+  - `anthropic_cache_no_system.json` (M1 on the last tool)
+  - `anthropic_cache_web_search.json` (the input of `anthropic_web_search_replay.json`, cached: raw blocks unchanged, the server tool last in `tools`)
+  - `anthropic_cache_paused.json` (the input of `anthropic_web_search_pause_resume.json`, cached)
+- Every existing golden stays unchanged, since those bodies are built without `cache`.
+- Property checks over every golden input, built with `ONE_HOUR` and with `FIVE_MINUTES`:
+  - at most three marks;
+  - none on thinking, redacted thinking, empty text or assistant blocks;
+  - no 1-hour mark after a 5-minute one;
+  - stripping the marks gives the uncached body.
+- Stream fixture `anthropic_cache_usage.sse`, hand-written from the docs:
+  - `message_start` usage `{"input_tokens":40,"cache_read_input_tokens":3000,"cache_creation_input_tokens":600,"cache_creation":{"ephemeral_5m_input_tokens":200,"ephemeral_1h_input_tokens":400},"output_tokens":1}`;
+  - one text block;
+  - `message_delta` usage with the same cache fields and `output_tokens: 120`.
+
+  Expect `TokenUsage(inputTokens = 3_640, outputTokens = 120, cacheReadTokens = 3_000, cacheWriteTokens = 600, cacheWrite1hTokens = 400)`. A second case, where `message_delta` leaves out `cache_creation`, keeps 400.
+- Optional `AnthropicLiveTest` case (never in CI): two requests with the same 2,000-token system prompt. The second reports `cache_read_input_tokens > 0`; the first reports `ephemeral_1h_input_tokens > 0`.
+
+**Gateway** (`LlmGatewayImplTest`)
+- A 400 naming `cache_control` is resent once without `cache`.
+- Later requests to that provider go without marks; another provider still sends them.
+- No resend after content, and none for a 400 that does not name `cache_control`.
+
+**Coordinator** (`GenerationCoordinatorTest` via `ChatWorld`)
+- An Anthropic provider on `api.anthropic.com` with default settings: every step request has `PromptCacheSpec(ONE_HOUR)`; the title request has none.
+- No spec with the setting Off, with an OpenAI-compatible provider, or with a custom Anthropic host whose option is still Automatic.
+- One step with cache usage: the usage event stores `cacheWrite1hTokens`, and the reply's cost follows the `ANTHROPIC` rule.
+- GPT-6: an OpenAI-format provider on `api.openai.com` with `gpt-6.3-astra` and Tools on gets no tools and no `<everyday_tools>` block; `gpt-6-luna` gets both.
+
+**Robolectric** (`@Config(application = Application::class)`)
+- `MigrationTest`: 5 to 6 (columns added, rows intact). "1 to 5 runs every migration" becomes "1 to 6".
+- `DatabaseTest`: a message and a usage event keep `cacheWrite1hTokens`.
+- `PreferencesRepositoriesTest`: the `promptCache` default and round trip; an unknown name reads as the default.
+- `BackupTest`: as in §9.4.12.
+- `CatalogTest`: the cache price checks of §9.4.9.
+
+**Compose and Roborazzi** (every test also runs `assertEverythingIsLabelled`)
+- New goldens:
+  - `chat_usage_cached.png`
+  - `chat_settings_zh.png`
+  - `prompt_cache_sheet.png` (+ `_zh`; popups use `captureScreenRoboImage`)
+- Re-recorded and reviewed: `chat_settings`, `provider_editor_anthropic_advanced`, `model_page`, `model_page_zh`, `model_page_reasoning_off`, `message_details` (the sample gets one-hour writes), `privacy`.
+- Tests:
+  - `SettingsTest`: the row's callback;
+  - `ProviderEditorScreenTest`: the row shows only for Anthropic format, and the choice survives a save;
+  - `ModelEditorTest`: cache price validation, `applyTo`, emptying;
+  - the usage line's text and content description, with and without cached tokens.
+
+#### 9.4.14 Fake LLM server and emulator acceptance
+
+**Fake LLM server** (`tools/fake-llm-server/server.py`; it logs no content, only numbers and behavior names)
+- **Checks on `/v1/messages`.** These answer 400 `invalid_request_error`, with a message that names `cache_control`:
+  - more than four marks (a top-level `cache_control` counts as one);
+  - a `type` other than `ephemeral`, or a `ttl` other than none, `5m` or `1h`;
+  - a 1-hour mark after a 5-minute mark (in the order tools, system, messages);
+  - a mark on a `thinking` or `redacted_thinking` block, or on an empty text block.
+- **A simulated cache**, in memory while the server runs:
+  - positions are the tool definitions, the system blocks (a string is one block) and the message blocks, in order, each without `cache_control`;
+  - each mark looks back at most 20 positions for a live entry; the furthest hit is read and refreshed;
+  - each mark after that hit writes an entry with its lifetime, unless the prefix up to it is under 512 tokens (characters / 4);
+  - `message_start` and `message_delta` report `input_tokens` (after the last mark), `cache_read_input_tokens`, `cache_creation_input_tokens`, and `cache_creation` with the 5-minute and 1-hour split. Requests without marks report `input_tokens: 400`, as before.
+- **Flags:**
+  - `--cache-seconds N`: 5-minute entries live N seconds and 1-hour entries 12 N (default 300);
+  - `--refuse-cache-control`: any request with a mark gets the 400.
+- **Log lines:** `anthropic: cache read=R write=W (1h=H) marks=1h,1h,5m`, and on the OpenAI path `openai: N tools offered`.
+- The replay comparison already ignores `cache_control` (`normalized()`).
+
+**Manual emulator acceptance (`api36`)**
+1. Check free space (`adb shell df /data`) and boot. Run `adb shell cmd wifi connect-network AndroidWifi open`. Start the fake server with `--cache-seconds 30`.
+2. **Upgrade:** with 1.4.0 data (DB 5) on the emulator, run `./gradlew installDebug`. Threads, providers and costs are intact.
+3. **Off for other hosts by default:**
+   - Add a Custom Anthropic provider at `http://10.0.2.2:8787` with key `sk-test-fake` and model `fake-claude` (Tools on).
+   - Advanced shows "Prompt caching: Automatic (on for api.anthropic.com)".
+   - Send "hello": the log shows no marks.
+4. **Two messages:**
+   - Set Prompt caching to On. In a new chat send "hello".
+     - The log shows `marks=1h,1h`.
+     - The details sheet shows "Written to cache" and "Written to cache for 1 hour".
+   - Within 30 s send "and again".
+     - The log shows a read, and the usage line says "(… cached)".
+     - The details sheet shows "Read from cache".
+5. **Tool loop:** send `demo everyday`.
+   - Steps after the first show `marks=1h,1h,5m` and a growing read.
+   - The next message reads at least up to the previous question.
+   - No 400.
+6. **Expiry:** wait 40 s and send. The read is 0 and a new write follows.
+7. **Lifetimes:** set Settings → Chat → Prompt caching to Keep for 5 minutes: every mark shows `5m`. With Off, there are no marks.
+8. **Refusal:** restart the server with `--refuse-cache-control` and send.
+   - The reply arrives.
+   - The log shows one 400, then a request without marks.
+   - The next message goes without marks at once.
+9. **Cost:** on the model page, set Sonnet 5.5's prices including cache read 0.1 and write 2.5. One reply's cost matches §9.4.9, worked out by hand from the details numbers.
+10. **GPT-6:**
+    - Add the OpenAI preset and change its base URL to `http://10.0.2.2:8787/v1`; the preset id stays `openai`.
+    - Add `gpt-6.3-astra` and `gpt-6-luna` by hand, with Tools on.
+    - The log shows `0 tools offered` for Astra and `6 tools offered` for Luna. Both reply.
+    - In Terminal mode, Astra's chat shows the "model can't use tools" banner.
+11. **Looks:** zh-CN, the dark theme and font scale 2.0 on Chat settings (with the Prompt caching sheet), the Anthropic provider editor's Advanced section and the model page.
+12. **With keys, if available:**
+    - Anthropic Sonnet 5.5:
+      - two messages a minute apart: the second reads from the cache, and the first reports one-hour writes;
+      - a 3-step everyday loop reads more at each step;
+      - one step's cost is checked by hand.
+    - Haiku 5.5 in a chat without tools and with a short persona: no cache numbers and no error (below 512 tokens).
+    - OpenAI GPT-6.3 Astra: settle the VERIFY in §9.4.10.
+
+Record the results in DEC-021, including what stayed unverified.
+
+#### 9.4.15 Work breakdown
+
+Branch `phase/9a-prompt-caching`. Each commit keeps `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug` green and adds both locales for any new string.
+
+1. `docs(plan): phase 9 split and 9a prompt caching`
+   - this text as §9.4;
+   - the other PLAN.md edits: the §9 roadmap bullet, §4.3 A/B/C/D, §4.9, §4.10, §5, §7.2, §9.3, §11.3.
+2. `fix(llm): no tools for GPT-6 Astra and Sol over Chat Completions`
+   - `ProviderHosts`, `ToolSupport`, the coordinator scope, the chat banner; tests.
+   - It can be cherry-picked to `release/1.4.1`.
+3. `feat(db): schema 6 for one-hour cache writes`
+   - `TokenUsage.cacheWrite1hTokens` (merge and sum), entities, mappers;
+   - `MIGRATION_5_6`, `6.json`, `MigrationTest`, `DatabaseTest`.
+4. `feat(llm): cache prices and the Anthropic price rule`
+   - `CachePriceRule`, `CostCalculator`, `PromptCacheSupport.priceRule`; coordinator and gateway costs;
+   - preset and catalog cache prices; `CatalogTest`, `CostCalculatorTest`.
+5. `feat(llm): prompt cache setting and provider option`
+   - `PromptCacheMode`, `AppSettings.promptCache` and its key;
+   - `ProviderOptions.promptCaching`, `ProviderDraft`;
+   - `PromptCacheSpec`, `PromptCacheSupport.spec`, `ChatRequest.cache`, the coordinator;
+   - `v1_current.json` regenerated and reviewed; tests.
+   - The adapter still ignores `cache` here, so requests do not change yet.
+6. `feat(llm): cache marks in Anthropic requests`
+   - `AnthropicCache`, `buildBody`, the one-hour usage count, the gateway's resend;
+   - goldens, the fixture, tests, the optional live test.
+7. `feat(ui): prompt caching settings, cache prices and cached tokens`
+   - the Chat settings row and its sheet, the provider editor row, the model page fields;
+   - the usage line, the details row, the privacy section;
+   - strings in both locales; goldens.
+8. `test(llm): prompt cache checks and simulation in the fake LLM server`
+9. `docs(llm): decisions, changelog, README, CLAUDE.md`
+   - DEC-021;
+   - CHANGELOG `[Unreleased]`: Added, Changed, Fixed;
+   - README: "Prompt caching" under Getting started (what it does, the setting, the cost rule);
+   - CLAUDE.md notes.
+
+The release commit (`chore(release): 1.5.0`) follows separately, as in earlier releases.
+
+#### 9.4.16 Acceptance criteria
+
+- On the `api36` emulator with the fake server, steps 2–11 of §9.4.14 pass with no crashes. The server's cache checks answer 400 only in step 8.
+- With caching on, the fake server and the tests show:
+  - from the second request of a chat on, every request reads at least the system prompt and the tools;
+  - every later turn reads up to the previous question;
+  - every tool step reads up to its question.
+- No request has more than three marks, a mark on thinking, empty text or an assistant block, or a 1-hour mark after a 5-minute one (tests).
+- With caching off (by the setting, the provider option or another format), request bodies are identical to 1.4.0: every existing golden passes unchanged.
+- Costs follow §9.4.9 (tests). Every Anthropic preset and catalog model has exact cache prices.
+- Chats with GPT-6 Astra or Sol over Chat Completions are offered no tools, and they work.
+- Upgrading from 1.4.0 (DB 5) keeps all data. A 0.1.0 backup still restores.
+- All goldens are recorded and the PNGs reviewed. The strings parity test passes. Every control is labelled.
+- With an Anthropic key: cache reads from the second message on, and one-hour writes reported. Without a key, DEC-021 lists each live check that is still unverified.
+
+#### 9.4.17 Risks
+
+1. **Paying more when the cache expires.** A write costs 1.25× (5 minutes) or 2× (1 hour) the input price, and a message sent after the entry expired pays it again. Mitigation: 1 hour for questions by default, 5 minutes only for tool steps, Off in Settings, and cached and written tokens in the usage line and details.
+2. **A compatible server rejecting marks, or the system prompt as an array.** Mitigation: Automatic is on only for Anthropic's API; the gateway resends once without marks; the provider option turns marks off.
+3. **An unstable prefix wasting writes** (the list in §9.4.5). Mitigation: the system prompt and tool list are already stable within a thread; M1 still hits while the window slides; the cases are documented.
+4. **Thinking dropped from earlier turns** makes the next turn write a tool turn once more. Accepted (DEC-020); open question 4.
+5. **Cost math mistakes** (the one-hour split, missing prices, Haiku's long-prompt tier). Mitigation: tests with worked numbers and the catalog check. The tier stays unmodeled (DEC-006).
+6. **The fake server's simulation differing from the API.** Mitigation: it checks only documented rules; live VERIFY.
+7. **A wrong GPT-6 matcher**, turning off tools that work or missing a model. Mitigation: VERIFY with a key; 9b replaces the stopgap.
+8. **Schema and backup compatibility.** Mitigation: `MigrationTest` from versions 1 and 5; `v1.json` stays frozen.
+
+#### 9.4.18 Where deviations go
+
+- `docs/DECISIONS.md` **DEC-021 "Phase 9a prompt caching choices"**. It covers:
+  - every VERIFY outcome: `cache_creation` in `message_delta`, whether `display` invalidates the cache, a real refusal's wording, the GPT-6 models that reject tools on Chat Completions, real cache reads and one-hour writes with a key;
+  - explicit marks instead of the top-level field, and the three positions;
+  - the lifetimes (1 hour for questions, 5 minutes for tool steps);
+  - the price rule, and why no data migration was needed;
+  - schema 6;
+  - the gateway's resend;
+  - the GPT-6 stopgap, and that Responses comes after caching even though §9 used to say it would come first;
+  - deferring Anthropic dynamic filtering and the server-side web fetch;
+  - anything cut.
+- `CHANGELOG.md` `[Unreleased]`:
+  - Added: prompt caching for Claude, the setting, the provider option, cache prices on the model page, cached tokens in the usage line;
+  - Changed: costs count cache writes and reads at Anthropic's prices;
+  - Fixed: chats with OpenAI GPT-6 Astra and Sol no longer fail when tools are on.
+- `README.md`: "Prompt caching" under Getting started.
+- `CLAUDE.md` notes:
+  - Prompt caching:
+    - the coordinator sets `ChatRequest.cache` for chat replies only (`PromptCacheSupport.spec`);
+    - `AnthropicCache.mark` places at most three marks: the system prompt, the previous question and the last user message (5 minutes on tool results);
+    - anything that changes the tools, the system prompt or an earlier message costs a cache miss.
+  - Costs: `CostCalculator.cost(…, rule)`; Anthropic-format providers use `CachePriceRule.ANTHROPIC`.
+  - `ToolSupport.toolsNeedResponses` hides tools from GPT-6 Astra and Sol on Chat Completions until 9b.
+  - The fake server simulates the cache (`--cache-seconds`, `--refuse-cache-control`).
+
+#### 9.4.19 Open questions (defaults in brackets)
+
+1. Keep cached chats for 1 hour by default, with tool steps always at 5 minutes? [Yes]
+2. Turn prompt caching on by default for Anthropic's API, and leave Automatic off for other Anthropic-compatible servers? [Yes]
+3. Ship the GPT-6 stopgap alone as 1.4.1 before 9a? [Only if you use OpenAI GPT-6 now; otherwise it ships in 1.5.0]
+4. Keep sending Anthropic only the current turn's thinking, accepting one extra cache write after each tool turn? [Yes, until live numbers say otherwise]
+5. Show cached tokens in the usage line? [Yes, when there are any]
+6. Order of the later steps: 9b Responses, 9c Gemini, 9d usage, 9e Modes, 9f sharing. Should Responses come before caching? [The order in §9.4.1; no]
+7. Release as 1.5.0 (versionCode 8)? [Yes]
+
+#### 9.4.20 Phase 9b outline: OpenAI Responses
+
+Branch `phase/9b-openai-responses`. Proposed release 1.6.0. Size L, about 10 commits. Room: none, or 7 if existing OpenAI providers are switched by a data migration.
+
+**Scope**
+- `OpenAiResponsesAdapter` in `data/llm/openai/` (format `OPENAI_RESPONSES`), registered in `LlmModule`. `SupportedFormats` and the editor's format choice gain "OpenAI Responses".
+- The `openai` preset moves to `OPENAI_RESPONSES`. GPT-6 models keep Tools, and 9a's stopgap stops matching them, because it checks Chat Completions only.
+- OpenAI's built-in `web_search` for Responses providers, with sources and `[n]` links. OpenAI requires visible, clickable citations.
+- Cached input prices for the OpenAI presets (VERIFY on OpenAI's pricing page).
+- Thinking levels per model: Astra rejects `none`; 6.1 Sol rejects `none` and `minimal`; Astra takes `xhigh`, and `max` is VERIFY.
+- Fake server: `POST /v1/responses`, with scripts for text, reasoning, tool calls and web search, and a check that reasoning items come back unchanged.
+
+**Key design choices**
+- **Stateless.** `store: false` and no `previous_response_id`, so nothing stays on OpenAI's side beyond the request.
+  - In this mode, reasoning items carry `encrypted_content`.
+  - `include: ["reasoning.encrypted_content"]` is now legacy but accepted.
+- **Request.** `POST {base}/responses` with:
+  - `instructions` = the system prompt;
+  - `input` items:
+    - user messages (`input_text`, `input_image` with a data URL);
+    - earlier answers as assistant messages with `output_text`;
+    - `reasoning` and `function_call` items replayed under the replay rule (same format and model);
+    - `function_call_output {call_id, output}`;
+  - `max_output_tokens` and `reasoning: {effort, summary: "auto"}`;
+  - `tools` as `{type: "function", name, description, parameters}`, without `strict` (our schemas have no `additionalProperties: false`);
+  - `stream: true`;
+  - `prompt_cache_key`, a hash of the conversation id (VERIFY).
+- **Stream.**
+  - `response.created` → Started.
+  - `response.output_item.added` opens reasoning, message, function call or web search items.
+  - `response.output_text.delta` → TextDelta; `response.reasoning_summary_text.delta` → ThinkingDelta; `response.function_call_arguments.delta` → ToolCallDelta.
+  - `response.output_item.done` → ThinkingComplete, ToolCallComplete or server parts, with the whole item as the replay JSON.
+  - `url_citation` annotations → citations.
+  - `response.completed` → usage (`input_tokens`, `input_tokens_details.cached_tokens`, `output_tokens`, `output_tokens_details.reasoning_tokens`) and Completed.
+  - `response.incomplete` → MAX_TOKENS or CONTENT_FILTER, by its reason.
+  - `response.failed` and `error` → LlmError. Other events are ignored.
+- **Existing OpenAI providers** [open question]: switch them with a data migration, or offer a one-tap switch in the editor. Old threads work either way, because the replay rule flattens their Chat-format tool calls.
+- **`reasoning.context`** (`auto`, `current_turn`, `all_turns`): pick the value that matches the replay rule (VERIFY).
+
+**Main risks**
+- Every event and field name: VERIFY each against the reference, because the §4.3 C list dates from 2026-12-13.
+- Replayed reasoning rejected after an edit. Fallback: resend without reasoning items, like the Anthropic signature resend.
+- Thinking levels that differ per model.
+- Migrating saved providers.
+- OpenAI web search pricing.
+
+#### 9.4.21 Phase 9c outline: Gemini Interactions
+
+Branch `phase/9c-gemini-interactions`. Proposed release 1.7.0. Size L. Room: none.
+
+**Scope**
+- `GeminiInteractionsAdapter` in `data/llm/gemini/` (format `GEMINI_INTERACTIONS`), and a native preset `gemini` next to `gemini-openai`, which stays.
+- Google Search grounding as a server tool, shown like Claude's search card.
+- Implicit cache reads (`total_cached_tokens`) and their prices (VERIFY).
+- Fake server: `POST /v1beta/interactions`.
+
+**Key design choices**
+- **Facts checked 2026-12-20:**
+  - `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `x-goog-api-key`;
+  - SSE events `interaction.created`, `interaction.status_update`, `step.start`, `step.delta`, `step.stop`, `interaction.completed`, `error`, and `done` (`[DONE]`);
+  - step types `model_output`, `thought`, `function_call`, `google_search_call`, `google_search_result` (and code execution);
+  - delta types `text`, `thought_summary`, `thought_signature`, `arguments_delta`;
+  - usage `total_input_tokens`, `total_output_tokens`, `total_cached_tokens`, `total_thought_tokens`, `total_tool_use_tokens`.
+- **Stateless:**
+  - earlier model steps are resent exactly as received, since they carry thought signatures;
+  - function results go back as `function_result` items with the `call_id`;
+  - `store: false` instead of `previous_interaction_id`, so interactions are not kept at Google (VERIFY that `store` exists and what its default is).
+- **`generation_config`:** `max_output_tokens`, `thinking_level` (from `ReasoningEffort`), and `thinking_summaries` when thinking is shown. VERIFY the wire names: the docs page showed only SDK names.
+- **The `Api-Revision` header** from §4.3 D: VERIFY that it still exists.
+
+**Main risks**
+- API churn.
+- Where signatures sit in resent steps.
+- Grounding terms: Google may require showing its search entry point. If that must be rendered HTML, show links or leave grounding out [open question].
+- Grounding prices.
+- Size.
+
+#### 9.4.22 Phase 9d outline: usage page and prices
+
+Branch `phase/9d-usage`. Proposed release 1.8.0. Size M. Room: maybe an index on `usage_events(provider_id, at)`.
+
+**Scope**
+- **Settings → Usage** (`UsageKey`):
+  - totals for this month, the last 30 days and all time: cost, tokens in and out, cache reads and writes, searches;
+  - the same by model, by provider and by purpose (chat, titles, memory, tests);
+  - an estimate of what caching saved (`cacheRead × (pIn − pRead)`);
+  - daily bars drawn with Canvas (no chart library);
+  - CSV export through SAF.
+- **"Update prices" from models.dev:** a preview of old → new prices per saved model, applied only after the user confirms. Prices the user typed are never changed silently (DEC-007).
+
+**Key design choices**
+- `UsageDao` aggregate queries over `usage_events`, which has one row per step since 10a, with cache and search counts. Days are grouped in the profile's time zone.
+- **models.dev source:**
+  - the repository (anomalyco/models.dev, formerly sst) is MIT-licensed; VERIFY that the data has the same terms.
+  - Prefer the per-provider files `https://models.dev/experimental/v2.0/providers/{id}.json` (one provider per request, with ETag and 304) for the providers in use.
+  - Fall back to `api.json` (several MB; VERIFY its size), read as a stream with `android.util.JsonReader` in `data/catalog/ModelsDevClient.kt`, skipping providers not in use.
+  - Fields used: `cost.input`, `cost.output`, `cost.cache_read`, `cost.cache_write` (USD per million), `limit.context`, `limit.output`, `modalities.input`, `tool_call`, `reasoning`.
+- **Privacy:** one GET to models.dev, only when the user taps (already in §2.9). Attribution goes in Licenses.
+
+**Main risks**
+- The v2 endpoints are experimental.
+- Model ids differ between models.dev and providers.
+- Prices can be wrong upstream.
+
+#### 9.4.23 Phase 9e outline: Modes, Quick Settings tile, test all providers
+
+Branch `phase/9e-modes`. Proposed release 1.9.0. Size M. Room: a `modes` table.
+
+**Scope**
+- **Modes:** a named, saved persona + model + effort.
+  - Settings → Modes, with a list and an editor; a "Modes" section in the composer's **+** bubble.
+  - On Home, a mode sets the next chat's persona, model and effort. In a chat, it sets the thread's overrides.
+  - In backups: `Backup.modes`, appended.
+- **Quick Settings tile** (`TileService`): shows the default model's name.
+  - [Open question] A tap moves the default to the next favorite (no screen opens), or opens Cupcake on the model bubble (`startActivityAndCollapse(PendingIntent)` on API 34+).
+  - A long press opens Settings (`ACTION_QS_TILE_PREFERENCES`).
+- **"Test all"** on the providers page: `testConnection` for every enabled provider, at most three at once, with no probe prompt, so nothing is billed. Results go into the existing status rows.
+
+**Key design choices**
+- A mode refers to its model by row id. A deleted model leaves the mode without a model, as with personas.
+- The tile makes no network calls of its own.
+- No Play services.
+
+**Main risks**
+- Tile behavior differs by Android version and vendor.
+- Deciding what a mode changes in a running chat.
+- One more schema change.
+
+#### 9.4.24 Phase 9f outline: QR codes and CC Switch links
+
+Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
+
+**Scope**
+- **QR export:** the existing `personalagent://import` link drawn as a QR code in the export dialog, with `com.google.zxing:core` (Apache-2.0; no Play services, D2). Above about 2,900 bytes (version 40, low error correction; VERIFY), the dialog says "Too large for a QR code; share the file instead."
+- **QR import:** two paths, both into `TransferCodec.parseAny` and the existing confirmation screen:
+  - scan with CameraX (`androidx.camera`, asking for CAMERA in context) and decode with ZXing;
+  - or decode a picture chosen with the photo picker, which needs no permission.
+- **CC Switch links:** parse `ccswitch://` provider links into a `ProviderExport`, with the same confirmation screen. Read the format from farion1231/cc-switch's deep link code first: it is not documented publicly (VERIFY).
+
+**Key design choices**
+- CC Switch links can carry an API key. It goes only into the masked key field of the confirmation screen, and into `SecretStore` on confirm [open question].
+- No intent filter for the `ccswitch` scheme; paste or open only [open question].
+- App types map to formats: Claude → Anthropic Messages, Codex → OpenAI Responses, Gemini → Gemini Interactions or OpenAI-compatible.
+
+**Main risks**
+- CameraX's size, and testing it under Robolectric.
+- Changes to the CC Switch format.
+- Keys inside links.
+
+#### 9.4.25 Sources (checked 2026-12-20)
+
+- Anthropic:
+  - [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+  - [Tool use with prompt caching](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching)
+  - [Thinking](https://platform.claude.com/docs/en/build-with-claude/thinking)
+  - [Streaming messages](https://platform.claude.com/docs/en/build-with-claude/streaming)
+  - [Web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+  - [Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages)
+- OpenAI:
+  - [Reasoning guide](https://developers.openai.com/api/docs/guides/reasoning.md)
+  - [Function calling](https://developers.openai.com/api/docs/guides/function-calling.md)
+  - [Streaming responses](https://developers.openai.com/api/docs/guides/streaming-responses.md)
+  - [Streaming events reference](https://developers.openai.com/api/reference/resources/responses/streaming-events)
+  - [Web search](https://developers.openai.com/api/docs/guides/tools-web-search.md)
+  - [Models](https://developers.openai.com/api/docs/models.md)
+- Gemini: [Streaming interactions](https://aistudio.google.com/docs/streaming.md.txt), redirected from ai.google.dev/gemini-api/docs/interactions/streaming.
+- models.dev: [README](https://raw.githubusercontent.com/anomalyco/models.dev/dev/README.md) and the [repository](https://github.com/anomalyco/models.dev) (MIT license).
+- CC Switch: [farion1231/cc-switch](https://github.com/farion1231/cc-switch). The README was not reachable and no public description of `ccswitch://` was found. Third-party mentions: [apiyi docs](https://docs.apiyi.com/en/scenarios/programming/cc-switch.md), [v3.7.1 release note](https://newreleases.io/project/github/farion1231/cc-switch/release/v3.7.1).
+
 ---
 
 ## 10. Git workflow
@@ -3896,6 +4761,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 - ~~Journal thread vs Today + threads?~~ **Decided:** Today + threads (D3).
 - Phase 10a questions, with defaults: see §9.2.14.
 - Phase 10b questions: decided, see §9.3.21.
+- Phase 9a questions, with defaults: see §9.4.19.
 
 ---
 
@@ -3930,6 +4796,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 - api-docs.deepseek.com; docs.ollama.com (OpenAI compatibility); openrouter.ai/api/v1/models; models.dev/api.json.
 - Releases: tink-java, dagger, ksp, kotlinx.serialization, robolectric, ktor; GitHub API for the latest action versions.
 - Not fetchable during research, so treated as assumptions to verify: OpenRouter usage-accounting documentation; Fast Company's Dot coverage; ai.google.dev pages (used through their `.md.txt` versions instead).
+- Added for Phase 9 (2026-12-20): see §9.4.25.
 
 ### Critical files for implementation
 - gradle/libs.versions.toml
