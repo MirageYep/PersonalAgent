@@ -45,9 +45,17 @@ Requests whose tool calls and results do not pair up get HTTP 400, as real provi
 OpenAI-style assistant tool call without reasoning_content also gets 400 (as DeepSeek does). On the Anthropic path a
 replayed server block or citation must be the one this server sent (it remembers them only while it runs), and a
 server_tool_use without its result must end the request or be followed by tool results.
+
+Prompt caching (Anthropic): requests are checked against the documented cache_control rules (at most 4 marks, type
+ephemeral, ttl 5m or 1h, no 1-hour mark after a 5-minute one, none on thinking or empty text) and get 400 otherwise.
+The server keeps a simulated cache in memory and reports cache reads and writes in the usage, logging
+"anthropic: cache read=R write=W (1h=H) marks=...". --cache-seconds N makes 5-minute entries live N seconds (1-hour
+entries 12 N); --refuse-cache-control answers every request with a mark with 400, as servers without caching do.
 """
 
 import argparse
+import hashlib
+import threading
 import base64
 import functools
 import itertools
@@ -156,6 +164,7 @@ class Handler(BaseHTTPRequestHandler):
                 log(f"openai: 400 ({problem})")
                 return self.send_json(400, {"error": {"message": problem, "code": "invalid_request"}})
             offered = [t.get("function", {}).get("name") for t in body["tools"]]
+            log(f"openai: {len(offered)} tools offered")
             results = [text_of(m) for m in after_last_user(messages) if m.get("role") == "tool"]
             plan = tool_plan(prompt, words, results, offered)
             if plan is not None:
@@ -171,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
         elif system.startswith("You maintain long-term memory"):
             reply, delay, reasoning = memory_operations(last_user), 0.01, ""
         else:
+            if not body.get("tools"):
+                log("openai: 0 tools offered")
             reply, delay, reasoning = plain_reply(prompt, system, last_user)
         usage = {"prompt_tokens": sum(len(text_of(m)) for m in messages) // 4, "completion_tokens": len(reply) // 4}
         self.stream(model, reasoning, reply, delay, usage, prompt.startswith("drop"))
@@ -236,6 +247,13 @@ class Handler(BaseHTTPRequestHandler):
         problem = anthropic_problem(messages)
         if problem:
             return self.anthropic_error(400, "invalid_request_error", problem)
+        marks = cache_marks(body)
+        if marks and self.server.refuse_cache_control:
+            return self.anthropic_error(400, "invalid_request_error", "cache_control: Extra inputs are not permitted")
+        problem = cache_problem(body, marks)
+        if problem:
+            return self.anthropic_error(400, "invalid_request_error", problem)
+        self.cache_usage = CACHE.use(body, marks, self.server.cache_seconds) if marks else None
         if any(marker in user_text(m) for m in messages if m.get("role") == "assistant" for marker in FLATTENED):
             log("anthropic: the history carries flattened web search text")
 
@@ -326,6 +344,9 @@ class Handler(BaseHTTPRequestHandler):
                    "content": [], "stop_reason": None, "stop_sequence": None,
                    "usage": {"input_tokens": 400, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
                              "output_tokens": 1}}
+        cache_usage = getattr(self, "cache_usage", None)
+        if cache_usage:
+            message["usage"].update(cache_usage)
         event("message_start", {"type": "message_start", "message": message})
         output = 0
         for index, block in enumerate(blocks):
@@ -365,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
                 # A server tool's result arrives whole.
                 event("content_block_start", {"type": "content_block_start", "index": index, "content_block": block})
             event("content_block_stop", {"type": "content_block_stop", "index": index})
-        usage = {"output_tokens": max(1, output)}
+        usage = {"output_tokens": max(1, output), **(cache_usage or {})}
         if searches is not None:
             usage["server_tool_use"] = {"web_search_requests": searches}
         event("message_delta", {"type": "message_delta",
@@ -724,6 +745,113 @@ class Sent:
 SENT = Sent()
 
 
+# Prompt caching (Anthropic). A position is a tool definition, a system block or a message block, in that order.
+
+
+def cache_positions(body):
+    """(kind, block) for every position, and the index of each position, in prefix order."""
+    positions = [("tool", tool) for tool in body.get("tools") or []]
+    system = body.get("system")
+    if isinstance(system, str) and system:
+        positions.append(("system", {"type": "text", "text": system}))
+    elif isinstance(system, list):
+        positions += [("system", block) for block in system]
+    for message in body.get("messages", []):
+        positions += [(message.get("role", ""), block) for block in blocks_of(message)]
+    return positions
+
+
+def cache_marks(body):
+    """(position index or -1 for the top-level field, cache_control) for every mark, in prefix order."""
+    marks = [(-1, body["cache_control"])] if isinstance(body.get("cache_control"), dict) else []
+    for index, (_, block) in enumerate(cache_positions(body)):
+        if isinstance(block, dict) and "cache_control" in block:
+            marks.append((index, block["cache_control"]))
+    return marks
+
+
+def cache_problem(body, marks):
+    if len(marks) > 4:
+        return f"cache_control: a maximum of 4 blocks with cache_control may be provided. Found {len(marks)}."
+    positions = cache_positions(body)
+    seen_short = False
+    for index, control in marks:
+        if not isinstance(control, dict) or control.get("type") != "ephemeral":
+            return "cache_control.type: Input should be 'ephemeral'"
+        ttl = control.get("ttl")
+        if ttl not in (None, "5m", "1h"):
+            return "cache_control.ttl: Input should be '5m' or '1h'"
+        if ttl == "1h" and seen_short:
+            return "cache_control: a ttl='1h' cache_control block must not come after a ttl='5m' one"
+        seen_short = seen_short or ttl != "1h"
+        if index >= 0:
+            kind = positions[index][1].get("type")
+            if kind in ("thinking", "redacted_thinking"):
+                return f"cache_control cannot be set on a {kind} block"
+            if kind == "text" and not positions[index][1].get("text"):
+                return "cache_control cannot be set on an empty text block"
+    return None
+
+
+class PromptCache:
+    """Entries keyed by the hash of a prefix, with an expiry time. Lookback and minimum length as documented."""
+
+    LOOKBACK = 20
+    MINIMUM_TOKENS = 512
+
+    def __init__(self):
+        self.entries = {}
+        self.lock = threading.Lock()
+
+    def use(self, body, marks, seconds):
+        positions = cache_positions(body)
+        keys, sizes, digest, total = [], [], hashlib.sha256((body.get("model") or "").encode()), 0
+        for kind, block in positions:
+            clean = {k: v for k, v in block.items() if k != "cache_control"}
+            text = kind + json.dumps(clean, sort_keys=True, ensure_ascii=False)
+            digest.update(text.encode())
+            keys.append(digest.copy().hexdigest())
+            total += max(1, len(text) // 4)
+            sizes.append(total)
+        marked = [(i if i >= 0 else len(positions) - 1, c) for i, c in marks]
+        now = time.time()
+        with self.lock:
+            self.entries = {k: v for k, v in self.entries.items() if v[0] > now}
+            hit = -1
+            for index, _ in marked:
+                for back in range(index, max(-1, index - self.LOOKBACK), -1):
+                    if keys[back] in self.entries:
+                        hit = max(hit, back)
+                        break
+            if hit >= 0:
+                expires, life = self.entries[keys[hit]]
+                self.entries[keys[hit]] = (now + life, life)
+            read = sizes[hit] if hit >= 0 else 0
+            written, written_long, start, names = 0, 0, read, []
+            for index, control in marked:
+                long = control.get("ttl") == "1h"
+                names.append("1h" if long else "5m")
+                if index <= hit or sizes[index] < self.MINIMUM_TOKENS:
+                    continue
+                life = seconds * 12 if long else seconds
+                self.entries[keys[index]] = (now + life, life)
+                segment = max(0, sizes[index] - start)
+                start = max(start, sizes[index])
+                written += segment
+                written_long += segment if long else 0
+        log(f"anthropic: cache read={read} write={written} (1h={written_long}) marks={','.join(names)}")
+        return {
+            "input_tokens": max(0, total - read - written),
+            "cache_read_input_tokens": read,
+            "cache_creation_input_tokens": written,
+            "cache_creation": {"ephemeral_5m_input_tokens": written - written_long,
+                               "ephemeral_1h_input_tokens": written_long},
+        }
+
+
+CACHE = PromptCache()
+
+
 def anthropic_problem(messages):
     """What the Messages API rejects: changed server blocks, open server calls, unpaired tool blocks."""
     for i, message in enumerate(messages):
@@ -834,9 +962,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--require-reasoning", action="store_true", help="reject tool turns without reasoning_content")
+    parser.add_argument("--cache-seconds", type=int, default=300, help="life of 5-minute cache entries (1-hour: 12x)")
+    parser.add_argument("--refuse-cache-control", action="store_true", help="answer requests with cache marks with 400")
     args = parser.parse_args()
     PORT = args.port
     print(f"Fake LLM server on http://127.0.0.1:{args.port}/v1 (Anthropic: http://127.0.0.1:{args.port})", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.require_reasoning = args.require_reasoning
+    server.cache_seconds = args.cache_seconds
+    server.refuse_cache_control = args.refuse_cache_control
     server.serve_forever()
