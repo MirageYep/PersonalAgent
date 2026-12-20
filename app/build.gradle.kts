@@ -75,6 +75,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            // Goldens show times in the JVM's zone: pin it so a local run renders what CI (UTC) renders.
+            all { it.systemProperty("user.timezone", "UTC") }
         }
     }
 
