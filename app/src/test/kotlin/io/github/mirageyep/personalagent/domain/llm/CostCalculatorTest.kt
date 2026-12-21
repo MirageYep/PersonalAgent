@@ -58,6 +58,28 @@ class CostCalculatorTest {
     }
 
     @Test
+    fun `OpenAI's rule prices reads, 30-minute and 12-hour writes`() {
+        // PLAN §9.4.20: GPT-6.2 Sol, 6,000 in (5,200 read, 800 written), 400 out, one search.
+        val usage =
+            TokenUsage(
+                inputTokens = 6_000,
+                outputTokens = 400,
+                cacheReadTokens = 5_200,
+                cacheWriteTokens = 800,
+                cacheWrite1hTokens = 0,
+                webSearchRequests = 1
+            )
+        val exact = ModelPricing(2.0, 10.0, cacheReadPerMTok = 0.1, cacheWritePerMTok = 2.5)
+        assertThat(CostCalculator.cost(usage, exact, 0.01, CachePriceRule.OPENAI)).isWithin(1e-12).of(0.01652)
+        val bare = ModelPricing(2.0, 10.0)
+        assertThat(CostCalculator.cost(usage, bare, 0.01, CachePriceRule.OPENAI)).isWithin(1e-12).of(0.01704)
+        // 12-hour writes cost twice the 30-minute price (2.5x against 1.25x the input price).
+        val long = usage.copy(cacheWrite1hTokens = 800, webSearchRequests = null)
+        assertThat(CostCalculator.cost(long, exact, rule = CachePriceRule.OPENAI))
+            .isWithin(1e-12).of((5_200 * 0.1 + 800 * 5.0 + 400 * 10) / 1e6)
+    }
+
+    @Test
     fun `one-hour writes above all writes are clamped and search fees still add`() {
         val usage = TokenUsage(inputTokens = 100, outputTokens = 0, cacheWriteTokens = 100, cacheWrite1hTokens = 500)
         val p = ModelPricing(1.0, 1.0)
