@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-21
+
 ### Added
 - **OpenAI Responses:** a new API format for OpenAI's own API. GPT-6 models get their tools back, their reasoning comes
   back encrypted and is sent back only to the same model, and the thinking block shows OpenAI's reasoning summaries.
