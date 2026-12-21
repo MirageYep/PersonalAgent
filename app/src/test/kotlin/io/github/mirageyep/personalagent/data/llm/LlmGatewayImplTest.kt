@@ -236,6 +236,62 @@ class LlmGatewayImplTest {
     }
 
     @Test
+    fun `refused reasoning summaries are resent once without them, and that provider asks for none afterwards`() =
+        runTest {
+            val refused =
+                LlmError.InvalidRequest(
+                    ErrorDetails(
+                        400,
+                        "invalid_request_error",
+                        "Your organization must be verified to generate reasoning summaries. Please go to: ..."
+                    )
+                )
+            val ok = { flowOf(*okEvents.toTypedArray()) }
+            val adapter = FakeAdapter(ApiFormat.OPENAI_RESPONSES, listOf(failing(refused), ok(), ok(), ok()))
+            val g = gateway(adapter)
+            val openAi = target(provider(ApiFormat.OPENAI_RESPONSES))
+            g.stream(openAi, request, UsagePurpose.CHAT).toList()
+            g.stream(openAi, request, UsagePurpose.CHAT).toList()
+            g.stream(target(provider(ApiFormat.OPENAI_RESPONSES).copy(id = "p2")), request, UsagePurpose.CHAT).toList()
+            assertThat(adapter.requests.map { it.includeThinking }).containsExactly(true, false, false, true).inOrder()
+            assertThat(sleeps).isEmpty()
+        }
+
+    @Test
+    fun `no summary resend after content or when thinking is already off`() = runTest {
+        val refused =
+            LlmError.InvalidRequest(ErrorDetails(400, "invalid_request_error", "Reasoning summaries are unavailable."))
+        val openAi = target(provider(ApiFormat.OPENAI_RESPONSES))
+        val afterContent =
+            FakeAdapter(ApiFormat.OPENAI_RESPONSES, listOf(failing(refused, StreamEvent.TextDelta("Hi"))))
+        assertThat(
+            runCatching { gateway(afterContent).stream(openAi, request, UsagePurpose.CHAT).toList() }.exceptionOrNull()
+        ).isSameInstanceAs(refused)
+        val off = FakeAdapter(ApiFormat.OPENAI_RESPONSES, listOf(failing(refused)))
+        assertThat(
+            runCatching {
+                gateway(off).stream(openAi, request.copy(includeThinking = false), UsagePurpose.CHAT).toList()
+            }.exceptionOrNull()
+        ).isSameInstanceAs(refused)
+    }
+
+    @Test
+    fun `a reasoning item without its follower is resent once without replayed thinking`() = runTest {
+        val pairing =
+            LlmError.InvalidRequest(
+                ErrorDetails(
+                    400,
+                    "invalid_request_error",
+                    "Item 'rs_1' of type 'reasoning' was provided without its required following item."
+                )
+            )
+        val adapter =
+            FakeAdapter(ApiFormat.OPENAI_RESPONSES, listOf(failing(pairing), flowOf(*okEvents.toTypedArray())))
+        gateway(adapter).stream(target(provider(ApiFormat.OPENAI_RESPONSES)), request, UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.replayThinking }).containsExactly(true, false).inOrder()
+    }
+
+    @Test
     fun `url policy and lan access are enforced before calling the adapter`() = runTest {
         val adapter = FakeAdapter(scripts = listOf(flowOf(*okEvents.toTypedArray())))
         val insecure = target(provider(ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "http://api.example.com"))
