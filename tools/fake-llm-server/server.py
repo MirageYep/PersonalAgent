@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Dev-only fake LLM server: OpenAI-compatible chat completions, Anthropic Messages and test web pages.
+"""Dev-only fake LLM server: OpenAI-compatible chat completions, OpenAI Responses, Anthropic Messages and test pages.
 
     python3 tools/fake-llm-server/server.py --port 8787
 
-From the Android emulator use the base URL http://10.0.2.2:8787/v1 for an OpenAI-compatible provider (no key needed),
-or http://10.0.2.2:8787 for a custom Anthropic provider (any key, model fake-claude). It listens on 127.0.0.1 only and
+From the Android emulator use the base URL http://10.0.2.2:8787/v1 for an OpenAI-compatible or OpenAI Responses
+provider (no key needed), or http://10.0.2.2:8787 for a custom Anthropic provider (any key, model fake-claude). It listens on 127.0.0.1 only and
 logs no message content, only the behavior and the status. The last user message picks the behavior:
 
     slow      stream for about a minute (try Stop, or kill the app)
@@ -45,6 +45,23 @@ Requests whose tool calls and results do not pair up get HTTP 400, as real provi
 OpenAI-style assistant tool call without reasoning_content also gets 400 (as DeepSeek does). On the Anthropic path a
 replayed server block or citation must be the one this server sent (it remembers them only while it runs), and a
 server_tool_use without its result must end the request or be followed by tool results.
+
+OpenAI Responses (POST /v1/responses, always streamed; the same behaviors and tool scripts). Every reply starts with
+a reasoning item (summaries only when asked for) unless the effort is none. With web search offered:
+
+    search WORDS         a search (sources when include asks for them), then an answer with a link and a url_citation
+    search error         a failed search
+    search page          an open_page, then a search
+    incomplete           stops at max_output_tokens
+    refuse               a refusal
+    fail                 response.failed with server_error
+
+Requests get 400 as the real API is reported to answer them: calls and outputs that do not pair up, a replayed item
+that differs from what this server sent, a reasoning item without encrypted_content or without the item that followed
+it, and an item sent without the reasoning before it. "prompt" says whether the system prompt came as a developer
+message or as instructions. The cache is simulated as OpenAI's implicit one (entries live 6 x --cache-seconds) and
+logged as "responses: cache read=R write=W"; --refuse-reasoning-summary answers requests asking for reasoning
+summaries with 400, as for an unverified organization.
 
 Prompt caching (Anthropic): requests are checked against the documented cache_control rules (at most 4 marks, type
 ephemeral, ttl 5m or 1h, no 1-hour mark after a 5-minute one, none on thinking or empty text) and get 400 otherwise.
@@ -139,6 +156,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.openai(body)
             if path == "/v1/messages":
                 return self.anthropic(body)
+            if path == "/v1/responses":
+                return self.openai_responses(body)
         except (BrokenPipeError, ConnectionResetError):
             log("client closed the stream")
             self.close_connection = True
@@ -396,6 +415,119 @@ class Handler(BaseHTTPRequestHandler):
     def anthropic_error(self, status, kind, message):
         log(f"anthropic: {status} ({message})")
         self.send_json(status, {"type": "error", "error": {"type": kind, "message": message}})
+
+    # OpenAI Responses
+
+    def openai_responses(self, body):
+        model = body.get("model", MODELS[0])
+        items = [i for i in body.get("input", []) if isinstance(i, dict)]
+        messages = [i for i in items if "role" in i]
+        tools = body.get("tools") or []
+        offered = [t.get("name") for t in tools if t.get("type") == "function"]
+        search = any(t.get("type") == "web_search" for t in tools)
+        reasoning = body.get("reasoning") or {}
+        include = body.get("include") or []
+        developer = next((responses_text(m) for m in messages if m.get("role") in ("developer", "system")), "")
+        system = developer or body.get("instructions") or ""
+        last = max((n for n, i in enumerate(items) if i.get("role") == "user"), default=-1)
+        last_user = responses_text(items[last]) if last >= 0 else ""
+        words = re.split("</sent_at>|</memories>", last_user)[-1].strip()
+        prompt = words.lower()
+        raw = sum(1 for i in items if i.get("type") == "reasoning")
+        earlier = sum(1 for n, i in enumerate(items) if i.get("type") == "reasoning" and n < last)
+        log(
+            f"responses: items={len(items)} reasoning={raw} raw ({earlier} from earlier turns), {len(offered)} tools, "
+            f"search {'on' if search else 'off'}, include={','.join(include) or '-'}, store={body.get('store')}, "
+            f"system as {'developer message' if developer else 'instructions' if body.get('instructions') else 'none'}"
+        )
+        if any(marker in responses_text(m) for m in messages if m.get("role") == "assistant" for marker in FLATTENED):
+            log("responses: the history carries flattened web search text")
+
+        problem = responses_pairing(items) or RESPONSES_SENT.problem(items)
+        if problem is None and reasoning.get("summary") and self.server.refuse_reasoning_summary:
+            problem = ("Your organization must be verified to generate reasoning summaries. Please go to: "
+                       "https://platform.openai.com/settings/organization/general and click on Verify Organization.")
+        if problem:
+            log(f"responses: 400 ({problem})")
+            return self.send_json(400, {"error": {"message": problem, "type": "invalid_request_error",
+                                                  "param": "input", "code": None}})
+        failure = re.match(r"error (\d{3})", prompt)
+        if failure:
+            code = int(failure.group(1))
+            return self.send_json(code, {"error": {"message": f"Simulated HTTP {code}", "type": "simulated"}})
+
+        usage = RESPONSES_CACHE.use(body, self.server.cache_seconds)
+        out = ResponsesStream(self, model)
+        out.start()
+        summaries = bool(reasoning.get("summary"))
+
+        def think(*texts):
+            if reasoning.get("effort") != "none":
+                out.reasoning(list(texts) if summaries else [])
+
+        if "title for this conversation" in system:
+            out.message("Fake server chat", delay=0.01)
+            return out.finish(usage)
+        if system.startswith("You maintain long-term memory"):
+            out.message(memory_operations(last_user), delay=0.01)
+            return out.finish(usage)
+
+        results = [i.get("output", "") for i in items[last + 1 :] if i.get("type") == "function_call_output"]
+        searched = sum(1 for i in items[last + 1 :] if i.get("type") == "web_search_call")
+        if search and prompt.startswith("search") and searched == 0:
+            think("Look this up on the web.")
+            if prompt.startswith("search error"):
+                out.search({"type": "search", "query": words[len("search error"):].strip() or "weather"}, "failed")
+                out.message("The search failed, so I can't say.")
+                return out.finish(usage)
+            if prompt.startswith("search page"):
+                out.search({"type": "open_page", "url": "https://weather.example/berlin"})
+            query = words.split(None, 1)[1] if " " in words else "weather"
+            sources = [{"type": "url", "url": "https://weather.example/berlin"},
+                       {"type": "url", "url": "https://news.example/today"}]
+            action = {"type": "search", "query": query}
+            if "web_search_call.action.sources" in include:
+                action["sources"] = sources
+            out.search(action)
+            text = "It is cloudy, about 4 °C "
+            link = "([weather.example](https://weather.example/berlin))."
+            cite = {"type": "url_citation", "start_index": len(text), "end_index": len(text) + len(link),
+                    "url": "https://weather.example/berlin", "title": "Berlin weather"}
+            out.message(text + link, [cite])
+            return out.finish(usage)
+
+        if offered:
+            plan = tool_plan(prompt, words, results, offered)
+            if plan is not None:
+                plan_reasoning, text, calls = plan
+                think(plan_reasoning.strip() or "Next step.")
+                if text:
+                    out.message(text, delay=0.01)
+                for name, arguments in calls:
+                    out.call(name, arguments)
+                return out.finish(usage)
+
+        if prompt.startswith("fail"):
+            out.fail("server_error", "The server had an error while processing your request.")
+            return
+        if prompt.startswith("refuse"):
+            out.message("I can't help with that.", refusal=True)
+            return out.finish(usage)
+        if prompt.startswith("incomplete"):
+            think("Start a long story.")
+            out.message("Once upon a time")
+            return out.finish(usage, incomplete="max_output_tokens")
+        reply, delay, thinking = plain_reply(prompt, system, last_user)
+        if prompt.startswith("prompt"):
+            how = "developer message" if developer else "instructions" if body.get("instructions") else "none"
+            reply = f"(system prompt as {how})\n" + reply
+        if thinking:
+            think("The user wants a plan.", "Keep it short, with one table and one code sample.")
+        else:
+            think("Answer plainly.")
+        if not out.message(reply, delay=delay, drop=prompt.startswith("drop")):
+            return
+        out.finish(usage)
 
     # Plumbing
 
@@ -887,6 +1019,246 @@ def anthropic_problem(messages):
     return None
 
 
+# OpenAI Responses (POST /v1/responses, always streamed). Stateless like the app: every request carries the whole
+# window, and replayed items must be the ones this server sent.
+
+
+class ResponsesSent:
+    """Items this server sent, by id, and for each reasoning item the id of the item that followed it."""
+
+    def __init__(self):
+        self.items = {}
+        self.follower = {}
+        self.reasoning_of = {}
+        self.lock = threading.Lock()
+
+    def remember(self, output):
+        with self.lock:
+            last_reasoning = None
+            for item in output:
+                self.items[item["id"]] = item
+                if item["type"] == "reasoning":
+                    last_reasoning = item["id"]
+                elif last_reasoning is not None:
+                    self.follower.setdefault(last_reasoning, item["id"])
+                    self.reasoning_of[item["id"]] = last_reasoning
+
+    def problem(self, items):
+        """The 400 the real API gives for this input, or None (PLAN §9.4.20; pairing wordings are community-reported)."""
+        ids = [item.get("id") for item in items if isinstance(item, dict)]
+        for i, item in enumerate(items):
+            if not isinstance(item, dict) or "id" not in item:
+                continue
+            item_id = item["id"]
+            kind = item.get("type", "message")
+            sent = self.items.get(item_id)
+            if kind == "reasoning" and not item.get("encrypted_content"):
+                return f"Item with id '{item_id}' not found. Items are not persisted when `store` is set to false."
+            if sent is not None and normalized_item(item) != normalized_item(sent):
+                return f"Item '{item_id}' differs from the item that was returned"
+            if kind == "reasoning":
+                follower = self.follower.get(item_id)
+                nxt = items[i + 1] if i + 1 < len(items) and isinstance(items[i + 1], dict) else {}
+                if follower is not None and nxt.get("id") != follower and nxt.get("type") != "reasoning":
+                    return f"Item '{item_id}' of type 'reasoning' was provided without its required following item."
+            reasoning = self.reasoning_of.get(item_id)
+            if reasoning is not None and reasoning not in ids[:i]:
+                return (
+                    f"Item '{item_id}' of type '{kind}' was provided without its required 'reasoning' item: "
+                    f"'{reasoning}'."
+                )
+        return None
+
+
+RESPONSES_SENT = ResponsesSent()
+
+
+def normalized_item(item):
+    return json.dumps(item, sort_keys=True, ensure_ascii=False)
+
+
+def responses_pairing(items):
+    """Every function_call has an output and every output a call, by call_id."""
+    calls = [i.get("call_id") for i in items if isinstance(i, dict) and i.get("type") == "function_call"]
+    outputs = [i.get("call_id") for i in items if isinstance(i, dict) and i.get("type") == "function_call_output"]
+    for call in calls:
+        if call not in outputs:
+            return f"No tool output found for function call {call}."
+    for output in outputs:
+        if output not in calls:
+            return f"No tool call found for function call output with call_id {output}."
+    return None
+
+
+def responses_text(item):
+    content = item.get("content") or ""
+    if isinstance(content, list):
+        return "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return content
+
+
+class ResponsesCache:
+    """OpenAI's implicit cache: breakpoints at the end of each user message, each group of tool outputs and the
+    leading developer message; a lookup tries the last 20; at least 1,024 tokens (characters / 4)."""
+
+    LOOKBACK = 20
+    MINIMUM_TOKENS = 1024
+
+    def __init__(self):
+        self.entries = {}
+        self.lock = threading.Lock()
+
+    def use(self, body, seconds):
+        positions = [json.dumps(t, sort_keys=True) for t in body.get("tools") or []]
+        tools = len(positions)
+        items = [i for i in body.get("input", []) if isinstance(i, dict)]
+        positions += [normalized_item(i) for i in items]
+        keys, sizes, total = [], [], 0
+        digest = hashlib.sha256((body.get("model") or "").encode())
+        for text in positions:
+            digest.update(text.encode())
+            keys.append(digest.copy().hexdigest())
+            total += max(1, len(text) // 4)
+            sizes.append(total)
+        points = []
+        for n, item in enumerate(items):
+            index = tools + n
+            nxt = items[n + 1] if n + 1 < len(items) else {}
+            if item.get("role") == "user":
+                points.append(index)
+            elif item.get("type") == "function_call_output" and nxt.get("type") != "function_call_output":
+                points.append(index)
+            elif item.get("role") == "developer" and nxt.get("role") != "developer" and n == 0:
+                points.append(index)
+        now = time.time()
+        with self.lock:
+            self.entries = {k: v for k, v in self.entries.items() if v > now}
+            hit = max((p for p in points[-self.LOOKBACK :] if keys[p] in self.entries), default=-1)
+            read = sizes[hit] if hit >= 0 else 0
+            written = 0
+            last = points[-1] if points else -1
+            if last >= 0 and sizes[last] >= self.MINIMUM_TOKENS and last > hit:
+                written = sizes[last] - read
+                for p in points:
+                    if sizes[p] >= self.MINIMUM_TOKENS:
+                        self.entries[keys[p]] = now + 6 * seconds
+            if hit >= 0:
+                self.entries[keys[hit]] = now + 6 * seconds
+        log(f"responses: cache read={read} write={written}")
+        return {
+            "input_tokens": total,
+            "input_tokens_details": {
+                "cached_tokens": read,
+                "cache_write_tokens": written,
+                "cache_write_tokens_details": {"ttl_30m_tokens": written, "ttl_12h_tokens": 0},
+            },
+        }
+
+
+RESPONSES_CACHE = ResponsesCache()
+
+
+class ResponsesStream:
+    """Writes a Responses event stream and collects the output items for replay checks."""
+
+    def __init__(self, handler, model):
+        self.handler = handler
+        self.model = model
+        self.seq = 0
+        self.output = []
+        self.id = f"resp_fake_{next_id()}"
+
+    def send(self, kind, **data):
+        event = {"type": kind, "sequence_number": self.seq, **data}
+        self.seq += 1
+        self.handler.wfile.write(f"event: {kind}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
+        self.handler.wfile.flush()
+
+    def response(self, status, **extra):
+        return {"id": self.id, "object": "response", "status": status, "model": self.model, "output": self.output,
+                **extra}
+
+    def start(self):
+        self.handler.start_stream()
+        self.send("response.created", response=self.response("in_progress"))
+        self.send("response.in_progress", response=self.response("in_progress"))
+
+    def reasoning(self, summaries):
+        index, rid = len(self.output), f"rs_fake_{next_id()}"
+        self.send("response.output_item.added", output_index=index, item={"id": rid, "type": "reasoning", "summary": []})
+        for si, text in enumerate(summaries):
+            self.send("response.reasoning_summary_part.added", item_id=rid, output_index=index, summary_index=si,
+                      part={"type": "summary_text", "text": ""})
+            for piece in chunks(text):
+                self.send("response.reasoning_summary_text.delta", item_id=rid, output_index=index, summary_index=si,
+                          delta=piece)
+                time.sleep(0.01)
+            self.send("response.reasoning_summary_part.done", item_id=rid, output_index=index, summary_index=si,
+                      part={"type": "summary_text", "text": text})
+        item = {"id": rid, "type": "reasoning", "summary": [{"type": "summary_text", "text": s} for s in summaries],
+                "encrypted_content": b64(f"fake-reasoning-{rid}")}
+        self.done(index, item)
+
+    def message(self, text, annotations=(), delay=0.02, drop=False, refusal=False):
+        index, mid = len(self.output), f"msg_fake_{next_id()}"
+        self.send("response.output_item.added", output_index=index,
+                  item={"id": mid, "type": "message", "status": "in_progress", "role": "assistant", "content": []})
+        pieces = chunks(text)
+        for i, piece in enumerate(pieces):
+            if drop and i > len(pieces) // 2:
+                return False
+            kind = "response.refusal.delta" if refusal else "response.output_text.delta"
+            self.send(kind, item_id=mid, output_index=index, content_index=0, delta=piece)
+            time.sleep(delay)
+        for n, annotation in enumerate(annotations):
+            self.send("response.output_text.annotation.added", item_id=mid, output_index=index, content_index=0,
+                      annotation_index=n, annotation=annotation)
+        part = ({"type": "refusal", "refusal": text} if refusal
+                else {"type": "output_text", "text": text, "annotations": list(annotations)})
+        self.done(index, {"id": mid, "type": "message", "status": "completed", "role": "assistant", "content": [part]})
+        return True
+
+    def call(self, name, arguments):
+        index, fid = len(self.output), f"fc_fake_{next_id()}"
+        call_id = f"call_fake_{next_id()}"
+        self.send("response.output_item.added", output_index=index,
+                  item={"id": fid, "type": "function_call", "status": "in_progress", "arguments": "",
+                        "call_id": call_id, "name": name})
+        for j in range(0, len(arguments), 12):
+            self.send("response.function_call_arguments.delta", item_id=fid, output_index=index,
+                      delta=arguments[j : j + 12])
+            time.sleep(0.01)
+        self.send("response.function_call_arguments.done", item_id=fid, output_index=index, arguments=arguments)
+        self.done(index, {"id": fid, "type": "function_call", "status": "completed", "arguments": arguments,
+                          "call_id": call_id, "name": name})
+
+    def search(self, action, status="completed"):
+        index, wid = len(self.output), f"ws_fake_{next_id()}"
+        self.send("response.output_item.added", output_index=index,
+                  item={"id": wid, "type": "web_search_call", "status": "in_progress"})
+        for stage in ("in_progress", "searching", "completed"):
+            self.send(f"response.web_search_call.{stage}", item_id=wid, output_index=index)
+            time.sleep(0.05)
+        self.done(index, {"id": wid, "type": "web_search_call", "status": status, "action": action})
+
+    def done(self, index, item):
+        self.output.append(item)
+        self.send("response.output_item.done", output_index=index, item=item)
+
+    def finish(self, usage, incomplete=None):
+        usage = {**usage, "output_tokens": 40, "output_tokens_details": {"reasoning_tokens": 10}}
+        usage["total_tokens"] = usage["input_tokens"] + usage["output_tokens"]
+        RESPONSES_SENT.remember(self.output)
+        if incomplete:
+            self.send("response.incomplete",
+                      response=self.response("incomplete", usage=usage, incomplete_details={"reason": incomplete}))
+        else:
+            self.send("response.completed", response=self.response("completed", usage=usage))
+
+    def fail(self, code, message):
+        self.send("response.failed", response=self.response("failed", error={"code": code, "message": message}))
+
+
 # Test pages
 
 HELLO_HTML = """<!DOCTYPE html>
@@ -964,6 +1336,9 @@ if __name__ == "__main__":
     parser.add_argument("--require-reasoning", action="store_true", help="reject tool turns without reasoning_content")
     parser.add_argument("--cache-seconds", type=int, default=300, help="life of 5-minute cache entries (1-hour: 12x)")
     parser.add_argument("--refuse-cache-control", action="store_true", help="answer requests with cache marks with 400")
+    parser.add_argument(
+        "--refuse-reasoning-summary", action="store_true", help="answer Responses requests asking for summaries with 400"
+    )
     args = parser.parse_args()
     PORT = args.port
     print(f"Fake LLM server on http://127.0.0.1:{args.port}/v1 (Anthropic: http://127.0.0.1:{args.port})", flush=True)
@@ -971,4 +1346,5 @@ if __name__ == "__main__":
     server.require_reasoning = args.require_reasoning
     server.cache_seconds = args.cache_seconds
     server.refuse_cache_control = args.refuse_cache_control
+    server.refuse_reasoning_summary = args.refuse_reasoning_summary
     server.serve_forever()
