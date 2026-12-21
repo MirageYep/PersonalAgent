@@ -219,9 +219,15 @@ object ProviderValidator {
             }
         }
         headerError(d)?.let { e[DraftField.HEADERS] = it }
-        if (d.apiFormat == ApiFormat.OPENAI_CHAT) {
-            if (!isPath(d.chatPath)) e[DraftField.CHAT_PATH] = DraftError.INVALID_PATH
-            if (!isPath(d.modelsPath)) e[DraftField.MODELS_PATH] = DraftError.INVALID_PATH
+        if (d.apiFormat == ApiFormat.OPENAI_CHAT &&
+            !isPath(d.chatPath)
+        ) {
+            e[DraftField.CHAT_PATH] = DraftError.INVALID_PATH
+        }
+        if ((d.apiFormat == ApiFormat.OPENAI_CHAT || d.apiFormat == ApiFormat.OPENAI_RESPONSES) &&
+            !isPath(d.modelsPath)
+        ) {
+            e[DraftField.MODELS_PATH] = DraftError.INVALID_PATH
         }
         if (d.apiFormat == ApiFormat.ANTHROPIC_MESSAGES && !VERSION.matches(d.anthropicVersion.trim())) {
             e[DraftField.ANTHROPIC_VERSION] = DraftError.INVALID_VERSION

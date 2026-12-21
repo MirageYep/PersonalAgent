@@ -12,6 +12,9 @@ object ProviderHosts {
     /** Preset `openai` or host `api.openai.com`. */
     fun isOpenAiApi(provider: Provider): Boolean = matches(provider, "openai", "api.openai.com")
 
+    /** The address is on `api.openai.com` (for the editor's switch to OpenAI Responses). */
+    fun isOpenAiHost(url: String): Boolean = host(url) == "api.openai.com"
+
     private fun matches(provider: Provider, preset: String, host: String): Boolean =
         provider.presetId == preset || host(provider.baseUrl) == host
 

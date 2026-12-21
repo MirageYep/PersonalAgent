@@ -140,6 +140,9 @@
     <string name="editor_get_key">获取密钥</string>
     <string name="editor_name">名称</string>
     <string name="editor_format">API 格式</string>
+    <string name="editor_format_switch_hint">GPT-6 模型只能通过 OpenAI Responses 使用工具。</string>
+    <string name="editor_format_switch">切换到 OpenAI Responses</string>
+    <string name="editor_format_responses_about">OpenAI 的新版 API：GPT-6 可以使用工具，推理过程以加密形式传回，还能联网搜索。其他服务器大多只支持 OpenAI 兼容格式。</string>
     <string name="editor_base_url">基础 URL</string>
     <string name="editor_base_url_hint">使用 HTTPS；你自己网络中的地址可以使用明文 http</string>
     <string name="editor_auth">认证方式</string>
@@ -176,6 +179,9 @@
     <string name="editor_web_search_on">开启</string>
     <string name="editor_web_search_off">关闭</string>
     <string name="editor_web_search_about">Claude 的服务端联网搜索。在 Anthropic API 上每 1,000 次搜索收费 10 美元。</string>
+    <string name="editor_web_search_openai">联网搜索（OpenAI）</string>
+    <string name="editor_web_search_auto_openai">自动（api.openai.com 上开启）</string>
+    <string name="editor_web_search_about_openai">OpenAI 的服务端联网搜索。在 OpenAI API 上每 1,000 次搜索收费 10 美元，读取的内容另按输入 token 计费。</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">额外 JSON 请求体</string>
     <string name="editor_extra_body_hint">合并到每个请求中，例如 {\"provider\": {\"sort\": \"price\"}}</string>
@@ -322,7 +328,7 @@
     <string name="chat_error_blocked_url">不允许使用此服务商地址。请使用 https://，或在其设置中允许明文 http。</string>
     <string name="chat_error_filtered">内容被服务商的过滤器拦截。</string>
     <string name="chat_error_parse">Cupcake 无法读取服务商返回的内容。</string>
-    <string name="error_web_search_disabled">这个 Anthropic 账户关闭了联网搜索。请在“设置 → 工具”中关闭它，或在 Claude Console 中允许。</string>
+    <string name="error_web_search_disabled">服务商拒绝为这个账户或模型提供联网搜索。请在“设置 → 工具”中关闭它，或在服务商的控制台中允许。</string>
     <string name="chat_error_unknown">出了点问题。</string>
 
     <!-- Threads -->
@@ -837,8 +843,8 @@
     <string name="tools_group_web">网页</string>
     <string name="tools_local_addresses">允许打开本地地址</string>
     <string name="tools_local_addresses_summary">让“读取网页”可以打开你的局域网或这台手机上的地址，例如路由器或 Termux 中的服务器。</string>
-    <string name="tools_web_search">Claude 联网搜索</string>
-    <string name="tools_web_search_summary">通过 Anthropic API 使用的 Claude 模型可以联网搜索并注明来源。每 1,000 次搜索 10 美元，另加 token 费用。</string>
+    <string name="tools_web_search">联网搜索</string>
+    <string name="tools_web_search_summary">通过 Anthropic API 使用的 Claude 和通过 OpenAI API 使用的 GPT 可以联网搜索并注明来源。每 1,000 次搜索 10 美元，另加 token 费用。</string>
     <string name="tools_web_search_uses">每次回复的搜索次数</string>
     <string name="tools_group_notifications">通知</string>
     <string name="tools_approval_notify">需要批准时通知我</string>
@@ -895,7 +901,7 @@
     <string name="privacy_tools_title">编程工具</string>
     <string name="privacy_tools_body">开启编程工具后，模型在 Termux 中读取的文件和命令输出会发送给对话所用的服务商。命令在本设备的 Termux 中运行。命令本身可能会使用网络（例如安装软件包），但只有在你允许之后才会运行。</string>
     <string name="privacy_web_title">网页与搜索</string>
-    <string name="privacy_web_body">对话读取网页时，你的手机会像浏览器一样直接从网站下载：网站能看到你的 IP 地址，但不会发送 Cookie 或账号。网页文字随后会发送给对话所用的服务商。除非你允许本地地址，Cupcake 只打开公网地址，并且默认在每个网页前询问。使用 Claude 时，联网搜索在 Anthropic 进行：你的搜索和结果会经过 Anthropic。</string>
+    <string name="privacy_web_body">对话读取网页时，你的手机会像浏览器一样直接从网站下载：网站能看到你的 IP 地址，但不会发送 Cookie 或账号。网页文字随后会发送给对话所用的服务商。除非你允许本地地址，Cupcake 只打开公网地址，并且默认在每个网页前询问。通过 Anthropic API 使用 Claude 或通过 OpenAI API 使用 GPT 时，联网搜索在该服务商进行：你的搜索和结果会经过它。</string>
     <string name="privacy_reminders_title">笔记与提醒</string>
     <string name="privacy_reminders_body">笔记和提醒只保存在此设备和你的备份中。Android 以通知形式显示提醒；锁屏上只显示“提醒”二字。</string>
     <!-- 首页、抽屉与任务（DEC-016） -->
@@ -984,10 +990,11 @@
     <string name="editor_prompt_cache_about">为服务器的提示缓存标记每个对话的开头。大多数兼容 Anthropic 的服务器都接受这些标记；如果你的服务器对缓存的 token 收费更低，请开启。</string>
     <string name="model_price_cache_read">缓存读取 $/百万</string>
     <string name="model_price_cache_write">缓存写入 $/百万</string>
-    <string name="model_price_cache_hint">留空时，Claude 模型按 Anthropic 的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
+    <string name="model_price_cache_hint">留空时，Anthropic 和 OpenAI API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
     <string name="chat_usage_cached">输入 %1$s（缓存 %2$s），输出 %3$s</string>
     <string name="chat_usage_cached_cd">输入 %1$d 个 token，其中 %2$d 个来自缓存，输出 %3$d 个 token</string>
     <string name="details_cache_write_long">写入缓存（1 小时）</string>
     <string name="privacy_cache_title">提示缓存</string>
     <string name="privacy_cache_body">开启提示缓存后，Anthropic 会把每个对话开头的处理结果在内存中保留最多 5 分钟或 1 小时，让下一条消息更便宜。它不会写入磁盘，也不会与其他账号共享。可在“设置 → 对话”中关闭。</string>
+    <string name="privacy_openai_body">Cupcake 会请求 OpenAI 不保存回复（store: false），因此回复不会留存以供日后读取。OpenAI 仍可能将请求保留最多 30 天用于滥用监控，其提示缓存也会在服务器上保留加密的处理结果，最长 24 小时。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
 </resources>

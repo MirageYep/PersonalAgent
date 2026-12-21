@@ -140,7 +140,7 @@ constructor(
         val scheme =
             when {
                 format == ApiFormat.ANTHROPIC_MESSAGES && d.authScheme == AuthScheme.BEARER -> AuthScheme.X_API_KEY
-                format == ApiFormat.OPENAI_CHAT && d.authScheme == AuthScheme.X_API_KEY -> AuthScheme.BEARER
+                format != ApiFormat.ANTHROPIC_MESSAGES && d.authScheme == AuthScheme.X_API_KEY -> AuthScheme.BEARER
                 else -> d.authScheme
             }
         d.copy(apiFormat = format, authScheme = scheme)

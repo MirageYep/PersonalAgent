@@ -23,4 +23,13 @@ class ProviderHostsTest {
         assertThat(ProviderHosts.isOpenAiApi(at("ht tp://api.openai.com"))).isFalse()
         assertThat(ProviderHosts.isOpenAiApi(at("https://api.anthropic.com"))).isFalse()
     }
+
+    @Test
+    fun `the editor's switch looks at the address only`() {
+        assertThat(ProviderHosts.isOpenAiHost("https://api.openai.com/v1")).isTrue()
+        assertThat(ProviderHosts.isOpenAiHost(" https://API.openai.com ")).isTrue()
+        assertThat(ProviderHosts.isOpenAiHost("https://api.openai.com.evil.example/v1")).isFalse()
+        assertThat(ProviderHosts.isOpenAiHost("http://10.0.2.2:8787/v1")).isFalse()
+        assertThat(ProviderHosts.isOpenAiHost("not a url")).isFalse()
+    }
 }

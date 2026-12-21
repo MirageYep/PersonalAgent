@@ -78,7 +78,7 @@ class ToolsSettingsScreenTest {
     fun `web search and local addresses`() {
         show()
         assertThat(count("Searches per reply")).isEqualTo(1)
-        switch("Web search with Claude").performClick()
+        switch("Web search").performClick()
         switch("Open local addresses").performClick()
         assertThat(settings.webSearch).isFalse()
         assertThat(settings.webFetchLocalNetwork).isTrue()

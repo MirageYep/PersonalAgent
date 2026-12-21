@@ -40,6 +40,7 @@ private val PrivacySections =
         R.string.privacy_local_title to R.string.privacy_local_body,
         R.string.privacy_sent_title to R.string.privacy_sent_body,
         R.string.privacy_cache_title to R.string.privacy_cache_body,
+        R.string.privacy_openai_title to R.string.privacy_openai_body,
         R.string.privacy_keys_title to R.string.privacy_keys_body,
         R.string.privacy_memory_title to R.string.privacy_memory_body,
         R.string.privacy_images_title to R.string.privacy_images_body,

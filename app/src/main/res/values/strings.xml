@@ -144,6 +144,9 @@
     <string name="editor_get_key">Get a key</string>
     <string name="editor_name">Name</string>
     <string name="editor_format">API format</string>
+    <string name="editor_format_switch_hint">GPT-6 models can use tools only through OpenAI Responses.</string>
+    <string name="editor_format_switch">Switch to OpenAI Responses</string>
+    <string name="editor_format_responses_about">OpenAI\'s newer API: tools for GPT-6, encrypted reasoning and web search. Most other servers speak only the OpenAI-compatible format.</string>
     <string name="editor_base_url">Base URL</string>
     <string name="editor_base_url_hint">HTTPS, or plain http for addresses on your own network</string>
     <string name="editor_auth">Authentication</string>
@@ -180,6 +183,9 @@
     <string name="editor_web_search_on">On</string>
     <string name="editor_web_search_off">Off</string>
     <string name="editor_web_search_about">Claude\'s server-side web search. On Anthropic\'s API it costs $10 per 1,000 searches.</string>
+    <string name="editor_web_search_openai">Web search (OpenAI)</string>
+    <string name="editor_web_search_auto_openai">Automatic (on for api.openai.com)</string>
+    <string name="editor_web_search_about_openai">OpenAI\'s server-side web search. On OpenAI\'s API it costs $10 per 1,000 searches, plus what it reads as input tokens.</string>
     <string name="editor_anthropic_version">anthropic-version</string>
     <string name="editor_extra_body">Extra JSON body</string>
     <string name="editor_extra_body_hint">Merged into every request, e.g. {\"provider\": {\"sort\": \"price\"}}</string>
@@ -330,7 +336,7 @@
     <string name="chat_error_blocked_url">The provider\'s address is not allowed. Use https://, or allow plain http in its settings.</string>
     <string name="chat_error_filtered">The provider\'s content filter blocked this.</string>
     <string name="chat_error_parse">The provider sent a reply Cupcake could not read.</string>
-    <string name="error_web_search_disabled">Web search is turned off for this Anthropic account. Turn it off in Settings → Tools, or allow it in the Claude Console.</string>
+    <string name="error_web_search_disabled">The provider refused web search for this account or model. Turn it off in Settings → Tools, or allow it in the provider\'s console.</string>
     <string name="chat_error_unknown">Something went wrong.</string>
 
     <!-- Threads -->
@@ -859,8 +865,8 @@
     <string name="tools_group_web">Web</string>
     <string name="tools_local_addresses">Open local addresses</string>
     <string name="tools_local_addresses_summary">Lets Read web page open addresses on your network or on this phone, such as a router or a server in Termux.</string>
-    <string name="tools_web_search">Web search with Claude</string>
-    <string name="tools_web_search_summary">Claude models on Anthropic\'s API can search the web and cite sources. $10 per 1,000 searches, plus tokens.</string>
+    <string name="tools_web_search">Web search</string>
+    <string name="tools_web_search_summary">Claude on Anthropic\'s API and GPT on OpenAI\'s API can search the web and cite sources. $10 per 1,000 searches, plus tokens.</string>
     <string name="tools_web_search_uses">Searches per reply</string>
     <string name="tools_group_notifications">Notifications</string>
     <string name="tools_approval_notify">Tell me when approval is needed</string>
@@ -921,7 +927,7 @@
     <string name="privacy_tools_title">Coding tools</string>
     <string name="privacy_tools_body">With coding tools on, files the model reads in Termux and the output of commands are sent to the chat\'s provider. Commands run on this device, in Termux. A command may use the network itself, for example to install packages, but only after you allow it.</string>
     <string name="privacy_web_title">Web pages and search</string>
-    <string name="privacy_web_body">When a chat reads a web page, your phone downloads it straight from the website, like a browser: the site sees your IP address, but no cookies or accounts are sent. The page\'s text then goes to the chat\'s provider. Cupcake opens only public addresses unless you allow local ones, and by default asks before each page. With Claude, web search runs at Anthropic: your searches and their results go through Anthropic.</string>
+    <string name="privacy_web_body">When a chat reads a web page, your phone downloads it straight from the website, like a browser: the site sees your IP address, but no cookies or accounts are sent. The page\'s text then goes to the chat\'s provider. Cupcake opens only public addresses unless you allow local ones, and by default asks before each page. With Claude on Anthropic\'s API or GPT on OpenAI\'s API, web search runs at that provider: your searches and their results go through it.</string>
     <string name="privacy_reminders_title">Notes and reminders</string>
     <string name="privacy_reminders_body">Notes and reminders are stored only on this device and in your backups. Android shows reminders as notifications; the lock screen shows only the word “Reminder”.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
@@ -1012,10 +1018,12 @@
     <string name="editor_prompt_cache_about">Marks the start of each chat for the server\'s prompt cache. Most Anthropic-compatible servers accept the marks; turn it on if yours charges less for cached tokens.</string>
     <string name="model_price_cache_read">Cache read $/M</string>
     <string name="model_price_cache_write">Cache write $/M</string>
-    <string name="model_price_cache_hint">Empty: Claude models use Anthropic\'s rates (read 0.1×, write 1.25× the input price), others the input price.</string>
+    <string name="model_price_cache_hint">Empty: models on Anthropic\'s and OpenAI\'s APIs use those providers\' rates (read 0.1×, write 1.25× the input price), others the input price.</string>
     <string name="chat_usage_cached">%1$s in (%2$s cached), %3$s out</string>
     <string name="chat_usage_cached_cd">Tokens in: %1$d, %2$d of them from the cache, tokens out: %3$d</string>
     <string name="details_cache_write_long">Written to cache for 1 hour</string>
     <string name="privacy_cache_title">Prompt caching</string>
     <string name="privacy_cache_body">With prompt caching on, Anthropic keeps a processed copy of the start of each chat in memory for up to 5 minutes or 1 hour, so the next message costs less. It is not written to disk or shared with other accounts. Turn it off under Settings → Chat.</string>
+    <string name="privacy_openai_title" translatable="false">OpenAI</string>
+    <string name="privacy_openai_body">Cupcake asks OpenAI not to store replies (store: false), so they are not kept for later retrieval. OpenAI may still keep requests for up to 30 days for abuse monitoring, and its prompt cache keeps processed, encrypted copies on its servers for up to 24 hours. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
 </resources>
