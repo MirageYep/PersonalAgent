@@ -162,7 +162,7 @@ class AnthropicWebSearchTest {
                     )
                 )
             )
-        assertThat(serverResult.replay.json).contains("\"encrypted_content\":\"ZmFrZS0x\"")
+        assertThat(serverResult.replay!!.json).contains("\"encrypted_content\":\"ZmFrZS0x\"")
         val ends = events.filterIsInstance<StreamEvent.TextBlockEnd>()
         assertThat(ends.map { it.citations.size }).containsExactly(0, 0, 1).inOrder()
         assertThat(ends.last().citations.single())

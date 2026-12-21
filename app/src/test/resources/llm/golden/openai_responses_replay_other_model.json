@@ -1,0 +1,50 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Tidy my project"
+    },
+    {
+      "role": "assistant",
+      "content": "[Called tool list_dir with {}]"
+    },
+    {
+      "role": "user",
+      "content": "[Tool result: ./ (0 entries)]"
+    },
+    {
+      "role": "assistant",
+      "content": "Nothing to tidy."
+    },
+    {
+      "role": "user",
+      "content": "Thanks"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "list_dir",
+      "description": "List a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "strict": false
+    }
+  ],
+  "store": false,
+  "stream": true
+}

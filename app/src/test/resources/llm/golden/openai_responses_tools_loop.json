@@ -1,0 +1,58 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Tidy my project"
+    },
+    {
+      "id": "rs_A",
+      "type": "reasoning",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "List the folder first."
+        }
+      ],
+      "encrypted_content": "ZW5jLUE="
+    },
+    {
+      "id": "fc_A",
+      "type": "function_call",
+      "status": "completed",
+      "arguments": "{}",
+      "call_id": "call_A",
+      "name": "list_dir"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_A",
+      "output": "./ (0 entries)"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "list_dir",
+      "description": "List a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "strict": false
+    }
+  ],
+  "store": false,
+  "stream": true
+}

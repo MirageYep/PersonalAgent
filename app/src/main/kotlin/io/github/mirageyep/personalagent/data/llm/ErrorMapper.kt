@@ -106,7 +106,10 @@ object ErrorMapper {
 
             "invalid_request" in text -> LlmError.InvalidRequest(d)
 
-            "content_filter" in text || "safety" in text -> LlmError.ContentFiltered(d)
+            // OpenAI Responses `response.error.code`: invalid_prompt, image_* and the *_policy* family.
+            code?.startsWith("invalid_") == true || code?.startsWith("image_") == true -> LlmError.InvalidRequest(d)
+
+            "content_filter" in text || "safety" in text || "policy" in text -> LlmError.ContentFiltered(d)
 
             "api_error" in text || "server" in text || d.httpStatus?.let {
                 it >= 500

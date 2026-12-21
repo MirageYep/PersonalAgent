@@ -1,0 +1,78 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Both"
+    },
+    {
+      "id": "rs_P",
+      "type": "reasoning",
+      "summary": [],
+      "encrypted_content": "ZW5jLVA="
+    },
+    {
+      "id": "fc_1",
+      "type": "function_call",
+      "arguments": "{}",
+      "call_id": "call_1",
+      "name": "get_time"
+    },
+    {
+      "id": "fc_2",
+      "type": "function_call",
+      "arguments": "{}",
+      "call_id": "call_2",
+      "name": "list_dir"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_1",
+      "output": "12:00"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_2",
+      "output": "empty"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_time",
+      "description": "Current date and time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    },
+    {
+      "type": "function",
+      "name": "list_dir",
+      "description": "List a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "strict": false
+    }
+  ],
+  "store": false,
+  "stream": true
+}

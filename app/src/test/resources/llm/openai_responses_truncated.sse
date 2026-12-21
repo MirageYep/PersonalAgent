@@ -1,0 +1,36 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.2-sol","output":[]},"sequence_number":0}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.2-sol","output":[]},"sequence_number":1}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_T","type":"reasoning","summary":[]},"sequence_number":2}
+
+event: response.reasoning_summary_part.added
+data: {"type":"response.reasoning_summary_part.added","item_id":"rs_T","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":""},"sequence_number":3}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_T","output_index":0,"summary_index":0,"delta":"Thin","sequence_number":4}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_T","output_index":0,"summary_index":0,"delta":"king.","sequence_number":5}
+
+event: response.reasoning_summary_text.done
+data: {"type":"response.reasoning_summary_text.done","item_id":"rs_T","output_index":0,"summary_index":0,"text":"Thinking.","sequence_number":6}
+
+event: response.reasoning_summary_part.done
+data: {"type":"response.reasoning_summary_part.done","item_id":"rs_T","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":"Thinking."},"sequence_number":7}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_T","type":"reasoning","summary":[{"type":"summary_text","text":"Thinking."}],"encrypted_content":"ZW5jLVQ="},"sequence_number":8}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"msg_T","type":"message","status":"in_progress","role":"assistant","content":[]},"sequence_number":9}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_T","output_index":1,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]},"sequence_number":10}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_T","output_index":1,"content_index":0,"delta":"Partial","sequence_number":11}
+
