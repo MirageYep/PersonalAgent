@@ -1,0 +1,93 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Weather in Berlin?"
+    },
+    {
+      "id": "rs_S",
+      "type": "reasoning",
+      "summary": [],
+      "encrypted_content": "ZW5jLVM="
+    },
+    {
+      "id": "ws_1",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "query": "weather Berlin today",
+        "sources": [
+          {
+            "type": "url",
+            "url": "https://weather.example/berlin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "msg_S",
+      "type": "message",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Cloudy ([weather.example](https://weather.example/berlin)).",
+          "annotations": [
+            {
+              "type": "url_citation",
+              "start_index": 8,
+              "end_index": 58,
+              "url": "https://weather.example/berlin",
+              "title": "Berlin weather"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "And tomorrow?"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content",
+    "web_search_call.action.sources"
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_time",
+      "description": "Current date and time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    },
+    {
+      "type": "web_search",
+      "user_location": {
+        "type": "approximate",
+        "timezone": "Europe/Berlin"
+      }
+    }
+  ],
+  "max_tool_calls": 5,
+  "store": false,
+  "stream": true
+}

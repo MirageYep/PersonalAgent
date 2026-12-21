@@ -1,12 +1,32 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Cupcake (PersonalAgent): agent notes
 
 Android personal AI agent app. The source of truth for scope, architecture and roadmap is `docs/PLAN.md`; confirmed
 user decisions are in its Section 0.1 (D1–D9) and override the rest. Record any deviation in `docs/DECISIONS.md`.
+Release notes go in `CHANGELOG.md`; the PR template asks for it, for goldens of UI changes and for the full check.
+
+## Architecture at a glance
+Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (tests mirror it in `app/src/test`).
+- Sending a message: `feature/chat` calls `domain/chat/GenerationCoordinator` (PLAN §3.4), which resolves the target
+  (`TargetResolver`: thread override, then persona, then default), builds the prompt (`PromptBuilder`,
+  `ContextWindowPlanner`), streams through `domain/llm/LlmGateway`, runs the tool loop and writes to Room.
+- `data/llm/LlmGatewayImpl` picks a `ChatAdapter` by `Provider.apiFormat` (`ApiFormat`: Anthropic Messages, OpenAI Chat
+  Completions and OpenAI Responses; Gemini Interactions is not implemented yet), applies `UrlPolicy`, retries
+  and error mapping (`ErrorMapper` → `LlmError`); streams go through our own `data/llm/sse/SseParser`. HTTP is Ktor
+  with the OkHttp engine, no ContentNegotiation (explicit `Json.encodeToString`).
+- Providers are data-driven: presets in `assets/presets/providers.json`, model metadata in `assets/catalog/models.json`.
+- Navigation 3: keys in `navigation/NavKeys.kt`, shell in `CupcakeApp`/`HomeHost`. Hilt modules are in `di/`.
+- Background work: WorkManager with `HiltWorkerFactory` (`data/work`); chat streaming never runs in WorkManager.
 
 ## Commands
 - Full check (Definition of Done): `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug`
 - Auto-format: `./gradlew spotlessApply`
-- One test class: `./gradlew testDebugUnitTest --tests "*.ArchitectureTest"`
+- One test class: `./gradlew testDebugUnitTest --tests "*.ArchitectureTest"` (one method: `"*.ArchitectureTest.methodName"`)
+- CI (`.github/workflows/ci.yml`) runs the secret scan, `spotlessCheck lintDebug`, `testDebugUnitTest
+  verifyRoborazziDebug`, then `assembleDebug`; reports are uploaded as the `reports` artifact.
 - Screenshots: `./gradlew recordRoborazziDebug` (then look at `app/src/test/screenshots/*.png`),
   `./gradlew verifyRoborazziDebug` (also runs in CI)
 - Minified release for local tries: `./gradlew assembleRelease -PlocalRelease` (debug key; never publish it)
@@ -91,8 +111,17 @@ user decisions are in its Section 0.1 (D1–D9) and override the rest. Record an
   the tools, the system prompt or an earlier message costs a cache miss. Costs use `CostCalculator.cost(…, rule)`;
   Anthropic-format providers use `CachePriceRule.ANTHROPIC`. A new `ProviderOptions` field must also be copied in
   `ProviderValidator.toProvider`, or saving resets it.
-- `ToolSupport.toolsNeedResponses` hides tools from GPT-6 Astra and Sol on OpenAI's Chat Completions until Phase 9b.
-  The fake server simulates the cache (`--cache-seconds`, `--refuse-cache-control`).
+- `ToolSupport.toolsNeedResponses` hides tools from every GPT-6 model on OpenAI's Chat Completions (they need
+  Responses). The fake server simulates the cache (`--cache-seconds`, `--refuse-cache-control`).
+- OpenAI Responses (`data/llm/openai/OpenAiResponsesAdapter`, PLAN §9.4.20) is stateless (`store: false`); the system
+  prompt is the first `developer` input message, never `instructions`. `ResponsesInput` applies the replay rule: output
+  items go back raw only to the same model with thinking replayed, otherwise the history is flat; a reasoning item goes
+  only with its `encrypted_content` and its raw follower, and an item without its reasoning loses its id. OpenAI search
+  parts: the call item holds the result (the result part has no replay); answers carry their own Markdown links, so
+  `withCitations` skips linked addresses; the planner uses at most 128K tokens while it is offered
+  (`WebSearchSupport.contextWindow`). OpenAI's API uses `CachePriceRule.OPENAI`. The gateway's `summaryRefused` drops
+  reasoning summaries after a 400 about them. The fake server serves `/v1/responses` (`--refuse-reasoning-summary`).
+  Optional live test: `PA_LIVE_OPENAI_KEY=... ./gradlew testDebugUnitTest --tests "*OpenAiLiveTest"`.
 - Text files sent with a message are `PartType.FILE` parts (`fileName`, contents in `text`); `Message.text()` excludes
   them. Memories are written in `UserProfile.language` (`MemoryExtractor.language`).
 - Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files

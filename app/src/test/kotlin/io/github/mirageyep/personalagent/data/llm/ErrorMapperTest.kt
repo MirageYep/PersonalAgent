@@ -151,6 +151,18 @@ class ErrorMapperTest {
     }
 
     @Test
+    fun `OpenAI Responses error codes`() {
+        fun obj(s: String) = Json.parseToJsonElement(s) as JsonObject
+        fun map(code: String) = ErrorMapper.fromStreamError(obj("""{"code":"$code","message":"Something."}"""))
+        assertThat(map("server_error")).isInstanceOf(LlmError.ServerError::class.java)
+        assertThat(map("rate_limit_exceeded")).isInstanceOf(LlmError.RateLimited::class.java)
+        assertThat(map("invalid_prompt")).isInstanceOf(LlmError.InvalidRequest::class.java)
+        assertThat(map("image_too_large")).isInstanceOf(LlmError.InvalidRequest::class.java)
+        assertThat(map("bio_policy")).isInstanceOf(LlmError.ContentFiltered::class.java)
+        assertThat(map("misalignment_policy_violation")).isInstanceOf(LlmError.ContentFiltered::class.java)
+    }
+
+    @Test
     fun `exception matrix`() {
         assertThat(
             (ErrorMapper.fromThrowable(UnknownHostException("x"), false) as LlmError.Network).kind

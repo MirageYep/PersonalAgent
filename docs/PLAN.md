@@ -572,13 +572,13 @@ interface LlmGateway {
   - `pricing.prompt/completion/input_cache_read/input_cache_write` in USD **per token** as strings (multiply by 1e6);
   - `architecture.input_modalities` (contains "image" → vision);
   - `supported_parameters` (contains "tools" / "reasoning").
-- Note: OpenAI GPT-6.x works with Chat Completions for plain chat. Tool calling on GPT-6 Astra/Sol **requires the Responses API**, Confirmed in OpenAI's function-calling guide (2026-12-20): GPT-6 Astra and GPT-6.1 Sol need the Responses API for tool calling. Until 9b, Cupcake offers them no tools over Chat Completions (§9.4.10).
+- Note: OpenAI GPT-6.x works with Chat Completions for plain chat. Tool calling on GPT-6 **requires the Responses API** (OpenAI's guides, checked 2026-12-21). Cupcake offers no GPT-6 model on OpenAI's API tools over Chat Completions (§9.4.10, widened in 9b); from 9b on, GPT-6 uses Responses.
 
-**C. OpenAI Responses (`OPENAI_RESPONSES`, Phase 9b; outline in §9.4.20)**
-- `POST {baseUrl}/responses` with `instructions`, `input` items, `store: false`, `include: ["reasoning.encrypted_content"]`, `reasoning: {effort, summary:"auto"}`, `max_output_tokens`, `stream: true`.
-- Events: `response.created`, `response.output_text.delta`, `response.reasoning_summary_text.delta`, `response.output_item.added/done`, `response.function_call_arguments.delta/done`, `response.completed` (usage: `input_tokens`, `output_tokens`, `input_tokens_details.cached_tokens`, `output_tokens_details.reasoning_tokens`), `response.failed`, `error`.
-- Reasoning items are kept as replay. **VERIFY** event names against the docs when implementing.
-- As of 2026-12-20, `include: ["reasoning.encrypted_content"]` is legacy but accepted, and `reasoning.context` (`auto`, `current_turn`, `all_turns`) exists.
+**C. OpenAI Responses (`OPENAI_RESPONSES`, Phase 9b; full mapping in §9.4.20)**
+- `POST {baseUrl}/responses`; the system prompt is the first `developer` input message (not `instructions`); `store: false`; `max_output_tokens`; `reasoning: {effort, summary:"auto"}`; function tools with `strict: false`; `stream: true`.
+- Output items (`reasoning` with `encrypted_content`, `message`, `function_call`, `web_search_call`) are kept as received and replayed raw only under the replay rule; otherwise the history is flat.
+- Events: `response.created`, `response.output_item.added/done`, `response.output_text.delta`, `response.reasoning_summary_text.delta`, `response.function_call_arguments.delta`, `response.completed`/`incomplete`/`failed`, `error`. Usage: `input_tokens` (total), `input_tokens_details.cached_tokens` and `.cache_write_tokens`, `output_tokens_details.reasoning_tokens`.
+- `include: ["reasoning.encrypted_content"]` is legacy but accepted; `reasoning.context` is not sent.
 
 **D. Gemini native Interactions (`GEMINI_INTERACTIONS`, Phase 9c; outline in §9.4.21)**
 - Google now treats `generateContent` as legacy and the Interactions API as the default.
@@ -666,7 +666,7 @@ sealed class LlmError(msg: String, cause: Throwable? = null) : Exception(msg, ca
 | id | Format | Base URL | Notes / suggested models |
 |---|---|---|---|
 | anthropic | ANTHROPIC_MESSAGES | https://api.anthropic.com | `claude-sonnet-5-5` ($2/$10), `claude-opus-5-5` ($4/$20), `claude-haiku-5-5` (utility), `claude-fable-5-2` ($8/$40) |
-| openai | OPENAI_CHAT (→ RESPONSES in Phase 9b) | https://api.openai.com/v1 | systemRole `developer`, maxTokensField `max_completion_tokens`; `gpt-6.2-sol` ($2/$10), `gpt-6.3-astra` ($8/$40, no temperature), `gpt-6-luna` (utility, $0.10/$0.50) |
+| openai | OPENAI_RESPONSES (since 1.6.0) | https://api.openai.com/v1 | `gpt-6.2-sol` ($2/$10, cached $0.10), `gpt-6.3-astra` ($8/$40, cached $0.40, no temperature), `gpt-6-luna` (utility, $0.10/$0.50, cached $0.01); the Chat-only options (systemRole `developer`, maxTokensField `max_completion_tokens`) are kept for a switch back |
 | gemini-openai | OPENAI_CHAT, Bearer | https://generativelanguage.googleapis.com/v1beta/openai | `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-3.5-flash-lite` (utility) |
 | openrouter | OPENAI_CHAT, dialect OPENROUTER | https://openrouter.ai/api/v1 | optional headers `HTTP-Referer`, `X-Title: Cupcake`; extraBody `{"usage":{"include":true}}` (**VERIFY**: docs unreachable during research) |
 | deepseek | OPENAI_CHAT | https://api.deepseek.com | `deepseek-flash`, `deepseek-v4-pro`; streams `reasoning_content` |
@@ -1293,7 +1293,7 @@ PersonalAgent/
 **Post-MVP:**
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
-- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default (1.6.0); 9c Gemini Interactions adapter with grounding (1.7.0); 9d usage page and models.dev prices (1.8.0); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
+- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter with grounding (1.7.0); 9d usage page and models.dev prices (1.8.0); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
@@ -3853,14 +3853,14 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 - saved Modes, a Quick Settings tile and "Test all" make switching quick;
 - QR codes and CC Switch links move providers between devices.
 
-**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. Only 9a is specified in full here (§9.4.2–§9.4.19). 9b–9f are outlines, to be specified before their branches start.
+**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19) and 9b (§9.4.20) are specified in full. 9c–9f are outlines, to be specified before their branches start.
 
 #### 9.4.1 Sub-milestones and order
 
 | Step | Branch | Proposed release | Scope | Size | Room |
 |---|---|---|---|---|---|
 | 9a | `phase/9a-prompt-caching` | 1.5.0 | Anthropic prompt caching; cache prices and one-hour cache writes in costs; no tools for GPT-6 Astra/Sol over Chat Completions until 9b | S–M, 9 commits | 6 |
-| 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search` | L | none, or 7 for a data migration |
+| 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search`; OpenAI cache prices | L, 10 commits | 7 (data only)n |
 | 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thought signatures; Google Search grounding | L | none |
 | 9d | `phase/9d-usage` | 1.8.0 | Usage page; price refresh from models.dev | M | maybe an index |
 | 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M | a `modes` table |
@@ -3884,7 +3884,8 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
   - They need a live key, bring code execution blocks and container ids into the replay path, and are not eligible for zero data retention by default.
   - With 9a, earlier search results are read from cache at 5% of the input price, so the token saving shrinks.
   - The client `web_fetch` (§9.3.4) already covers fetching, with stricter local guards.
-- **OpenRouter's `cache_control` for Claude models** (in Chat Completions content parts): not in 9a; a candidate for 9b.
+- **OpenRouter's `cache_control` for Claude models** (in Chat Completions content parts): not in 9a or 9b; later.
+- **OpenAI's cache controls** (`prompt_cache_options`, `prompt_cache_key`), an explicit `reasoning.context`, and `configuration_update` items: not in 9b (`configuration_update` comes with Phase 12).
 - **Mid-conversation system messages and per-message effort**, which would keep the cache when a setting or the effort changes: later (Phase 12).
 - **Gemini explicit context caching:** out. 9c reports implicit cache reads.
 
@@ -4234,6 +4235,7 @@ cost = (uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong
 
   Match only what fails.
 - This is the second commit, so it can be cherry-picked onto a `release/1.4.1` branch.
+- 9b widens the matcher to every GPT-6 model (§9.4.20).
 
 #### 9.4.11 UI and strings
 
@@ -4541,51 +4543,941 @@ The release commit (`chore(release): 1.5.0`) follows separately, as in earlier r
 
 **Decided** (2026-12-20): the owner chose the default for questions 1, 2, 3 (the stopgap ships in 1.5.0, no 1.4.1) and 6. Questions 4, 5 and 7 keep their defaults; the release number is settled when the release is cut.
 
-#### 9.4.20 Phase 9b outline: OpenAI Responses
+#### 9.4.20 Phase 9b: OpenAI Responses
 
-Branch `phase/9b-openai-responses`. Proposed release 1.6.0. Size L, about 10 commits. Room: none, or 7 if existing OpenAI providers are switched by a data migration.
+**Goal.** On OpenAI's API, chats with GPT-6 models go through the Responses API. GPT-6 models get their tools back. Their reasoning comes back encrypted and goes back to the same model, and the thinking block shows OpenAI's reasoning summaries. OpenAI's web search answers with sources and clickable inline citations. Costs count OpenAI's cache reads and writes. Existing OpenAI providers move to the new format once. Any other OpenAI-compatible provider on api.openai.com switches with one tap.
 
 **Scope**
-- `OpenAiResponsesAdapter` in `data/llm/openai/` (format `OPENAI_RESPONSES`), registered in `LlmModule`. `SupportedFormats` and the editor's format choice gain "OpenAI Responses".
-- The `openai` preset moves to `OPENAI_RESPONSES`. GPT-6 models keep Tools, and 9a's stopgap stops matching them, because it checks Chat Completions only.
-- OpenAI's built-in `web_search` for Responses providers, with sources and `[n]` links. OpenAI requires visible, clickable citations.
-- Cached input prices for the OpenAI presets (VERIFY on OpenAI's pricing page).
-- Thinking levels per model: Astra rejects `none`; 6.1 Sol rejects `none` and `minimal`; Astra takes `xhigh`, and `max` is VERIFY.
-- Fake server: `POST /v1/responses`, with scripts for text, reasoning, tool calls and web search, and a check that reasoning items come back unchanged.
+- `OpenAiResponsesAdapter` in `data/llm/openai/` (format `OPENAI_RESPONSES`), registered in `LlmModule`. Requests are stateless (`store: false`); every output item is kept for replay.
+- The `openai` preset moves to `OPENAI_RESPONSES`, with verified GPT-6 data: thinking levels, prices with cache reads and writes, limits. The catalog gains the rest of the GPT-6 family.
+- OpenAI's `web_search` tool for Responses providers: the search card, sources, and the model's inline links.
+- `CachePriceRule.OPENAI` for OpenAI's API, in either format.
+- Two gateway recoveries: refused reasoning summaries, and rejected reasoning items.
+- The Chat Completions stopgap (§9.4.10) widened to every GPT-6 model.
+- Schema 7, data only: existing `openai` preset providers on api.openai.com move to Responses, and their GPT-6 rows get corrected preset values.
+- Provider editor: OpenAI Responses in a format dropdown, a one-tap switch, and an Advanced section for Responses. New texts for Tools, Privacy, the error card and the model page.
+- Fake server: `POST /v1/responses` with scripts and checks. An optional `OpenAiLiveTest`.
+- The backup format stays `personalagent.backup` version 1.
 
-**Key design choices**
-- **Stateless.** `store: false` and no `previous_response_id`, so nothing stays on OpenAI's side beyond the request.
-  - In this mode, reasoning items carry `encrypted_content`.
-  - `include: ["reasoning.encrypted_content"]` is now legacy but accepted.
-- **Request.** `POST {base}/responses` with:
-  - `instructions` = the system prompt;
-  - `input` items:
-    - user messages (`input_text`, `input_image` with a data URL);
-    - earlier answers as assistant messages with `output_text`;
-    - `reasoning` and `function_call` items replayed under the replay rule (same format and model);
-    - `function_call_output {call_id, output}`;
-  - `max_output_tokens` and `reasoning: {effort, summary: "auto"}`;
-  - `tools` as `{type: "function", name, description, parameters}`, without `strict` (our schemas have no `additionalProperties: false`);
-  - `stream: true`;
-  - `prompt_cache_key`, a hash of the conversation id (VERIFY).
-- **Stream.**
-  - `response.created` → Started.
-  - `response.output_item.added` opens reasoning, message, function call or web search items.
-  - `response.output_text.delta` → TextDelta; `response.reasoning_summary_text.delta` → ThinkingDelta; `response.function_call_arguments.delta` → ToolCallDelta.
-  - `response.output_item.done` → ThinkingComplete, ToolCallComplete or server parts, with the whole item as the replay JSON.
-  - `url_citation` annotations → citations.
-  - `response.completed` → usage (`input_tokens`, `input_tokens_details.cached_tokens`, `output_tokens`, `output_tokens_details.reasoning_tokens`) and Completed.
-  - `response.incomplete` → MAX_TOKENS or CONTENT_FILTER, by its reason.
-  - `response.failed` and `error` → LlmError. Other events are ignored.
-- **Existing OpenAI providers** [open question]: switch them with a data migration, or offer a one-tap switch in the editor. Old threads work either way, because the replay rule flattens their Chat-format tool calls.
-- **`reasoning.context`** (`auto`, `current_turn`, `all_turns`): pick the value that matches the replay rule (VERIFY).
+**Not in scope**
+- Stateful API features: `previous_response_id`, conversations, background mode, WebSocket mode, compaction.
+- Setting `reasoning.context` explicitly, `reasoning.mode: "pro"`, persistent reasoning.
+- `configuration_update` items (changing effort without a cache miss). These come in Phase 12, with mid-conversation system messages.
+- OpenAI cache controls: `prompt_cache_options` (explicit breakpoints, the 12-hour lifetime, turning caching off), `prompt_cache_key`, cache diagnostics, prewarming. The Prompt caching setting stays Claude's.
+- Strict function schemas, `allowed_tools`, tool search, async tools, custom tools.
+- OpenAI's other built-in tools (file search, code interpreter, image generation, computer use, MCP, shell).
+- Image search, `web_search_call.results`, domain filters, `search_context_size`, `external_web_access`, `return_token_budget`.
+- Pricing tiers. The long-context price above 272K input tokens and the Flex, Fast and Ultrafast tiers are not modeled. Costs assume Standard, as DEC-006 left Haiku's tier out.
+- Chat Completions changes beyond the stopgap. OpenRouter's `cache_control` for Claude models (deferred again).
+- Presets for other Responses servers (Azure, OpenRouter, Ollama, vLLM). They work as custom providers.
+- `phase` on flat history, `input_file`, the usage page (9d).
 
-**Main risks**
-- Every event and field name: VERIFY each against the reference, because the §4.3 C list dates from 2026-12-13.
-- Replayed reasoning rejected after an edit. Fallback: resend without reasoning items, like the Anthropic signature resend.
-- Thinking levels that differ per model.
-- Migrating saved providers.
-- OpenAI web search pricing.
+Branch `phase/9b-openai-responses` from `main` (1.5.0). One PR. No new commit scope. Size L, 10 commits. Room 7 (data only). Proposed release **1.6.0** (versionCode 9); the owner decides.
+
+##### Facts relied on
+
+Checked 2026-12-21 on developers.openai.com (sources in §9.4.25). **Community** marks things reported on OpenAI's forum, LiteLLM and other projects that the docs do not state. Each of those is a **VERIFY**.
+
+**Request**
+- The endpoint is `POST {base}/responses`, with Bearer auth.
+- Fields in use or considered:
+  - content and limits: `model`, `input`, `instructions`, `max_output_tokens` (minimum 16);
+  - reasoning: `reasoning` (`effort`, `summary`, `context`, `mode`), `include`;
+  - tools: `tools`, `tool_choice`, `parallel_tool_calls` (default true), `max_tool_calls`;
+  - storage and caching: `store` (default **true**, which keeps 30 days of application state), `prompt_cache_key`, `prompt_cache_options`;
+  - other: `stream`, `temperature`, `truncation` (default `disabled`: a too-long input is a 400).
+- From GPT-6.2 on, top-level `instructions` are placed after `input` and billed at the uncached rate on every request, even on a cache hit.
+  - Reusable instructions belong in a `developer` message at the start of `input`.
+  - `instructions` cannot carry a cache breakpoint.
+- Input items:
+  - messages: `{role: user|assistant|system|developer, content, phase?}`. `content` is a string, or a list of `input_text`, `input_image {image_url: data URL, detail}` and `input_file`. Assistant messages may be plain strings.
+  - output items, sent back as returned: `message`, `reasoning {id, summary[], encrypted_content}`, `function_call {call_id, name, arguments, id?}`, `web_search_call {id, status, action}`.
+  - tool results: `function_call_output {call_id, output}`.
+- Function tools: `{type: "function", name, description, parameters, strict}`.
+  - If `strict` is left out, Responses tries to make the schema strict and falls back to best effort. `strict: false` keeps best effort.
+  - Strict schemas need `additionalProperties: false` and every property in `required`.
+- Built-in tools never join a parallel batch of function calls.
+
+**Reasoning and replay**
+- `reasoning.effort` values depend on the model and the API (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`).
+  - If effort is left out, GPT-6 uses `medium`. The reference adds that some models' default can be `none`.
+  - With effort other than `none`, GPT-6 models reject `temperature` and `top_p`.
+- `reasoning.summary` is `auto`, `concise` or `detailed`. Summaries come only when asked for, as `summary_text` parts.
+  - Summaries may need organization verification.
+  - Community: an unverified organization gets a 400, "Your organization must be verified to generate reasoning summaries…". Only `summary` triggers it.
+- Stateless mode (`store: false`, or ZDR):
+  - reasoning items carry `encrypted_content` by default;
+  - `include: ["reasoning.encrypted_content"]` is legacy, still accepted, and not required;
+  - use the item from `response.output_item.done`, because the one in `output_item.added` may be incomplete.
+- Pass reasoning items back with the function outputs. Keep every output item, in its original order.
+- `reasoning.context`:
+  - `auto` is the default;
+  - `current_turn` does not render earlier turns' reasoning;
+  - `all_turns` is supported by the GPT-5.6 family (its default) and GPT-6.1 Sol.
+  - Other models default to `current_turn`. Reasoning carries over only within one model family.
+- The API removes reasoning items it cannot use instead of rejecting the request. It lists them in `input_transformations`:
+  - `prefix_mismatch`: from GPT-6.2 on, the history before the item changed;
+  - `model_mismatch`, `turn_boundary`, `organization_mismatch`, `end_user_mismatch`.
+- Pairing errors (Community):
+  - "Item 'rs_…' of type 'reasoning' was provided without its required following item."
+  - "Item 'fc_…' of type 'function_call' was provided without its required 'reasoning' item: 'rs_…'". The same is reported for `web_search_call`.
+  - Reported fixes: send the reasoning item with the item that followed it, or drop the item ids.
+
+**Stream**
+- The events are typed: `data.type` carries the type, and the `event:` line repeats it.
+- Lifecycle: `response.created`, `response.in_progress`, `response.queued`. A response ends with exactly one of `response.completed`, `response.incomplete` or `response.failed`.
+- Errors: `error {code, message, param}`.
+- Items: `response.output_item.added` and `.done` (`output_index`, `item`); `response.content_part.added` and `.done`.
+- Text: `response.output_text.delta` (`item_id`, `output_index`, `content_index`, `delta`) and `.done`; `response.output_text.annotation.added`.
+- Refusals: `response.refusal.delta` and `.done`.
+- Function calls: `response.function_call_arguments.delta` (`item_id`, `output_index`, `delta`) and `.done` (`arguments`).
+- Reasoning:
+  - `response.reasoning_summary_part.added` and `.done`;
+  - `response.reasoning_summary_text.delta` (`summary_index`, `delta`) and `.done`;
+  - `response.reasoning_text.delta` and `.done` (raw reasoning).
+- Web search: `response.web_search_call.in_progress`, `.searching` and `.completed` (`item_id`, `output_index`).
+- `incomplete_details.reason`: `max_output_tokens`, `max_messages`, `content_filter`, `steered`, `reasoning_deadline_exceeded`.
+- `response.error.code`: `server_error`, `rate_limit_exceeded`, `invalid_prompt`, a family of image errors, `bio_policy`, `misalignment_policy_violation`, and others.
+- Text is provisional until `response.completed`. A stream that ends without one of the three final events is an interrupted response.
+
+**Usage and prompt caching**
+- `usage` fields:
+  - `input_tokens` counts all input;
+  - `input_tokens_details.cached_tokens` counts billed reads;
+  - `.cache_write_tokens` counts writes (reads and writes do not overlap);
+  - `.cache_write_tokens_details.ttl_30m_tokens` and `.ttl_12h_tokens` add up to the writes;
+  - `output_tokens` includes reasoning; `output_tokens_details.reasoning_tokens` gives the reasoning part.
+  - Ordinary input = input − cached − written.
+- GPT-5.6 and later (all of GPT-6) cache by default, in implicit mode.
+  - The breakpoint is the end of the latest eligible message: a user message, the last of a group of tool outputs, or the last developer message of the leading group.
+  - A lookup also tries up to 20 earlier eligible message ends, and the end of the leading developer messages.
+  - Minimum 1,024 tokens.
+- Prices:
+  - writes cost 1.25× the input price for the default 30-minute lifetime, 2.5× for `"12h"`;
+  - a write price replaces the input price; it is not added to it;
+  - reads cost 0.1×, or 0.05× on GPT-6.3 Astra, 6.2 Astra, 6.2 Sol, 6.1 Sol and 6.1 Terra.
+- `prompt_cache_options` exists for GPT-5.6 and later: `mode` is `implicit` (default) or `explicit`; `ttl` is `30m` (default) or `12h`. Explicit mode with no breakpoints means no caching.
+- `prompt_cache_key` separates cache reuse between groups of requests. From GPT-5.6 on it is not needed for routing.
+- Changing `tools`, `parallel_tool_calls`, `reasoning.effort` or earlier input breaks the cached prefix from that point.
+
+**Web search**
+- The tool is `{"type": "web_search"}`; `web_search_preview` is legacy.
+- Options: `user_location {type: "approximate", country?, city?, region?, timezone?}`, `search_context_size`, `filters`, `external_web_access`, `return_token_budget`.
+- Output is a `web_search_call` item, then a message.
+  - Statuses: `in_progress`, `searching`, `completed`, `failed`, `incomplete`.
+  - Actions: `search {query?, queries?, sources?}`, `open_page {url}`, `find_in_page {pattern, url}`.
+  - The message's `output_text` has `url_citation` annotations `{start_index, end_index, url, title}`.
+  - The text itself carries inline citations: Markdown links like `([ft.com](https://…))` in the cookbook's example.
+- The docs require: "When your interface displays web results or information from them, you must show inline citations as prominent, clickable links."
+- `include: ["web_search_call.action.sources"]` returns every URL consulted (`{type: "url", url}`), usually more than the citations.
+- `max_tool_calls` caps built-in tool calls per response; all built-in tools share it.
+- Price: $10 per 1,000 calls, plus the search content as tokens at the model's rates. `search` actions are what incur the call fee.
+- The web search context window is limited to 128K, even when the model has more. **VERIFY** whether this limits the whole request.
+
+**GPT-6 models** (pricing page and model pages; USD per million tokens, Standard tier, up to 272K input tokens)
+
+| Model | Levels on Responses | `none` | Input | Cached | 30-min write | Output |
+|---|---|---|---|---|---|---|
+| gpt-6.3-astra | low…max | no | 8 | 0.40 | 10 | 40 |
+| gpt-6.2-astra | rejects `none`; others not listed | no | 8 | 0.40 | 10 | 40 |
+| gpt-6.2-sol | rejects `none`; "use `low`" for `minimal`; others not listed | no | 2 | 0.10 | 2.50 | 10 |
+| gpt-6.1-sol | low…max | no | 2 | 0.10 | 2.50 | 10 |
+| gpt-6.1-terra | none, low…max | yes | 1 | 0.05 | 1.25 | 5 |
+| gpt-6-astra | low…max | no | 10 | 1.00 | 12.50 | 50 |
+| gpt-6-sol | none, low…max | yes | 2 | 0.20 | 2.50 | 10 |
+| gpt-6-luna | none, low…max | yes | 0.10 | 0.01 | 0.125 | 0.50 |
+
+- low…max means `low`, `medium`, `high`, `xhigh`, `max`. The default is `medium`. No GPT-6 model lists `minimal`.
+- GPT-6.3 Astra takes `max` on Responses, but Chat Completions may reject it.
+- All have a 1,050,000-token context window, 922,000 maximum input and 128,000 maximum output.
+- Above 272K input tokens, the whole request costs 2× the input and cache prices and 1.5× the output price.
+
+**Chat Completions and GPT-6**
+- GPT-6 Astra, 6.1 Sol, 6.1 Terra, 6.2 Astra and 6.2 Sol need the Responses API for tool calling.
+- GPT-6 Sol and GPT-6 Luna call functions on Chat Completions only with `reasoning_effort: "none"`.
+
+**Data**
+- `/v1/responses` keeps application state for 30 days by default or with `store: true`, and none with `store: false`.
+- Abuse monitoring logs are kept up to 30 days either way.
+- Prompt caching may keep encrypted key/value tensors on GPU machines for up to 24 hours.
+
+##### Decisions
+
+1. **Stateless.**
+   - `store: false`; no `previous_response_id`, conversation or background mode.
+   - Each request carries the whole window, as with the other formats.
+2. **The system prompt is the first `developer` message, not `instructions`.**
+   - From GPT-6.2 on, `instructions` would be billed uncached on every request. A leading developer message is cached, and it is where OpenAI wants reusable instructions.
+   - The system prompt is stable within a thread, so it stays cached.
+   - This differs from the outline.
+3. **Every output item is kept as received** (from `response.output_item.done`).
+   - Items go back raw only under the replay rule (same format and model), and only when the request replays thinking. Otherwise the history is sent flat: no ids, no reasoning items.
+   - A reasoning item goes back only together with the raw item that followed it, and never without `encrypted_content`.
+4. **Every turn's reasoning goes back, and `reasoning.context` is not sent.** [open question 2]
+   - This is OpenAI's documented stateless pattern.
+   - Models on `current_turn` drop earlier items without an error. Models on `all_turns` use them.
+   - Unlike Anthropic (DEC-020), a changed prefix fails nothing: the API drops the item.
+5. **Function tools carry `strict: false`.**
+   - Left out, Responses would try to make Cupcake's schemas strict, which changes how optional parameters are filled.
+   - Parallel calls stay allowed; the agent loop already runs them in order.
+6. **Reasoning fields.**
+   - `effort` follows today's rule: a level the model lists, or `none` where the model allows it.
+   - `summary: "auto"` when thinking is shown.
+   - `include: ["reasoning.encrypted_content"]` when thinking is replayed. It is legacy but accepted, and it helps compatible servers.
+   - `temperature` only with effort `none`, or for a model without reasoning.
+7. **OpenAI web search is offered like Claude's.**
+   - It needs Settings → Tools → Web search, the model's Tools capability, and `ProviderOptions.webSearch`. Automatic means on for OpenAI's API.
+   - Location is the time zone only.
+   - `max_tool_calls` is the searches-per-reply setting.
+   - The model's inline links are the citations.
+   - $0.01 per search action.
+   - With search offered, the planner uses at most 128K tokens.
+8. **OpenAI's own prompt caching stays at its default** (implicit, 30 minutes). [open question 4]
+   - No `prompt_cache_key`: it would split the shared system prompt and tools between chats, and GPT-6 does not need it. This also differs from the outline.
+   - No `prompt_cache_options`.
+   - Costs count reads and writes with `CachePriceRule.OPENAI`.
+9. **No tools for any GPT-6 model over Chat Completions** on OpenAI's API. This widens §9.4.10.
+10. **Existing providers get a strict data migration, plus a one-tap switch** for the rest (see "Existing OpenAI providers (schema 7)").
+11. **Two recoveries in the gateway.**
+    - A 400 about reasoning summaries: resend once without the summary. That provider gets no summaries until the app restarts, like `cacheRefused`.
+    - A 400 about reasoning items or encrypted content: the existing resend without replayed thinking, which now sends a flat history.
+12. **No new settings or provider options.**
+    - Responses uses the fixed path `/responses` and the existing models path.
+    - The Chat-only options stay on the provider, so a switch back works.
+
+##### Request mapping
+
+`OpenAiResponsesAdapter.buildBody(model, request): JsonObject` is pure. `stream()` merges `extraBody` last. The fields come in this order, and goldens fix it:
+
+| Field | Value |
+|---|---|
+| `model` | `request.modelId` |
+| `input` | `{"role": "developer", "content": <system>}` when the system prompt is not blank, then `ResponsesInput.items(request)` (see "Replay rule") |
+| `max_output_tokens` | `max(16, request.maxOutputTokens)` |
+| `reasoning` | Only when `caps.reasoning`. `effort` when allowed (the same rule as `OpenAiChatAdapter.buildBody`); `summary: "auto"` when `includeThinking` and the effort is not `none`. Left out when empty. |
+| `include` | `"reasoning.encrypted_content"` when `replayThinking`, reasoning is on and the effort is not `none`; `"web_search_call.action.sources"` when `webSearch != null`. Left out when empty. |
+| `temperature` | When set, `caps.temperature`, and either `!caps.reasoning` or the effort is `none` |
+| `tools` | Function tools `{"type": "function", "name", "description", "parameters", "strict": false}` in request order, then the web search tool when offered |
+| `max_tool_calls` | `webSearch.maxUses` when offered |
+| `store` | `false` |
+| `stream` | `true` |
+
+- Never sent:
+  - `instructions`, `previous_response_id`, `conversation`, `background`;
+  - `prompt_cache_key`, `prompt_cache_options`;
+  - `parallel_tool_calls`, `tool_choice`, `truncation`, `text`;
+  - `safety_identifier` (since none is sent, `end_user_mismatch` never strips reasoning);
+  - `stream_options` (stream obfuscation stays on).
+- `ChatRequest.stop` and `ChatRequest.cache` are ignored. Responses has no stop sequences, and nothing sets `stop`.
+- The endpoint is `UrlPolicy.join(baseUrl, "responses")`, since the base includes `/v1`. Auth and headers go through `HttpSupport.postStreaming`, as for the other adapters.
+
+First message with search offered and thinking shown (golden `openai_responses_web_search_first.json`):
+```json
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {"role": "developer", "content": "You are Cupcake."},
+    {"role": "user", "content": "What's on in Berlin tonight?"}
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {"summary": "auto"},
+  "include": ["reasoning.encrypted_content", "web_search_call.action.sources"],
+  "tools": [
+    {"type": "function", "name": "get_time", "description": "Current date and time.",
+     "parameters": {"type": "object", "properties": {"timezone": {"type": "string"}}}, "strict": false},
+    {"type": "web_search", "user_location": {"type": "approximate", "timezone": "Europe/Berlin"}}
+  ],
+  "max_tool_calls": 5,
+  "store": false,
+  "stream": true
+}
+```
+
+Tool step 2 with the same model (golden `openai_responses_tools_loop.json`, input only):
+```json
+[
+  {"role": "developer", "content": "You are Cupcake."},
+  {"role": "user", "content": "Tidy my project"},
+  {"id": "rs_A", "type": "reasoning", "summary": [{"type": "summary_text", "text": "List the folder first."}],
+   "encrypted_content": "ZW5jLUE="},
+  {"id": "fc_A", "type": "function_call", "status": "completed", "arguments": "{}", "call_id": "call_A", "name": "list_dir"},
+  {"type": "function_call_output", "call_id": "call_A", "output": "./ (0 entries)"}
+]
+```
+
+Another model's history: a Claude tool turn with thinking (golden `openai_responses_replay_other_model.json`, input only):
+```json
+[
+  {"role": "developer", "content": "You are Cupcake."},
+  {"role": "user", "content": "Tidy my project"},
+  {"role": "assistant", "content": "Looking.\n\n[Called tool list_dir with {}]"},
+  {"role": "user", "content": "[Tool result: ./ (0 entries)]"},
+  {"role": "assistant", "content": "Nothing to tidy."},
+  {"role": "user", "content": "Thanks"}
+]
+```
+
+##### Replay rule
+
+This lives in `data/llm/openai/ResponsesInput.kt`, which is pure: `internal object ResponsesInput { fun items(request: ChatRequest): JsonArray }`.
+
+`raw(part)` = `part.replay?.matches(OPENAI_RESPONSES, request.modelId) == true && request.replayThinking`
+
+| Part | Sent as |
+|---|---|
+| user `Text` and `Image` | `{"role": "user", "content": "…"}`. With images: `[{"type": "input_image", "image_url": "data:<mime>;base64,…"}, …, {"type": "input_text", "text": "…"}]`. |
+| `Thinking` | Its raw `reasoning` item, only when all hold: `raw(part)`; the item has a non-empty `encrypted_content`; and the next non-thinking part of the same assistant message is sent raw. Otherwise nothing. |
+| `Text` | Its raw `message` item when `raw(part)`. Otherwise text: adjacent texts are joined as they are, into `{"role": "assistant", "content": "…"}`. |
+| `ToolCall` | Its raw `function_call` item when `raw(part)`. If the replay matches but thinking is not replayed: `{"type": "function_call", "call_id", "name", "arguments"}`, with no `id`. If the replay does not match: the text `[Called tool <name> with <args>]`. |
+| `ServerToolCall` | Its raw `web_search_call` item when `raw(part)` and `request.webSearch != null`. Otherwise `flat`, as assistant text. |
+| `ServerToolResult` | Nothing after a raw call, because the call item holds the result. Otherwise `flat`, as assistant text. |
+| `ToolResult` | `{"type": "function_call_output", "call_id", "output": content}`. For a flattened call: user text `[Tool result: …]` or `[Tool error: …]`. |
+
+- **Why ids only with thinking.** An item id points the API at the reasoning that produced it. Without that reasoning item, the API answers 400 (Community). The id-less form keeps calls and results structured wherever tools are offered.
+- **Order.** Text between raw items goes as its own assistant message, in its place. The order is the stored order (`ToolTranscript`).
+- **Which thinking is replayed.** The coordinator decides, as for the other formats (§9.3.10): tool and search chats send every reply's thinking parts, plain chats send none. The adapter keeps every turn (decision 4).
+- **Prefix changes.** These cost a cache miss, and the API drops the reasoning after them. Nothing fails. Causes:
+  - a persona or settings change;
+  - an edited memory in an earlier turn;
+  - compacted tool output;
+  - the sliding window.
+- **Switching models.**
+  - Another model or format gets the flat history: text, `flat` search text, and flattened calls.
+  - Responses parts sent to Anthropic or Chat Completions take those adapters' existing text paths. A `Text` with a foreign replay is plain text; a `ServerToolResult` without replay becomes `flat`.
+
+##### Stream mapping
+
+`OpenAiResponsesAdapter.StreamState(modelId)` handles one response. Per `output_index`, it tracks the open items, whether text or summary deltas came, the function calls and refusals seen, the usage, and the search count.
+
+| Event | Maps to |
+|---|---|
+| `response.created` | `Started(response.id, response.model)` |
+| `response.output_item.added`, `function_call` | `ToolCallStart(output_index, item.call_id, item.name)` |
+| `response.output_item.added`, `web_search_call` | `ServerToolStart(output_index, item.id, "web_search")` |
+| `response.output_item.added`, `reasoning` or `message` | nothing |
+| `response.reasoning_summary_part.added` with `summary_index > 0` | `ThinkingDelta("\n\n")` |
+| `response.reasoning_summary_text.delta`, `response.reasoning_text.delta` | `ThinkingDelta(delta)` |
+| `response.output_text.delta` | `TextDelta(delta)` |
+| `response.refusal.delta` | `TextDelta(delta)`; the response ends as `REFUSAL` |
+| `response.function_call_arguments.delta` | `ToolCallDelta(output_index, delta)` |
+| `response.output_item.done`, `reasoning` | The summary text if no deltas came, then `ThinkingComplete(null, replay = item)` |
+| `response.output_item.done`, `message` | The text if no deltas came, then `TextBlockEnd(url citations, replay = item)` |
+| `response.output_item.done`, `function_call` | `ToolCallComplete(output_index, call_id, name, arguments, replay = item)` |
+| `response.output_item.done`, `web_search_call` | `ServerToolCall(output_index, id, "web_search", input, replay = item)`, then `ServerToolResult(id, "web_search", result, replay = null)`. A `search` action (or no action) that is not `failed` counts one search. |
+| `response.completed` | `UsageUpdate`, then `Completed`: `TOOL_USE` if a function call came, `REFUSAL` if a refusal came, otherwise `END_TURN` |
+| `response.incomplete` | Usage if present, then `Completed`: `MAX_TOKENS` for `max_output_tokens`, `CONTENT_FILTER` for `content_filter`, otherwise `UNKNOWN` |
+| `response.failed` | Usage if present, then throws `ErrorMapper.fromStreamError(response.error)` |
+| `error` | Throws `ErrorMapper.fromStreamError` on the event without its `type` and `sequence_number` |
+| `in_progress`, `queued`, `content_part.*`, `*.done` text events, `annotation.added`, `web_search_call.*`, unknown events | ignored |
+| `data: [DONE]` | ignored (some compatible servers send it) |
+| end of body without `completed`, `incomplete` or `failed` | `LlmError.Network(INTERRUPTED)` |
+
+- The event type is `data.str("type") ?: sse.event`.
+- Citations come from the message item's `content[].annotations` of type `url_citation`, deduplicated by URL, as `Citation(url, title)`.
+- Web search input is `{"query": action.query ?: queries[0]}`, or `{"url": …}` for `open_page` and `find_in_page`.
+- Web search results:
+  - sources are `action.sources` by address (`WebSource(url, "")`), deduplicated;
+  - for page actions, the page itself is the source;
+  - a failed call gives `errorCode = "failed"`.
+
+Usage:
+
+| Responses field | `TokenUsage` |
+|---|---|
+| `input_tokens` | `inputTokens` (already the total, cached and written included) |
+| `input_tokens_details.cached_tokens` | `cacheReadTokens` |
+| `input_tokens_details.cache_write_tokens` | `cacheWriteTokens` |
+| `…cache_write_tokens_details.ttl_12h_tokens` | `cacheWrite1hTokens`: the long-lived part. Cupcake never asks for 12 hours, so it is 0 in practice. |
+| `…ttl_30m_tokens` | not stored (writes − long writes) |
+| `output_tokens` | `outputTokens` (reasoning included) |
+| `output_tokens_details.reasoning_tokens` | `reasoningTokens` |
+| counted search actions | `webSearchRequests` |
+
+##### Types and settings
+
+```kotlin
+// domain/llm/LlmTypes.kt: an OpenAI search's result lives inside its call item, so it has no block of its own
+StreamEvent.ServerToolResult(val toolUseId: String, val name: String, val result: WebSearchResult,
+                             val replay: ProviderReplay?)
+
+// domain/llm/CostCalculator.kt (the rule is not stored, so a new value is safe)
+enum class CachePriceRule(val read: Double, val write: Double, val writeLong: Double) {
+    INPUT_PRICE(1.0, 1.0, 1.0),
+    ANTHROPIC(0.1, 1.25, 2.0),
+    OPENAI(0.1, 1.25, 2.5),   // reads 0.1×, 30-minute writes 1.25×, 12-hour writes 2.5×
+}
+
+// domain/llm/PromptCache.kt
+PromptCacheSupport.priceRule(provider) = when {
+    provider.apiFormat == ANTHROPIC_MESSAGES -> ANTHROPIC
+    ProviderHosts.isOpenAiApi(provider) -> OPENAI          // Responses or Chat Completions
+    else -> INPUT_PRICE
+}
+
+// domain/llm/WebSearch.kt
+WebSearchSupport.offered(...)          // + OPENAI_RESPONSES: options.webSearch ?: ProviderHosts.isOpenAiApi(provider)
+WebSearchSupport.pricePerSearch(p)     // USD_PER_SEARCH for ANTHROPIC_MESSAGES and OPENAI_RESPONSES
+const val OPENAI_CONTEXT_TOKENS = 128_000
+fun contextWindow(provider: Provider, model: ModelConfig, spec: WebSearchSpec?): Int?
+    // with OpenAI search offered: min(model.contextWindow ?: OPENAI_CONTEXT_TOKENS, OPENAI_CONTEXT_TOKENS)
+ServerToolText.page(url: String) = "[Opened the web page $url]"
+ServerToolText.result(...)             // a source without a title is listed by its address alone
+
+// domain/llm/ProviderHosts.kt
+fun isOpenAiHost(url: String): Boolean // host api.openai.com, for the editor's switch
+
+// domain/llm/LlmError.kt
+InvalidRequest.isThinkingSignatureProblem  // also: "reasoning" with "required", or "encrypted content"/"encrypted_content"
+InvalidRequest.isReasoningSummaryProblem   // new: the message names reasoning summaries
+
+// domain/llm/ToolSupport.kt
+RESPONSES_ONLY = Regex("""^gpt-6(\.\d+)?-""")
+```
+- KDoc changes only:
+  - `ProviderOptions.webSearch` now covers Anthropic Messages and OpenAI Responses;
+  - `AppSettings.webSearch` is the provider's server-side web search;
+  - `TokenUsage.cacheWrite1hTokens` is the long-lived part of the writes: 1 hour at Anthropic, 12 hours at OpenAI.
+- No new settings, provider options, columns or serialized fields. So `ProviderValidator.toProvider`, backups and `TransferCodec` stay as they are.
+
+##### Adapter and gateway
+
+**New files in `data/llm/openai/`**
+- `OpenAiResponsesAdapter.kt`: the adapter, `buildBody` and `StreamState`.
+- `ResponsesInput.kt`: the input items and the replay rule.
+- `OpenAiModels.kt`: `listOpenAiModels(client, provider)`, moved out of `OpenAiChatAdapter.listModels` so both adapters call it. `parseModel` stays where it is.
+
+**`OpenAiResponsesAdapter(client)`**
+- `format = OPENAI_RESPONSES`.
+- `stream()` posts `buildBody(...).mergedWith(extraBody)` to `{base}/responses` with `idleTimeoutMs = streamIdleTimeoutSec * 1000`, and reads `sseEvents()`. Non-JSON data is skipped.
+- `listModels` = `listOpenAiModels`, which does GET `{base}{modelsPath}`.
+- `LlmModule.gateway` registers it: `listOf(AnthropicAdapter(client), OpenAiChatAdapter(client), OpenAiResponsesAdapter(client))`.
+
+**`ErrorMapper`**
+- `fromStreamError`:
+  - codes starting with `invalid_` or `image_` → `InvalidRequest`;
+  - codes containing `policy` → `ContentFiltered`.
+  - `server_error` and `rate_limit_exceeded` already map.
+- `fromHttp`: the web search refusal also matches `web_search` with "not supported" or "unsupported", and maps to `WebSearchUnavailable`.
+
+**Gateway** (`LlmGatewayImpl.stream`)
+- A new set, `summaryRefused`, kept in memory like `cacheRefused`. A provider in it gets `includeThinking = false` before the adapter runs.
+- On a failure before content: if `InvalidRequest.isReasoningSummaryProblem` and `current.includeThinking`, add the provider and resend once with `includeThinking = false`, in the same attempt loop.
+- The existing thinking resend now also catches OpenAI's reasoning-item errors. With `replayThinking = false`, `ResponsesInput` is flat, so the resend has no reasoning items and no ids.
+- Nothing is resent after content, as before.
+
+##### Coordinator and agent loop
+
+`GenerationCoordinator.Reply`, changes only:
+```
+webSearch     = WebSearchSupport.spec(provider, model, s, zone)              // now also for Responses
+contextWindow = WebSearchSupport.contextWindow(provider, model, webSearch)   // a new Reply field
+// prepare(): ContextWindowPlanner.firstIncluded(..., contextWindow, maxOutput)
+// request(): firstIncluded(..., contextWindow, ...) and ContextWindowPlanner.budget(budgetText, contextWindow, ...)
+```
+- Everything else stays:
+  - `replay = toolContext != null || webSearch != null`;
+  - `ToolTranscript.toLlmMessages`;
+  - `loop()`, `runCalls()`, and PAUSED handling (Responses never pauses);
+  - `recordStep()`, whose price rule and search price come from `PromptCacheSupport` and `WebSearchSupport`.
+- `ResponseAccumulator`:
+  - a `ServerToolCall` whose input has a `url` and no `query` gets `ServerToolText.page(url)`;
+  - a `ServerToolResult` without replay is stored with empty `replay_*`.
+- `ToolTranscript` does not change. OpenAI replies always have a TEXT part with a replay, so they always go through `toLlmMessages`.
+- These do not change:
+  - `TitleGenerator`, `MemoryExtractor` and connection tests (no tools, no search, `includeThinking = false`, the lowest level);
+  - `PromptBuilder`: OpenAI adds its own search instructions, and the `<everyday_tools>` block already covers search results.
+
+##### Web search
+- **When offered.** All must hold: `settings.webSearch`; `model.capabilities.tools`; `apiFormat == OPENAI_RESPONSES`; `options.webSearch ?: ProviderHosts.isOpenAiApi(provider)`. Incognito chats get it, as with Claude.
+- **The tool.** It comes last in `tools`: `{"type": "web_search", "user_location": {"type": "approximate", "timezone": "<zone>"}}`.
+  - No city or country: the time zone is already in the system prompt.
+  - With it: `include` asks for sources, and `max_tool_calls` is 3, 5 or 10.
+  - The cap is per model call. A reply with several tool steps can search more, as with Claude's `max_uses`.
+- **Parts.** Every `web_search_call` item gives two parts.
+  - A `SERVER_TOOL_CALL` part: `tool_call_id` is the item id, `tool_name` is `web_search`, `tool_args_json` is the input, and `replay_*` holds the item.
+  - A `SERVER_TOOL_RESULT` part: `tool_result_json` holds the `WebSearchResult`, and there is no replay.
+  - Every call gets its result part. So `ToolTranscript` keeps it in history, and the reasoning before it keeps its follower.
+- **Citations.** The message item's `url_citation` annotations become the TEXT part's `citations_json`.
+- **Card** (`Message.toolBlocks`). It does not change, except that a source without a title takes the title of a citation with the same address. Otherwise the card shows the address.
+- **Inline links.** `withCitations` adds `[n]` only for cited addresses that the text does not already link (`](url)`). OpenAI's own links stand alone; Claude's answers keep their markers.
+- **Safety.** Search results count as web content (`WebContent.inParts` sees `SERVER_TOOL_RESULT`). Later writes ask first, as with Claude.
+- **Refusal.** The error maps to `WebSearchUnavailable`, and its card text becomes provider-neutral.
+- **Count.** **VERIFY** whether failed calls are billed; for now they are not counted.
+
+##### Cost
+- The formula does not change (§9.4.9).
+- `CachePriceRule.OPENAI` fills in missing cache prices on OpenAI's API, in either format: read 0.1×, 30-minute write 1.25×, 12-hour write 2.5× the input price.
+- Example, GPT-6.2 Sol (input $2, cached $0.10, write $2.50, output $10): 6,000 tokens in (5,200 read, 800 written), 400 out, 1 search.
+  - With the row's cache prices: (5,200×0.10 + 800×2.50 + 400×10) / 1e6 + 0.01 = **$0.01652**.
+  - Without caching: (6,000×2 + 400×10) / 1e6 + 0.01 = $0.026.
+  - With the rule instead of row prices: (5,200×0.20 + 800×2.50 + 400×10) / 1e6 + 0.01 = $0.01704.
+- Search costs $0.01 per counted search, for Anthropic Messages and OpenAI Responses providers.
+- Not modeled: the long-context price above 272K input tokens, and the Flex, Fast and Ultrafast tiers. A `service_tier` put in the extra body changes the bill, not the cost Cupcake shows.
+- Every GPT-6 entry in the presets and catalog gets an exact `cacheReadPerMTok` and `cacheWritePerMTok` (the 30-minute write). `CatalogTest` checks write = 1.25 × input and read ≤ 0.1 × input.
+- OpenAI-compatible usage on api.openai.com moves from the input price to the OpenAI rule. Until now, its cache reads were priced in full.
+
+##### Thinking levels and model data
+
+**Preset `openai`.** Format `OPENAI_RESPONSES`. The options keep `systemRole: developer` and `maxTokensField: max_completion_tokens`, so a switch back works. `catalogVersion` is "2026.12.21".
+
+| Model | Levels | canDisableReasoning | temperature | Context / max output | In / out / cache read / cache write |
+|---|---|---|---|---|---|
+| gpt-6.2-sol (default) | LOW, MEDIUM, HIGH, XHIGH, MAX (**VERIFY** xhigh and max) | false | false | 1,050,000 / 128,000 | 2 / 10 / 0.10 / 2.50 |
+| gpt-6.3-astra | LOW, MEDIUM, HIGH, XHIGH, MAX | false | false | 1,050,000 / 128,000 | 8 / 40 / 0.40 / 10 |
+| gpt-6-luna (utility) | LOW, MEDIUM, HIGH, XHIGH, MAX | true | true | 1,050,000 / 128,000 | 0.10 / 0.50 / 0.01 / 0.125 |
+
+**Catalog (`presetId` openai) additions.** All have vision, tools, levels LOW…MAX, and 1,050,000 / 128,000. `temperature` is true only where `none` works.
+
+| Model | `none` works | In / out / cache read / cache write |
+|---|---|---|
+| gpt-6.1-terra | yes | 1 / 5 / 0.05 / 1.25 |
+| gpt-6.1-sol | no | 2 / 10 / 0.10 / 2.50 |
+| gpt-6-sol | yes | 2 / 10 / 0.20 / 2.50 |
+| gpt-6-astra | no | 10 / 50 / 1.00 / 12.50 |
+| gpt-6.2-astra | no (levels **VERIFY**) | 8 / 40 / 0.40 / 10 |
+
+- `NONE` stays out of level lists, because the user offers it (DEC-017). `minimal` is listed nowhere.
+- With no level set, `effort` is left out and GPT-6 uses `medium`.
+- Saved rows keep their levels (LOW, MEDIUM, HIGH); the owner adds `xhigh` and `max` on the model page. Schema 7 changes only values the user cannot set.
+- If a key shows that the 6.2 models reject `xhigh` or `max`, remove those levels from the preset and the catalog. The 400 names the value.
+
+##### Existing OpenAI providers (schema 7)
+
+**Recommendation: both. A strict data migration, and a one-tap switch for everything it leaves alone.** [open question 1]
+
+**What the migration does.** `MIGRATION_6_7` changes data only; the tables stay the same. It moves a provider to Responses when all hold: `preset_id = 'openai'`, `api_format = 'OPENAI_CHAT'`, and `base_url LIKE 'https://api.openai.com/%'`. On those providers it also corrects the preset's three models, where the 1.5.0 values are still there:
+
+```sql
+-- openai := SELECT id FROM providers WHERE preset_id = 'openai' AND base_url LIKE 'https://api.openai.com/%'
+UPDATE providers SET api_format = 'OPENAI_RESPONSES' WHERE api_format = 'OPENAI_CHAT' AND id IN (openai);
+UPDATE models SET cap_disable_reasoning = 0
+  WHERE model_id IN ('gpt-6.2-sol', 'gpt-6.3-astra') AND provider_id IN (openai)
+    AND ',' || lower(reasoning_efforts) || ',' NOT LIKE '%,none,%';
+UPDATE models SET price_cache_read = <read>, price_cache_write = <write>
+  WHERE model_id = <id> AND provider_id IN (openai) AND price_in = <preset input>
+    AND price_cache_read IS NULL AND price_cache_write IS NULL;
+    -- gpt-6.2-sol 2.0 → 0.10, 2.5; gpt-6.3-astra 8.0 → 0.4, 10.0; gpt-6-luna 0.1 → 0.01, 0.125
+UPDATE models SET context_window = 1050000
+  WHERE context_window IS NULL AND model_id IN (<the three>) AND provider_id IN (openai);
+UPDATE models SET max_output_tokens = 128000
+  WHERE max_output_tokens IS NULL AND model_id IN (<the three>) AND provider_id IN (openai);
+```
+
+**What it leaves alone.** These keep their format:
+- relays and proxies behind the OpenAI preset with a changed base URL;
+- custom OpenAI-compatible providers;
+- imported providers and restored backups.
+
+**The one-tap switch.** For an OpenAI-compatible provider on api.openai.com, the editor says "GPT-6 models can use tools only through OpenAI Responses." with **Switch to OpenAI Responses**.
+
+**Why not the switch alone.**
+- The preset now says Responses, so a provider made from it should behave like a new one.
+- Until the owner found the switch, GPT-6 chats would have no tools.
+- 1.5.0 rows plan with a 32K window (no context window saved), and they price Sol and Astra cache reads too high.
+
+**Why not migrate by preset or by host alone.**
+- Relays behind the preset may not speak Responses.
+- Custom providers on api.openai.com were set up by hand.
+
+**Why a Room migration and not a startup flag.** It runs exactly once and `MigrationTest` covers it. `MIGRATION_1_2` corrected DeepSeek Flash the same way.
+
+**Old threads.**
+- They keep working. Their Chat-format calls and reasoning do not match the new format, so the replay rule flattens the calls and drops the thinking (§4.1).
+- The first request after the move misses the cache once.
+- A larger window means longer requests in long chats. With search offered, the 128K cap still applies.
+
+**Undo.** The editor's format dropdown switches back. GPT-6 then gets no tools again (the stopgap).
+
+##### GPT-6 on Chat Completions (stopgap, widened)
+- `ToolSupport.RESPONSES_ONLY = Regex("""^gpt-6(\.\d+)?-""")`: every GPT-6 model on OpenAI's API over Chat Completions gets no tools.
+- The rest of §9.4.10 holds: the Terminal mode banner, and nothing stored changes.
+- Why: tools on Chat Completions fail for 6.1 Terra and the 6.2 models too. GPT-6 Sol and Luna call functions there only with effort `none`, which Cupcake does not send by default.
+- It is the phase's first code commit, so it can be cherry-picked to `release/1.5.1`.
+
+##### UI and strings
+
+**Provider editor** (`ProviderEditorScreen`, `ProviderEditorViewModel`, `ProviderUi`)
+- `SupportedFormats = listOf(OPENAI_CHAT, OPENAI_RESPONSES, ANTHROPIC_MESSAGES)`.
+- The format control becomes the editor's `ChoiceField` (a dropdown). Three long labels do not fit a `SegmentedChoice` at font scale 2.0, and 9c adds a fourth.
+- Below the dropdown:
+  - for an OpenAI-compatible draft whose base URL is on api.openai.com (`ProviderHosts.isOpenAiHost`): the hint, and an `InlineButton` that calls `onFormat(OPENAI_RESPONSES)`;
+  - for OpenAI Responses: an about line.
+- `setFormat`: every format except Anthropic turns `X_API_KEY` into `BEARER`. Today only OpenAI-compatible does.
+- **Advanced for OpenAI Responses:**
+  - Models path;
+  - "Web search (OpenAI)": Automatic (on for api.openai.com), On or Off, with an about line;
+  - then extra body, timeout and HTTP, as for every format.
+  - Chat path, system role, max-tokens field, reasoning parameter, stream usage and "Send reasoning back" stay OpenAI-compatible only.
+- `ProviderValidator.validate` checks the models path for both OpenAI formats, and the chat path for OpenAI-compatible only.
+- The add sheet shows the OpenAI preset as "api.openai.com · OpenAI Responses". It filters by `SupportedFormats`, so the preset needs this list first (commit order below).
+
+**Other screens**
+- Settings → Tools: the web search row covers OpenAI.
+- Privacy: the web section names OpenAI, and a new "OpenAI" section follows "Prompt caching".
+- Error card: provider-neutral web search text.
+- Model page: the cache price hint names OpenAI.
+- Chat: no new strings.
+
+**Strings.** Every string goes in `values/` and `values-zh-rCN/`, except `privacy_openai_title`, which is `translatable="false"` (a brand, like "Cupcake"). The zh terms follow the existing strings: 联网搜索, 推理过程, 提示缓存, “设置 → 工具”.
+
+| id | en | zh-rCN |
+|---|---|---|
+| editor_format_switch_hint | GPT-6 models can use tools only through OpenAI Responses. | GPT-6 模型只能通过 OpenAI Responses 使用工具。 |
+| editor_format_switch | Switch to OpenAI Responses | 切换到 OpenAI Responses |
+| editor_format_responses_about | OpenAI's newer API: tools for GPT-6, encrypted reasoning and web search. Most other servers speak only the OpenAI-compatible format. | OpenAI 的新版 API：GPT-6 可以使用工具，推理过程以加密形式传回，还能联网搜索。其他服务器大多只支持 OpenAI 兼容格式。 |
+| editor_web_search_openai | Web search (OpenAI) | 联网搜索（OpenAI） |
+| editor_web_search_auto_openai | Automatic (on for api.openai.com) | 自动（api.openai.com 上开启） |
+| editor_web_search_about_openai | OpenAI's server-side web search. On OpenAI's API it costs $10 per 1,000 searches, plus what it reads as input tokens. | OpenAI 的服务端联网搜索。在 OpenAI API 上每 1,000 次搜索收费 10 美元，读取的内容另按输入 token 计费。 |
+| tools_web_search (changed) | Web search | 联网搜索 |
+| tools_web_search_summary (changed) | Claude on Anthropic's API and GPT on OpenAI's API can search the web and cite sources. $10 per 1,000 searches, plus tokens. | 通过 Anthropic API 使用的 Claude 和通过 OpenAI API 使用的 GPT 可以联网搜索并注明来源。每 1,000 次搜索 10 美元，另加 token 费用。 |
+| privacy_web_body (changed; last sentence only) | … With Claude on Anthropic's API or GPT on OpenAI's API, web search runs at that provider: your searches and their results go through it. | ……通过 Anthropic API 使用 Claude 或通过 OpenAI API 使用 GPT 时，联网搜索在该服务商进行：你的搜索和结果会经过它。 |
+| privacy_openai_title | OpenAI | (not translated) |
+| privacy_openai_body | Cupcake asks OpenAI not to store replies (store: false), so they are not kept for later retrieval. OpenAI may still keep requests for up to 30 days for abuse monitoring, and its prompt cache keeps processed, encrypted copies on its servers for up to 24 hours. The model's reasoning comes back encrypted, is stored only on this device and is sent back only to the same model. | Cupcake 会请求 OpenAI 不保存回复（store: false），因此回复不会留存以供日后读取。OpenAI 仍可能将请求保留最多 30 天用于滥用监控，其提示缓存也会在服务器上保留加密的处理结果，最长 24 小时。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。 |
+| error_web_search_disabled (changed) | The provider refused web search for this account or model. Turn it off in Settings → Tools, or allow it in the provider's console. | 服务商拒绝为这个账户或模型提供联网搜索。请在“设置 → 工具”中关闭它，或在服务商的控制台中允许。 |
+| model_price_cache_hint (changed) | Empty: models on Anthropic's and OpenAI's APIs use those providers' rates (read 0.1×, write 1.25× the input price), others the input price. | 留空时，Anthropic 和 OpenAI API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。 |
+
+No new icons.
+
+##### Data model, migration, backups, layering
+- **Room version 7.**
+  - `MIGRATION_6_7` goes in `data/db/Migrations.kt` and is added to `ALL_MIGRATIONS`.
+  - `AppDatabase(version = 7)`.
+  - Commit `app/schemas/io.github.mirageyep.personalagent.data.db.AppDatabase/7.json`, whose tables match version 6.
+  - No entity or mapper changes. As before, older versions cannot open the new database.
+- **Backups** stay version 1. Nothing new is serialized, so `v1.json` and `v1_current.json` do not change.
+  - A restored 1.5.0 backup keeps its OpenAI provider on OpenAI-compatible; the switch moves it.
+  - `BackupTest` adds a provider with `OPENAI_RESPONSES` to its round trip.
+- **Provider files** (`TransferCodec`) do not change. Imports keep their format.
+- **Layering.** `domain/llm` stays pure Kotlin; the adapter and `ResponsesInput` live in `data/llm/openai`. No new `ArchitectureTest` rule.
+- **New files:**
+  - `data/llm/openai/{OpenAiResponsesAdapter.kt, ResponsesInput.kt, OpenAiModels.kt}`;
+  - `7.json`;
+  - the tests, goldens and fixtures below.
+
+##### Testing
+
+**Pure logic (JVM)**
+- `CostCalculatorTest`: the example above, rule fallbacks, and 12-hour writes priced at 2× the 30-minute price.
+- `PromptCacheSupportTest`: `priceRule` for each format and host.
+- `WebSearchLogicTest`:
+  - when search is offered on Responses, for each setting, option and host;
+  - `pricePerSearch`;
+  - `contextWindow`;
+  - `ServerToolText.page`, and titles left blank;
+  - the accumulator's page text.
+- `ToolSupportTest`:
+  - blocked: `gpt-6-luna`, `gpt-6-sol`, `gpt-6.1-terra`, `gpt-6.2-astra`, `gpt-6.3-astra-2026-11-01`;
+  - not blocked: `gpt-5.6-sol`, OpenRouter's `openai/gpt-6.3-astra`, any id on Responses, and any id on another host.
+- `ProviderHostsTest`: `isOpenAiHost`.
+- `ErrorMapperTest`: `response.failed` codes, the `error` event, and the web search refusal on OpenAI.
+
+**Adapter** (`OpenAiResponsesAdapterTest`, `ResponsesInputTest`, `OpenAiWebSearchTest`, all new). New JSON goldens; a missing golden is written and the test fails, so review it.
+- `openai_responses_basic.json`: the developer message first, the effort with `summary`, and `include`.
+- `openai_responses_tools_loop.json`
+- `openai_responses_parallel_calls.json`: one reasoning item, two calls, their outputs in call order.
+- `openai_responses_replay_other_model.json`: Claude's and the Chat format's parts, flattened, with no thinking.
+- `openai_responses_flat_same_model.json`: `replayThinking = false`, so no reasoning, no ids, and id-less `function_call` items.
+- `openai_responses_dangling_reasoning.json`: left out are reasoning before a flattened call (tools not offered) and reasoning without `encrypted_content`.
+- `openai_responses_image.json`
+- `openai_responses_web_search_first.json`
+- `openai_responses_web_search_replay.json`: raw `web_search_call` and cited message to the same model, search on.
+- `openai_responses_web_search_flattened.json`: OpenAI search parts with search off, and Anthropic search parts, as `flat` text.
+
+Every existing golden stays unchanged.
+
+Assertions:
+- the effort rule, including `none` on models that do and do not allow it;
+- no `temperature` while reasoning;
+- `max_output_tokens` is at least 16;
+- `strict: false` on every function tool;
+- `extraBody` wins;
+- the endpoint join.
+
+Stream fixtures, hand-written from the docs:
+- `openai_responses_text.sse`: a reasoning item, then a message with three deltas.
+  - Usage `{"input_tokens":6000,"input_tokens_details":{"cached_tokens":5200,"cache_write_tokens":800,"cache_write_tokens_details":{"ttl_30m_tokens":800,"ttl_12h_tokens":0}},"output_tokens":400,"output_tokens_details":{"reasoning_tokens":150}}`.
+  - Expect `TokenUsage(6_000, 400, 5_200, 800, 150, cacheWrite1hTokens = 0)` and `END_TURN`.
+- `openai_responses_reasoning_tool.sse`: two summary parts (with "\n\n" between them), then a call in three argument deltas. Expect `TOOL_USE`, and replays that are the done items.
+- `openai_responses_parallel_tools.sse`
+- `openai_responses_web_search.sse`: a search with two sources, then a message with a Markdown link and a `url_citation`. Expect one search.
+- `openai_responses_web_search_failed.sse`: a failed search, then an `open_page`. Expect no searches counted.
+- `openai_responses_incomplete.sse`: `MAX_TOKENS`, with usage.
+- `openai_responses_refusal.sse`: `REFUSAL`.
+- `openai_responses_failed.sse`: usage, then `ServerError`; also an `error` event with `rate_limit_exceeded`, giving `RateLimited`.
+- `openai_responses_truncated.sse`: `Network(INTERRUPTED)`.
+- `openai_responses_done_only.sse`: no deltas, only done items. Expect text and thinking taken from the items.
+
+Optional `OpenAiLiveTest`, never in CI (`PA_LIVE_OPENAI_KEY`):
+- a plain request: usage, and a reasoning item with `encrypted_content`;
+- a tool round trip that replays reasoning: no 400, and `input_transformations` empty;
+- a search: sources, annotations, inline links;
+- `max` on `gpt-6.2-sol`.
+
+**Gateway** (`LlmGatewayImplTest`)
+- A 400 naming reasoning summaries:
+  - is resent once with `includeThinking = false`;
+  - after that, that provider asks for none, while another provider still does;
+  - is not resent after content, or when `includeThinking` is already false.
+- "Item 'rs_1' of type 'reasoning' was provided without its required following item." is resent once with `replayThinking = false`.
+
+**Coordinator** (`GenerationCoordinatorResponsesTest`, new, via `ChatWorld`)
+- The OpenAI preset on Responses with `gpt-6.2-sol` and Tools on:
+  - step requests carry function tools, `WebSearchSpec(5, zone)` and `replayThinking = true`;
+  - the next turn's history carries the earlier reply's raw parts.
+- With search offered, a history over 128K tokens is cut to fit. Without search, it is not.
+- A step with cache usage and one search stores the counts. Its cost follows the OpenAI rule, plus $0.01.
+- OpenAI-compatible on api.openai.com with `gpt-6-luna`: no tools, and no `<everyday_tools>` block.
+- Existing tests that need updating:
+  - in `GenerationCoordinatorEverydayTest`, the GPT-6 case that let Luna use tools over Chat Completions now expects none; a non-GPT-6 model takes its place;
+  - any test that priced OpenAI-compatible usage on api.openai.com at the input price.
+
+**Robolectric** (`@Config(application = Application::class)`)
+- `MigrationTest`:
+  - new: "6 to 7 moves OpenAI preset providers on api.openai.com to Responses and changes nothing else". It covers a relay, a custom provider, a Sol row that offers `none`, edited prices, and set limits.
+  - "1 to 6 runs every migration" becomes "1 to 7".
+- `DatabaseTest`: a provider with `OPENAI_RESPONSES` round-trips.
+- `CatalogTest`:
+  - the OpenAI preset is Responses;
+  - the cache prices of every GPT-6 entry;
+  - Astra and Sol rows (the "no" rows above) have `canDisableReasoning` false;
+  - all GPT-6 limits.
+- `BackupTest`, as described in "Data model, migration, backups, layering".
+
+**Compose and Roborazzi.** Every test also runs `assertEverythingIsLabelled`.
+- New goldens:
+  - `provider_editor_responses_advanced.png`, and its `_zh` version;
+  - `provider_editor_switch_hint.png`;
+  - `chat_web_search_openai.png`: inline links, no markers, titled sources.
+- Re-recorded and reviewed:
+  - `editor_light`, `editor_zh`, `editor_errors`, `editor_advanced_dark`, `provider_editor_anthropic_advanced` (the dropdown);
+  - `add_provider_light` (in the preset commit);
+  - `tools_settings`, `tools_settings_dark`, `tools_settings_zh`, `tools_settings_notifications_off`;
+  - `privacy`;
+  - `model_page`, `model_page_zh`, `model_page_reasoning_off`.
+- Tests:
+  - `ProviderEditorScreenTest`:
+    - three formats in the dropdown;
+    - the switch shows only for OpenAI-compatible on api.openai.com, and it switches;
+    - Advanced for Responses shows the models path and web search, and hides the Chat-only fields.
+  - `ProviderViewModelsTest`: the format and the web search choice survive a save.
+  - `ReplyBlocksTest`: no `[n]` for linked addresses, markers for the others, and source titles taken from citations.
+
+##### Fake LLM server and emulator acceptance
+
+**Fake LLM server** (`tools/fake-llm-server/server.py`, `POST /v1/responses`; always streamed; any key and model). It logs no content.
+
+*Responses it sends*
+- Every response starts with a reasoning item, unless the effort is `none`.
+  - The item is `rs_fake_N`, and its `encrypted_content` is a token the server remembers.
+  - Summary parts come only with `reasoning.summary`.
+- Scripts are chosen by the user's words, as on the other paths:
+  - plain Markdown;
+  - `think`: two summary parts;
+  - `error N`, `drop`, `slow`;
+  - `prompt`: says whether the system prompt came as a developer message or as `instructions`;
+  - `incomplete`: `max_output_tokens`;
+  - `refuse`;
+  - `fail`: `server_error`;
+  - `tool_plan`, as `function_call` items;
+  - `search WORDS`: a search action with two sources when `include` asks, then a message with a Markdown link and a `url_citation`;
+  - `search error`: a failed call;
+  - `search page`: an `open_page`, then a search.
+
+*Checks that answer 400 `invalid_request_error`, in OpenAI's error shape*
+- Every `function_call` has a `function_call_output`, and every output has a call (by `call_id`).
+- A replayed reasoning item, `web_search_call`, or message or call with an id must equal what this server sent. It remembers them while it runs.
+- A reasoning item must be followed by the item that followed it when sent: "Item 'rs_…' of type 'reasoning' was provided without its required following item."
+- An item with an id that followed a reasoning item must come after that reasoning item: "Item 'fc_…' of type 'function_call' was provided without its required 'reasoning' item: 'rs_…'."
+- A reasoning item without `encrypted_content`: "Item with id 'rs_…' not found. Items are not persisted when `store` is set to false."
+
+*Logged but not refused*
+- `store` that is not false;
+- `instructions`;
+- reasoning items from earlier turns, counted as dropped.
+
+*Cache simulation* (implicit, reusing `PromptCache`)
+- Positions are the tools, then the input items.
+- Breakpoints are the end of each user message, each group of `function_call_output` items, and the leading developer message.
+- A request reads the longest live prefix among its last 20 breakpoints. It writes up to its last breakpoint when that prefix is at least 1,024 tokens (characters / 4).
+- Entries live 6 × `--cache-seconds`.
+- Usage reports `cached_tokens`, `cache_write_tokens` and `ttl_30m_tokens`.
+
+*Flag and log lines*
+- `--refuse-reasoning-summary`: any request with `reasoning.summary` gets 400, "Your organization must be verified to generate reasoning summaries…".
+- Log lines:
+  - `responses: items=N reasoning=R raw, T tools, search on|off, include=…`
+  - `responses: cache read=R write=W`
+  - `responses: 400 (…)`
+- The docstring gains the base URL `http://10.0.2.2:8787/v1` with format OpenAI Responses.
+
+**Manual emulator acceptance (`api36`)**
+1. **Prepare.**
+   - Check free space (`adb shell df /data`) and boot.
+   - Run `adb shell cmd wifi connect-network AndroidWifi open`.
+   - Start the fake server with `--cache-seconds 30`.
+2. **Upgrade.**
+   - The 1.5.0 data (DB 6) holds three providers:
+     - (a) the OpenAI preset at `https://api.openai.com/v1` with key `sk-test-fake` (add it first if missing);
+     - (b) the OpenAI preset at `http://10.0.2.2:8787/v1` (from 9a, step 10);
+     - (c) a custom OpenAI-compatible provider.
+   - Run `./gradlew installDebug`.
+   - (a) shows OpenAI Responses, and its Sol and Astra rows have cache prices and 1M context.
+   - (b) and (c) are unchanged.
+   - Threads, usage and costs are intact.
+3. **Switch.**
+   - Open (b): no hint shows.
+   - Type the api.openai.com base URL: the hint appears. Tap **Switch to OpenAI Responses**.
+   - Advanced shows Models path and Web search (OpenAI): Automatic.
+   - Put the 10.0.2.2 base URL back and save.
+4. **Plain chat.**
+   - A new chat with GPT-6.2 Sol on (b): "hello" gets a Markdown reply.
+   - The log shows `store=false` and the system prompt as a developer message.
+5. **Thinking.**
+   - With Show thinking on, "think" shows a thinking block.
+   - The next message's log shows the reasoning item replayed unchanged.
+6. **Tool loop.** `demo everyday` runs every step, with cards and no 400.
+7. **Search.**
+   - `search weather berlin` shows the search card with titled sources.
+   - The answer has inline links and no `[n]` markers.
+   - The usage line says 1 search, and the details include $0.01.
+8. **Cache.**
+   - Within 30 s, send another message: the usage line says "(… cached)".
+   - The details show reads and writes.
+9. **Model switch.**
+   - Switch the thread to `fake-claude` (custom Anthropic): the `/v1/messages` log shows flattened search text.
+   - Switch back: earlier GPT items go raw, Claude's turn goes flat. No 400.
+10. **Old thread.** A 1.5.0 thread with GPT tool calls continues on Responses with a flattened history.
+11. **Summary refusal.**
+    - Restart the server with `--refuse-reasoning-summary` and send a message.
+    - The reply arrives without thinking.
+    - The log shows one 400, then a request without a summary. The next message goes without one at once.
+12. **Search off.**
+    - Turn off Settings → Tools → Web search.
+    - Search is not offered, and earlier search items go as flat text.
+13. **Looks.** Check zh-CN, the dark theme and font scale 2.0 on: the Responses editor, the hint, Tools settings, Privacy, and a search reply.
+14. **With an OpenAI key, if available.** Run GPT-6.2 Sol and GPT-6.3 Astra through plain chat, thinking, a tool loop and a search. Settle the VERIFY list and `max` on 6.2 Sol.
+
+Record the results in DEC-022, including what stayed unverified.
+
+##### Work breakdown
+
+Branch `phase/9b-openai-responses`. Each commit keeps `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug` green, and adds both locales for any new string.
+
+1. `docs(plan): phase 9b OpenAI Responses spec`
+   - This text as §9.4.20, and the other PLAN.md edits.
+2. `fix(llm): no tools for any GPT-6 model over Chat Completions`
+   - `ToolSupport.RESPONSES_ONLY`, `ToolSupportTest`, and the coordinator test update.
+   - It can be cherry-picked to `release/1.5.1`.
+3. `feat(llm): OpenAI cache price rule`
+   - `CachePriceRule.OPENAI` and `PromptCacheSupport.priceRule`.
+   - Cache prices for the preset's three models and their catalog entries.
+   - `CostCalculatorTest`, `PromptCacheSupportTest`, and the `CatalogTest` price check.
+4. `feat(llm): OpenAI Responses adapter`
+   - `OpenAiResponsesAdapter`, `ResponsesInput`, `OpenAiModels`, and `ErrorMapper` codes.
+   - Registered in `LlmModule`.
+   - Goldens, fixtures, tests, and the optional live test.
+   - The editor does not offer the format yet.
+5. `feat(llm): OpenAI web search`
+   - `WebSearchSupport` (offered, price, context cap) and the coordinator's context window.
+   - In the adapter: the tool, `include`, `max_tool_calls`, the items and the citations.
+   - `ServerToolResult.replay` made nullable; `ServerToolText.page`; the `ResponseAccumulator` change.
+   - `withCitations` and source titles; the refusal mapping.
+   - Goldens, fixtures, tests.
+6. `feat(llm): resend without reasoning summaries or reasoning items`
+   - `isReasoningSummaryProblem`, the wider `isThinkingSignatureProblem`, and `summaryRefused`.
+   - Tests.
+7. `feat(ui): OpenAI Responses in the provider editor`
+   - `SupportedFormats`, the dropdown, the switch, Advanced for Responses, `setFormat`, and the validator.
+   - Tools, privacy, error and model page texts.
+   - Strings in both locales; goldens.
+8. `feat(db): schema 7 moves OpenAI providers to Responses`
+   - The preset changes format, with its GPT-6 data and the catalog's GPT-6 family (catalogVersion "2026.12.21").
+   - `MIGRATION_6_7` and `7.json`.
+   - `MigrationTest`, `CatalogTest`, and `add_provider_light` re-recorded.
+9. `test(llm): Responses scripts in the fake LLM server`
+10. `docs(llm): decisions, changelog, README, CLAUDE.md`
+    - DEC-022.
+    - CHANGELOG `[Unreleased]`: Added, Changed, Fixed.
+    - README: an OpenAI bullet under Getting started, and the web search bullet.
+    - CLAUDE.md notes, plus the live test command.
+
+The release commit (`chore(release): 1.6.0`) follows separately, as in earlier releases.
+
+##### Acceptance criteria
+- **Emulator.** On `api36` with the fake server, steps 2–13 pass with no crashes. The server's checks answer 400 only once, in step 11.
+- **Replay, from the tests and the fake server:**
+  - raw items reach only the same model, and only with thinking replayed;
+  - no request carries a reasoning item without its raw follower or without encrypted content;
+  - no request carries an item id without its reasoning.
+- **Tools.** GPT-6 on Chat Completions gets no tools. On Responses it gets tools and search.
+- **Bodies.** Every existing Anthropic and Chat Completions golden passes unchanged.
+- **Costs** follow the "Cost" section (tests). Every GPT-6 preset and catalog entry has exact cache prices.
+- **Upgrade.** Upgrading from 1.5.0 (DB 6) keeps all data and moves only the strict case. A 0.1.0 backup still restores.
+- **UI.** All goldens are recorded and the PNGs reviewed. The strings parity test passes. Every control is labelled.
+- **With a key:** tools, replay and search work with no 400. Without a key, DEC-022 lists each live check that is still unverified.
+
+##### Risks
+1. **Unverified wordings and behaviors:**
+   - the pairing errors;
+   - the summary refusal;
+   - the 128K limit;
+   - whether failed searches are billed;
+   - whether replayed search items add tokens.
+
+   Mitigation: tolerant matchers, the fake server's checks, `OpenAiLiveTest`, DEC-022.
+2. **Reasoning rejected after all.** Mitigation: reasoning goes back only with its raw follower and with encrypted content; the resend sends a flat history; otherwise OpenAI drops items silently.
+3. **Request size.** Every turn's encrypted reasoning goes up again on mobile data, and its size is not documented. Mitigation: open question 2; sending only the current turn is a small change in `ResponsesInput`.
+4. **Cache writes on every request.** This is OpenAI's default: 1.25× on new input. Mitigation: writes are counted and shown, and reads at 0.05–0.1× usually pay them back within a chat; a setting can come later.
+5. **Moving a provider the owner wanted on Chat Completions.** Mitigation: the strict match, the dropdown back, and old threads keep working.
+6. **Other Responses servers** without encrypted content, web search or developer messages. Mitigation:
+   - Automatic features are on only for OpenAI's API;
+   - reasoning without encrypted content is never sent;
+   - the extra body;
+   - web search Off in Advanced.
+7. **Wrong levels.** The 6.2 models' `xhigh` and `max` are unverified, and Chat Completions rejects `max` after a switch back. Mitigation: the model page edits levels; VERIFY.
+8. **Missing inline links.** Mitigation: `[n]` markers appear for addresses the text does not link.
+9. **Editor churn.** The dropdown changes every editor golden. Mitigation: the goldens are reviewed, and 9c reuses the dropdown.
+10. **Schema and backup compatibility.** Mitigation: `MigrationTest` from versions 1 and 6; backups unchanged.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-022 "Phase 9b OpenAI Responses choices"**, covering:
+  - every VERIFY outcome: the pairing error and summary wordings, 6.2's levels, the 128K limit, failed-search billing, other servers, and real cache numbers;
+  - the developer message instead of `instructions`;
+  - no `prompt_cache_key`;
+  - `strict: false`;
+  - every turn's reasoning replayed;
+  - the raw-or-flat rule;
+  - schema 7 and the one-tap switch;
+  - the widened stopgap;
+  - the two gateway recoveries;
+  - the 128K cap;
+  - anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:**
+  - Added: OpenAI Responses; GPT-6 tools on OpenAI's API; reasoning summaries; OpenAI web search with sources and inline links; the editor's switch; the Privacy section.
+  - Changed: the OpenAI preset and existing OpenAI providers on api.openai.com use Responses; costs count OpenAI's cache reads and writes; GPT-6 levels, limits and prices; web search covers OpenAI.
+  - Fixed: no tools for any GPT-6 model over Chat Completions.
+- **`README.md`:** an "OpenAI" bullet under Getting started (Responses, the switch, `store: false`, OpenAI's own caching), and the Web search bullet now names OpenAI.
+- **`CLAUDE.md` notes:**
+  - Responses is stateless; the system prompt is the first developer message; raw items go only to the same model with thinking replayed, otherwise the history is flat; reasoning goes only with its raw follower.
+  - OpenAI search parts and inline links; the 128K cap.
+  - `CachePriceRule.OPENAI`.
+  - `summaryRefused`.
+  - The widened stopgap, replacing the old line.
+  - The fake server's `/v1/responses` and `--refuse-reasoning-summary`.
+  - The `OpenAiLiveTest` command.
+
+##### Open questions (defaults in brackets)
+1. Move existing OpenAI providers on api.openai.com to Responses with schema 7, and give everything else a one-tap switch? [Yes]
+2. Send every turn's reasoning items, as OpenAI documents for stateless use, rather than only the current turn's? [Every turn; current turn only if requests get too large]
+3. Turn OpenAI web search on by default for OpenAI's API, under the same switch and per-reply limit as Claude's? [Yes]
+4. Leave OpenAI's own caching as it is (30-minute writes at 1.25×), with no setting in Cupcake? [Yes, until live numbers say otherwise]
+5. Plan at most 128K tokens when OpenAI web search is offered? [Yes, until a key shows the limit covers only search results]
+6. Show OpenAI's inline links as they are, adding `[n]` only for addresses the text does not link? [Yes]
+7. Ship the widened stopgap alone as 1.5.1? [Only if you use GPT-6 over Chat Completions now; otherwise it ships in 1.6.0]
+8. Suggest GPT-6.1 Terra in the OpenAI preset? [No; it is in the catalog, so a fetch fills it in]
+9. Release as 1.6.0 (versionCode 9)? [Yes]
+
+**Status** (2026-12-21): implemented with every default; the owner can change any of them in review.
 
 #### 9.4.21 Phase 9c outline: Gemini Interactions
 
@@ -4706,6 +5598,8 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
   - [Streaming events reference](https://developers.openai.com/api/reference/resources/responses/streaming-events)
   - [Web search](https://developers.openai.com/api/docs/guides/tools-web-search.md)
   - [Models](https://developers.openai.com/api/docs/models.md)
+- OpenAI, for 9b (checked 2026-12-21 on developers.openai.com): prompt caching, pricing, the Responses create reference, conversation state, keeping the prefix unchanged, your data, the GPT-6 and GPT-6.2 latest-model guides, the model pages (gpt-6.3-astra, gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-astra, gpt-6-luna), and the Responses cookbook example.
+  - Community (unofficial): the reasoning pairing-error threads (community.openai.com, the LangChain forum) and the summary-verification reports (LiteLLM issue BerriAI/litellm#16032, the LangChain forum).
 - Gemini: [Streaming interactions](https://aistudio.google.com/docs/streaming.md.txt), redirected from ai.google.dev/gemini-api/docs/interactions/streaming.
 - models.dev: [README](https://raw.githubusercontent.com/anomalyco/models.dev/dev/README.md) and the [repository](https://github.com/anomalyco/models.dev) (MIT license).
 - CC Switch: [farion1231/cc-switch](https://github.com/farion1231/cc-switch). The README was not reachable and no public description of `ccswitch://` was found. Third-party mentions: [apiyi docs](https://docs.apiyi.com/en/scenarios/programming/cc-switch.md), [v3.7.1 release note](https://newreleases.io/project/github/farion1231/cc-switch/release/v3.7.1).
@@ -4764,6 +5658,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - Phase 10a questions, with defaults: see §9.2.14.
 - Phase 10b questions: decided, see §9.3.21.
 - Phase 9a questions: decided, see §9.4.19.
+- Phase 9b questions, with defaults: see §9.4.20.
 
 ---
 

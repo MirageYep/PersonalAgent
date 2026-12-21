@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.20",
+  "catalogVersion": "2026.12.21",
   "presets": [
     {
       "id": "anthropic",
@@ -137,7 +137,7 @@
       "id": "openai",
       "name": "OpenAI",
       "category": "official",
-      "apiFormat": "OPENAI_CHAT",
+      "apiFormat": "OPENAI_RESPONSES",
       "baseUrl": "https://api.openai.com/v1",
       "auth": {
         "scheme": "BEARER"
@@ -154,6 +154,8 @@
         {
           "modelId": "gpt-6.2-sol",
           "displayName": "GPT-6.2 Sol",
+          "contextWindow": 1050000,
+          "maxOutputTokens": 128000,
           "capabilities": {
             "vision": true,
             "tools": true,
@@ -161,18 +163,25 @@
             "reasoningEfforts": [
               "LOW",
               "MEDIUM",
-              "HIGH"
+              "HIGH",
+              "XHIGH",
+              "MAX"
             ],
-            "temperature": true
+            "canDisableReasoning": false,
+            "temperature": false
           },
           "pricing": {
             "inputPerMTok": 2,
-            "outputPerMTok": 10
+            "outputPerMTok": 10,
+            "cacheReadPerMTok": 0.1,
+            "cacheWritePerMTok": 2.5
           }
         },
         {
           "modelId": "gpt-6.3-astra",
           "displayName": "GPT-6.3 Astra",
+          "contextWindow": 1050000,
+          "maxOutputTokens": 128000,
           "capabilities": {
             "vision": true,
             "tools": true,
@@ -180,18 +189,25 @@
             "reasoningEfforts": [
               "LOW",
               "MEDIUM",
-              "HIGH"
+              "HIGH",
+              "XHIGH",
+              "MAX"
             ],
+            "canDisableReasoning": false,
             "temperature": false
           },
           "pricing": {
             "inputPerMTok": 8,
-            "outputPerMTok": 40
+            "outputPerMTok": 40,
+            "cacheReadPerMTok": 0.4,
+            "cacheWritePerMTok": 10
           }
         },
         {
           "modelId": "gpt-6-luna",
           "displayName": "GPT-6 Luna",
+          "contextWindow": 1050000,
+          "maxOutputTokens": 128000,
           "capabilities": {
             "vision": true,
             "tools": true,
@@ -199,13 +215,18 @@
             "reasoningEfforts": [
               "LOW",
               "MEDIUM",
-              "HIGH"
+              "HIGH",
+              "XHIGH",
+              "MAX"
             ],
+            "canDisableReasoning": true,
             "temperature": true
           },
           "pricing": {
             "inputPerMTok": 0.1,
-            "outputPerMTok": 0.5
+            "outputPerMTok": 0.5,
+            "cacheReadPerMTok": 0.01,
+            "cacheWritePerMTok": 0.125
           }
         }
       ]

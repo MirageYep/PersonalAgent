@@ -43,6 +43,10 @@ Ollama or LM Studio and enter its address.
 - **Your language:** set it in Settings → About you. Memories are written in it (by default, your device's language).
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
+- **OpenAI:** the OpenAI preset uses OpenAI's Responses API, which GPT-6 needs to use tools. Its reasoning comes back
+  encrypted and stays on your device, and Cupcake asks OpenAI not to store replies. OpenAI caches the start of each
+  chat by itself; costs count its cache reads and writes. An older OpenAI provider on api.openai.com moves to it when
+  the app updates; for other OpenAI-compatible providers on api.openai.com, the provider editor offers a one-tap switch.
 - **Prompt caching (Claude):** on Anthropic's API, Claude keeps the start of each chat (the instructions, the tools and
   the messages so far) in Anthropic's prompt cache, so later messages and tool steps cost less and start sooner. Reading
   from the cache costs a tenth of the input price or less; saving to it costs 2× the input price for 1 hour (the
@@ -68,9 +72,9 @@ Saving runs without asking, but every step shows as a card in the reply, with Un
 chat has read a web page or searched the web, Cupcake asks before anything is saved. One switch in Settings → Tools
 turns everyday tools off, and each tool can be set to ask or to stay off. They add about 1,500 tokens to each message.
 
-- **Web search:** Claude models on Anthropic's API search the web and cite their sources, at most 5 searches per reply
-  ($10 per 1,000 searches, shown in each reply's usage). The searches run at Anthropic. Other providers have no search
-  yet; with OpenRouter you can try its web plugin by putting `{"plugins":[{"id":"web"}]}` in the provider's
+- **Web search:** Claude models on Anthropic's API and GPT models on OpenAI's API (OpenAI Responses) search the web and
+  cite their sources, at most 5 searches per reply ($10 per 1,000 searches, shown in each reply's usage). The searches
+  run at that provider. Other providers have no search yet; with OpenRouter you can try its web plugin by putting `{"plugins":[{"id":"web"}]}` in the provider's
   Advanced → Extra JSON body (not tested with Cupcake).
 - **Notifications:** Cupcake asks for permission the first time a reminder needs it. A notification also tells you when
   a chat waits for your approval while Cupcake is in the background.

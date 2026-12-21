@@ -121,11 +121,12 @@ sealed interface StreamEvent {
         val replay: ProviderReplay
     ) : StreamEvent
 
+    /** [replay] is null where the call's own item holds the result (OpenAI's `web_search_call`). */
     data class ServerToolResult(
         val toolUseId: String,
         val name: String,
         val result: WebSearchResult,
-        val replay: ProviderReplay
+        val replay: ProviderReplay?
     ) : StreamEvent
 
     /** A text block ended; with citations it carries its raw block for replay. */

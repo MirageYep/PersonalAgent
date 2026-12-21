@@ -87,5 +87,58 @@ val MIGRATION_5_6 =
         }
     }
 
+/**
+ * OpenAI Responses (Phase 9b, PLAN §9.4.20), data only: providers made from the OpenAI preset that still point at
+ * api.openai.com move to OpenAI Responses, and their three preset GPT-6 models get the corrected values the user
+ * cannot have chosen (cache prices where the preset input price is unchanged, limits where none is saved, and no
+ * effort `none` for Sol and Astra unless the user offers it). Relays, custom and imported providers keep their format.
+ */
+val MIGRATION_6_7 =
+    object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val openAi =
+                "SELECT id FROM providers WHERE preset_id = 'openai' AND base_url LIKE 'https://api.openai.com/%'"
+            db.execSQL(
+                "UPDATE providers SET api_format = 'OPENAI_RESPONSES' WHERE api_format = 'OPENAI_CHAT' AND id IN ($openAi)"
+            )
+            db.execSQL(
+                """
+                UPDATE models SET cap_disable_reasoning = 0
+                WHERE model_id IN ('gpt-6.2-sol', 'gpt-6.3-astra') AND provider_id IN ($openAi)
+                  AND ',' || lower(reasoning_efforts) || ',' NOT LIKE '%,none,%'
+                """.trimIndent()
+            )
+            for ((model, prices) in CACHE_PRICES) {
+                val (input, read, write) = prices
+                db.execSQL(
+                    """
+                    UPDATE models SET price_cache_read = ?, price_cache_write = ?
+                    WHERE model_id = ? AND provider_id IN ($openAi) AND price_in = ?
+                      AND price_cache_read IS NULL AND price_cache_write IS NULL
+                    """.trimIndent(),
+                    arrayOf<Any>(read, write, model, input)
+                )
+            }
+            val names = CACHE_PRICES.keys.joinToString { "'$it'" }
+            db.execSQL(
+                "UPDATE models SET context_window = 1050000 " +
+                    "WHERE context_window IS NULL AND model_id IN ($names) AND provider_id IN ($openAi)"
+            )
+            db.execSQL(
+                "UPDATE models SET max_output_tokens = 128000 " +
+                    "WHERE max_output_tokens IS NULL AND model_id IN ($names) AND provider_id IN ($openAi)"
+            )
+        }
+
+        /** Preset input price, then cache read and 30-minute write prices (USD per million tokens). */
+        private val CACHE_PRICES =
+            mapOf(
+                "gpt-6.2-sol" to Triple(2.0, 0.1, 2.5),
+                "gpt-6.3-astra" to Triple(8.0, 0.4, 10.0),
+                "gpt-6-luna" to Triple(0.1, 0.01, 0.125)
+            )
+    }
+
 /** Every migration, oldest first. */
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+val ALL_MIGRATIONS =
+    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)

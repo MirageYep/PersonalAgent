@@ -100,4 +100,40 @@ class CatalogTest {
         val haiku = models.models.single { it.modelId == "claude-haiku-5-5" }.pricing!!
         assertThat(haiku.cacheReadPerMTok to haiku.cacheWritePerMTok).isEqualTo(0.01 to 0.125)
     }
+
+    @Test
+    fun `every GPT-6 model has exact cache prices`() {
+        val pricings =
+            presets.presets.single { it.id == "openai" }.suggestedModels.map { it.modelId to it.pricing } +
+                models.models.filter { it.presetId == "openai" }.map { it.modelId to it.pricing }
+        assertThat(pricings).isNotEmpty()
+        pricings.forEach { (id, pricing) ->
+            val p = pricing!!
+            assertWithMessage("$id write").that(p.cacheWritePerMTok).isWithin(1e-9).of(1.25 * p.inputPerMTok!!)
+            assertWithMessage("$id read").that(p.cacheReadPerMTok!!).isAtMost(0.1 * p.inputPerMTok!! + 1e-9)
+        }
+        val sol = models.models.single { it.modelId == "gpt-6.2-sol" }.pricing!!
+        assertThat(sol.cacheReadPerMTok to sol.cacheWritePerMTok).isEqualTo(0.1 to 2.5)
+    }
+
+    @Test
+    fun `the OpenAI preset uses Responses, with GPT-6 limits and effort none only where it works`() {
+        val openAi = presets.presets.single { it.id == "openai" }
+        assertThat(openAi.apiFormat).isEqualTo(ApiFormat.OPENAI_RESPONSES)
+        // Model id, context window, max output, whether effort none works.
+        val gpt6 =
+            openAi.suggestedModels.map {
+                listOf(it.modelId, it.contextWindow, it.maxOutputTokens, it.capabilities!!.canDisableReasoning)
+            } +
+                models.models.filter { it.presetId == "openai" }.map {
+                    listOf(it.modelId, it.contextWindow, it.maxOutputTokens, it.capabilities!!.canDisableReasoning)
+                }
+        val noneWorks = setOf("gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra")
+        gpt6.forEach { (id, window, output, canDisable) ->
+            assertWithMessage("$id").that(listOf(window, output, canDisable))
+                .containsExactly(1_050_000, 128_000, id in noneWorks).inOrder()
+        }
+        assertThat(models.models.filter { it.presetId == "openai" }.map { it.modelId })
+            .containsAtLeast("gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra", "gpt-6.2-astra")
+    }
 }

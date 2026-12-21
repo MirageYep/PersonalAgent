@@ -16,8 +16,18 @@ class ToolSupportTest {
     private fun model(id: String) = testModel(modelId = id, capabilities = ModelCapabilities(tools = true))
 
     @Test
-    fun `GPT-6 Astra and 6_1+ Sol need Responses on OpenAI's API`() {
-        listOf("gpt-6.3-astra", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.3-astra-2026-11-01").forEach {
+    fun `every GPT-6 model needs Responses on OpenAI's API`() {
+        listOf(
+            "gpt-6.3-astra",
+            "gpt-6-astra",
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6-sol",
+            "gpt-6-luna",
+            "gpt-6.3-astra-2026-11-01"
+        ).forEach {
             assertWithMessage(it).that(ToolSupport.toolsNeedResponses(openAi, model(it))).isTrue()
             assertWithMessage(it).that(ToolSupport.canUseTools(openAi, model(it))).isFalse()
         }
@@ -25,7 +35,7 @@ class ToolSupportTest {
 
     @Test
     fun `other models, hosts and formats keep their tools`() {
-        listOf("gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra", "gpt-5.6-sol", "openai/gpt-6.3-astra").forEach {
+        listOf("gpt-5.6-sol", "gpt-60-mini", "openai/gpt-6.3-astra").forEach {
             assertWithMessage(it).that(ToolSupport.canUseTools(openAi, model(it))).isTrue()
         }
         val router = openAi.copy(presetId = "openrouter", baseUrl = "https://openrouter.ai/api/v1")

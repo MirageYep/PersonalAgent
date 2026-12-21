@@ -4,6 +4,28 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **OpenAI Responses:** a new API format for OpenAI's own API. GPT-6 models get their tools back, their reasoning comes
+  back encrypted and is sent back only to the same model, and the thinking block shows OpenAI's reasoning summaries.
+  Requests ask OpenAI not to store replies (`store: false`).
+- **Web search with GPT:** GPT models on OpenAI's API search the web, with the search card, sources and the model's own
+  inline links ($10 per 1,000 searches, counted in the reply's usage). Provider editor → Advanced → Web search (OpenAI).
+- The provider editor offers **Switch to OpenAI Responses** for an OpenAI-compatible provider on api.openai.com.
+- The privacy page has a section on OpenAI.
+
+### Changed
+- The OpenAI preset uses OpenAI Responses, and existing providers made from it on api.openai.com move to it when the
+  app updates (database version 7). Other OpenAI-compatible providers keep their format.
+- Costs count OpenAI's cache reads and writes on OpenAI's API (reads 0.1×, writes 1.25× the input price, or the model's
+  own cache prices); cache reads there used to be priced in full.
+- GPT-6 models in the presets and catalog have their thinking levels (up to `max`), 1M-token context and exact cache
+  prices; the catalog has the whole GPT-6 family.
+- Settings → Tools → Web search covers Claude and GPT. The API format in the provider editor is a dropdown.
+
+### Fixed
+- No GPT-6 model on OpenAI's API is offered tools over Chat Completions any more (it used to apply to Astra and 6.1+
+  Sol only); use OpenAI Responses for tools.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added

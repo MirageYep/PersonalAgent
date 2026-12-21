@@ -1,0 +1,50 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Weather in Berlin?"
+    },
+    {
+      "role": "assistant",
+      "content": "[Searched the web for \"weather Berlin today\"]\n\n[Web search results:\n1. https://weather.example/berlin]\n\nCloudy ([weather.example](https://weather.example/berlin))."
+    },
+    {
+      "role": "assistant",
+      "content": "[Searched the web for \"weather Berlin\"]\n\n[Web search results:\n1. Berlin weather — https://weather.example/berlin]\n\nIt is sunny"
+    },
+    {
+      "role": "user",
+      "content": "Thanks"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_time",
+      "description": "Current date and time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ],
+  "store": false,
+  "stream": true
+}

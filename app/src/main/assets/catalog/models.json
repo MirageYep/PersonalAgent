@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.20",
-  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03; cache prices from the prompt caching page, 2026-12-20. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. Other providers: unverified plan snapshot; the app fetches live model lists.",
+  "catalogVersion": "2026.12.21",
+  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03; cache prices from the prompt caching page, 2026-12-20. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. OpenAI GPT-6 entries: OpenAI pricing and model pages, 2026-12-21 (levels of the 6.2 models unverified). Other providers: unverified plan snapshot; the app fetches live model lists.",
   "models": [
     {
       "presetId": "anthropic",
@@ -347,6 +347,8 @@
       "presetId": "openai",
       "modelId": "gpt-6.2-sol",
       "displayName": "GPT-6.2 Sol",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
       "capabilities": {
         "vision": true,
         "tools": true,
@@ -354,19 +356,26 @@
         "reasoningEfforts": [
           "LOW",
           "MEDIUM",
-          "HIGH"
+          "HIGH",
+          "XHIGH",
+          "MAX"
         ],
-        "temperature": true
+        "canDisableReasoning": false,
+        "temperature": false
       },
       "pricing": {
         "inputPerMTok": 2,
-        "outputPerMTok": 10
+        "outputPerMTok": 10,
+        "cacheReadPerMTok": 0.1,
+        "cacheWritePerMTok": 2.5
       }
     },
     {
       "presetId": "openai",
       "modelId": "gpt-6.3-astra",
       "displayName": "GPT-6.3 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
       "capabilities": {
         "vision": true,
         "tools": true,
@@ -374,19 +383,26 @@
         "reasoningEfforts": [
           "LOW",
           "MEDIUM",
-          "HIGH"
+          "HIGH",
+          "XHIGH",
+          "MAX"
         ],
+        "canDisableReasoning": false,
         "temperature": false
       },
       "pricing": {
         "inputPerMTok": 8,
-        "outputPerMTok": 40
+        "outputPerMTok": 40,
+        "cacheReadPerMTok": 0.4,
+        "cacheWritePerMTok": 10
       }
     },
     {
       "presetId": "openai",
       "modelId": "gpt-6-luna",
       "displayName": "GPT-6 Luna",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
       "capabilities": {
         "vision": true,
         "tools": true,
@@ -394,13 +410,153 @@
         "reasoningEfforts": [
           "LOW",
           "MEDIUM",
-          "HIGH"
+          "HIGH",
+          "XHIGH",
+          "MAX"
         ],
+        "canDisableReasoning": true,
         "temperature": true
       },
       "pricing": {
         "inputPerMTok": 0.1,
-        "outputPerMTok": 0.5
+        "outputPerMTok": 0.5,
+        "cacheReadPerMTok": 0.01,
+        "cacheWritePerMTok": 0.125
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6.1-terra",
+      "displayName": "GPT-6.1 Terra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": true
+      },
+      "pricing": {
+        "inputPerMTok": 1,
+        "outputPerMTok": 5,
+        "cacheReadPerMTok": 0.05,
+        "cacheWritePerMTok": 1.25
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6.1-sol",
+      "displayName": "GPT-6.1 Sol",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false
+      },
+      "pricing": {
+        "inputPerMTok": 2,
+        "outputPerMTok": 10,
+        "cacheReadPerMTok": 0.1,
+        "cacheWritePerMTok": 2.5
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6-sol",
+      "displayName": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": true,
+        "temperature": true
+      },
+      "pricing": {
+        "inputPerMTok": 2,
+        "outputPerMTok": 10,
+        "cacheReadPerMTok": 0.2,
+        "cacheWritePerMTok": 2.5
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6-astra",
+      "displayName": "GPT-6 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false
+      },
+      "pricing": {
+        "inputPerMTok": 10,
+        "outputPerMTok": 50,
+        "cacheReadPerMTok": 1,
+        "cacheWritePerMTok": 12.5
+      }
+    },
+    {
+      "presetId": "openai",
+      "modelId": "gpt-6.2-astra",
+      "displayName": "GPT-6.2 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false
+      },
+      "pricing": {
+        "inputPerMTok": 8,
+        "outputPerMTok": 40,
+        "cacheReadPerMTok": 0.4,
+        "cacheWritePerMTok": 10
       }
     },
     {

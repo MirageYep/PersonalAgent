@@ -36,10 +36,24 @@ class PromptCacheSupportTest {
     }
 
     @Test
-    fun `other formats never get marks and keep the input price rule`() {
+    fun `other formats never get marks`() {
         val forced = openAi.copy(options = ProviderOptions(promptCaching = true))
         assertThat(PromptCacheSupport.spec(forced, AppSettings())).isNull()
-        assertThat(PromptCacheSupport.priceRule(openAi)).isEqualTo(CachePriceRule.INPUT_PRICE)
+        assertThat(PromptCacheSupport.spec(forced.copy(apiFormat = ApiFormat.OPENAI_RESPONSES), AppSettings())).isNull()
+    }
+
+    @Test
+    fun `price rule by format and host`() {
+        assertThat(PromptCacheSupport.priceRule(anthropic)).isEqualTo(CachePriceRule.ANTHROPIC)
         assertThat(PromptCacheSupport.priceRule(compatible)).isEqualTo(CachePriceRule.ANTHROPIC)
+        assertThat(PromptCacheSupport.priceRule(openAi)).isEqualTo(CachePriceRule.OPENAI)
+        assertThat(PromptCacheSupport.priceRule(openAi.copy(apiFormat = ApiFormat.OPENAI_RESPONSES)))
+            .isEqualTo(CachePriceRule.OPENAI)
+        val preset = openAi.copy(presetId = "openai", baseUrl = "https://relay.example.com/v1")
+        assertThat(PromptCacheSupport.priceRule(preset)).isEqualTo(CachePriceRule.OPENAI)
+        val router = openAi.copy(baseUrl = "https://openrouter.ai/api/v1")
+        assertThat(PromptCacheSupport.priceRule(router)).isEqualTo(CachePriceRule.INPUT_PRICE)
+        val local = openAi.copy(apiFormat = ApiFormat.OPENAI_RESPONSES, baseUrl = "http://10.0.2.2:8787/v1")
+        assertThat(PromptCacheSupport.priceRule(local)).isEqualTo(CachePriceRule.INPUT_PRICE)
     }
 }

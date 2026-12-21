@@ -51,8 +51,17 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
             get() =
                 details.providerMessage.orEmpty().let {
                     (it.contains("signature", ignoreCase = true) && it.contains("thinking", ignoreCase = true)) ||
-                        it.contains("bound to a different conversation", ignoreCase = true)
+                        it.contains("bound to a different conversation", ignoreCase = true) ||
+                        // OpenAI Responses: a reasoning item without its follower or an item without its reasoning
+                        // (PLAN §9.4.20; community-reported wording, VERIFY).
+                        (it.contains("reasoning", ignoreCase = true) && it.contains("required", ignoreCase = true)) ||
+                        it.contains("encrypted content", ignoreCase = true) ||
+                        it.contains("encrypted_content", ignoreCase = true)
                 }
+
+        /** OpenAI refused reasoning summaries, which need a verified organization (PLAN §9.4.20; VERIFY wording). */
+        val isReasoningSummaryProblem: Boolean
+            get() = details.providerMessage.orEmpty().contains("reasoning summar", ignoreCase = true)
 
         /** The endpoint refused prompt cache marks (PLAN §9.4.7); its message names `cache_control`. */
         val isPromptCacheProblem: Boolean

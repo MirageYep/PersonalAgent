@@ -92,16 +92,7 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
         for (e in events) emit(e)
     }
 
-    override suspend fun listModels(provider: ResolvedProvider): List<RemoteModel> {
-        val url = UrlPolicy.join(provider.provider.baseUrl, provider.provider.options.modelsPath)
-        val root =
-            parseJsonOrNull(HttpSupport.getJson(client, url, provider))
-                ?: throw LlmError.Parse("Model list is not JSON")
-        val items =
-            root.obj()?.arr("data") ?: root.obj()?.arr("models") ?: root.arr()
-                ?: throw LlmError.Parse("Model list has no data")
-        return items.mapNotNull { it.obj()?.let(::parseModel) }
-    }
+    override suspend fun listModels(provider: ResolvedProvider): List<RemoteModel> = listOpenAiModels(client, provider)
 
     companion object {
         /** Keys of a streamed tool call that are not provider extras. */

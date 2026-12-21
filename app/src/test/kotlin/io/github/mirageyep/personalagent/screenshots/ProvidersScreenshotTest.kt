@@ -231,6 +231,37 @@ class ProvidersScreenshotTest {
         )
     }
 
+    private val responsesEditor =
+        editor.copy(
+            presetName = "OpenAI",
+            keyHelpUrl = "https://platform.openai.com/api-keys",
+            draft =
+                ProviderDraft(
+                    presetId = "openai",
+                    name = "OpenAI",
+                    apiFormat = ApiFormat.OPENAI_RESPONSES,
+                    baseUrl = "https://api.openai.com/v1",
+                    hasStoredKey = true,
+                    storedKeyLast4 = "7d1e"
+                )
+        )
+
+    @Test
+    @Config(qualifiers = "w411dp-h1700dp-xhdpi")
+    fun provider_editor_responses_advanced() =
+        snap("provider_editor_responses_advanced") { Editor(responsesEditor, advanced = true) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1700dp-xhdpi")
+    fun provider_editor_responses_advanced_zh() =
+        snap("provider_editor_responses_advanced_zh") { Editor(responsesEditor, advanced = true) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun provider_editor_switch_hint() = snap("provider_editor_switch_hint") {
+        Editor(responsesEditor.copy(draft = responsesEditor.draft.copy(apiFormat = ApiFormat.OPENAI_CHAT)))
+    }
+
     @Test
     fun editor_errors() = snap("editor_errors") {
         Editor(

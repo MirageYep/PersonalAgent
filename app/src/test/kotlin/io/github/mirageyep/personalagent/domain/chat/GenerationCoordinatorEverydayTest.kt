@@ -115,7 +115,7 @@ class GenerationCoordinatorEverydayTest {
     }
 
     @Test
-    fun `GPT-6 Astra on OpenAI's Chat Completions gets no tools, Luna does`() = everydayTest {
+    fun `GPT-6 on OpenAI's Chat Completions gets no tools, GPT-5_6 does`() = everydayTest {
         w.providers.rows.value =
             listOf(
                 testProvider(name = "OpenAI", presetId = "openai")
@@ -128,7 +128,7 @@ class GenerationCoordinatorEverydayTest {
         assertThat(requests.last().tools).isEmpty()
         assertThat(requests.last().system).doesNotContain("<everyday_tools>")
         w.models.rows.value =
-            listOf(testModel(modelId = "gpt-6-luna", capabilities = ModelCapabilities(tools = true)))
+            listOf(testModel(modelId = "gpt-5.6-sol", capabilities = ModelCapabilities(tools = true)))
         w.coordinator.send("c1", "Again")
         advanceUntilIdle()
         assertThat(requests.last().tools.map { it.name }).containsExactlyElementsIn(notesAndTime)

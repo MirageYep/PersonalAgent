@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.data.llm.HttpClientFactory
 import io.github.mirageyep.personalagent.data.llm.LlmGatewayImpl
 import io.github.mirageyep.personalagent.data.llm.anthropic.AnthropicAdapter
 import io.github.mirageyep.personalagent.data.llm.openai.OpenAiChatAdapter
+import io.github.mirageyep.personalagent.data.llm.openai.OpenAiResponsesAdapter
 import io.github.mirageyep.personalagent.domain.llm.LanAccess
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
@@ -40,7 +41,7 @@ object LlmModule {
         clock: Clock,
         ids: IdGenerator
     ): LlmGateway = LlmGatewayImpl(
-        adapters = listOf(AnthropicAdapter(client), OpenAiChatAdapter(client)),
+        adapters = listOf(AnthropicAdapter(client), OpenAiChatAdapter(client), OpenAiResponsesAdapter(client)),
         lanAccess = lanAccess,
         usage = usage,
         clock = clock,

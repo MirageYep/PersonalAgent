@@ -1,0 +1,38 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Tidy my project"
+    },
+    {
+      "type": "function_call",
+      "call_id": "call_A",
+      "name": "list_dir",
+      "arguments": "{}"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_A",
+      "output": "./ (0 entries)"
+    },
+    {
+      "role": "assistant",
+      "content": "Nothing to tidy."
+    },
+    {
+      "role": "user",
+      "content": "Thanks"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "store": false,
+  "stream": true
+}

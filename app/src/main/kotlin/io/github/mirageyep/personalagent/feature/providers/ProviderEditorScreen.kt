@@ -65,11 +65,11 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.SecureTextField
-import io.github.mirageyep.personalagent.core.designsystem.component.SegmentedChoice
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.SecureWindow
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.ProviderHosts
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.ReasoningDialect
@@ -205,17 +205,15 @@ fun ProviderEditorScreen(
                 error = e[DraftField.NAME]
             )
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(
-                    stringResource(R.string.editor_format),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.l)
-                )
-                SegmentedChoice(
-                    SupportedFormats.map { it to stringResource(it.labelRes()) },
+                // A dropdown: three long labels do not fit side by side at large font sizes.
+                ChoiceField(
+                    label = stringResource(R.string.editor_format),
+                    options = SupportedFormats,
                     selected = d.apiFormat,
+                    optionLabel = { stringResource(it.labelRes()) },
                     onSelect = onFormat
                 )
+                FormatNote(d, onFormat)
             }
             Field(
                 value = d.baseUrl,
@@ -415,6 +413,56 @@ private fun HeadersSection(headers: List<HeaderDraft>, error: DraftError?, onCha
     }
 }
 
+/** The one-tap switch for OpenAI's own API on the compatible format, or what OpenAI Responses is (PLAN §9.4.20). */
+@Composable
+private fun FormatNote(d: ProviderDraft, onFormat: (ApiFormat) -> Unit) {
+    val note =
+        when {
+            d.apiFormat == ApiFormat.OPENAI_CHAT && ProviderHosts.isOpenAiHost(d.baseUrl) ->
+                R.string.editor_format_switch_hint
+
+            d.apiFormat == ApiFormat.OPENAI_RESPONSES -> R.string.editor_format_responses_about
+
+            else -> return
+        }
+    Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(
+            stringResource(note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (note == R.string.editor_format_switch_hint) {
+            InlineButton(onClick = { onFormat(ApiFormat.OPENAI_RESPONSES) }) {
+                Text(stringResource(R.string.editor_format_switch))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebSearchChoice(d: ProviderDraft, openAi: Boolean, onEdit: DraftEdit) {
+    ChoiceField(
+        label = stringResource(if (openAi) R.string.editor_web_search_openai else R.string.editor_web_search),
+        options = listOf(null, true, false),
+        selected = d.webSearch,
+        optionLabel = {
+            stringResource(
+                when (it) {
+                    null -> if (openAi) R.string.editor_web_search_auto_openai else R.string.editor_web_search_auto
+                    true -> R.string.editor_web_search_on
+                    false -> R.string.editor_web_search_off
+                }
+            )
+        },
+        onSelect = { v -> onEdit(null) { it.copy(webSearch = v) } }
+    )
+    Text(
+        stringResource(if (openAi) R.string.editor_web_search_about_openai else R.string.editor_web_search_about),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
 @Composable
 private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, onEdit: DraftEdit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -471,6 +519,16 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
                 onSelect = { v -> onEdit(null) { it.copy(replayReasoning = v) } }
             )
         }
+        if (d.apiFormat == ApiFormat.OPENAI_RESPONSES) {
+            Field(
+                d.modelsPath,
+                { v -> onEdit(DraftField.MODELS_PATH) { it.copy(modelsPath = v) } },
+                stringResource(R.string.editor_models_path),
+                e[DraftField.MODELS_PATH]
+            )
+            // Other Responses servers may not have OpenAI's search tool, so Automatic is on only for OpenAI.
+            WebSearchChoice(d, openAi = true, onEdit = onEdit)
+        }
         if (d.apiFormat == ApiFormat.ANTHROPIC_MESSAGES) {
             Field(
                 d.anthropicVersion,
@@ -479,26 +537,7 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
                 e[DraftField.ANTHROPIC_VERSION]
             )
             // Other Anthropic-format endpoints may not have Claude's search tool, so Automatic is on only for Anthropic.
-            ChoiceField(
-                label = stringResource(R.string.editor_web_search),
-                options = listOf(null, true, false),
-                selected = d.webSearch,
-                optionLabel = {
-                    stringResource(
-                        when (it) {
-                            null -> R.string.editor_web_search_auto
-                            true -> R.string.editor_web_search_on
-                            false -> R.string.editor_web_search_off
-                        }
-                    )
-                },
-                onSelect = { v -> onEdit(null) { it.copy(webSearch = v) } }
-            )
-            Text(
-                stringResource(R.string.editor_web_search_about),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            WebSearchChoice(d, openAi = false, onEdit = onEdit)
             // Other servers' cache billing is unknown, so Automatic is on only for Anthropic (PLAN §9.4.4).
             ChoiceField(
                 label = stringResource(R.string.editor_prompt_cache),

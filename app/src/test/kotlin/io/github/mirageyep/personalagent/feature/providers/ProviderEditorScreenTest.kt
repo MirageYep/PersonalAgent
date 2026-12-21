@@ -10,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
@@ -34,6 +35,7 @@ class ProviderEditorScreenTest {
 
     private fun show(
         state: ProviderEditorUiState,
+        onFormat: (ApiFormat) -> Unit = {},
         onEdit: (DraftField?, (ProviderDraft) -> ProviderDraft) -> Unit = {
                 _,
                 _
@@ -42,7 +44,7 @@ class ProviderEditorScreenTest {
     ) = rule.setContent {
         CupcakeTheme(reduceMotion = true) {
             ProviderEditorScreen(state, onClose = {
-            }, onEdit = onEdit, onFormat = {}, onSave = {}, onTest = {}, onPasteKey = {}, onOpenKeyHelp = {})
+            }, onEdit = onEdit, onFormat = onFormat, onSave = {}, onTest = {}, onPasteKey = {}, onOpenKeyHelp = {})
         }
     }
 
@@ -94,5 +96,36 @@ class ProviderEditorScreenTest {
         rule.onNodeWithText("Allow \"local network\" access", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Error", substring = true).assertIsDisplayed()
         rule.onNodeWithText("HTTP 500: upstream down").assertIsDisplayed()
+    }
+
+    @Test
+    fun `OpenAI's own API on the compatible format offers a one-tap switch to Responses`() {
+        var format: ApiFormat? = null
+        val openAi = draft.copy(name = "OpenAI", baseUrl = "https://api.openai.com/v1")
+        show(ProviderEditorUiState(loading = false, draft = openAi), onFormat = { format = it })
+        rule.onNodeWithText("GPT-6 models can use tools only through OpenAI Responses.").assertIsDisplayed()
+        rule.onNodeWithText("Switch to OpenAI Responses").performClick()
+        assertThat(format).isEqualTo(ApiFormat.OPENAI_RESPONSES)
+    }
+
+    @Test
+    fun `other hosts get no switch, and the format is a dropdown of three`() {
+        show(ProviderEditorUiState(loading = false, draft = draft))
+        rule.onNodeWithText("Switch to OpenAI Responses").assertDoesNotExist()
+        rule.onNodeWithText("OpenAI-compatible").performClick()
+        rule.onNodeWithText("OpenAI Responses").assertIsDisplayed()
+        rule.onNodeWithText("Anthropic").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Advanced for Responses shows the models path and web search, not the chat-only fields`() {
+        val responses = draft.copy(apiFormat = ApiFormat.OPENAI_RESPONSES, baseUrl = "https://api.openai.com/v1")
+        show(ProviderEditorUiState(loading = false, draft = responses))
+        rule.onNodeWithText("Switch to OpenAI Responses").assertDoesNotExist()
+        rule.onNodeWithText("Advanced").performClick()
+        rule.onNodeWithText("Models path").assertExists()
+        rule.onNodeWithText("Web search (OpenAI)").assertExists()
+        rule.onNodeWithText("Chat path").assertDoesNotExist()
+        rule.onNodeWithText("System prompt role").assertDoesNotExist()
     }
 }

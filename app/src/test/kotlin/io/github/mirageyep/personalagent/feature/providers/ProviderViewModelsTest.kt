@@ -167,6 +167,21 @@ class ProviderViewModelsTest {
     }
 
     @Test
+    fun `the Responses format and its web search choice survive a save, and the key scheme follows`() {
+        val vm = editor(EditorTarget(customFormat = ApiFormat.ANTHROPIC_MESSAGES))
+        vm.state.await { !it.loading }
+        vm.edit { it.copy(name = "OpenAI relay", baseUrl = "https://relay.example.com/v1", apiKeyInput = "sk-test-r") }
+        vm.setFormat(ApiFormat.OPENAI_RESPONSES)
+        assertThat(vm.state.value.draft.authScheme).isEqualTo(AuthScheme.BEARER)
+        vm.edit { it.copy(webSearch = false) }
+        val id = vm.saveAndWait().providerId
+        val p = runBlocking { providers.getProvider(id)!! }
+        assertThat(p.apiFormat).isEqualTo(ApiFormat.OPENAI_RESPONSES)
+        assertThat(p.options.webSearch).isFalse()
+        assertThat(p.authScheme).isEqualTo(AuthScheme.BEARER)
+    }
+
+    @Test
     fun `testing a draft uses the typed key and stored secrets without saving`() {
         gateway.testStatus = ConnectionStatus.AUTH_FAILED
         val vm = editor(EditorTarget(presetId = "openrouter"))

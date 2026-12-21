@@ -1,0 +1,51 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.2-sol","output":[]},"sequence_number":0}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.2-sol","output":[]},"sequence_number":1}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"ws_F","type":"web_search_call","status":"in_progress"},"sequence_number":2}
+
+event: response.web_search_call.in_progress
+data: {"type":"response.web_search_call.in_progress","item_id":"ws_F","output_index":0,"sequence_number":3}
+
+event: response.web_search_call.searching
+data: {"type":"response.web_search_call.searching","item_id":"ws_F","output_index":0,"sequence_number":4}
+
+event: response.web_search_call.completed
+data: {"type":"response.web_search_call.completed","item_id":"ws_F","output_index":0,"sequence_number":5}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"ws_F","type":"web_search_call","status":"failed","action":{"type":"search","query":"weather Berlin"}},"sequence_number":6}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"ws_P","type":"web_search_call","status":"in_progress"},"sequence_number":7}
+
+event: response.web_search_call.in_progress
+data: {"type":"response.web_search_call.in_progress","item_id":"ws_P","output_index":1,"sequence_number":8}
+
+event: response.web_search_call.searching
+data: {"type":"response.web_search_call.searching","item_id":"ws_P","output_index":1,"sequence_number":9}
+
+event: response.web_search_call.completed
+data: {"type":"response.web_search_call.completed","item_id":"ws_P","output_index":1,"sequence_number":10}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"ws_P","type":"web_search_call","status":"completed","action":{"type":"open_page","url":"https://weather.example/berlin"}},"sequence_number":11}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":2,"item":{"id":"msg_F","type":"message","status":"in_progress","role":"assistant","content":[]},"sequence_number":12}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_F","output_index":2,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]},"sequence_number":13}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_F","output_index":2,"content_index":0,"delta":"I could not search.","sequence_number":14}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":2,"item":{"id":"msg_F","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"I could not search.","annotations":[]}]},"sequence_number":15}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_1","object":"response","status":"completed","model":"gpt-6.2-sol","output":[],"usage":{"input_tokens":120,"input_tokens_details":{"cached_tokens":0},"output_tokens":30,"output_tokens_details":{"reasoning_tokens":10},"total_tokens":150}},"sequence_number":16}
+

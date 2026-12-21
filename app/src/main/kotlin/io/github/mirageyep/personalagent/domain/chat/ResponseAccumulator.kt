@@ -133,7 +133,11 @@ internal class ResponseAccumulator(private val messageId: String, private val id
                 part.finalArgs = event.inputJson
                 part.replay = event.replay
                 part.text.setLength(0)
-                part.text.append(ServerToolText.call(queryOf(event.inputJson)))
+                val url = fieldOf(event.inputJson, "url")
+                val query = fieldOf(event.inputJson, "query")
+                part.text.append(
+                    if (url.isNotEmpty() && query.isEmpty()) ServerToolText.page(url) else ServerToolText.call(query)
+                )
                 version++
             }
 
@@ -280,8 +284,8 @@ internal class ResponseAccumulator(private val messageId: String, private val id
         parts += it
     }
 
-    private fun queryOf(inputJson: String): String = try {
-        (DOMAIN_JSON.parseToJsonElement(inputJson) as? JsonObject)?.get("query")?.jsonPrimitive?.contentOrNull.orEmpty()
+    private fun fieldOf(inputJson: String, key: String): String = try {
+        (DOMAIN_JSON.parseToJsonElement(inputJson) as? JsonObject)?.get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
     } catch (e: IllegalArgumentException) {
         ""
     }

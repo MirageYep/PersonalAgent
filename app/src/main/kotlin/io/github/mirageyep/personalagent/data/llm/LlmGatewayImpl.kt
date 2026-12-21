@@ -45,8 +45,9 @@ import kotlinx.coroutines.flow.flow
 /**
  * Selects the adapter by API format, enforces [UrlPolicy] and LAN access, retries transient failures before any
  * content arrives (never for connection tests), recovers once from rejected thinking signatures by resending
- * without replayed thinking, and once from rejected prompt cache marks by resending without them (that provider then
- * gets no marks until the app restarts). Records usage for non-chat purposes (chat usage is the coordinator's job).
+ * without replayed thinking, once from rejected prompt cache marks by resending without them, and once from refused
+ * reasoning summaries by resending without thinking text (that provider then gets no marks or no summaries until the
+ * app restarts). Records usage for non-chat purposes (chat usage is the coordinator's job).
  */
 class LlmGatewayImpl(
     adapters: List<ChatAdapter>,
@@ -61,11 +62,15 @@ class LlmGatewayImpl(
     /** Providers that refused prompt cache marks in this process (PLAN §9.4.7). */
     private val cacheRefused: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Providers that refused reasoning summaries in this process (PLAN §9.4.20). */
+    private val summaryRefused: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override fun stream(target: ResolvedTarget, request: ChatRequest, purpose: UsagePurpose): Flow<StreamEvent> = flow {
         val provider = target.provider.provider
         val check = preflight(target.provider)
         val adapter = adapterFor(provider.apiFormat)
         var current = if (provider.id in cacheRefused) request.copy(cache = null) else request
+        if (provider.id in summaryRefused) current = current.copy(includeThinking = false)
         var attempt = 1
         var strippedThinking = false
         while (true) {
@@ -88,6 +93,11 @@ class LlmGatewayImpl(
             if (!strippedThinking && error is LlmError.InvalidRequest && error.isThinkingSignatureProblem) {
                 strippedThinking = true
                 current = current.copy(replayThinking = false)
+                continue
+            }
+            if (current.includeThinking && error is LlmError.InvalidRequest && error.isReasoningSummaryProblem) {
+                summaryRefused += provider.id
+                current = current.copy(includeThinking = false)
                 continue
             }
             if (current.cache != null && error is LlmError.InvalidRequest && error.isPromptCacheProblem) {

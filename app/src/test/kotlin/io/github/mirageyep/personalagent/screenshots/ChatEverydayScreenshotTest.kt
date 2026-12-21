@@ -220,6 +220,30 @@ class ChatEverydayScreenshotTest {
             ReplyBlock.Text("t", "It is sunny in Berlin today, about 3°C [\\[1\\]](https://weather.example/berlin).")
         )
 
+    /** OpenAI's answer links its sources inline, so no markers are added; titles come from its citations. */
+    private val searchedOpenAi =
+        listOf(
+            ReplyBlock.WebSearch(
+                "s",
+                listOf("weather Berlin today"),
+                listOf(
+                    WebSource("https://weather.example/berlin", "Berlin weather"),
+                    WebSource("https://news.example/berlin-today", "")
+                ),
+                running = false
+            ),
+            ReplyBlock.Text(
+                "t",
+                "It is cloudy in Berlin today, about 4 °C ([weather.example](https://weather.example/berlin))."
+            )
+        )
+
+    @Test
+    fun chat_web_search_openai() {
+        show { ChatScreen(chat("What's the weather in Berlin today?", searchedOpenAi), ChatActions()) }
+        capture("chat_web_search_openai")
+    }
+
     @Test
     fun chat_web_search() {
         show { ChatScreen(chat("What's the weather in Berlin today?", searched), ChatActions()) }

@@ -58,6 +58,7 @@ class MigrationTest {
         values.forEach { (column, value) ->
             when (value) {
                 null -> row.putNull(column)
+                is Double -> row.put(column, value)
                 is Number -> row.put(column, value.toLong())
                 else -> row.put(column, value.toString())
             }
@@ -205,7 +206,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 6 runs every migration`() = runTest {
+    fun `1 to 7 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -215,7 +216,7 @@ class MigrationTest {
     @Test
     fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
         create(version = 3) { addThread() }
-        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
         assertThreadKept(db)
         assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
         db.close()
@@ -224,7 +225,7 @@ class MigrationTest {
     @Test
     fun `4 to 5 adds notes, reminders and web search columns and keeps every thread`() = runTest {
         create(version = 4) { addThread() }
-        val db = open(MIGRATION_4_5, MIGRATION_5_6)
+        val db = open(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
         assertThreadKept(db)
         val message = db.messageDao().get("m1")!!.toDomain()
         assertThat(message.usage).isNull()
@@ -278,11 +279,122 @@ class MigrationTest {
                 "cost_usd" to 0
             )
         }
-        val db = open(MIGRATION_5_6)
+        val db = open(MIGRATION_5_6, MIGRATION_6_7)
         assertThreadKept(db)
         val usage = db.messageDao().get("m1")!!.toDomain().usage!!
         assertThat(usage.cacheWriteTokens to usage.cacheWrite1hTokens).isEqualTo(600 to null)
         assertThat(db.usageDao().observeCostSince(0).first()).isEqualTo(0.0)
         db.close()
+    }
+
+    private fun SQLiteDatabase.addGpt(
+        providerId: String,
+        modelId: String,
+        efforts: String = "LOW,MEDIUM,HIGH",
+        priceIn: Double = 2.0,
+        cacheRead: Double? = null,
+        contextWindow: Int? = null
+    ) = add(
+        "models",
+        "id" to "$providerId/$modelId",
+        "provider_id" to providerId,
+        "model_id" to modelId,
+        "display_name" to modelId,
+        "context_window" to contextWindow,
+        "cap_vision" to 1,
+        "cap_pdf" to 0,
+        "cap_tools" to 1,
+        "cap_reasoning" to 1,
+        "reasoning_efforts" to efforts,
+        "cap_disable_reasoning" to 1,
+        "cap_temperature" to 1,
+        "cap_structured" to 0,
+        "price_in" to priceIn,
+        "price_out" to 10.0,
+        "price_cache_read" to cacheRead,
+        "def_show_thinking" to 1,
+        "favorite" to 0,
+        "enabled" to 1,
+        "source" to "PRESET",
+        "sort_order" to 0,
+        "created_at" to 1,
+        "updated_at" to 1
+    )
+
+    @Test
+    fun `6 to 7 moves OpenAI preset providers on api_openai_com to Responses and changes nothing else`() = runTest {
+        create(version = 6) {
+            addThread()
+            addProvider("official", "openai", "https://api.openai.com/v1")
+            addProvider("relay", "openai", "https://relay.example.com/v1")
+            addProvider("custom", null, "https://api.openai.com/v1")
+            addProvider("official2", "openai", "https://api.openai.com/v1")
+            addGpt("official", "gpt-6.2-sol")
+            addGpt("official", "gpt-6.3-astra", efforts = "low,none,high", priceIn = 8.0, contextWindow = 400_000)
+            addGpt("official", "gpt-6-luna", priceIn = 0.1)
+            addGpt("official", "gpt-6.1-terra", priceIn = 1.0)
+            add(
+                "models",
+                "id" to "official2/edited",
+                "provider_id" to "official2",
+                "model_id" to "gpt-6.2-sol",
+                "display_name" to "Edited Sol",
+                "cap_vision" to 1,
+                "cap_pdf" to 0,
+                "cap_tools" to 1,
+                "cap_reasoning" to 1,
+                "reasoning_efforts" to "LOW",
+                "cap_disable_reasoning" to 1,
+                "cap_temperature" to 0,
+                "cap_structured" to 0,
+                "price_in" to 3.0,
+                "def_show_thinking" to 1,
+                "favorite" to 0,
+                "enabled" to 1,
+                "source" to "MANUAL",
+                "sort_order" to 1,
+                "created_at" to 1,
+                "updated_at" to 1
+            )
+            addGpt("relay", "gpt-6.2-sol")
+            addGpt("custom", "gpt-6.2-sol")
+        }
+        val db = open(*ALL_MIGRATIONS)
+        assertThreadKept(db)
+        val providers = db.providerDao().observeAll().first().associate { it.id to it.apiFormat.toString() }
+        assertThat(providers)
+            .containsExactly(
+                "official",
+                "OPENAI_RESPONSES",
+                "official2",
+                "OPENAI_RESPONSES",
+                "relay",
+                "OPENAI_CHAT",
+                "custom",
+                "OPENAI_CHAT"
+            )
+        val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
+        db.close()
+        val sol = models.getValue("official/gpt-6.2-sol")
+        assertThat(sol.pricing!!.cacheReadPerMTok to sol.pricing!!.cacheWritePerMTok).isEqualTo(0.1 to 2.5)
+        assertThat(sol.contextWindow to sol.maxOutputTokens).isEqualTo(1_050_000 to 128_000)
+        assertThat(sol.capabilities.canDisableReasoning).isFalse()
+        // The user offered none on this Astra row, and set its window: both stay.
+        val astra = models.getValue("official/gpt-6.3-astra")
+        assertThat(astra.capabilities.canDisableReasoning).isTrue()
+        assertThat(astra.contextWindow).isEqualTo(400_000)
+        assertThat(astra.pricing!!.cacheReadPerMTok).isEqualTo(0.4)
+        assertThat(models.getValue("official/gpt-6-luna").pricing!!.cacheWritePerMTok).isEqualTo(0.125)
+        assertThat(models.getValue("official/gpt-6-luna").capabilities.canDisableReasoning).isTrue()
+        // Not one of the preset's three, and a row with an edited price: untouched.
+        assertThat(models.getValue("official/gpt-6.1-terra").pricing!!.cacheReadPerMTok).isNull()
+        assertThat(models.getValue("official/gpt-6.1-terra").contextWindow).isNull()
+        assertThat(models.getValue("official2/edited").pricing!!.cacheReadPerMTok).isNull()
+        for (other in listOf("relay/gpt-6.2-sol", "custom/gpt-6.2-sol")) {
+            val m = models.getValue(other)
+            assertThat(m.pricing!!.cacheReadPerMTok).isNull()
+            assertThat(m.contextWindow).isNull()
+            assertThat(m.capabilities.canDisableReasoning).isTrue()
+        }
     }
 }

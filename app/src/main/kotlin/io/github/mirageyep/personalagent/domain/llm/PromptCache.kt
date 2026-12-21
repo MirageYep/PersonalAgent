@@ -27,7 +27,13 @@ object PromptCacheSupport {
         return if (on) PromptCacheSpec(lifetime) else null
     }
 
-    /** [CachePriceRule.ANTHROPIC] for Anthropic Messages providers, [CachePriceRule.INPUT_PRICE] for every other format. */
-    fun priceRule(provider: Provider): CachePriceRule =
-        if (provider.apiFormat == ApiFormat.ANTHROPIC_MESSAGES) CachePriceRule.ANTHROPIC else CachePriceRule.INPUT_PRICE
+    /**
+     * [CachePriceRule.ANTHROPIC] for Anthropic Messages providers, [CachePriceRule.OPENAI] for OpenAI's API in either
+     * OpenAI format, [CachePriceRule.INPUT_PRICE] for everything else.
+     */
+    fun priceRule(provider: Provider): CachePriceRule = when {
+        provider.apiFormat == ApiFormat.ANTHROPIC_MESSAGES -> CachePriceRule.ANTHROPIC
+        ProviderHosts.isOpenAiApi(provider) -> CachePriceRule.OPENAI
+        else -> CachePriceRule.INPUT_PRICE
+    }
 }
