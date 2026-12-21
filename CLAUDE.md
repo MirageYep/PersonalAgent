@@ -1,12 +1,31 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Cupcake (PersonalAgent): agent notes
 
 Android personal AI agent app. The source of truth for scope, architecture and roadmap is `docs/PLAN.md`; confirmed
 user decisions are in its Section 0.1 (D1–D9) and override the rest. Record any deviation in `docs/DECISIONS.md`.
+Release notes go in `CHANGELOG.md`; the PR template asks for it, for goldens of UI changes and for the full check.
+
+## Architecture at a glance
+Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (tests mirror it in `app/src/test`).
+- Sending a message: `feature/chat` calls `domain/chat/GenerationCoordinator` (PLAN §3.4), which resolves the target
+  (`TargetResolver`: thread override, then persona, then default), builds the prompt (`PromptBuilder`,
+  `ContextWindowPlanner`), streams through `domain/llm/LlmGateway`, runs the tool loop and writes to Room.
+- `data/llm/LlmGatewayImpl` picks a `ChatAdapter` by `Provider.apiFormat` (`ApiFormat`), applies `UrlPolicy`, retries
+  and error mapping (`ErrorMapper` → `LlmError`); streams go through our own `data/llm/sse/SseParser`. HTTP is Ktor
+  with the OkHttp engine, no ContentNegotiation (explicit `Json.encodeToString`).
+- Providers are data-driven: presets in `assets/presets/providers.json`, model metadata in `assets/catalog/models.json`.
+- Navigation 3: keys in `navigation/NavKeys.kt`, shell in `CupcakeApp`/`HomeHost`. Hilt modules are in `di/`.
+- Background work: WorkManager with `HiltWorkerFactory` (`data/work`); chat streaming never runs in WorkManager.
 
 ## Commands
 - Full check (Definition of Done): `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug`
 - Auto-format: `./gradlew spotlessApply`
-- One test class: `./gradlew testDebugUnitTest --tests "*.ArchitectureTest"`
+- One test class: `./gradlew testDebugUnitTest --tests "*.ArchitectureTest"` (one method: `"*.ArchitectureTest.methodName"`)
+- CI (`.github/workflows/ci.yml`) runs the secret scan, `spotlessCheck lintDebug`, `testDebugUnitTest
+  verifyRoborazziDebug`, then `assembleDebug`; reports are uploaded as the `reports` artifact.
 - Screenshots: `./gradlew recordRoborazziDebug` (then look at `app/src/test/screenshots/*.png`),
   `./gradlew verifyRoborazziDebug` (also runs in CI)
 - Minified release for local tries: `./gradlew assembleRelease -PlocalRelease` (debug key; never publish it)
