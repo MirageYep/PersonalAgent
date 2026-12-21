@@ -94,4 +94,25 @@ class ReplyBlocksTest {
             .isEqualTo("Sunny. [\\[1\\]](https://a.example/)\n")
         assertThat(withCitations("x", listOf(Citation("javascript:alert(1)", "bad")), numbers)).isEqualTo("x")
     }
+
+    @Test
+    fun `linked addresses get no marker, others do, and citations name untitled sources`() {
+        val blocks =
+            reply(
+                part(PartType.SERVER_TOOL_CALL, call = "ws", args = """{"query":"weather"}"""),
+                part(
+                    PartType.SERVER_TOOL_RESULT,
+                    call = "ws",
+                    result = """{"sources":[{"url":"https://w.example/a","title":""},""" +
+                        """{"url":"https://w.example/c","title":""}]}"""
+                ),
+                part(PartType.TEXT, "Cloudy ([w.example](https://w.example/a)).", cites = cite)
+            ).toolBlocks(null)
+        val search = blocks[0] as ReplyBlock.WebSearch
+        assertThat(search.sources)
+            .containsExactly(WebSource("https://w.example/a", "A"), WebSource("https://w.example/c", ""))
+            .inOrder()
+        assertThat((blocks[1] as ReplyBlock.Text).text)
+            .isEqualTo("Cloudy ([w.example](https://w.example/a)). [\\[1\\]](https://w.example/b)")
+    }
 }

@@ -213,4 +213,55 @@ class WebSearchLogicTest {
         )
             .isNull()
     }
+
+    @Test
+    fun `OpenAI's search is offered on its API with Responses only, and caps the window`() {
+        val tools = testModel(capabilities = ModelCapabilities(tools = true))
+        val zone = ZoneId.of("UTC")
+        val responses =
+            testProvider(presetId = "openai")
+                .copy(apiFormat = ApiFormat.OPENAI_RESPONSES, baseUrl = "https://api.openai.com/v1")
+        val spec = WebSearchSupport.spec(responses, tools, AppSettings(), zone)
+        assertThat(spec).isNotNull()
+        assertThat(WebSearchSupport.spec(responses.copy(apiFormat = ApiFormat.OPENAI_CHAT), tools, AppSettings(), zone))
+            .isNull()
+        val local = responses.copy(presetId = null, baseUrl = "http://10.0.2.2:8787/v1")
+        assertThat(WebSearchSupport.spec(local, tools, AppSettings(), zone)).isNull()
+        assertThat(
+            WebSearchSupport.spec(local.copy(options = ProviderOptions(webSearch = true)), tools, AppSettings(), zone)
+        ).isNotNull()
+        assertThat(WebSearchSupport.pricePerSearch(responses)).isEqualTo(WebSearchSupport.USD_PER_SEARCH)
+        assertThat(WebSearchSupport.pricePerSearch(responses.copy(apiFormat = ApiFormat.OPENAI_CHAT))).isNull()
+        val big = tools.copy(contextWindow = 1_050_000)
+        assertThat(WebSearchSupport.contextWindow(responses, big, spec)).isEqualTo(128_000)
+        assertThat(WebSearchSupport.contextWindow(responses, big, null)).isEqualTo(1_050_000)
+        assertThat(WebSearchSupport.contextWindow(responses, tools.copy(contextWindow = null), spec)).isEqualTo(128_000)
+        assertThat(WebSearchSupport.contextWindow(responses, tools.copy(contextWindow = 32_000), spec))
+            .isEqualTo(32_000)
+        val anthropic = testProvider(presetId = "anthropic")
+        assertThat(WebSearchSupport.contextWindow(anthropic, big, spec)).isEqualTo(1_050_000)
+    }
+
+    @Test
+    fun `an opened page reads as such, and untitled sources list their address`() {
+        val openAi = { json: String -> ProviderReplay(ApiFormat.OPENAI_RESPONSES, "m", json) }
+        val parts =
+            accumulate(
+                StreamEvent.ServerToolStart(0, "ws_1", "web_search"),
+                StreamEvent.ServerToolCall(0, "ws_1", "web_search", """{"url":"https://w.example/a"}""", openAi("{}")),
+                StreamEvent.ServerToolResult(
+                    "ws_1",
+                    "web_search",
+                    WebSearchResult(listOf(WebSource("https://w.example/a", ""))),
+                    null
+                )
+            )
+        assertThat(parts.map { it.text })
+            .containsExactly(
+                "[Opened the web page https://w.example/a]",
+                "[Web search results:\n1. https://w.example/a]"
+            )
+            .inOrder()
+        assertThat(parts.last().replayFormat).isNull()
+    }
 }

@@ -1,0 +1,47 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "What's on in Berlin tonight?"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content",
+    "web_search_call.action.sources"
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_time",
+      "description": "Current date and time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    },
+    {
+      "type": "web_search",
+      "user_location": {
+        "type": "approximate",
+        "timezone": "Europe/Berlin"
+      }
+    }
+  ],
+  "max_tool_calls": 5,
+  "store": false,
+  "stream": true
+}

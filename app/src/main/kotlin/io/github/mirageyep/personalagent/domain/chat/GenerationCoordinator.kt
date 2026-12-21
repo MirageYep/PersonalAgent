@@ -424,6 +424,9 @@ constructor(
         private var template: ChatRequest? = null
         private var history: List<LlmMessage> = emptyList()
         private var budgetText = ""
+
+        /** The window to plan with (smaller while OpenAI's web search is offered). */
+        private var contextWindow: Int? = null
         private var toolContext: ToolContext? = null
 
         /** Tools or web search are offered: replies carry their thinking and provider blocks (PLAN §9.3.10). */
@@ -664,6 +667,7 @@ constructor(
             val active = toolContext != null
             val webSearch = WebSearchSupport.spec(resolved.target.provider.provider, model, s, zone)
             replay = active || webSearch != null
+            contextWindow = WebSearchSupport.contextWindow(resolved.target.provider.provider, model, webSearch)
             base =
                 placeholder.copy(
                     memoryIdsUsed = known.all.map { it.id },
@@ -733,7 +737,7 @@ constructor(
                 ContextWindowPlanner.firstIncluded(
                     entries.map { it.second },
                     system(known.all) + specsText, // an upper bound: memories of cut turns move to the system prompt
-                    model.contextWindow,
+                    contextWindow,
                     maxOutput
                 )
             val cut = entries.take(first).flatMap { known.turns[it.first.id].orEmpty() }.distinctBy { it.id }
@@ -774,17 +778,16 @@ constructor(
                     keepOpenServerCalls = true
                 )
             if (current.isEmpty()) return request
-            val model = checkNotNull(chat).target.model
             val messages = history + current
             val first =
                 ContextWindowPlanner.firstIncluded(
                     messages,
                     budgetText,
-                    model.contextWindow,
+                    contextWindow,
                     request.maxOutputTokens,
                     keepFrom = history.lastIndex.coerceAtLeast(0)
                 )
-            val budget = ContextWindowPlanner.budget(budgetText, model.contextWindow, request.maxOutputTokens)
+            val budget = ContextWindowPlanner.budget(budgetText, contextWindow, request.maxOutputTokens)
             return request.copy(messages = compactToolResults(messages.drop(first), budget))
         }
 

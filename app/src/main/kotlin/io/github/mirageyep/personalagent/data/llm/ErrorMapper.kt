@@ -69,6 +69,10 @@ object ErrorMapper {
                     "web search" in text && ("not enabled" in text || "disabled" in text) ->
                         LlmError.WebSearchUnavailable(d)
 
+                    // VERIFY OpenAI's wording with a live key (PLAN §9.4.20).
+                    "web_search" in text && ("not supported" in text || "unsupported" in text) ->
+                        LlmError.WebSearchUnavailable(d)
+
                     else -> LlmError.InvalidRequest(d)
                 }
 

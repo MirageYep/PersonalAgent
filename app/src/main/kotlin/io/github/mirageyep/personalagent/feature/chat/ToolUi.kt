@@ -100,6 +100,10 @@ internal fun Message.toolBlocks(activity: ToolActivity?): List<ReplyBlock> {
     }
     val results = sorted.filter { it.type == PartType.TOOL_RESULT }.associateBy { it.toolCallId }
     val searchResults = sorted.filter { it.type == PartType.SERVER_TOOL_RESULT }.associateBy { it.toolCallId }
+    // OpenAI's sources come without titles; a citation of the same address names them (PLAN §9.4.20).
+    val citedTitles =
+        sorted.filter { it.type == PartType.TEXT }.flatMap(::citationsOf).filter { it.title.isNotBlank() }
+            .associate { it.url to it.title }
     val live = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
     val blocks = ArrayList<ReplyBlock>()
     val numbers = LinkedHashMap<String, Int>()
@@ -136,7 +140,14 @@ internal fun Message.toolBlocks(activity: ToolActivity?): List<ReplyBlock> {
 
             PartType.SERVER_TOOL_CALL -> {
                 flushText()
-                val result = searchResults[part.toolCallId]?.let(::searchResultOf)
+                val result =
+                    searchResults[part.toolCallId]?.let(::searchResultOf)?.let { r ->
+                        r.copy(
+                            sources = r.sources.map { s ->
+                                if (s.title.isBlank()) s.copy(title = citedTitles[s.url].orEmpty()) else s
+                            }
+                        )
+                    }
                 val query = queryOf(part.toolArgsJson)
                 val running = result == null && live
                 // Searches in a row, with only thoughts between them, share one card.
@@ -203,12 +214,14 @@ private fun queryOf(args: String?): String = try {
 
 /**
  * "[\[1\]](url)" for each distinct source of [citations], before the text's trailing whitespace: a link that reads
- * "[1]" (the brackets are escaped, or Markdown would take them as a link of their own).
+ * "[1]" (the brackets are escaped, or Markdown would take them as a link of their own). An address the text already
+ * links (OpenAI writes its citations as Markdown links, PLAN §9.4.20) gets no marker.
  */
 internal fun withCitations(text: String, citations: List<Citation>, numbers: MutableMap<String, Int>): String {
     val urls =
         citations.map { it.url }.distinct()
             .filter { it.startsWith("https://") || it.startsWith("http://") }
+            .filter { "]($it)" !in text }
     if (urls.isEmpty()) return text
     val markers = urls.joinToString("") { url -> " [\\[${numbers.getOrPut(url) { numbers.size + 1 }}\\]]($url)" }
     val body = text.trimEnd()
