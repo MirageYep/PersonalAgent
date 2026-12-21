@@ -657,3 +657,5 @@ in 1.6.0 (no 1.5.1), no GPT-6.1 Terra in the preset, release 1.6.0. Nothing was 
 - Not run on the device: Web search turned off, a 1.5.0 thread with GPT tool calls continuing on Responses (no such
   thread existed; `OpenAiResponsesAdapterTest` covers the flattening), and dark or font scale 2 (the en and zh goldens
   cover the new screens).
+
+**Released in 1.6.0** (versionCode 9, 2026-12-21), signed with the DEC-015 key.
