@@ -585,3 +585,75 @@ and caching before the Responses adapter. Nothing was cut.
   recorded for the new rows. Step 12 needs keys.
 
 **Released in 1.5.0** (versionCode 8, 2026-12-20), signed with the DEC-015 key.
+
+## DEC-022: Phase 9b OpenAI Responses choices (2026-12-21)
+
+9b is the OpenAI Responses adapter, OpenAI web search and OpenAI cache prices, as planned in PLAN §9.4.20. Its open
+questions were not put to the owner; the work follows every default, which the owner can change in review: schema 7
+plus a one-tap switch, every turn's reasoning replayed, OpenAI search on by default for OpenAI's API, OpenAI's own
+caching left as it is, a 128K window while search is offered, inline links without `[n]` markers, the widened stopgap
+in 1.6.0 (no 1.5.1), no GPT-6.1 Terra in the preset, release 1.6.0. Nothing was cut.
+
+**Choices**
+- **Stateless:** `store: false`, no `previous_response_id`; every request carries the whole window, as for the other
+  formats.
+- **The system prompt is the first `developer` message, not `instructions`:** from GPT-6.2 on, `instructions` are
+  placed after the input and billed uncached on every request, while a leading developer message is cached.
+- **Raw or flat:** every output item is stored as received (`response.output_item.done`) and goes back raw only to the
+  same format and model with thinking replayed; otherwise the history is flat. A reasoning item goes back only with its
+  `encrypted_content` and with the raw item that followed it; an item whose reasoning was left out loses its id (a
+  function call) or goes as text (a message or search item), because the API is reported to reject an id without its
+  reasoning. With thinking not replayed, calls of the same model go back as id-less `function_call` items.
+- **Every turn's reasoning** goes back, as OpenAI documents for stateless use; `reasoning.context` is not sent. A
+  changed prefix fails nothing: the API drops the reasoning after it (`input_transformations`).
+- **`strict: false`** on function tools: left out, Responses now tries to make the schema strict.
+- **No `prompt_cache_key` or `prompt_cache_options`:** a key would stop new chats from sharing the cached system prompt
+  and tools, and GPT-6 does not need it for routing. OpenAI's implicit caching stays at its 30-minute default.
+- **`CachePriceRule.OPENAI`** (reads 0.1×, 30-minute writes 1.25×, 12-hour writes 2.5×) for OpenAI's API (preset
+  `openai` or host `api.openai.com`) in either OpenAI format; usage there used to price cache reads at the full input
+  price. Every GPT-6 entry in the presets and catalog has exact cache prices (catalog 2026.12.21).
+- **OpenAI web search** is offered like Claude's: Settings → Tools → Web search, the Tools capability and the provider's
+  web search option (Automatic: on for OpenAI's API). Location is the time zone only; `max_tool_calls` is the
+  searches-per-reply setting; $0.01 per `search` action (failed calls and page actions are not counted). The search
+  result lives in the call item, so its result part has no replay. While search is offered, the planner uses at most
+  128K tokens.
+- **Inline links:** OpenAI's answers carry Markdown links to their sources, so `withCitations` adds `[n]` only for
+  cited addresses the text does not already link. Untitled sources take a citation's title.
+- **Widened stopgap:** every GPT-6 model on OpenAI's API gets no tools over Chat Completions (`^gpt-6(\.\d+)?-`):
+  OpenAI's guides (2026-12-21) list 6.1 Terra and the 6.2 models as needing Responses too, and GPT-6 Sol and Luna call
+  functions there only with effort `none`.
+- **Two gateway recoveries:** a 400 naming reasoning summaries resends once without them (`summaryRefused`, until the
+  app restarts); a 400 about reasoning items or encrypted content resends once with a flat history (the existing
+  thinking resend). Nothing is resent after content.
+- **Schema 7, data only:** providers made from the `openai` preset on `https://api.openai.com/…` move to OpenAI
+  Responses, and their three preset GPT-6 rows get cache prices (where the 1.5.0 input price is unchanged), 1,050,000 /
+  128,000 limits (where none is saved) and no effort `none` for Sol and Astra (unless the user offered it). Relays,
+  custom, imported and restored providers keep their format; the editor offers **Switch to OpenAI Responses** for an
+  OpenAI-compatible provider on api.openai.com. The backup format stays version 1.
+- **Editor:** the API format is a dropdown (three long labels do not fit side by side at large font sizes); Advanced
+  for OpenAI Responses has the models path and web search, and keeps the Chat-only options stored for a switch back.
+
+**VERIFY outcomes** (no OpenAI key was available)
+- Not verified: the wording of the pairing errors and of the summary refusal (matchers are tolerant, and the fake
+  server uses the community-reported wordings); the levels of GPT-6.2 Sol and Astra (`xhigh`, `max`); whether the 128K
+  search limit covers the whole request; whether failed searches are billed; whether replayed search items add tokens;
+  real cache numbers. `OpenAiLiveTest` (`PA_LIVE_OPENAI_KEY`) covers the replay round trip, a search and `max` on Sol.
+
+**Emulator acceptance** (`api36`, fake server with `--cache-seconds 30`, PLAN §9.4.20)
+- Upgrade: the signed release installed over 1.5.0 (database 6, seeded with an OpenAI preset provider on
+  api.openai.com and one at `10.0.2.2:8787/v1`). The database became version 7 with every thread, message and part
+  kept; only the api.openai.com provider moved to Responses, and its Sol and Luna rows got cache prices, 1,050,000 /
+  128,000 and (Sol) no effort `none`. The other providers kept their format.
+- Switch: the editor's dropdown moved the `10.0.2.2` provider to OpenAI Responses; Advanced showed the models path and
+  Web search (OpenAI), set to On and saved.
+- Chat: a thinking reply streamed with its summary, the system prompt as a developer message and `store=false`;
+  GPT-6.2 Sol got its six everyday tools back.
+- Tools: `demo everyday` ran five steps with every reasoning item replayed and no 400; cache reads grew each step.
+- Search: one search card with two sources, the model's inline link and no marker, "1 search" and $0.01125 (OpenAI's
+  rule for the row without cache prices, plus $0.01).
+- Model switch: `fake-claude` got the search as flat text; back on GPT-6.2 Sol the earlier items went raw, no 400.
+- Summary refusal (`--refuse-reasoning-summary`): one 400, the same request without a summary, and the next message
+  without one at once.
+- Not run on the device: Web search turned off, a 1.5.0 thread with GPT tool calls continuing on Responses (no such
+  thread existed; `OpenAiResponsesAdapterTest` covers the flattening), and dark or font scale 2 (the en and zh goldens
+  cover the new screens).
