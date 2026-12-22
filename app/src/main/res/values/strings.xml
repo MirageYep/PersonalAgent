@@ -649,7 +649,7 @@
     <string name="onboarding_point_memory">Memory you can see</string>
     <string name="onboarding_point_memory_body">Cupcake remembers what matters. You can change or delete all of it.</string>
     <string name="onboarding_point_privacy">Private</string>
-    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device. Messages go only to your providers, and a website is contacted only when a chat reads one of its pages.</string>
+    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device. Messages go only to your providers, and a website is contacted only when a chat reads one of its pages or you update prices.</string>
     <string name="onboarding_privacy">Read more about privacy</string>
     <string name="onboarding_restore">I have a backup</string>
     <string name="onboarding_connect_title">Connect a model</string>
@@ -1088,4 +1088,35 @@
     <string name="usage_export">Export as CSV</string>
     <string name="usage_export_about">This period\'s calls with time, model, tokens and cost. No chat content.</string>
     <string name="usage_exported">Usage exported</string>
+    <string name="prices_title">Update prices</string>
+    <string name="prices_about">From models.dev, a public price list</string>
+    <string name="prices_updated">Last updated %1$s</string>
+    <string name="prices_intro">Cupcake asks models.dev once for each provider below, without your keys, chats or model names. models.dev sees your IP address and which providers you ask about.</string>
+    <string name="prices_skipped">Not checked: %1$s. Prices are looked up only for providers at their own address; OpenRouter reports its costs itself.</string>
+    <string name="prices_get">Get prices</string>
+    <string name="prices_loading">Getting prices…</string>
+    <string name="prices_offline">Could not reach models.dev. Saved prices stay.</string>
+    <string name="prices_unusable">No usable list for %1$s. Saved prices stay.</string>
+    <string name="prices_current">All prices are up to date.</string>
+    <string name="prices_unlisted">Not on the list: %1$s</string>
+    <string name="prices_none_title">Nothing to check</string>
+    <string name="prices_none_body">models.dev is asked about Anthropic, OpenAI, Google, DeepSeek, Groq, Mistral and xAI at their own addresses.</string>
+    <string name="price_change">%1$s: %2$s → %3$s</string>
+    <string name="price_change_cd">%1$s: from %2$s to %3$s</string>
+    <string name="price_none">none</string>
+    <string name="price_own">You may have set this price yourself. Select it to replace it.</string>
+    <string name="price_far">More than ten times higher or lower. Check it first.</string>
+    <string name="price_until">Until %1$s another price applies; this is the one after it.</string>
+    <string name="price_from">The price changes on %1$s. Update again then.</string>
+    <string name="price_hours">%1$s× at certain hours. Cupcake counts the normal price.</string>
+    <string name="prices_limits">Also fill in missing limits</string>
+    <string name="prices_limits_about">Replies and histories get longer, so chats can cost more.</string>
+    <string name="prices_limits_line">Context window %1$s, max output %2$s</string>
+    <plurals name="prices_save">
+        <item quantity="one">Save %1$d change</item>
+        <item quantity="other">Save %1$d changes</item>
+    </plurals>
+    <string name="prices_saved">Prices saved</string>
+    <string name="privacy_prices_title">Prices from models.dev</string>
+    <string name="privacy_prices_body">When you tap Get prices, Cupcake downloads public price lists from models.dev: one file for each of your providers that it knows, such as Anthropic or OpenAI. models.dev sees your IP address and which files you ask for, but no keys, chats or model names. Nothing is downloaded until you tap.</string>
 </resources>

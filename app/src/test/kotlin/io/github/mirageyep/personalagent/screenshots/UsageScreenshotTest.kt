@@ -13,12 +13,23 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.pricing.PriceChange
+import io.github.mirageyep.personalagent.domain.pricing.PriceNote
+import io.github.mirageyep.personalagent.domain.pricing.PriceTargets
 import io.github.mirageyep.personalagent.domain.usage.UsageRange
+import io.github.mirageyep.personalagent.feature.usage.PricesScreen
+import io.github.mirageyep.personalagent.feature.usage.PricesStep
+import io.github.mirageyep.personalagent.feature.usage.PricesUiState
 import io.github.mirageyep.personalagent.feature.usage.UsageScreen
 import io.github.mirageyep.personalagent.feature.usage.UsageUiState
 import io.github.mirageyep.personalagent.testing.UsageSamples
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
+import java.time.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +68,7 @@ class UsageScreenshotTest {
 
     @Composable
     private fun Usage(events: List<UsageEvent>, range: UsageRange = UsageRange.MONTH) =
-        UsageScreen(UsageUiState(range, UsageSamples.report(events, range)), {}, {}, {})
+        UsageScreen(UsageUiState(range, UsageSamples.report(events, range)), {}, {}, {}, {})
 
     @Test
     fun usage() = snap("usage") { Usage(UsageSamples.month) }
@@ -98,7 +109,69 @@ class UsageScreenshotTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun usage_empty() = snap("usage_empty") { UsageScreen(UsageUiState(empty = true), {}, {}, {}) }
+    fun usage_empty() = snap("usage_empty") { UsageScreen(UsageUiState(empty = true), {}, {}, {}, {}) }
+
+    private val flash = UsageSamples.models.last()
+    private val preview =
+        PricesStep.Preview(
+            listOf(
+                change(
+                    flash.copy(contextWindow = null, maxOutputTokens = null),
+                    ModelPricing(0.15, 0.6, 0.003),
+                    "DeepSeek"
+                )
+                    .copy(
+                        contextWindow = 1_048_576,
+                        maxOutputTokens = 393_216,
+                        notes = listOf(PriceNote.AtHours(2.0))
+                    ),
+                change(
+                    UsageSamples.models[1].copy(pricing = ModelPricing(0.1, 0.5, 0.01, 0.125)),
+                    UsageSamples.models[1].pricing!!,
+                    "Anthropic"
+                ),
+                change(UsageSamples.models[2], ModelPricing(3.0, 12.0, 0.15, 3.75), "OpenAI").copy(own = true),
+                change(
+                    testModel(displayName = "Gemini 3.8 Flash", pricing = ModelPricing(0.1, 0.4)),
+                    ModelPricing(1.5, 7.5, 0.15),
+                    "Google"
+                )
+                    .copy(far = true, notes = listOf(PriceNote.Until(LocalDate.of(2027, 1, 1))))
+            ),
+            unlisted = listOf(testModel(displayName = "gpt-experimental")),
+            unusable = listOf(testProvider(name = "Mistral"))
+        )
+
+    private fun change(model: ModelConfig, new: ModelPricing, provider: String) =
+        PriceChange(model, provider, new, null, null, emptyList(), own = false, far = false)
+
+    @Composable
+    private fun Prices(step: PricesStep, withLimits: Boolean = false) {
+        val others = listOf(testProvider(name = "OpenRouter"), testProvider(name = "Ollama"))
+        val state = PricesUiState(PriceTargets(UsageSamples.providers, others), step, withLimits)
+        PricesScreen(state, {}, {}, { _, _ -> }, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun prices() = snap("prices") { Prices(PricesStep.Ready) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun prices_offline() = snap("prices_offline", darkTheme = true) { Prices(PricesStep.Offline) }
+
+    @Test
+    fun prices_preview() = snap("prices_preview") { Prices(preview) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1300dp-xhdpi")
+    fun prices_preview_zh() = snap("prices_preview_zh") { Prices(preview, withLimits = true) }
+
+    @Test
+    @Config(qualifiers = "w360dp-h2200dp-xhdpi")
+    fun prices_preview_fontScale2() = snap("prices_preview_font2x", fontScale = 2f) {
+        Prices(preview, withLimits = true)
+    }
 
     private fun UsageEvent.ago(days: Long) = copy(id = "$id-$days", at = at - days * 86_400_000)
 }

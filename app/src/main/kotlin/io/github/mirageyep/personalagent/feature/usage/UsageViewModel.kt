@@ -49,7 +49,9 @@ data class UsageUiState(
     val report: UsageReport? = null,
     /** No call was ever recorded. */
     val empty: Boolean = false,
-    val exporting: Boolean = false
+    val exporting: Boolean = false,
+    /** When a price was last saved from the public lists. */
+    val pricesUpdatedAt: Long? = null
 )
 
 @HiltViewModel
@@ -98,8 +100,14 @@ constructor(
         }.flowOn(dispatcher)
 
     val state: StateFlow<UsageUiState> =
-        combine(range, report, exporting) { range, report, exporting ->
-            UsageUiState(range, report, empty = report == null, exporting = exporting)
+        combine(range, report, exporting, models.observeModels()) { range, report, exporting, models ->
+            UsageUiState(
+                range,
+                report,
+                empty = report == null,
+                exporting = exporting,
+                pricesUpdatedAt = models.mapNotNull { it.pricingUpdatedAt }.maxOrNull()
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UsageUiState())
 
     fun select(range: UsageRange) {

@@ -42,7 +42,9 @@ class UsageScreenTest {
     private fun show(events: List<UsageEvent>, range: UsageRange = UsageRange.MONTH) {
         state = UsageUiState(range, UsageSamples.report(events, range))
         rule.setContent {
-            CupcakeTheme { UsageScreen(state, onBack = {}, onRange = { ranges += it }, onExport = { exports++ }) }
+            CupcakeTheme {
+                UsageScreen(state, onBack = {}, onRange = { ranges += it }, onOpenPrices = {}, onExport = { exports++ })
+            }
         }
     }
 
@@ -141,6 +143,7 @@ class UsageScreenTest {
         rule.onNodeWithText("Export as CSV").assertExists()
         state = UsageUiState(empty = true)
         rule.onNodeWithText("Export as CSV").assertDoesNotExist()
+        rule.onNodeWithText("Update prices").assertExists()
     }
 
     @Test

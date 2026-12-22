@@ -352,6 +352,14 @@
   ]
  },
  {
+  "name": "models.dev",
+  "license": "MIT",
+  "file": "MIT-modelsdev.txt",
+  "components": [
+   "public price lists, read on request"
+  ]
+ },
+ {
   "name": "Multiplatform Markdown Renderer",
   "license": "Apache-2.0",
   "file": "Apache-2.0.txt",

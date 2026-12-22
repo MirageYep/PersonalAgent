@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
@@ -45,6 +46,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.compactTokens
+import io.github.mirageyep.personalagent.core.ui.mediumDate
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
@@ -62,7 +64,7 @@ import kotlin.math.abs
 private val MaxCostWidth = 132.dp
 
 @Composable
-fun UsageRoute(onBack: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
+fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
     val resources by rememberUpdatedState(LocalResources.current)
@@ -81,6 +83,7 @@ fun UsageRoute(onBack: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) 
         state,
         onBack = onBack,
         onRange = viewModel::select,
+        onOpenPrices = onOpenPrices,
         onExport = { state.report?.let { export.launch(UsageCsv.fileName(it.days)) } },
         snackbar = snackbar
     )
@@ -92,6 +95,7 @@ fun UsageScreen(
     state: UsageUiState,
     onBack: () -> Unit,
     onRange: (UsageRange) -> Unit,
+    onOpenPrices: () -> Unit,
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
@@ -125,18 +129,29 @@ fun UsageScreen(
                 }
                 if (report != null) Report(report)
             }
-            if (report != null) {
+            if (report != null || state.empty) {
                 RowGroup(Modifier.padding(top = Spacing.xl)) {
                     ListRow(
-                        title = stringResource(R.string.usage_export),
+                        title = stringResource(R.string.prices_title),
                         supporting =
-                            stringResource(if (state.exporting) R.string.data_working else R.string.usage_export_about),
-                        leadingIcon = R.drawable.ic_upload,
-                        onClick = { if (!state.exporting) onExport() }
+                            state.pricesUpdatedAt?.let { stringResource(R.string.prices_updated, mediumDate(it)) }
+                                ?: stringResource(R.string.prices_about),
+                        leadingIcon = R.drawable.ic_refresh,
+                        trailing = { Chevron() },
+                        onClick = onOpenPrices
                     )
+                    if (report != null) {
+                        ListRow(
+                            title = stringResource(R.string.usage_export),
+                            supporting =
+                                stringResource(
+                                    if (state.exporting) R.string.data_working else R.string.usage_export_about
+                                ),
+                            leadingIcon = R.drawable.ic_upload,
+                            onClick = { if (!state.exporting) onExport() }
+                        )
+                    }
                 }
-            }
-            if (report != null || state.empty) {
                 Text(
                     stringResource(R.string.usage_footnote),
                     style = MaterialTheme.typography.bodySmall,

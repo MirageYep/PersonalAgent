@@ -83,6 +83,9 @@ class UsageViewModelTest {
         assertThat(total().recordedUsd).isEqualTo(2.75)
         assertThat(total().estimatedUsd).isWithin(1e-12).of(0.006)
         assertThat(total().unpriced).isEqualTo(0)
+        assertThat(vm.state.value.pricesUpdatedAt).isNull()
+        models.saveModels(listOf(flash.copy(pricingUpdatedAt = 7)))
+        assertThat(vm.state.value.pricesUpdatedAt).isEqualTo(7)
     }
 
     @Test
