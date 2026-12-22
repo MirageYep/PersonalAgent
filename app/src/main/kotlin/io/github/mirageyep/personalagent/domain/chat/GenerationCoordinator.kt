@@ -71,9 +71,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -128,6 +131,13 @@ constructor(
 
     /** Per conversation, the tool call that waits for approval or runs right now. */
     val toolActivity: StateFlow<Map<String, ToolActivity>> = _toolActivity.asStateFlow()
+
+    /** The conversations whose reply is being written or runs a tool; one that waits for the user is not at work. */
+    val working: Flow<Set<String>> =
+        combine(_live, _toolActivity) { replies, activity ->
+            replies.filterValues { it.status == MessageStatus.STREAMING }.keys
+                .filterTo(HashSet()) { activity[it]?.state != ToolActivity.State.WAITING }
+        }.distinctUntilChanged()
 
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<ApprovalDecision>>()
 

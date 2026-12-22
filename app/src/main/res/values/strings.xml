@@ -731,6 +731,10 @@
     <string name="channel_approvals_desc">When a chat waits for you to allow a tool</string>
     <string name="notify_approval_public_title">Cupcake is waiting for you</string>
     <string name="notify_approval_public_text">Open Cupcake to allow or deny.</string>
+    <string name="channel_replies">Replies in progress</string>
+    <string name="channel_replies_desc">While Cupcake finishes a reply in the background</string>
+    <string name="notify_replying_title">Cupcake is still replying</string>
+    <string name="notify_replying_text">Tap to open the chat.</string>
     <string name="web_search_done">Searched the web</string>
     <string name="web_search_running">Searching the web…</string>
     <string name="web_search_failed">Search failed</string>

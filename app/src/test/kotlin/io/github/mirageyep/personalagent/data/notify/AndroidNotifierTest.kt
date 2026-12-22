@@ -125,6 +125,20 @@ class AndroidNotifierTest {
     }
 
     @Test
+    fun `a reply in the background shows quietly, without its content, and opens its chat`() {
+        assertThat(system.getNotificationChannel(AndroidNotifier.CHANNEL_REPLIES).importance)
+            .isEqualTo(NotificationManager.IMPORTANCE_LOW)
+        val n = notifier.replying(setOf("c1"))
+        assertThat(n.channelId).isEqualTo(AndroidNotifier.CHANNEL_REPLIES)
+        assertThat(n.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is still replying")
+        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).isEqualTo("Tap to open the chat.")
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PUBLIC)
+        val open = shadowOf(n.contentIntent).savedIntent
+        assertThat(open.action).isEqualTo(AppIntents.ACTION_OPEN_CHAT)
+        assertThat(open.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)).isEqualTo("c1")
+    }
+
+    @Test
     fun `nothing is posted while notifications are off`() {
         shadowOf(system).setNotificationsEnabled(false)
         assertThat(notifier.canNotify()).isFalse()

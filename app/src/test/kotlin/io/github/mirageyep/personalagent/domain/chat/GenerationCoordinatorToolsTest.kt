@@ -36,7 +36,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -135,6 +137,20 @@ class GenerationCoordinatorToolsTest {
         assertThat((tool.parts.single() as LlmPart.ToolResult).callId).isEqualTo("t1")
         // The workspace argument went to the script.
         assertThat(w.shell.requests.single().args.take(3)).containsExactly("list", "~/cupcake", "demo").inOrder()
+    }
+
+    @Test
+    fun `a chat is at work while it streams or runs a tool, not while it waits for the user`() = toolsTest {
+        val seen = mutableListOf<Set<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { w.coordinator.working.collect { seen += it } }
+        script(toolCall("t1", CodingTools.RUN_SHELL, """{"command":"echo hi"}"""), answer("Done."))
+        w.coordinator.send("c1", "Run it")
+        runCurrent()
+        assertThat(w.coordinator.toolActivity.value["c1"]?.state).isEqualTo(ToolActivity.State.WAITING)
+        assertThat(seen).containsExactly(emptySet<String>(), setOf("c1"), emptySet<String>()).inOrder()
+        w.coordinator.decide("c1", "t1", ApprovalDecision.ALLOW_ONCE)
+        advanceUntilIdle()
+        assertThat(seen.drop(3)).containsExactly(setOf("c1"), emptySet<String>()).inOrder()
     }
 
     @Test

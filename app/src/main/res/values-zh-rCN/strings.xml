@@ -716,6 +716,10 @@
     <string name="channel_approvals_desc">对话等待你允许某个工具时</string>
     <string name="notify_approval_public_title">Cupcake 正在等你</string>
     <string name="notify_approval_public_text">打开 Cupcake 以允许或拒绝。</string>
+    <string name="channel_replies">进行中的回复</string>
+    <string name="channel_replies_desc">Cupcake 在后台完成回复时</string>
+    <string name="notify_replying_title">Cupcake 仍在回复</string>
+    <string name="notify_replying_text">点按以打开对话。</string>
     <string name="web_search_done">已联网搜索</string>
     <string name="web_search_running">正在联网搜索…</string>
     <string name="web_search_failed">搜索失败</string>
