@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
@@ -206,7 +207,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 7 runs every migration`() = runTest {
+    fun `1 to 8 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -216,7 +217,7 @@ class MigrationTest {
     @Test
     fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
         create(version = 3) { addThread() }
-        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         assertThreadKept(db)
         assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
         db.close()
@@ -225,7 +226,7 @@ class MigrationTest {
     @Test
     fun `4 to 5 adds notes, reminders and web search columns and keeps every thread`() = runTest {
         create(version = 4) { addThread() }
-        val db = open(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val db = open(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         assertThreadKept(db)
         val message = db.messageDao().get("m1")!!.toDomain()
         assertThat(message.usage).isNull()
@@ -279,7 +280,7 @@ class MigrationTest {
                 "cost_usd" to 0
             )
         }
-        val db = open(MIGRATION_5_6, MIGRATION_6_7)
+        val db = open(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         assertThreadKept(db)
         val usage = db.messageDao().get("m1")!!.toDomain().usage!!
         assertThat(usage.cacheWriteTokens to usage.cacheWrite1hTokens).isEqualTo(600 to null)
@@ -395,6 +396,97 @@ class MigrationTest {
             assertThat(m.pricing!!.cacheReadPerMTok).isNull()
             assertThat(m.contextWindow).isNull()
             assertThat(m.capabilities.canDisableReasoning).isTrue()
+        }
+    }
+
+    private fun SQLiteDatabase.addGemini(providerId: String, modelId: String, vararg changes: Pair<String, Any?>) {
+        addTextModel(providerId, modelId)
+        if (changes.isEmpty()) return
+        val row = ContentValues()
+        changes.forEach { (column, value) ->
+            if (value is Double) row.put(column, value) else row.put(column, value.toString())
+        }
+        update("models", row, "id = ?", arrayOf("$providerId/$modelId"))
+    }
+
+    @Test
+    fun `7 to 8 fills in what is missing on Gemini models and leaves everything typed alone`() = runTest {
+        val google = "https://generativelanguage.googleapis.com/v1beta"
+        create(version = 7) {
+            addThread()
+            addProvider("preset", "gemini-openai", "$google/openai")
+            addProvider("native", null, google)
+            addProvider("relay", "gemini-openai", "https://relay.example.com/v1")
+            addProvider("fake", null, "https://generativelanguage.googleapis.com.evil.example/v1beta")
+            for (model in listOf("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-carbon")) {
+                addGemini("preset", model)
+            }
+            addGemini("native", "gemini-helium")
+            addGemini(
+                "native",
+                "gemini-4-neon",
+                "context_window" to 200_000,
+                "max_output_tokens" to 8_000,
+                "price_in" to 1.0,
+                "reasoning_efforts" to "none,LOW"
+            )
+            addGemini("native", "gemini-2.5-flash")
+            addGemini("relay", "gemini-helium")
+            addGemini("fake", "gemini-helium")
+        }
+        val db = open(*ALL_MIGRATIONS)
+        assertThreadKept(db)
+        val providers = db.providerDao().observeAll().first()
+        assertThat(providers.map { it.apiFormat.toString() }.distinct()).containsExactly("OPENAI_CHAT")
+        val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
+        db.close()
+
+        fun limits(id: String) = models.getValue(id).let { it.contextWindow to it.maxOutputTokens }
+        fun prices(id: String) = models.getValue(id).pricing?.let {
+            listOf(it.inputPerMTok, it.outputPerMTok, it.cacheReadPerMTok, it.cacheWritePerMTok)
+        }
+        for (id in listOf("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-carbon")) {
+            assertThat(limits("preset/$id")).isEqualTo(1_048_576 to 65_536)
+            assertThat(models.getValue("preset/$id").capabilities.canDisableReasoning).isFalse()
+        }
+        assertThat(prices("preset/gemini-3.8-flash")).containsExactly(1.5, 7.5, 0.15, 1.5).inOrder()
+        assertThat(prices("preset/gemini-4-hydrogen")).containsExactly(1.5, 7.5, 0.075, 1.875).inOrder()
+        assertThat(prices("preset/gemini-3.5-flash-lite")).containsExactly(0.3, 2.5, 0.03, 0.3).inOrder()
+        assertThat(prices("preset/gemini-4-carbon")).containsExactly(4.0, 20.0, 0.2, 5.0).inOrder()
+        assertThat(limits("native/gemini-helium")).isEqualTo(1_048_576 to 65_536)
+        assertThat(prices("native/gemini-helium")).containsExactly(1.5, 7.5, 0.075, 1.875).inOrder()
+        assertThat(models.getValue("native/gemini-helium").displayName).isEqualTo("My gemini-helium")
+
+        // Typed by the user, or not on the list: only what was empty, and none stays where it is offered.
+        assertThat(limits("native/gemini-4-neon")).isEqualTo(200_000 to 8_000)
+        assertThat(prices("native/gemini-4-neon")).containsExactly(1.0, null, null, null).inOrder()
+        assertThat(models.getValue("native/gemini-4-neon").capabilities.canDisableReasoning).isTrue()
+        for (id in listOf("native/gemini-2.5-flash", "relay/gemini-helium", "fake/gemini-helium")) {
+            assertThat(limits(id)).isEqualTo(null to null)
+            assertThat(prices(id).orEmpty().filterNotNull()).isEmpty()
+            assertThat(models.getValue(id).capabilities.canDisableReasoning).isTrue()
+        }
+    }
+
+    @Test
+    fun `7 to 8 fills in the same data as the catalog`() = runTest {
+        val google = "https://generativelanguage.googleapis.com/v1beta"
+        val known =
+            CatalogParser.models(File("src/main/assets/${CatalogParser.MODELS_ASSET}").readText())
+                .models.filter { it.presetId == "gemini" }
+        create(version = 7) {
+            addProvider("native", null, google)
+            known.forEach { addGemini("native", it.modelId) }
+        }
+        val db = open(*ALL_MIGRATIONS)
+        val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.modelId }
+        db.close()
+        assertThat(known).hasSize(6)
+        for (m in known) {
+            val saved = models.getValue(m.modelId)
+            assertThat(listOf(saved.contextWindow, saved.maxOutputTokens, saved.pricing))
+                .isEqualTo(listOf(m.contextWindow, m.maxOutputTokens, m.pricing))
+            assertThat(saved.capabilities.canDisableReasoning).isEqualTo(m.capabilities.canDisableReasoning)
         }
     }
 }

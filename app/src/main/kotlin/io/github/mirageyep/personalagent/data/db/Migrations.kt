@@ -139,6 +139,46 @@ val MIGRATION_6_7 =
             )
     }
 
+/**
+ * Gemini (Phase 9c, PLAN §9.4.21), data only: the six known models of every provider on Google's address, in either
+ * format, get their limits and prices where none are saved, and lose effort `none`, which Gemini 3 and 4 do not have,
+ * unless the user offers it. Providers keep their format: the editor offers the switch.
+ */
+val MIGRATION_7_8 =
+    object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val google = "SELECT id FROM providers WHERE base_url LIKE 'https://generativelanguage.googleapis.com/%'"
+            val known = "model_id IN (${PRICES.keys.joinToString { "'$it'" }}) AND provider_id IN ($google)"
+            db.execSQL("UPDATE models SET context_window = 1048576 WHERE context_window IS NULL AND $known")
+            db.execSQL("UPDATE models SET max_output_tokens = 65536 WHERE max_output_tokens IS NULL AND $known")
+            db.execSQL(
+                "UPDATE models SET cap_disable_reasoning = 0 " +
+                    "WHERE $known AND ',' || lower(reasoning_efforts) || ',' NOT LIKE '%,none,%'"
+            )
+            for ((model, prices) in PRICES) {
+                db.execSQL(
+                    """
+                    UPDATE models SET price_in = ?, price_out = ?, price_cache_read = ?, price_cache_write = ?
+                    WHERE model_id = ? AND provider_id IN ($google) AND price_in IS NULL AND price_out IS NULL
+                      AND price_cache_read IS NULL AND price_cache_write IS NULL
+                    """.trimIndent(),
+                    arrayOf<Any>(*prices.toTypedArray(), model)
+                )
+            }
+        }
+
+        /** Input, output, cache read and cache write (USD per million tokens). */
+        private val PRICES =
+            mapOf(
+                "gemini-helium" to listOf(1.5, 7.5, 0.075, 1.875),
+                "gemini-4-neon" to listOf(3.0, 15.0, 0.15, 3.75),
+                "gemini-4-carbon" to listOf(4.0, 20.0, 0.2, 5.0),
+                "gemini-3.5-flash-lite" to listOf(0.3, 2.5, 0.03, 0.3),
+                "gemini-4-hydrogen" to listOf(1.5, 7.5, 0.075, 1.875),
+                "gemini-3.8-flash" to listOf(1.5, 7.5, 0.15, 1.5)
+            )
+    }
+
 /** Every migration, oldest first. */
 val ALL_MIGRATIONS =
-    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
