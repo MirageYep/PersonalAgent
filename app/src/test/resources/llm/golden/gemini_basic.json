@@ -1,0 +1,22 @@
+{
+  "model": "gemini-helium",
+  "system_instruction": "You are Cupcake.",
+  "input": [
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi"
+        }
+      ]
+    }
+  ],
+  "generation_config": {
+    "max_output_tokens": 16000,
+    "thinking_level": "high",
+    "thinking_summaries": "auto"
+  },
+  "store": false,
+  "stream": true
+}

@@ -1,0 +1,26 @@
+{
+  "models": [
+    {
+      "name": "models/gemini-helium",
+      "version": "4.0",
+      "displayName": "Gemini Helium",
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 1048576,
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "thinking": true
+    },
+    {
+      "name": "models/gemini-embedding-2",
+      "displayName": "Gemini Embedding 2",
+      "inputTokenLimit": 8192,
+      "outputTokenLimit": 1,
+      "supportedGenerationMethods": [
+        "embedContent"
+      ]
+    }
+  ],
+  "nextPageToken": "page/2="
+}

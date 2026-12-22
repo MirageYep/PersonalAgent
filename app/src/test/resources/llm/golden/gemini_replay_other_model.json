@@ -1,0 +1,68 @@
+{
+  "model": "gemini-helium",
+  "system_instruction": "You are Cupcake.",
+  "input": [
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Tidy my project"
+        }
+      ]
+    },
+    {
+      "type": "model_output",
+      "content": [
+        {
+          "type": "text",
+          "text": "[Called tool list_dir with {}]"
+        }
+      ]
+    },
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "[Tool result: ./ (0 entries)]"
+        }
+      ]
+    },
+    {
+      "type": "model_output",
+      "content": [
+        {
+          "type": "text",
+          "text": "Nothing to tidy."
+        }
+      ]
+    },
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Thanks"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "list_dir",
+      "description": "List a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "generation_config": {
+    "max_output_tokens": 16000,
+    "thinking_summaries": "auto"
+  },
+  "store": false,
+  "stream": true
+}
