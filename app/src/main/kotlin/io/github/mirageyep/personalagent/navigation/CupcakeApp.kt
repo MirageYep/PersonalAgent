@@ -50,6 +50,7 @@ import io.github.mirageyep.personalagent.feature.tasks.TasksRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
 import io.github.mirageyep.personalagent.feature.tools.TermuxSetupRoute
 import io.github.mirageyep.personalagent.feature.tools.ToolsSettingsRoute
+import io.github.mirageyep.personalagent.feature.usage.UsageRoute
 import kotlinx.coroutines.launch
 
 /**
@@ -231,6 +232,7 @@ fun CupcakeApp(
                         SettingsRoute(
                             onBack = { navigator.back() },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
+                            onOpenUsage = { navigator.navigate(UsageKey) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
                             onOpenMemory = { navigator.navigate(MemorySettingsKey) },
                             onOpenProfile = { navigator.navigate(ProfileKey) },
@@ -243,6 +245,7 @@ fun CupcakeApp(
                             onOpenGallery = if (BuildConfig.DEBUG) ({ navigator.navigate(GalleryKey) }) else null
                         )
                     }
+                    entry<UsageKey> { UsageRoute(onBack = { navigator.back() }) }
                     entry<AppearanceKey> { AppearanceRoute(onBack = { navigator.back() }) }
                     entry<ChatSettingsKey> { ChatSettingsRoute(onBack = { navigator.back() }) }
                     entry<DataKey> { DataRoute(onBack = { navigator.back() }) }

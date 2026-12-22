@@ -50,8 +50,8 @@ class UsageSummaryTest {
     private fun summary(vararg sums: UsageSum) =
         UsageSummary.of(sums.toList(), days, listOf(haiku, sonnet, flash, pro, free), listOf(claude, deepseek, local))
 
-    private fun UsageSummary.amount(grouping: UsageGrouping, key: (UsageKey) -> Boolean) =
-        rows.getValue(grouping).single { key(it.key) }.amount
+    private fun UsageSummary.amount(grouping: UsageGrouping, isIt: (UsageSubject) -> Boolean) =
+        rows.getValue(grouping).single { isIt(it.subject) }.amount
 
     @Test
     fun `recorded costs stay, others are estimated, and what is unknown is counted`() {
@@ -71,8 +71,8 @@ class UsageSummaryTest {
         assertThat(s.total.costUsd!!).isWithin(1e-12).of(1.26275)
         assertThat(s.tokens).isEqualTo(TokenSums(201_000, 8_010, 150_000))
         // Nothing known about V4 Pro is not $0.
-        assertThat(s.amount(UsageGrouping.MODEL) { it is UsageKey.OfModel && it.name == "V4 Pro" }.costUsd).isNull()
-        assertThat(s.amount(UsageGrouping.PROVIDER) { it == UsageKey.OfProvider("lan", "Ollama") }.costUsd)
+        assertThat(s.amount(UsageGrouping.MODEL) { it is UsageSubject.OfModel && it.name == "V4 Pro" }.costUsd).isNull()
+        assertThat(s.amount(UsageGrouping.PROVIDER) { it == UsageSubject.OfProvider("lan", "Ollama") }.costUsd)
             .isEqualTo(0.0)
     }
 
@@ -102,10 +102,10 @@ class UsageSummaryTest {
         // Dearest first, and dates newest first.
         val costs = s.rows.getValue(UsageGrouping.MODEL).map { it.amount.costUsd ?: -1.0 }
         assertThat(costs).isInOrder(reverseOrder<Double>())
-        assertThat(s.rows.getValue(UsageGrouping.DATE).map { (it.key as UsageKey.OfDate).date.dayOfMonth })
+        assertThat(s.rows.getValue(UsageGrouping.DATE).map { (it.subject as UsageSubject.OfDate).date.dayOfMonth })
             .containsExactly(22, 9, 2, 1).inOrder()
         // Above Haiku's limit the estimate takes the higher price.
-        val haiku = s.amount(UsageGrouping.MODEL) { it is UsageKey.OfModel && it.name == "Haiku" }
+        val haiku = s.amount(UsageGrouping.MODEL) { it is UsageSubject.OfModel && it.name == "Haiku" }
         assertThat(haiku.estimatedUsd).isWithin(1e-12).of(0.0175)
     }
 
@@ -127,13 +127,13 @@ class UsageSummaryTest {
                 listOf(haiku, same),
                 listOf(claude, other)
             )
-        assertThat(s.rows.getValue(UsageGrouping.MODEL).map { it.key }).containsExactly(
-            UsageKey.OfModel("claude", "claude-haiku-5-5", "Haiku", "Anthropic"),
-            UsageKey.OfModel(null, "claude-haiku-5-5", null, null),
-            UsageKey.OfModel("relay", "claude-haiku-5-5", "Haiku via relay", "Relay"),
-            UsageKey.OfModel("claude", "claude-old", null, "Anthropic")
+        assertThat(s.rows.getValue(UsageGrouping.MODEL).map { it.subject }).containsExactly(
+            UsageSubject.OfModel("claude", "claude-haiku-5-5", "Haiku", "Anthropic"),
+            UsageSubject.OfModel(null, "claude-haiku-5-5", null, null),
+            UsageSubject.OfModel("relay", "claude-haiku-5-5", "Haiku via relay", "Relay"),
+            UsageSubject.OfModel("claude", "claude-old", null, "Anthropic")
         ).inOrder()
-        assertThat(s.amount(UsageGrouping.PROVIDER) { it == UsageKey.OfProvider(null, null) }.costUsd!!)
+        assertThat(s.amount(UsageGrouping.PROVIDER) { it == UsageSubject.OfProvider(null, null) }.costUsd!!)
             .isWithin(1e-12).of(0.5)
         assertThat(s.total.unpriced).isEqualTo(1)
     }

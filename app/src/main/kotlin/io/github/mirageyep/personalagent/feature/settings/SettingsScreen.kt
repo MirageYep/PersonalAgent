@@ -41,6 +41,7 @@ data class SettingsUiState(
 fun SettingsRoute(
     onBack: () -> Unit,
     onOpenProviders: () -> Unit,
+    onOpenUsage: () -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
     onOpenProfile: () -> Unit = {},
@@ -70,6 +71,7 @@ fun SettingsRoute(
         onProvidersClick = onOpenProviders,
         onHelperModel = { viewModel.setHelper(it) },
         onDefaultModel = { viewModel.setDefaultModel(it) },
+        onUsageClick = onOpenUsage,
         onPersonasClick = onOpenPersonas,
         onMemoryClick = onOpenMemory,
         onProfileClick = onOpenProfile,
@@ -95,6 +97,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onHelperModel: (String?) -> Unit = {},
     onDefaultModel: (String) -> Unit = {},
+    onUsageClick: () -> Unit = {},
     onPersonasClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
@@ -146,6 +149,13 @@ fun SettingsScreen(
                     onSelect = onHelperModel,
                     about = stringResource(R.string.helper_summary),
                     leadingIcon = R.drawable.ic_tune
+                )
+                ListRow(
+                    title = stringResource(R.string.usage_title),
+                    supporting = stringResource(R.string.settings_usage_summary),
+                    leadingIcon = R.drawable.ic_bar_chart,
+                    trailing = { Chevron() },
+                    onClick = onUsageClick
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_you)) {

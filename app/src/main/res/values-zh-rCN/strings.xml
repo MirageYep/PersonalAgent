@@ -1012,4 +1012,43 @@
     <string name="price_long">输入超过 %1$s token 时：输入和缓存为 %2$s 倍，输出为 %3$s 倍</string>
     <string name="model_price_updated">价格来自 models.dev，%1$s</string>
     <string name="model_price_long_remove">移除</string>
+    <string name="usage_title">用量</string>
+    <string name="settings_usage_summary">按模型和日期查看费用与 token</string>
+    <string name="usage_month">本月</string>
+    <string name="usage_30_days">近 30 天</string>
+    <string name="usage_all">全部</string>
+    <plurals name="usage_calls">
+        <item quantity="other">%1$d 次调用</item>
+    </plurals>
+    <plurals name="usage_estimated">
+        <item quantity="other">其中约 %2$s 是按当前价格的估算，来自 %1$d 次没有记录费用的调用。</item>
+    </plurals>
+    <plurals name="usage_unpriced">
+        <item quantity="other">未计入：%1$d 次调用的模型没有价格。可在下方更新价格，或在模型页面填写（免费则填 0）。</item>
+    </plurals>
+    <plurals name="usage_silent">
+        <item quantity="other">未计入：%1$d 次调用没有 token 数据，例如被停止的回复。</item>
+    </plurals>
+    <string name="usage_cost_unknown">费用未知</string>
+    <string name="usage_without_cost">%1$d 次费用未知</string>
+    <string name="usage_chart_days">每日费用</string>
+    <string name="usage_chart_months">每月费用</string>
+    <string name="usage_bar">%1$s：%2$s，%3$s</string>
+    <string name="usage_by_purpose">用途</string>
+    <string name="usage_by_day">日期</string>
+    <string name="usage_by_month">月份</string>
+    <string name="usage_purpose_chat">对话</string>
+    <string name="usage_purpose_title">对话标题</string>
+    <string name="usage_purpose_memory">记忆</string>
+    <string name="usage_purpose_summary">摘要</string>
+    <string name="usage_purpose_test">连接测试</string>
+    <string name="usage_provider_deleted">已删除的服务商</string>
+    <string name="usage_tokens">Token 与搜索</string>
+    <string name="usage_cache_saved">缓存约节省 %1$s</string>
+    <string name="usage_cache_lost">使用缓存多花了约 %1$s</string>
+    <string name="usage_cache_about">按当前价格计算：读取缓存节省的费用，减去写入缓存多付的费用。</string>
+    <string name="usage_none">此期间没有调用。</string>
+    <string name="usage_empty_title">暂无用量</string>
+    <string name="usage_empty_body">发送第一条消息后，这里会显示费用和 token。</string>
+    <string name="usage_footnote">费用按公开价格计算，以服务商账单为准。</string>
 </resources>

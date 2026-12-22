@@ -1042,4 +1042,47 @@
     <string name="price_long">Above %1$s input tokens: input and cache %2$s×, output %3$s×</string>
     <string name="model_price_updated">Prices from models.dev, %1$s</string>
     <string name="model_price_long_remove">Remove</string>
+    <string name="usage_title">Usage</string>
+    <string name="settings_usage_summary">Costs and tokens by model and day</string>
+    <string name="usage_month">This month</string>
+    <string name="usage_30_days">30 days</string>
+    <string name="usage_all">All time</string>
+    <plurals name="usage_calls">
+        <item quantity="one">%1$d call</item>
+        <item quantity="other">%1$d calls</item>
+    </plurals>
+    <plurals name="usage_estimated">
+        <item quantity="one">About %2$s of this is an estimate at today\'s prices, for %1$d call without a recorded cost.</item>
+        <item quantity="other">About %2$s of this is an estimate at today\'s prices, for %1$d calls without a recorded cost.</item>
+    </plurals>
+    <plurals name="usage_unpriced">
+        <item quantity="one">Not included: %1$d call of a model without a price. Update prices below, or type one on the model\'s page (0 if it is free).</item>
+        <item quantity="other">Not included: %1$d calls of models without a price. Update prices below, or type one on the model\'s page (0 if it is free).</item>
+    </plurals>
+    <plurals name="usage_silent">
+        <item quantity="one">Not included: %1$d call without token counts, for example a stopped reply.</item>
+        <item quantity="other">Not included: %1$d calls without token counts, for example stopped replies.</item>
+    </plurals>
+    <string name="usage_cost_unknown">Cost unknown</string>
+    <string name="usage_without_cost">%1$d without a cost</string>
+    <string name="usage_chart_days">Cost per day</string>
+    <string name="usage_chart_months">Cost per month</string>
+    <string name="usage_bar">%1$s: %2$s, %3$s</string>
+    <string name="usage_by_purpose">Purpose</string>
+    <string name="usage_by_day">Day</string>
+    <string name="usage_by_month">Month</string>
+    <string name="usage_purpose_chat">Chats</string>
+    <string name="usage_purpose_title">Chat titles</string>
+    <string name="usage_purpose_memory">Memory</string>
+    <string name="usage_purpose_summary">Summaries</string>
+    <string name="usage_purpose_test">Connection tests</string>
+    <string name="usage_provider_deleted">Deleted provider</string>
+    <string name="usage_tokens">Tokens and searches</string>
+    <string name="usage_cache_saved">Caching saved about %1$s</string>
+    <string name="usage_cache_lost">Caching cost about %1$s more than it saved</string>
+    <string name="usage_cache_about">What cache reads saved, minus the extra price of cache writes, at today\'s prices.</string>
+    <string name="usage_none">No calls in this period.</string>
+    <string name="usage_empty_title">No usage yet</string>
+    <string name="usage_empty_body">Costs and tokens appear here after your first message.</string>
+    <string name="usage_footnote">Costs are calculated from list prices. Your provider\'s bill counts.</string>
 </resources>

@@ -46,6 +46,16 @@ class ColorContrastTest {
         assertWithMessage("$name pairs below 4.5:1").that(failures).isEmpty()
     }
 
+    /** WCAG 1.4.11 asks 3:1 of marks that carry meaning, such as a bar or the mark of an unknown cost. */
+    @Test
+    fun `chart marks stand out from their card`() {
+        for ((name, c) in mapOf("light" to CupcakeLightColors, "dark" to CupcakeDarkColors)) {
+            for ((mark, color) in mapOf("bar" to c.primary, "unknown" to c.outline, "selected" to c.onSurface)) {
+                assertWithMessage("$name $mark").that(contrast(color, c.surfaceContainerLow)).isAtLeast(3.0)
+            }
+        }
+    }
+
     @Test
     fun `light scheme meets AA`() = assertAllPass("light", CupcakeLightColors)
 
