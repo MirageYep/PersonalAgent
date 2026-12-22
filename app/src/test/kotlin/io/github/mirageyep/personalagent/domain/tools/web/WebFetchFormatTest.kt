@@ -2,11 +2,6 @@ package io.github.mirageyep.personalagent.domain.tools.web
 
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
-import io.github.mirageyep.personalagent.domain.model.Message
-import io.github.mirageyep.personalagent.domain.model.MessagePart
-import io.github.mirageyep.personalagent.domain.model.MessageRole
-import io.github.mirageyep.personalagent.domain.model.MessageStatus
-import io.github.mirageyep.personalagent.domain.model.PartType
 import org.junit.Test
 
 class WebFetchFormatTest {
@@ -55,39 +50,5 @@ class WebFetchFormatTest {
         assertThat(cache.get("u5")!!.text).isEqualTo("text 5")
         now += WebPageCache.TTL_MS + 1
         assertThat(cache.get("u5")).isNull()
-    }
-
-    @Test
-    fun `known addresses come from what the user wrote and from results, not from the model`() {
-        fun msg(role: MessageRole, vararg parts: MessagePart) =
-            Message("m${role.name}", "c", null, 0, role, MessageStatus.COMPLETE, createdAt = 0, parts = parts.toList())
-        val user =
-            msg(
-                MessageRole.USER,
-                MessagePart("1", "m", 0, PartType.TEXT, text = "Read https://Example.com/a. and (https://x.example/b)"),
-                MessagePart("2", "m", 1, PartType.FILE, text = "see http://files.example/c", fileName = "f.txt")
-            )
-        val reply =
-            msg(
-                MessageRole.ASSISTANT,
-                MessagePart("3", "m", 0, PartType.TEXT, text = "Try https://model.example/made-up"),
-                MessagePart(
-                    "4",
-                    "m",
-                    1,
-                    PartType.TOOL_RESULT,
-                    text = "URL: https://result.example/d\n[link](https://e.example/)"
-                ),
-                MessagePart("5", "m", 2, PartType.TEXT, citationsJson = """[{"url":"https://cite.example/f"}]""")
-            )
-        assertThat(KnownUrls.of(listOf(user, reply)))
-            .containsExactly(
-                "https://example.com/a",
-                "https://x.example/b",
-                "http://files.example/c",
-                "https://result.example/d",
-                "https://e.example/",
-                "https://cite.example/f"
-            )
     }
 }

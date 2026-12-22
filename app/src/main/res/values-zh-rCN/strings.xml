@@ -707,7 +707,7 @@
     <string name="tool_risk_not_encrypted">未加密</string>
     <string name="tool_risk_local">本地地址</string>
     <string name="tool_risk_sends_data">地址中带有数据</string>
-    <string name="tool_risk_new_address">对话中未出现过</string>
+    <string name="tool_risk_new_address">可能是模型编造的</string>
     <string name="channel_reminders">提醒</string>
     <string name="channel_reminders_desc">在对话中设置的提醒</string>
     <string name="notify_reminder_set_in">在“%1$s”中设置</string>
@@ -745,7 +745,7 @@
     <string name="tool_outcome_not_saved">未保存</string>
     <string name="tool_reason_web">因为此对话包含来自网页的文字，所以需要询问。</string>
     <string name="tool_reason_secret">因为内容看起来像密码、密钥或卡号，所以需要询问。</string>
-    <string name="tool_reason_new_address">因为这个地址没有在对话中出现过，所以需要询问。</string>
+    <string name="tool_reason_new_address">因为这个地址可能是模型编造的，所以需要询问。</string>
     <string name="reminder_cancel">取消提醒</string>
     <string name="reminder_cancelled">提醒已取消</string>
     <string name="reminder_dismiss">忽略</string>
@@ -840,7 +840,7 @@
     <string name="tools_everyday_switch">日常工具</string>
     <string name="tools_everyday_switch_summary">在所有模型支持工具的对话中可用。每条消息会多出约 1,500 个 token。</string>
     <string name="tools_about_get_time">不会有任何内容离开你的手机。</string>
-    <string name="tools_about_web_fetch">Cupcake 会自己下载网页，因此网站能看到你的 IP 地址。网页文字会发送给对话所用的服务商。即使设为直接允许，对于对话中没出现过的地址，Cupcake 仍会询问。</string>
+    <string name="tools_about_web_fetch">Cupcake 会自己下载网页，因此网站能看到你的 IP 地址。网页文字会发送给对话所用的服务商。即使设为直接允许，对于可能由模型编造的地址，Cupcake 仍会询问。</string>
     <string name="tools_about_search_notes">找到的笔记会发送给对话所用的服务商。</string>
     <string name="tools_about_save_note">新建和修改的笔记会显示在对话中。可在“笔记”中编辑或删除。</string>
     <string name="tools_about_create_reminder">到时会显示一条通知。可在对话或“任务”中取消。</string>

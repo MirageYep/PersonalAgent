@@ -508,7 +508,8 @@ constructor(
                     continue
                 }
                 // Addresses found so far, also in this reply's results (PLAN §9.3.4).
-                val known = KnownUrls.of(path) + KnownUrls.ofParts(received.parts())
+                val known =
+                    if (call.name == EverydayTools.WEB_FETCH) KnownUrls.of(path, received.parts()) else emptySet()
                 val prepared = tools.prepare(call, context.copy(knownUrls = known))
                 if (prepared is Prepared.Invalid) {
                     val cutOff =

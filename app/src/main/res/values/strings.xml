@@ -722,7 +722,7 @@
     <string name="tool_risk_not_encrypted">Not encrypted</string>
     <string name="tool_risk_local">Local address</string>
     <string name="tool_risk_sends_data">Sends data in the address</string>
-    <string name="tool_risk_new_address">Not mentioned in the chat</string>
+    <string name="tool_risk_new_address">May be made up</string>
     <string name="channel_reminders">Reminders</string>
     <string name="channel_reminders_desc">Reminders you set in a chat</string>
     <string name="notify_reminder_set_in">Set in “%1$s”</string>
@@ -762,7 +762,7 @@
     <string name="tool_outcome_not_saved">Not saved</string>
     <string name="tool_reason_web">Asked because this chat contains text from the web.</string>
     <string name="tool_reason_secret">Asked because it looks like a password, key or card number.</string>
-    <string name="tool_reason_new_address">Asked because this address does not appear in the chat.</string>
+    <string name="tool_reason_new_address">Asked because the model may have made up this address.</string>
     <string name="reminder_cancel">Cancel reminder</string>
     <string name="reminder_cancelled">Reminder cancelled</string>
     <string name="reminder_dismiss">Dismiss</string>
@@ -862,7 +862,7 @@
     <string name="tools_everyday_switch">Everyday tools</string>
     <string name="tools_everyday_switch_summary">In every chat whose model can use tools. They add about 1,500 tokens to each message.</string>
     <string name="tools_about_get_time">Nothing leaves your phone.</string>
-    <string name="tools_about_web_fetch">Cupcake downloads the page itself, so the website sees your IP address. Its text goes to the chat\'s provider. Even when allowed, Cupcake asks for an address that does not appear in the chat.</string>
+    <string name="tools_about_web_fetch">Cupcake downloads the page itself, so the website sees your IP address. Its text goes to the chat\'s provider. Even when allowed, Cupcake asks for an address the model may have made up.</string>
     <string name="tools_about_search_notes">Notes it finds are sent to the chat\'s provider.</string>
     <string name="tools_about_save_note">New and changed notes show in the chat. Edit or delete them under Notes.</string>
     <string name="tools_about_create_reminder">Shows a notification at the time. Cancel it in the chat or under Tasks.</string>
