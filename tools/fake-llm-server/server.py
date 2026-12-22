@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Dev-only fake LLM server: OpenAI-compatible chat completions, OpenAI Responses, Anthropic Messages and test pages.
+"""Dev-only fake LLM server: OpenAI-compatible chat completions, OpenAI Responses, Anthropic Messages, Gemini
+Interactions and test pages.
 
     python3 tools/fake-llm-server/server.py --port 8787
 
 From the Android emulator use the base URL http://10.0.2.2:8787/v1 for an OpenAI-compatible or OpenAI Responses
-provider (no key needed), or http://10.0.2.2:8787 for a custom Anthropic provider (any key, model fake-claude). It listens on 127.0.0.1 only and
-logs no message content, only the behavior and the status. The last user message picks the behavior:
+provider (no key needed), http://10.0.2.2:8787 for a custom Anthropic provider (any key, model fake-claude), or
+http://10.0.2.2:8787/v1beta for a Gemini provider (any key, model fake-gemini). It listens on 127.0.0.1 only and logs
+no message content, only the behavior and the status. The last user message picks the behavior:
 
     slow      stream for about a minute (try Stop, or kill the app)
     think     send reasoning before the answer
@@ -64,6 +66,19 @@ message or as instructions. The cache is simulated as OpenAI's implicit one (ent
 logged as "responses: cache read=R write=W"; --refuse-reasoning-summary answers requests asking for reasoning
 summaries with 400, as for an unverified organization.
 
+Gemini Interactions (POST /v1beta/interactions, always streamed; the same behaviors and tool scripts). Every reply
+starts with a thought (with a summary only when asked for). GET /v1beta/models has two pages. More words:
+
+    incomplete           stops at the output limit
+    blocked              the interaction fails with "safety"
+    fail                 an error event with gateway_timeout
+
+Requests get 400 for fields the API does not document, an input that ends with a model step, calls and results that do
+not match by id and name, a replayed step that differs from what this server sent, and a call without the thought that
+came before it (stricter than Google's docs, which do not say what happens then). The cache is simulated as Google's
+implicit one (from 4,096 tokens, the last 2,050 always read fresh, entries live 6 x --cache-seconds) and logged as
+"interactions: cache read=R of T"; --refuse-thoughts answers every request that carries a thought with 400.
+
 Prompt caching (Anthropic): requests are checked against the documented cache_control rules (at most 4 marks, type
 ephemeral, ttl 5m or 1h, no 1-hour mark after a 5-minute one, none on thinking or empty text) and get 400 otherwise.
 The server keeps a simulated cache in memory and reports cache reads and writes in the usage, logging
@@ -78,6 +93,7 @@ import base64
 import functools
 import itertools
 import json
+import os
 import re
 import threading
 import time
@@ -85,6 +101,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODELS = ["fake-fast", "fake-thinker"]
 CLAUDE = "fake-claude"
+GEMINI = "fake-gemini"
 PORT = 8787
 
 MARKDOWN = """## A quick plan
@@ -116,11 +133,13 @@ THINKING = "The user wants a plan. Keep it short, with **one** table and one cod
 # Markers of web search blocks the app turned into plain text (ServerToolText).
 FLATTENED = ('[Searched the web for "', "[Web search results:", "[Web search failed:", "[Web search found nothing]")
 
+# Every run has its own ids: a chat outlives the server, and an old id must not come back with another meaning.
+_run = os.urandom(2).hex()
 _ids = itertools.count(1)
 
 
 def next_id():
-    return next(_ids)
+    return f"{_run}_{next(_ids)}"
 
 
 def b64(text):
@@ -145,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(
                 200, {"object": "list", "data": models, "has_more": False, "first_id": first, "last_id": last}
             )
+        if path == "/v1beta/models":
+            return self.gemini_models()
         if path.startswith("/pages/"):
             return self.send_page(path[len("/pages/") :])
         self.send_json(404, {"error": {"message": "not found"}})
@@ -159,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.anthropic(body)
             if path == "/v1/responses":
                 return self.openai_responses(body)
+            if path == "/v1beta/interactions":
+                return self.interactions(body)
         except (BrokenPipeError, ConnectionResetError):
             log("client closed the stream")
             self.close_connection = True
@@ -531,6 +554,101 @@ class Handler(BaseHTTPRequestHandler):
         else:
             think("Answer plainly.")
         if not out.message(reply, delay=delay, drop=prompt.startswith("drop")):
+            return
+        out.finish(usage)
+
+    # Gemini Interactions
+
+    def gemini_error(self, status, code, message):
+        log(f"interactions: {status} {code} ({message})")
+        self.send_json(status, {"error": {"code": code, "message": message}})
+
+    def gemini_models(self):
+        if not self.headers.get("x-goog-api-key"):
+            return self.gemini_error(401, "authentication", "The API key is missing.")
+        methods = {"embedding": ["embedContent"], "chat": ["generateContent", "countTokens"]}
+        limits = {"inputTokenLimit": 1048576, "outputTokenLimit": 1048576, "thinking": True}
+        if "pageToken=" not in self.path:
+            models = [{"name": "models/fake-embedding", "displayName": "Fake Embedding",
+                       "supportedGenerationMethods": methods["embedding"]}]
+            return self.send_json(200, {"models": models, "nextPageToken": "page/2="})
+        models = [{"name": f"models/{GEMINI}", "displayName": "Fake Gemini",
+                   "supportedGenerationMethods": methods["chat"], **limits}]
+        self.send_json(200, {"models": models})
+
+    def interactions(self, body):
+        if not self.headers.get("x-goog-api-key"):
+            return self.gemini_error(401, "authentication", "The API key is missing.")
+        steps = [s for s in body.get("input", []) if isinstance(s, dict)]
+        config = body.get("generation_config") or {}
+        system = body.get("system_instruction") or ""
+        offered = [t.get("name") for t in body.get("tools") or [] if t.get("type") == "function"]
+        question, last_user, results = interactions_turn(steps)
+        words = re.split("</sent_at>|</memories>", last_user)[-1].strip()
+        prompt = words.lower()
+        thoughts = [n for n, s in enumerate(steps) if s.get("type") == "thought"]
+        log(
+            f"interactions: steps={len(steps)} thoughts={len(thoughts)} raw "
+            f"({sum(1 for n in thoughts if n < question)} from earlier turns), {len(offered)} tools, "
+            f"level={config.get('thinking_level', '-')}, summaries={config.get('thinking_summaries', '-')}, "
+            f"max={config.get('max_output_tokens')}, store={body.get('store')}"
+        )
+        flat = [interactions_text(s) for s in steps if s.get("type") == "model_output"]
+        if any(marker in text for text in flat for marker in FLATTENED + ("[Called tool ",)):
+            log("interactions: the history carries flattened calls or searches")
+
+        problem = interactions_problem(body, steps) or INTERACTIONS_SENT.problem(steps)
+        if problem is None and thoughts and self.server.refuse_thoughts:
+            problem = ("invalid_request", f"The request is not valid at input[{thoughts[0]}].")
+        if problem:
+            return self.gemini_error(400, *problem)
+        failure = re.match(r"error (\d{3})", prompt)
+        if failure:
+            code = int(failure.group(1))
+            return self.gemini_error(code, GEMINI_CODES.get(code, "api_error"), f"Simulated HTTP {code}")
+
+        usage = INTERACTIONS_CACHE.use(body, steps, self.server.cache_seconds)
+        out = InteractionsStream(self, body.get("model", GEMINI), config.get("thinking_summaries") == "auto")
+        out.start()
+
+        if "title for this conversation" in system:
+            out.thought()
+            out.message("Fake server chat", delay=0.01)
+            return out.finish(usage)
+        if system.startswith("You maintain long-term memory"):
+            out.thought()
+            out.message(memory_operations(last_user), delay=0.01)
+            return out.finish(usage)
+
+        if offered:
+            plan = tool_plan(prompt, words, results, offered)
+            if plan is not None:
+                reasoning, text, calls = plan
+                out.thought("**Taking the next step**\n\n" + (reasoning.strip() or "One thing at a time."))
+                if text and not out.message(text, delay=0.01, drop=drops(prompt, results)):
+                    return
+                for name, arguments in calls:
+                    out.call(name, arguments)
+                return out.finish(usage)
+
+        if prompt.startswith("fail"):
+            return out.error("gateway_timeout", "Deadline expired before operation could complete.")
+        if prompt.startswith("blocked"):
+            out.thought()
+            return out.finish(usage, "failed", [{"code": "safety", "message": "The response was blocked."}])
+        if prompt.startswith("incomplete"):
+            out.thought("**Starting a long story**\n\nOnce upon a time it is.")
+            out.message("Once upon a time")
+            return out.finish(usage, "incomplete")
+        reply, delay, thinking = plain_reply(prompt, system, last_user)
+        if thinking:
+            # Headlines with and without the line breaks between them, since the docs do not settle it.
+            out.thought("**Reading the request**\n\nThe user wants a plan.\n\n\n",
+                        "**Planning the answer**\n\nKeep it short: one table", " and one code sample.",
+                        "**Writing it down**\n\nThe table comes before the code.")
+        else:
+            out.thought("**Answering**\n\nNothing to look up.")
+        if reply and not out.message(reply, delay=delay, drop=prompt.startswith("drop")):
             return
         out.finish(usage)
 
@@ -1283,6 +1401,247 @@ class ResponsesStream:
         self.send("response.failed", response=self.response("failed", error={"code": code, "message": message}))
 
 
+# Gemini Interactions (POST /v1beta/interactions, always streamed). Stateless like the app: every request carries the
+# whole window, and replayed steps must be the ones this server sent.
+
+GEMINI_CODES = {400: "invalid_request", 401: "authentication", 402: "payment_required", 403: "permission_denied",
+                404: "model_not_found", 416: "out_of_range", 429: "rate_limit_exceeded", 500: "api_error",
+                503: "service_unavailable", 504: "deadline_exceeded"}
+
+# The documented fields, 2026-12-21. `top_k` is documented too, but the API refuses it on current models.
+INTERACTIONS_FIELDS = {
+    "model", "agent", "input", "generation_config", "agent_config", "cache_control", "system_instruction", "tools",
+    "response_format", "previous_interaction_id", "environment", "service_tier", "webhook_config", "safety_settings",
+    "labels", "continuation_token", "stream", "store", "background",
+}
+GENERATION_FIELDS = {
+    "temperature", "top_p", "seed", "stop_sequences", "tool_choice", "stream_function_call_arguments",
+    "thinking_level", "thinking_summaries", "max_output_tokens", "video_config", "transcription_config",
+    "structured_speech_config",
+}
+
+# Results of calls the app sends as text; they are user input, but not a question.
+FLAT_RESULT = re.compile(r"\[Tool (?:result|error): (.*)\]\Z", re.S)
+
+
+def interactions_text(step):
+    content = step.get("content") or ""
+    if isinstance(content, list):
+        return "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return content
+
+
+def interactions_turn(steps):
+    """(index of the last question's step, its text, the results since then, raw or written out)."""
+    question, text, results = -1, "", []
+    for n, step in enumerate(steps):
+        kind = step.get("type")
+        if kind == "function_result":
+            results.append("\n".join(part.get("text", "") for part in step.get("result") or []))
+        elif kind == "user_input":
+            for part in step.get("content") or []:
+                flat = FLAT_RESULT.match(part.get("text", ""))
+                if flat:
+                    results.append(flat.group(1))
+                elif part.get("type") == "text":
+                    question, text, results = n, part["text"], []
+    return question, text, results
+
+
+def interactions_problem(body, steps):
+    """(code, message) for a request the documented API refuses, or None."""
+    unknown = sorted(set(body) - INTERACTIONS_FIELDS)
+    unknown += sorted(f"generation_config.{f}" for f in set(body.get("generation_config") or {}) - GENERATION_FIELDS)
+    if unknown:
+        return "parameter_unknown", f"Unknown parameter '{unknown[0]}'."
+    if not steps:
+        return "invalid_request", "The input is empty."
+    if steps[-1].get("type") not in ("user_input", "function_result"):
+        return "invalid_request", "The last step of the input must not be a model step."
+    waiting = {}
+    for n, step in enumerate(steps):
+        kind = step.get("type")
+        if kind == "function_call":
+            waiting[step.get("id")] = step.get("name")
+        elif kind == "function_result":
+            name = waiting.pop(step.get("call_id"), None)
+            if name is None:
+                return "invalid_request", f"input[{n}] answers no function call before it."
+            if name != step.get("name"):
+                return "invalid_request", f"input[{n}] names another function than its call."
+        elif kind == "user_input" and waiting:
+            break
+    if waiting:
+        return "invalid_request", f"{len(waiting)} function calls have no result."
+    return None
+
+
+class InteractionsSent:
+    """Steps this server sent: thoughts by signature, with the answer that followed, and calls by id."""
+
+    def __init__(self):
+        self.thoughts = {}
+        self.answers = {}
+        self.calls = {}
+        self.lock = threading.Lock()
+
+    def remember(self, step, thought):
+        """[thought] is the signature of the thought before [step]."""
+        with self.lock:
+            if step["type"] == "thought":
+                self.thoughts[step["signature"]] = step
+            elif step["type"] == "model_output":
+                self.answers[thought] = step
+            else:
+                self.calls[step["id"]] = (step, thought)
+
+    def problem(self, steps):
+        signatures = {s.get("signature") for s in steps if s.get("type") == "thought"}
+        for n, step in enumerate(steps):
+            kind = step.get("type")
+            if kind == "thought":
+                signature = step.get("signature")
+                if not signature:
+                    return "missing_thought_signature", f"input[{n}] has no signature."
+                if signature in self.thoughts and self.thoughts[signature] != step:
+                    return "invalid_request", f"input[{n}] differs from the thought that was returned."
+                answer = self.answers.get(signature)
+                following = steps[n + 1] if n + 1 < len(steps) else {}
+                if answer and following.get("type") == "model_output" and following != answer:
+                    return "invalid_request", f"input[{n + 1}] differs from the answer that was returned."
+            elif kind == "function_call" and step.get("id") in self.calls:
+                sent, thought = self.calls[step["id"]]
+                if sent != step:
+                    return "invalid_request", f"input[{n}] differs from the call that was returned."
+                if thought not in signatures:
+                    return "invalid_request", "Tool call part is missing thought_signature."
+        return None
+
+
+INTERACTIONS_SENT = InteractionsSent()
+
+
+class InteractionsCache:
+    """Google's implicit cache: the longest prefix seen before, over the thinking level, the tools, the system
+    instruction and the steps, in tokens of four characters."""
+
+    MINIMUM_TOKENS = 4096
+    ALWAYS_FRESH = 2050
+
+    def __init__(self):
+        self.entries = {}
+        self.lock = threading.Lock()
+
+    def use(self, body, steps, seconds):
+        level = (body.get("generation_config") or {}).get("thinking_level")
+        digest = hashlib.sha256(json.dumps([body.get("model"), level]).encode())
+        total = known = 0
+        now = time.time()
+        with self.lock:
+            self.entries = {k: v for k, v in self.entries.items() if v > now}
+            for item in [body.get("tools"), body.get("system_instruction"), *steps]:
+                text = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                digest.update(text.encode())
+                total += max(1, len(text) // 4)
+                key = digest.copy().hexdigest()
+                if key in self.entries:
+                    known = total
+                self.entries[key] = now + 6 * seconds
+        read = min(known, total - self.ALWAYS_FRESH)
+        read = read if read >= self.MINIMUM_TOKENS else 0
+        log(f"interactions: cache read={read} of {total}")
+        return {"total_input_tokens": total, "total_cached_tokens": read, "total_tool_use_tokens": 0}
+
+
+INTERACTIONS_CACHE = InteractionsCache()
+
+
+class InteractionsStream:
+    """Writes an Interactions event stream and remembers every finished step for the replay checks."""
+
+    def __init__(self, handler, model, summaries):
+        self.handler = handler
+        self.model = model
+        self.summaries = summaries
+        self.id = f"v1_fake_{next_id()}"
+        self.index = 0
+        self.signature = None
+        self.called = False
+        self.thinking = self.written = 0
+
+    def send(self, kind, **data):
+        event = json.dumps({**data, "event_type": kind}, ensure_ascii=False)
+        self.handler.wfile.write(f"event: {kind}\ndata: {event}\n\n".encode())
+        self.handler.wfile.flush()
+
+    def delta(self, kind, **data):
+        self.send("step.delta", index=self.index, delta={"type": kind, **data})
+
+    def interaction(self, status, **extra):
+        return {"id": self.id, "status": status, "object": "interaction", "model": self.model, **extra}
+
+    def start(self):
+        self.handler.start_stream()
+        self.send("interaction.created", interaction=self.interaction("in_progress"))
+        self.send("interaction.status_update", interaction_id=self.id, status="in_progress")
+
+    def stop(self, step):
+        self.send("step.stop", index=self.index)
+        self.index += 1
+        if step is not None:
+            INTERACTIONS_SENT.remember(step, self.signature)
+
+    def thought(self, *summary):
+        self.thinking += 40
+        self.signature = b64(f"fake-thought-{next_id()}")
+        items = [{"type": "text", "text": text} for text in summary] if self.summaries else []
+        self.send("step.start", index=self.index, step={"type": "thought"})
+        for item in items:
+            self.delta("thought_summary", content=item)
+            time.sleep(0.15)
+        self.delta("thought_signature", signature=self.signature)
+        self.stop({"type": "thought", "signature": self.signature, **({"summary": items} if items else {})})
+
+    def message(self, text, delay=0.02, drop=False):
+        self.send("step.start", index=self.index, step={"type": "model_output"})
+        pieces = chunks(text)
+        for i, piece in enumerate(pieces):
+            if drop and i > len(pieces) // 2:
+                return False
+            self.delta("text", text=piece)
+            time.sleep(delay)
+        self.written += len(text) // 4
+        self.stop({"type": "model_output", "content": [{"type": "text", "text": text}]})
+        return True
+
+    def call(self, name, arguments):
+        self.called = True
+        self.written += len(arguments) // 4
+        # Google's examples disagree on whether a call has a signature; the app keeps what it gets.
+        step = {"type": "function_call", "id": f"fc_fake_{next_id()}", "name": name, "arguments": {},
+                "signature": b64(f"fake-call-{next_id()}")}
+        self.send("step.start", index=self.index, step=step)
+        for j in range(0, len(arguments), 12):
+            self.delta("arguments_delta", arguments=arguments[j : j + 12])
+            time.sleep(0.01)
+        try:
+            finished = {**step, "arguments": json.loads(arguments)}
+        except ValueError:
+            finished = None  # "badargs": the app cannot send it back, and answers it in words
+        self.stop(finished)
+
+    def finish(self, usage, status=None, errors=None):
+        usage = {**usage, "total_output_tokens": self.written, "total_thought_tokens": self.thinking}
+        usage["total_tokens"] = usage["total_input_tokens"] + self.written + self.thinking
+        extra = {"usage": usage, **({"errors": errors} if errors else {})}
+        status = status or ("requires_action" if self.called else "completed")
+        self.send("interaction.completed", interaction=self.interaction(status, **extra))
+        self.handler.wfile.write(b"event: done\ndata: [DONE]\n\n")
+
+    def error(self, code, message):
+        self.send("error", error={"code": code, "message": message})
+
+
 # Test pages
 
 HELLO_HTML = """<!DOCTYPE html>
@@ -1363,12 +1722,17 @@ if __name__ == "__main__":
     parser.add_argument(
         "--refuse-reasoning-summary", action="store_true", help="answer Responses requests asking for summaries with 400"
     )
+    parser.add_argument(
+        "--refuse-thoughts", action="store_true", help="answer Interactions requests that carry a thought with 400"
+    )
     args = parser.parse_args()
     PORT = args.port
-    print(f"Fake LLM server on http://127.0.0.1:{args.port}/v1 (Anthropic: http://127.0.0.1:{args.port})", flush=True)
+    base = f"http://127.0.0.1:{args.port}"
+    print(f"Fake LLM server on {base}/v1 (Anthropic: {base}, Gemini: {base}/v1beta)", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.require_reasoning = args.require_reasoning
     server.cache_seconds = args.cache_seconds
     server.refuse_cache_control = args.refuse_cache_control
     server.refuse_reasoning_summary = args.refuse_reasoning_summary
+    server.refuse_thoughts = args.refuse_thoughts
     server.serve_forever()
