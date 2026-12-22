@@ -722,7 +722,7 @@ A review of 1.6.0 found four problems, and the owner asked to have them fixed be
 **VERIFY outcomes** (no keys)
 - Not verified: real refusals of the output limit by OpenAI, OpenRouter and relays (the matcher uses documented and
   reported wordings); the 6-hour limit (only that the service stops in time, in a unit test); phones whose makers close
-  background apps on their own; a real `curl` in Termux.
+  background apps on their own.
 
 **Emulator acceptance** (`api36`, fake server)
 - Home during the one-minute `slow` reply: the service and the wake lock were on within 4 s, the notification came after
@@ -733,3 +733,10 @@ A review of 1.6.0 found four problems, and the owner asked to have them fixed be
 - `demo drop` (new in the fake server: two tools, then the connection breaks once): Continue finished the reply with one
   request, and its note was saved once.
 - The new patterns gave the same results on Android's regex engine as in the unit tests (31 commands).
+- Release check with the signed, minified 1.6.1 installed over 1.6.0: every row was kept. A 35-second reply finished
+  after Home, with service, wake lock and notification as above; Continue after `demo drop`, the drawer swipe and a
+  slow drag to Tasks worked too.
+- The same build with real Termux: file writes were allowed for the thread and ran without asking. After `curl` had
+  read a page, the next one asked again because of text from the web, and nothing was written after Deny.
+
+**Released in 1.6.1** (versionCode 10, 2026-12-21), signed with the DEC-015 key.
