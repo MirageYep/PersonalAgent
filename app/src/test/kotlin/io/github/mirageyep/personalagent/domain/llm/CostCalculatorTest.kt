@@ -80,6 +80,24 @@ class CostCalculatorTest {
     }
 
     @Test
+    fun `Google's rule prices cached input, thoughts count as output`() {
+        // PLAN §9.4.21: Gemini Helium, 12,000 in (9,000 cached), 300 of text and 500 of thinking out.
+        val usage =
+            TokenUsage(inputTokens = 12_000, outputTokens = 800, reasoningTokens = 500, cacheReadTokens = 9_000)
+        val exact = ModelPricing(1.5, 7.5, cacheReadPerMTok = 0.075, cacheWritePerMTok = 1.875)
+        val cost = CostCalculator.cost(usage, exact, rule = CachePriceRule.GEMINI)
+        assertThat(cost).isWithin(1e-12).of(0.011175)
+        assertThat(CostCalculator.format(cost!!)).isEqualTo("$0.01118")
+        val bare = ModelPricing(1.5, 7.5)
+        assertThat(CostCalculator.cost(usage, bare, rule = CachePriceRule.GEMINI)).isWithin(1e-12).of(0.01185)
+        assertThat(CostCalculator.cost(usage, bare)).isWithin(1e-12).of(0.024)
+        // Once Google reports cache writes (paid from 2027-01-12), they cost 1.25x.
+        val written = usage.copy(cacheWriteTokens = 1_000)
+        assertThat(CostCalculator.cost(written, bare, rule = CachePriceRule.GEMINI))
+            .isWithin(1e-12).of((2_000 * 1.5 + 9_000 * 0.15 + 1_000 * 1.875 + 800 * 7.5) / 1e6)
+    }
+
+    @Test
     fun `one-hour writes above all writes are clamped and search fees still add`() {
         val usage = TokenUsage(inputTokens = 100, outputTokens = 0, cacheWriteTokens = 100, cacheWrite1hTokens = 500)
         val p = ModelPricing(1.0, 1.0)

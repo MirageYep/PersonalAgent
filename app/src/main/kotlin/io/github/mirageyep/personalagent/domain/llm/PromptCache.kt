@@ -29,11 +29,12 @@ object PromptCacheSupport {
 
     /**
      * [CachePriceRule.ANTHROPIC] for Anthropic Messages providers, [CachePriceRule.OPENAI] for OpenAI's API in either
-     * OpenAI format, [CachePriceRule.INPUT_PRICE] for everything else.
+     * OpenAI format, [CachePriceRule.GEMINI] for Google's in either format, [CachePriceRule.INPUT_PRICE] for the rest.
      */
     fun priceRule(provider: Provider): CachePriceRule = when {
         provider.apiFormat == ApiFormat.ANTHROPIC_MESSAGES -> CachePriceRule.ANTHROPIC
         ProviderHosts.isOpenAiApi(provider) -> CachePriceRule.OPENAI
+        ProviderHosts.isGeminiApi(provider) -> CachePriceRule.GEMINI
         else -> CachePriceRule.INPUT_PRICE
     }
 }

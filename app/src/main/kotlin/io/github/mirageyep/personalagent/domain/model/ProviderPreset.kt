@@ -27,7 +27,9 @@ data class ProviderPreset(
     val isLocal: Boolean = false,
     val defaultModelId: String? = null,
     val utilityModelId: String? = null,
-    val suggestedModels: List<PresetModel> = emptyList()
+    val suggestedModels: List<PresetModel> = emptyList(),
+    /** Kept for the providers made from it, but not offered for new ones. */
+    val hidden: Boolean = false
 )
 
 @Serializable

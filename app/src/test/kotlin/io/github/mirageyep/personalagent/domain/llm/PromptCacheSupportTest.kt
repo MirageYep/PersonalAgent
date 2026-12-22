@@ -55,5 +55,14 @@ class PromptCacheSupportTest {
         assertThat(PromptCacheSupport.priceRule(router)).isEqualTo(CachePriceRule.INPUT_PRICE)
         val local = openAi.copy(apiFormat = ApiFormat.OPENAI_RESPONSES, baseUrl = "http://10.0.2.2:8787/v1")
         assertThat(PromptCacheSupport.priceRule(local)).isEqualTo(CachePriceRule.INPUT_PRICE)
+        // Google's API in both formats; its preset on another host too, any other Gemini server not.
+        val google = openAi.copy(baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai")
+        val gemini = google.copy(apiFormat = ApiFormat.GEMINI_INTERACTIONS)
+        assertThat(PromptCacheSupport.priceRule(google)).isEqualTo(CachePriceRule.GEMINI)
+        assertThat(PromptCacheSupport.priceRule(gemini)).isEqualTo(CachePriceRule.GEMINI)
+        val fake = gemini.copy(baseUrl = "http://10.0.2.2:8787/v1beta")
+        assertThat(PromptCacheSupport.priceRule(fake)).isEqualTo(CachePriceRule.INPUT_PRICE)
+        assertThat(PromptCacheSupport.priceRule(fake.copy(presetId = "gemini"))).isEqualTo(CachePriceRule.GEMINI)
+        assertThat(PromptCacheSupport.spec(gemini, AppSettings())).isNull()
     }
 }

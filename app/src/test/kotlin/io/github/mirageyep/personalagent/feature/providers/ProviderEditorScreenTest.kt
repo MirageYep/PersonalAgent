@@ -109,12 +109,13 @@ class ProviderEditorScreenTest {
     }
 
     @Test
-    fun `other hosts get no switch, and the format is a dropdown of three`() {
+    fun `other hosts get no switch, and the format is a dropdown of four`() {
         show(ProviderEditorUiState(loading = false, draft = draft))
         rule.onNodeWithText("Switch to OpenAI Responses").assertDoesNotExist()
         rule.onNodeWithText("OpenAI-compatible").performClick()
         rule.onNodeWithText("OpenAI Responses").assertIsDisplayed()
         rule.onNodeWithText("Anthropic").assertIsDisplayed()
+        rule.onNodeWithText("Gemini").assertIsDisplayed()
     }
 
     @Test

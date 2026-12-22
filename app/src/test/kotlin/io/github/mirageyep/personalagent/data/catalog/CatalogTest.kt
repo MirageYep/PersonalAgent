@@ -136,4 +136,69 @@ class CatalogTest {
         assertThat(models.models.filter { it.presetId == "openai" }.map { it.modelId })
             .containsAtLeast("gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra", "gpt-6.2-astra")
     }
+
+    @Test
+    fun `the Gemini preset uses Google's own API, and only the old one is hidden`() {
+        assertThat(presets.presets.filter { it.hidden }.map { it.id }).containsExactly("gemini-openai")
+        val offered = presets.presets.filterNot { it.hidden }.map { it.name }
+        assertThat(offered.filter { "Gemini" in it }).containsExactly("Google Gemini")
+        val gemini = presets.presets.single { it.id == "gemini" }
+        assertThat(gemini.apiFormat).isEqualTo(ApiFormat.GEMINI_INTERACTIONS)
+        assertThat(gemini.auth.scheme).isEqualTo(AuthScheme.X_GOOG_API_KEY)
+        assertThat(gemini.baseUrl).isEqualTo("https://generativelanguage.googleapis.com/v1beta")
+        assertThat(gemini.defaultModelId to gemini.utilityModelId)
+            .isEqualTo("gemini-helium" to "gemini-3.5-flash-lite")
+        assertThat(gemini.suggestedModels.map { it.modelId })
+            .containsExactly("gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite").inOrder()
+        // Providers made from the old preset keep their address and helper model.
+        val old = presets.presets.single { it.id == "gemini-openai" }
+        assertThat(old.baseUrl).isEqualTo("https://generativelanguage.googleapis.com/v1beta/openai")
+        assertThat(old.utilityModelId).isEqualTo("gemini-3.5-flash-lite")
+    }
+
+    @Test
+    fun `every Gemini model has its levels, limits and prices`() {
+        val levels =
+            mapOf(
+                "gemini-helium" to "minimal low medium high xhigh",
+                "gemini-4-neon" to "low medium high xhigh",
+                "gemini-4-carbon" to "low medium high",
+                "gemini-3.5-flash-lite" to "minimal low medium high",
+                "gemini-4-hydrogen" to "low medium high xhigh",
+                "gemini-3.8-flash" to "low medium high"
+            )
+        // Input, output, cache read, cache write.
+        val prices =
+            mapOf(
+                "gemini-helium" to listOf(1.5, 7.5, 0.075, 1.875),
+                "gemini-4-neon" to listOf(3.0, 15.0, 0.15, 3.75),
+                "gemini-4-carbon" to listOf(4.0, 20.0, 0.2, 5.0),
+                "gemini-3.5-flash-lite" to listOf(0.3, 2.5, 0.03, 0.3),
+                "gemini-4-hydrogen" to listOf(1.5, 7.5, 0.075, 1.875),
+                "gemini-3.8-flash" to listOf(1.5, 7.5, 0.15, 1.5)
+            )
+        val known = models.models.filter { "gemini" in it.modelId }
+        assertThat(known.map { it.modelId }).containsExactlyElementsIn(levels.keys)
+        assertThat(known.map { it.presetId }.distinct()).containsExactly("gemini")
+        for (m in known) {
+            val caps = m.capabilities
+            val p = m.pricing!!
+            assertWithMessage(m.modelId).that(m.contextWindow to m.maxOutputTokens).isEqualTo(1_048_576 to 65_536)
+            assertWithMessage(m.modelId).that(caps.reasoningEfforts.joinToString(" ") { it.value })
+                .isEqualTo(levels.getValue(m.modelId))
+            assertWithMessage(m.modelId).that(listOf(caps.vision, caps.tools, caps.reasoning)).doesNotContain(false)
+            assertWithMessage(m.modelId).that(caps.canDisableReasoning || caps.temperature).isFalse()
+            assertWithMessage(m.modelId)
+                .that(listOf(p.inputPerMTok, p.outputPerMTok, p.cacheReadPerMTok, p.cacheWritePerMTok))
+                .isEqualTo(prices.getValue(m.modelId))
+            // Only Gemini 4 charges for cache writes.
+            val writeFactor = if ("gemini-3" in m.modelId) 1.0 else 1.25
+            assertWithMessage(m.modelId).that(p.cacheWritePerMTok).isWithin(1e-9).of(writeFactor * p.inputPerMTok!!)
+        }
+        for (s in presets.presets.single { it.id == "gemini" }.suggestedModels) {
+            val m = known.single { it.modelId == s.modelId }
+            assertThat(listOf(s.displayName, s.contextWindow, s.maxOutputTokens, s.capabilities, s.pricing))
+                .isEqualTo(listOf(m.displayName, m.contextWindow, m.maxOutputTokens, m.capabilities, m.pricing))
+        }
+    }
 }

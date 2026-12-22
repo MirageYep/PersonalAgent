@@ -182,6 +182,22 @@ class ProviderViewModelsTest {
     }
 
     @Test
+    fun `Google Gemini is offered once, on its own API, with limits and prices`() {
+        val list = ProvidersViewModel(providers, models, settings, catalog, gateway, clock, ids).tracked()
+        val presets = list.state.await { it.presets.isNotEmpty() }.presets
+        assertThat(presets.filter { it.name == "Google Gemini" }.map { it.id }).containsExactly("gemini")
+
+        val vm = editor(EditorTarget(presetId = "gemini"))
+        vm.state.await { !it.loading }
+        vm.edit { it.copy(apiKeyInput = "sk-test-g") }
+        val rows = models.observeModels(vm.saveAndWait().providerId).await { it.isNotEmpty() }
+        assertThat(rows.map { it.modelId })
+            .containsExactly("gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite").inOrder()
+        assertThat(rows.first().maxOutputTokens).isEqualTo(65_536)
+        assertThat(rows.first().pricing!!.cacheReadPerMTok).isEqualTo(0.075)
+    }
+
+    @Test
     fun `testing a draft uses the typed key and stored secrets without saving`() {
         gateway.testStatus = ConnectionStatus.AUTH_FAILED
         val vm = editor(EditorTarget(presetId = "openrouter"))

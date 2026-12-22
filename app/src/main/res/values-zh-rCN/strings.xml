@@ -996,7 +996,7 @@
     <string name="editor_prompt_cache_about">为服务器的提示缓存标记每个对话的开头。大多数兼容 Anthropic 的服务器都接受这些标记；如果你的服务器对缓存的 token 收费更低，请开启。</string>
     <string name="model_price_cache_read">缓存读取 $/百万</string>
     <string name="model_price_cache_write">缓存写入 $/百万</string>
-    <string name="model_price_cache_hint">留空时，Anthropic 和 OpenAI API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
+    <string name="model_price_cache_hint">留空时，Anthropic、OpenAI 和 Google API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
     <string name="chat_usage_cached">输入 %1$s（缓存 %2$s），输出 %3$s</string>
     <string name="chat_usage_cached_cd">输入 %1$d 个 token，其中 %2$d 个来自缓存，输出 %3$d 个 token</string>
     <string name="details_cache_write_long">写入缓存（1 小时）</string>

@@ -103,7 +103,7 @@ constructor(
                         )
                     },
                 defaultModelName = active?.displayName,
-                presets = pr,
+                presets = pr.filterNot { it.hidden },
                 now = clock.now()
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProvidersUiState())

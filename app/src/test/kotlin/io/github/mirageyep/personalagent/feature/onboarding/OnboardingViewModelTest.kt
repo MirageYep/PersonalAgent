@@ -2,6 +2,11 @@ package io.github.mirageyep.personalagent.feature.onboarding
 
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.PresetCatalog
+import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.navigation.AppViewModel
 import io.github.mirageyep.personalagent.testing.MemCatalog
@@ -75,6 +80,23 @@ class OnboardingViewModelTest {
         assertThat(vm.state.value.defaultModel).isNull()
         settings.update { it.copy(activeModelRef = "m1") }
         assertThat(vm.state.value.defaultModel).isEqualTo("Claude Sonnet 5.5")
+    }
+
+    @Test
+    fun `presets kept for old providers are not offered`() = runTest(dispatcher) {
+        fun preset(id: String, hidden: Boolean = false) = ProviderPreset(
+            id = id,
+            name = id,
+            category = "official",
+            apiFormat = ApiFormat.OPENAI_CHAT,
+            baseUrl = "https://$id.example/v1",
+            auth = PresetAuth(AuthScheme.BEARER),
+            hidden = hidden
+        )
+        val catalog = MemCatalog(PresetCatalog(1, "test", listOf(preset("new"), preset("old", hidden = true))))
+        val vm = OnboardingViewModel(saved, catalog, providers, models, settings, profile)
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.presets.map { it.id }).containsExactly("new")
     }
 
     @Test

@@ -1024,7 +1024,7 @@
     <string name="editor_prompt_cache_about">Marks the start of each chat for the server\'s prompt cache. Most Anthropic-compatible servers accept the marks; turn it on if yours charges less for cached tokens.</string>
     <string name="model_price_cache_read">Cache read $/M</string>
     <string name="model_price_cache_write">Cache write $/M</string>
-    <string name="model_price_cache_hint">Empty: models on Anthropic\'s and OpenAI\'s APIs use those providers\' rates (read 0.1×, write 1.25× the input price), others the input price.</string>
+    <string name="model_price_cache_hint">Empty: models on Anthropic\'s, OpenAI\'s and Google\'s APIs use those providers\' rates (read 0.1×, write 1.25× the input price), others the input price.</string>
     <string name="chat_usage_cached">%1$s in (%2$s cached), %3$s out</string>
     <string name="chat_usage_cached_cd">Tokens in: %1$d, %2$d of them from the cache, tokens out: %3$d</string>
     <string name="details_cache_write_long">Written to cache for 1 hour</string>

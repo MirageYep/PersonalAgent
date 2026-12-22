@@ -168,7 +168,7 @@ class ProvidersScreenshotTest {
     @Config(qualifiers = "w411dp-h1400dp-xhdpi")
     fun add_provider_light() = snap("add_provider_light", sheet = true) {
         val presets = CatalogParser.presets(File("src/main/assets/presets/providers.json").readText()).presets
-        AddProviderContent(presets, {}, {}, {}, {})
+        AddProviderContent(presets.filterNot { it.hidden }, {}, {}, {}, {})
     }
 
     private val editor =

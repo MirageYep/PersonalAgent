@@ -32,4 +32,18 @@ class ProviderHostsTest {
         assertThat(ProviderHosts.isOpenAiHost("http://10.0.2.2:8787/v1")).isFalse()
         assertThat(ProviderHosts.isOpenAiHost("not a url")).isFalse()
     }
+
+    @Test
+    fun `Google's API is known by its host in either format, a look-alike is not`() {
+        val google = "https://generativelanguage.googleapis.com/v1beta"
+        assertThat(ProviderHosts.isGeminiApi(at(google))).isTrue()
+        assertThat(ProviderHosts.isGeminiApi(at("$google/openai", "gemini-openai"))).isTrue()
+        assertThat(ProviderHosts.isGeminiApi(at("https://relay.example.com", "gemini"))).isTrue()
+        assertThat(ProviderHosts.isGeminiApi(at("https://relay.example.com", "gemini-openai"))).isFalse()
+        assertThat(ProviderHosts.isGeminiHost(" https://GenerativeLanguage.googleapis.com:443/v1beta/ ")).isTrue()
+        assertThat(ProviderHosts.isGeminiHost("https://generativelanguage.googleapis.com.evil.example")).isFalse()
+        assertThat(ProviderHosts.isGeminiHost("https://aiplatform.googleapis.com/v1")).isFalse()
+        assertThat(ProviderHosts.isGeminiHost("http://10.0.2.2:8787/v1beta")).isFalse()
+        assertThat(ProviderHosts.isGeminiHost("not a url")).isFalse()
+    }
 }
