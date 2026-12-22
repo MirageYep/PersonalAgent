@@ -831,9 +831,40 @@ the model that wrote them, no Google Search, the old preset hidden, Helium as th
   request, and the note was saved once. A slow drag opened Tasks.
 - The first quick swipe after a cold start often did not open the drawer: it did 2 of 5 times, and 1 of 6 times in 1.6.1
   with the same script. Only 2 or 3 of its movements reached the app. Every later swipe opened it in both versions (11
-  of 11 each). The cause is not known, and neither is whether a real phone does this.
+  of 11 each). The cause was the test tool, not the app (DEC-025).
 - Found, also in 1.6.1: the level on Home is the last one chosen, even when the model does not offer it. The request
-  leaves it out, so the model uses its own default. Left for a later version.
+  leaves it out, so the model uses its own default. Left for a later version (DEC-025).
 - `GeminiLiveTest` has not run. The release notes say that Google's API was not tried.
 
 **Released in 1.7.0** (versionCode 11, 2026-12-22), signed with the DEC-015 key.
+
+## DEC-025: The level shown is the level sent (2026-12-22)
+
+The release check of 1.7.0 (DEC-024) had noted two problems, and the owner asked to have both fixed.
+
+**Thinking level**
+- A request carries the first level the model takes, in this order: thread, persona, Settings, the model's own default
+  (`TargetSelection.pickEffort`). It used to look only at the first one that was set and to send nothing when the model
+  did not take it, so a default set on the model's page was skipped.
+- The button next to the composer shows a level only if the model takes it: on Home the one chosen there, the persona's
+  or the one in Settings, in a chat the chat's own. Otherwise it says Default, which stands for the rest of that order.
+- A chosen level is kept when the model changes, and shows again with a model that takes it.
+- `ModelCapabilities.accepts` and `offeredEfforts` are the only places that decide this. With them, a chat hides the
+  button while reasoning is off, as Home and the model's page already said.
+- Not done: replacing a missing level with the nearest one, such as `max` with `xhigh`. Levels are exact values that
+  differ between providers, and a guess could cost more than the user chose.
+- Emulator (`api36`, debug build, fake server): with `minimal` chosen for Helium, Home on Carbon showed Default and sent
+  no level, and `low` once Carbon had it as its own default. A chat moved to Helium showed and sent `xhigh`; back on
+  Carbon it showed Default and sent `low`.
+
+**The first quick swipe for the drawer: nothing to fix in the app**
+- `adb shell input swipe` waits until the app has handled a point before it sends the next. The first time the drawer
+  appears, the slow emulator needs about 0.3 s to draw it. By then the swipe's time was over, so the tool lifted the
+  finger without sending the rest: the app got points at 200, 536 and 611 of 950 pixels, which is just short of half
+  way and without speed.
+- A touchscreen does not wait: Android bundles the points, and Compose reads all of them. With the same swipe sent at
+  120 points a second, after a cold start each time, the published 1.7.0 opened the drawer 4 of 4 times, against 1 of 4
+  with `input swipe` in the same session. Short flicks (250 pixels in 90 ms), very fast swipes and swipes right after
+  the first picture worked as well (8 of 8, without one attempt in which the emulator froze), and so did the tasks page
+  (4 of 4).
+- `HomeHostTest` now flicks both ways with all points in one move. Not tried on a real phone.
