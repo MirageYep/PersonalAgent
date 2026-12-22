@@ -5605,7 +5605,7 @@ The second step of a tool loop:
 
 - The result's `name` comes from the call with the same id earlier in the request. A result goes raw only if its call did.
 - With `replayThinking` false everything is flat, calls included: Google may refuse a call without its thought.
-- Neighboring user contents share one `user_input` step. Neighboring flat assistant texts are joined with a blank line in one `model_output` step. Raw steps are never merged or changed.
+- Neighboring user contents share one `user_input` step, neighboring flat assistant texts one `model_output` step. There, text parts next to each other join directly (a cited answer comes in pieces), anything else with a blank line. Raw steps are never merged or changed.
 - A stopped reply has a finished thought and unfinished text. The thought goes raw, the text as a new `model_output` step.
 - The request always ends with a question or tool results. **Continue** already resumes after the last tool result (DEC-023).
 
@@ -5622,17 +5622,17 @@ The event type is `data.str("event_type") ?: sse.event`; steps are told apart by
 | `step.delta` `thought_summary` | `ThinkingDelta(content.text)`; added to `summary` as a new item |
 | `step.delta` `thought_signature` | sets `signature` |
 | `step.delta` `arguments_delta` | `ToolCallDelta(index, arguments)`; collected |
-| `step.stop` `thought` | `ThinkingComplete(signature, replay)`; without a signature, no replay |
+| `step.stop` `thought` | `ThinkingComplete(null, replay)`: the signature is kept once, in the raw step. Without a signature, no replay; with neither signature nor summary, nothing |
 | `step.stop` `model_output` | `TextBlockEnd(emptyList(), replay)`, if it had text |
 | `step.stop` `function_call` | `ToolCallComplete(index, id, name, arguments, replay)` |
-| `interaction.completed` | `UsageUpdate`, then `Completed` by `status` (below) |
+| `interaction.completed` | steps still open are closed (the docs do not say whether one cut off by the output limit gets its `step.stop`), `UsageUpdate`, then `Completed` by `status` (below) |
 | `error` | throws `ErrorMapper.fromStreamError(error)` |
 | other steps, deltas and events (`interaction.status_update`, `text_annotation_delta`), and data that is not JSON (`[DONE]`) | ignored |
 | the body ends without `interaction.completed` | `LlmError.Network(INTERRUPTED)` |
 
 - **Status:** `completed` → `END_TURN` (`TOOL_USE` if a call came); `requires_action` → `TOOL_USE`; `incomplete` and `requires_continuation` → `MAX_TOKENS`; `failed` → throws `fromStreamError(errors[0])`, or a `ServerError` without one; anything else → `UNKNOWN`.
 - **Building the raw step.** No event carries the finished step. `StreamState` starts from the object in `step.start` and adds the deltas, as `AnthropicAdapter` does. Fields it does not know stay in.
-- **Between summary items** a blank line is added only when the text so far does not end with a line break and the next item starts with `**`. The docs call these deltas both "a new summary item" and "incremental", so nothing may be put into the middle of a sentence.
+- **Between summary items** a blank line is added only when the text so far does not end with a line break and the next item starts with `**` that does not close an open headline. The docs call these deltas both "a new summary item" and "incremental", so nothing may be put into the middle of a sentence.
 - **Arguments** are the collected text, else the object from `step.start`, else `{}`. The raw step holds them as an object. If they are not a JSON object, the call has no replay and the tool loop answers as today (`CUT_OFF` after `MAX_TOKENS`).
 
 | `usage` field | `TokenUsage` |
@@ -5658,8 +5658,11 @@ fun isGeminiHost(url: String): Boolean         // for the editor's switch
 // domain/llm/PromptCache.kt: priceRule() gives GEMINI for isGeminiApi(provider), in either format
 
 // domain/llm/LlmTypes.kt
-/** Raw thoughts go back in this request. */
-val ChatRequest.sendsThoughts: Boolean         // replayThinking, and some Thinking part has a replay
+/** Whether thoughts of this format and model go back raw in this request. */
+fun ChatRequest.sendsThoughts(format: ApiFormat): Boolean
+
+// domain/chat/ContextWindowPlanner.kt: a thought counts with its encrypted step for the model that gets it back
+fun estimate(message: LlmMessage, modelId: String? = null): Int
 
 // domain/model/ProviderPreset.kt
 val hidden: Boolean = false                    // kept for providers made from it, not offered for new ones
@@ -5695,12 +5698,12 @@ fun ProviderDraft.withFormat(format: ApiFormat): ProviderDraft
 | `failed_precondition`, `parameter_unknown`, `out_of_range`, `missing_thought_signature` | `InvalidRequest` |
 | `safety`, `recitation`, `language`, `prohibited_content`, `spii`, `blocklist`, `content_blocked` | `ContentFiltered` |
 
-- `invalid_request` is not in the table: today's rules look for a context overflow first, then give `InvalidRequest`.
-- `fromHttp`: 429 with `quota_exceeded` → `InsufficientQuota`; 416 is treated like 400.
+- `invalid_request` is not in the table: today's rules look for a context overflow first, then give `InvalidRequest`. The codes that the table maps to `InvalidRequest` become `ContextTooLong` in the same way.
+- `fromHttp`: 429 with `quota_exceeded` → `InsufficientQuota`; 416 is treated like 400; a 400 that says "API key not valid" or `API_KEY_INVALID` → `Unauthorized`. **VERIFY**: that is how Google's older API answers a wrong key; the docs for Interactions give no wording.
 - `CONTEXT_PATTERNS` gets "exceeds the maximum number of tokens". **VERIFY**: the docs do not give the wording. If it is wrong, the card says "invalid request" instead of "too long".
 
 **Gateway** (`LlmGatewayImpl.stream`)
-- A last recovery, after the four existing ones: `!strippedThinking`, format `GEMINI_INTERACTIONS`, `InvalidRequest`, and `current.sendsThoughts` → set `strippedThinking` and resend once with `replayThinking = false`.
+- A last recovery, after the four existing ones: `!strippedThinking`, format `GEMINI_INTERACTIONS`, `InvalidRequest`, and `current.sendsThoughts(format)` → set `strippedThinking` and resend once with `replayThinking = false`.
 - It comes last so that a refused output limit is first resent with 16,000 tokens and keeps its thoughts (`mayAcceptLessOutput` matches `max_output_tokens`).
 - As before: nothing is resent after content or for connection tests.
 - The connection test's 64 tokens may all go into thinking. That ends as `incomplete`, which counts as connected.
@@ -5710,6 +5713,7 @@ fun ProviderDraft.withFormat(format: ApiFormat): ProviderDraft
 ##### Coordinator and agent loop
 
 - One change in `Reply.prepare()`: `replay = active || webSearch != null || provider.apiFormat == ApiFormat.GEMINI_INTERACTIONS`. A Gemini chat without tools then goes through `ToolTranscript.toLlmMessages` with `replayThinking = true` and `replayCalls = false`.
+- `ContextWindowPlanner` counts a thought with its encrypted step when the request goes to the model that wrote it. Its summary, which is all it counted before, is much shorter than the thought.
 - Unchanged: the system prompt and tool list stay stable within a thread; the send time and memories stay in the user turn.
 - **Continue and background replies** need nothing: `finishedParts` drops the step that broke off, and the resumed request ends with tool results.
 - **Another model or provider** in the same thread gets flat text, as in 9b.
@@ -5822,10 +5826,10 @@ Whatever the user typed stays (DEC-007). Levels stay too; `minimal` and `xhigh` 
 - Stream fixtures, written by hand from the docs:
   - `gemini_text.sse` (summary and text already in `step.start`): `TokenUsage(input 62, output 468, reasoning 297)`;
   - `gemini_tool.sse` (`requires_action`): input 138, output 161, reasoning 141;
-  - `gemini_parallel.sse`, `gemini_signature_only.sse`, `gemini_unknown_steps.sse`;
+  - `gemini_parallel.sse`, `gemini_unknown_steps.sse`; a thought with a signature only is in `gemini_tool.sse`;
   - `gemini_incomplete.sse` (no text, `MAX_TOKENS`), `gemini_failed.sse` (`safety`), `gemini_error.sse` (`gateway_timeout`), `gemini_truncated.sse` (`INTERRUPTED`).
 - A raw step keeps an unknown field and a signature on a call. Broken arguments give no replay.
-- Model list: two pages, prefix removed, output capped, an embedding model left out.
+- Model list (`gemini_models_1.json`, `gemini_models_2.json`): two pages, prefix removed, output capped, an embedding model left out.
 
 **Other unit tests**
 - `ErrorMapperTest`: every code in the table; 416; 429 `quota_exceeded`.
@@ -5854,6 +5858,7 @@ Whatever the user typed stays (DEC-007). Levels stay too; `minimal` and `xhigh` 
   - a replayed step that differs from what the server sent (`InteractionsSent`, like `ResponsesSent`);
   - a raw call without the thought before it. This one is an assumption, stricter than the docs.
 - **Cache:** the longest known prefix over level, tools, system instruction and steps, from 4,096 tokens, minus the last 2,050. It lives 6 × `--cache-seconds`.
+- **Ids** have a prefix per run (in every format), so a chat that outlives the server never meets an old id with another meaning.
 - **Flag** `--refuse-thoughts`: 400 for every request with a `thought` step.
 
 **On the emulator** (`api36`, prepared as in §9.4.20, base URL `http://10.0.2.2:8787/v1beta`, any key):

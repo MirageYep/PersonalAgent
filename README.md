@@ -49,6 +49,11 @@ Ollama or LM Studio and enter its address.
   encrypted and stays on your device, and Cupcake asks OpenAI not to store replies. OpenAI caches the start of each
   chat by itself; costs count its cache reads and writes. An older OpenAI provider on api.openai.com moves to it when
   the app updates; for other OpenAI-compatible providers on api.openai.com, the provider editor offers a one-tap switch.
+- **Gemini:** the Google Gemini preset uses Google's own API. The model's thoughts come back encrypted and stay on your
+  device, and Cupcake asks Google not to store chats. On the free tier, Google may use what you send to improve its
+  products and people may read it, so keep personal things out of it; Settings → Privacy has the details. For a
+  Gemini provider made with 1.6.1 or older, the provider editor offers a one-tap switch. Google Search is not
+  available: Google's terms do not fit an app that keeps and reuses results.
 - **Prompt caching (Claude):** on Anthropic's API, Claude keeps the start of each chat (the instructions, the tools and
   the messages so far) in Anthropic's prompt cache, so later messages and tool steps cost less and start sooner. Reading
   from the cache costs a tenth of the input price or less; saving to it costs 2× the input price for 1 hour (the

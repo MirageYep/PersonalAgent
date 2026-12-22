@@ -740,3 +740,85 @@ A review of 1.6.0 found four problems, and the owner asked to have them fixed be
   read a page, the next one asked again because of text from the web, and nothing was written after Deny.
 
 **Released in 1.6.1** (versionCode 10, 2026-12-21), signed with the DEC-015 key.
+
+## DEC-024: Phase 9c Gemini Interactions choices (2026-12-21)
+
+9c is the adapter for Google's Interactions API, the native **Google Gemini** preset and data for Gemini's models, as
+planned in PLAN §9.4.21. Its open questions were not put to the owner; the work follows every default, which the owner
+can change in review: limits and prices also for saved models, existing providers moved only by a tap, thoughts only to
+the model that wrote them, no Google Search, the old preset hidden, Helium as the default and Flash-Lite as the helper,
+3.8 Flash at its January price, Google's cache writes left on, release 1.7.0. Nothing was cut.
+
+**Choices**
+- **Stateless:** `store: false` and the whole window every time, as for the other formats.
+- **Every finished step is kept raw.** No event carries one, so the adapter builds it from `step.start` and the deltas
+  and keeps fields it does not know. A step goes back raw only to the same format and model; otherwise the history is
+  flat, without thoughts.
+- **Thoughts go back in every Gemini chat,** those of earlier turns and of chats without tools too: Gemini 3 and 4
+  think on every reply, and Google asks for every thought. Other providers keep DEC-008's rule. A thought needs no raw
+  follower; that rule is OpenAI's.
+- **One flat resend after any 400** to a request with raw thoughts, because Google does not document how it words a
+  refused thought. It comes after the other recoveries, so a refusal with a known reason keeps the thoughts.
+- **Errors are mapped by Google's `code`** (`ErrorMapper.googleError`) before the rules that read the message.
+- **No Google Search.** Google's terms want its suggestions shown as HTML next to every result, which Cupcake cannot do.
+  They also forbid keeping results for good, sending them to other models and opening their links by a program, which
+  Cupcake does.
+- **Saved providers stay on the compatible format.** The editor offers **Switch to Gemini**, which changes format,
+  address, key header and preset at once; the format list changes them back, and the saved key stays.
+- **`gemini-openai` is hidden, not removed:** saved providers need it, and a second "Google Gemini" would confuse.
+- **Schema 8, data only:** six known models on Google's address, in either format, get their limits (1,048,576 /
+  65,536) and prices where none are saved, and lose effort `none` unless the user offers it.
+- **`CachePriceRule.GEMINI`** (reads 0.1×, writes 1.25×) for Google's API in either format; the catalog has the exact
+  prices. Google starts charging for cache writes on Gemini 4 on 2027-01-12 and documents no field that reports them,
+  so costs may then be shown up to a quarter of the input price of new tokens too low.
+
+**Differences from the first plan**
+- The planner counts a Gemini thought by its encrypted step when it goes back to the model that wrote it. Its summary
+  is much shorter than what is sent.
+- The signature is kept once, in the raw step, like OpenAI's encrypted reasoning.
+- Steps still open at `interaction.completed` are closed there: the docs do not say whether a step that ran into the
+  output limit gets its `step.stop`.
+- A 400 saying that the key is not valid counts as a wrong key; Google's older API answers that way. Overflow wordings
+  are also recognized under Google's other codes for invalid requests.
+- A used-up Google quota causes one extra request with 16,000 output tokens (`mayAcceptLessOutput`), refused as well.
+
+**What it costs** (closes the open point of DEC-023 for Gemini; DeepSeek's limits stay open)
+- Gemini replies may now use 65,536 tokens, thinking included, instead of 8,192, and long chats send more history. The
+  input of a message that fills the window costs $1.32 on Helium and $3.51 on Carbon when nothing is cached. A smaller
+  context window on the model's page is the brake.
+
+**For the owner to know** (Google's terms, 2026-12-21)
+- The API is "for professional or business purposes, not for consumer use", from age 18. That already held for the old
+  preset.
+- An app offered to users in the EEA, Switzerland or the UK may use only the paid tier.
+- On the free tier Google uses chats to improve its products, and people may read them. The editor and the privacy
+  page say so.
+
+**VERIFY outcomes** (no Google key was available)
+- Not verified: how Google words a refused thought, a wrong key or an overflow; whether it accepts old thoughts after
+  the persona or the tools changed; whether summary deltas are items or pieces of one; the method name in the model
+  list; the prefix of new keys (`AQ.`); real cache numbers. `GeminiLiveTest` (`PA_LIVE_GEMINI_KEY`) covers a tool round
+  trip with thoughts, the same without them, a second turn and the model list. It should run before the release: if
+  Google refused the replay, every message would need a second request and lose its reasoning, with no sign of it in
+  the app.
+
+**Emulator acceptance** (`api36`, debug build, fake server)
+- Upgrades: over 1.4.0 (schema 6), and with a copy of a 1.6.1 database (schema 7) that had a Gemini provider. Every row
+  was kept. All four of its models lost effort `none`. Three got limits and prices; the one with its own window and
+  price kept both and got only the output limit.
+- Editor: **Google Gemini** at `http://10.0.2.2:8787/v1beta` connected and listed one chat model, without the embedding
+  model. The switch to Gemini and the way back were saved without typing the key again.
+- Chat: `think` showed its summary, 40 thinking tokens and $0.0033, as calculated by hand. The next message sent the
+  first thought back, also with everyday tools off. The level Low went out as `low`.
+- Tools: `demo coding` with real Termux and two approvals, `demo everyday`, `parallel`, `badargs` and `think tool` in
+  one chat, with up to 25 thoughts sent back and no 400.
+- `demo drop`, then Continue: one request, and the note was saved once. A one-minute `slow` reply finished after Home.
+- Cache: 4,191 of 6,241 tokens read from it, $0.0044, as calculated.
+- `incomplete`, `blocked`, `fail` and `error 429` each showed the right message.
+- `--refuse-thoughts`: one 400 per message, then the flat request, and the reply arrived.
+- Changed to Claude and back in one chat: flat text for Claude, then the raw thoughts again for Gemini.
+- Found on the way: every run of the fake server numbered its ids from 1. In a chat that had used two of them, one
+  server took the other's thought for a changed copy of its own and answered 400. The app resent flat, as it should. Ids
+  now have a prefix per run, and the same chat ran without a 400.
+- Not run on the device: images, a wrong key, dark theme and font scale 2 (unit tests and goldens cover them). The
+  editor blocks screenshots, so its look is checked by goldens only.
