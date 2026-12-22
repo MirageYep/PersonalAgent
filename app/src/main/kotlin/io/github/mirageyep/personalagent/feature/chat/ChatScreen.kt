@@ -186,7 +186,10 @@ fun ChatRoute(
     var retryAfterPermission by rememberSaveable { mutableStateOf<String?>(null) }
     val requestLan =
         rememberLanPermissionRequest { granted ->
-            if (granted) retryAfterPermission?.let(viewModel::retry)
+            retryAfterPermission?.takeIf { granted }?.let { id ->
+                val canContinue = state.messages.any { it.id == id && it.canContinue }
+                if (canContinue) viewModel.continueReply(id) else viewModel.retry(id)
+            }
             retryAfterPermission = null
         }
     LaunchedEffect(state.missing) { if (state.missing) onBack() }
@@ -232,6 +235,8 @@ fun ChatRoute(
                 onModelClick = { switching = true },
                 onError = { message, action ->
                     when (action) {
+                        ErrorAction.CONTINUE -> viewModel.continueReply(message.id)
+
                         ErrorAction.RETRY -> viewModel.retry(message.id)
 
                         ErrorAction.SWITCH_MODEL -> switching = true

@@ -3,7 +3,7 @@ package io.github.mirageyep.personalagent.feature.chat
 import androidx.annotation.StringRes
 import io.github.mirageyep.personalagent.R
 
-enum class ErrorAction { RETRY, SWITCH_MODEL, EDIT_PROVIDER, ALLOW_LAN, TOOL_SETTINGS }
+enum class ErrorAction { CONTINUE, RETRY, SWITCH_MODEL, EDIT_PROVIDER, ALLOW_LAN, TOOL_SETTINGS }
 
 /** Friendly text for a stored `LlmError.code`. */
 @StringRes
@@ -31,8 +31,8 @@ fun errorTextRes(code: String?): Int = when (code) {
     else -> R.string.chat_error_unknown
 }
 
-/** What can fix the problem, most useful first. */
-fun errorActions(code: String?, hasProvider: Boolean): List<ErrorAction> = when (code) {
+/** What can fix the problem, most useful first. With [canContinue], going on comes before starting over. */
+fun errorActions(code: String?, hasProvider: Boolean, canContinue: Boolean): List<ErrorAction> = when (code) {
     "unauthorized", "missing_key", "not_found", "tls", "blocked_url" ->
         listOf(ErrorAction.EDIT_PROVIDER, ErrorAction.RETRY, ErrorAction.SWITCH_MODEL)
 
@@ -44,9 +44,11 @@ fun errorActions(code: String?, hasProvider: Boolean): List<ErrorAction> = when 
 
     else -> listOf(ErrorAction.RETRY, ErrorAction.SWITCH_MODEL)
 }.filter { it != ErrorAction.EDIT_PROVIDER || hasProvider }
+    .flatMap { if (it == ErrorAction.RETRY && canContinue) listOf(ErrorAction.CONTINUE, it) else listOf(it) }
 
 @StringRes
 fun ErrorAction.labelRes(): Int = when (this) {
+    ErrorAction.CONTINUE -> R.string.chat_continue
     ErrorAction.RETRY -> R.string.chat_retry
     ErrorAction.SWITCH_MODEL -> R.string.switcher_title
     ErrorAction.EDIT_PROVIDER -> R.string.editor_title_edit

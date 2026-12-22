@@ -412,7 +412,7 @@ private fun ErrorCard(message: ChatMessageUi, actionsEnabled: Boolean, onAction:
             }
             if (actionsEnabled) {
                 FlowRow(Modifier.padding(start = Spacing.l)) {
-                    errorActions(message.errorCode, message.providerId != null).forEach { action ->
+                    errorActions(message.errorCode, message.providerId != null, message.canContinue).forEach { action ->
                         TextButton(
                             onClick = { onAction(action) },
                             colors =
