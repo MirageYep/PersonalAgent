@@ -17,7 +17,14 @@ data class ModelCapabilities(
     /** Whether `temperature` may be sent. */
     val temperature: Boolean = true,
     val structuredOutput: Boolean = false
-)
+) {
+    /** The levels to choose from: none while reasoning is off, although the model keeps its list. */
+    val offeredEfforts: List<ReasoningEffort> get() = if (reasoning) reasoningEfforts else emptyList()
+
+    /** Whether a request to this model may carry [effort]. */
+    fun accepts(effort: ReasoningEffort): Boolean = reasoning &&
+        (effort in reasoningEfforts || (effort == ReasoningEffort.NONE && canDisableReasoning))
+}
 
 /** USD per one million tokens. Null means unknown. */
 @Serializable

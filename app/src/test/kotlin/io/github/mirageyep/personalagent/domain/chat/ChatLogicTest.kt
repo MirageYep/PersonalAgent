@@ -205,6 +205,34 @@ class ChatLogicTest {
         ).isNull()
     }
 
+    @Test
+    fun `a level the model does not offer gives way to the next one, down to the model's own`() {
+        val caps =
+            ModelCapabilities(
+                reasoning = true,
+                reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+                canDisableReasoning = false
+            )
+        fun pick(
+            thread: ReasoningEffort? = null,
+            persona: ReasoningEffort? = null,
+            global: ReasoningEffort? = null,
+            own: ReasoningEffort? = null
+        ) = TargetSelection.pickEffort(
+            conversation(null).copy(effortOverride = thread),
+            companion.copy(defaultEffort = persona),
+            AppSettings(defaultEffort = global),
+            testModel(capabilities = caps, defaults = GenerationDefaults(reasoningEffort = own))
+        )
+        assertThat(pick(thread = ReasoningEffort.MAX, persona = ReasoningEffort.HIGH, global = ReasoningEffort.LOW))
+            .isEqualTo(ReasoningEffort.HIGH)
+        assertThat(pick(persona = ReasoningEffort.MAX, global = ReasoningEffort.LOW)).isEqualTo(ReasoningEffort.LOW)
+        // The level set on the model's page still counts when the one chosen last was for another model.
+        assertThat(pick(global = ReasoningEffort.MAX, own = ReasoningEffort.HIGH)).isEqualTo(ReasoningEffort.HIGH)
+        assertThat(pick(global = ReasoningEffort.NONE, own = ReasoningEffort.LOW)).isEqualTo(ReasoningEffort.LOW)
+        assertThat(pick(global = ReasoningEffort.MAX, own = ReasoningEffort.XHIGH)).isNull()
+    }
+
     // --- Titles ---
 
     @Test

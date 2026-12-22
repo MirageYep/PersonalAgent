@@ -40,7 +40,7 @@ data class SwitcherChoice(
     val ref: String? = null,
     /** Efforts the chosen model accepts; empty hides the selector. */
     val efforts: List<ReasoningEffort> = emptyList(),
-    /** Null means "not set here". */
+    /** Null means "not set here", or a level that the chosen model does not take. */
     val effort: ReasoningEffort? = null
 )
 
@@ -101,8 +101,10 @@ constructor(
                     list.takeIf { it.isNotEmpty() }?.let { SwitcherGroup(p.id, p.name, it) }
                 }
 
-            fun choice(ref: String?, effort: ReasoningEffort?) =
-                SwitcherChoice(ref, ref?.let { byRef[it] }?.capabilities?.reasoningEfforts.orEmpty(), effort)
+            fun choice(ref: String?, effort: ReasoningEffort?): SwitcherChoice {
+                val caps = ref?.let { byRef[it] }?.capabilities
+                return SwitcherChoice(ref, caps?.offeredEfforts.orEmpty(), effort?.takeIf { caps?.accepts(it) == true })
+            }
             SwitcherUiState(
                 loading = false,
                 favorites =
