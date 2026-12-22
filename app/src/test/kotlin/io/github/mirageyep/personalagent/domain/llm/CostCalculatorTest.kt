@@ -87,6 +87,18 @@ class CostCalculatorTest {
     }
 
     @Test
+    fun `without token counts the cost is unknown, except on a free model`() {
+        assertThat(CostCalculator.cost(TokenUsage(), sonnet)).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(cacheReadTokens = 5, webSearchRequests = 1), sonnet, 0.01)).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(outputTokens = 0), sonnet)).isEqualTo(0.0)
+        val free = ModelPricing(0.0, 0.0)
+        assertThat(CostCalculator.cost(TokenUsage(), free)).isEqualTo(0.0)
+        assertThat(CostCalculator.cost(TokenUsage(), ModelPricing(0.0, 1.0))).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(), null)).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(reportedCostUsd = 0.3), sonnet)).isEqualTo(0.3)
+    }
+
+    @Test
     fun `cache counts larger than input never go negative`() {
         assertThat(
             CostCalculator.cost(TokenUsage(inputTokens = 10, outputTokens = 0, cacheReadTokens = 50), sonnet)

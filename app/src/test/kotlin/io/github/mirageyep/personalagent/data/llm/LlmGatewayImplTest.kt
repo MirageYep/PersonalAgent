@@ -432,6 +432,18 @@ class LlmGatewayImplTest {
     }
 
     @Test
+    fun `a background call whose provider reports no usage is recorded without a cost`() = runTest {
+        val silent = flowOf(StreamEvent.TextDelta("A title"), StreamEvent.Completed(StopReason.END_TURN, null))
+        val gw = gateway(FakeAdapter(scripts = listOf(silent, flow { throw LlmError.NotFound(ErrorDetails(404)) })))
+        assertThat(gw.complete(target(), request, UsagePurpose.TITLE).text).isEqualTo("A title")
+        val event = usageRepo.events.single()
+        assertThat(event.usage to event.costUsd).isEqualTo(TokenUsage() to null)
+        // A refused one leaves no trace.
+        assertThat(runCatching { gw.complete(target(), request, UsagePurpose.TITLE) }.isFailure).isTrue()
+        assertThat(usageRepo.events).hasSize(1)
+    }
+
+    @Test
     fun `complete aggregates text, thinking, tool calls, usage and timing`() = runTest {
         val timed =
             flow {

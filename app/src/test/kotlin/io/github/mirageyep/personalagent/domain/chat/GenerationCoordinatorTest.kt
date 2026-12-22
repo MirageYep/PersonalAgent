@@ -24,6 +24,7 @@ import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
@@ -282,6 +283,45 @@ class GenerationCoordinatorTest {
         assertThat(conversations.messagesOf(id)).hasSize(4)
         assertThat(c.live.value.getValue(id).id).isEqualTo(assistant(id).id)
         c.stop("unknown") // no-op
+    }
+
+    @Test
+    fun `a call without token counts is recorded without a cost, and a refused one is not`() = runTest {
+        // Stopped before the usage came: the provider still charges for it.
+        gateway.reply = {
+            emit(StreamEvent.Started("r", "claude"))
+            emit(StreamEvent.TextDelta("Partial"))
+            awaitCancellation()
+        }
+        val c = coordinator()
+        val id = c.startConversation("hi")
+        advanceTimeBy(500)
+        c.stop(id)
+        advanceUntilIdle()
+        val event = usage.events.single()
+        assertThat(event.usage to event.costUsd).isEqualTo(TokenUsage() to null)
+        assertThat(event.modelIdSnapshot).isEqualTo("claude-sonnet-5-5")
+        val stopped = assistant(id)
+        assertThat(stopped.usage to stopped.costUsd).isEqualTo(null to null)
+        assertThat(conversations.getConversation(id)!!.totalCostUsd).isEqualTo(0.0)
+
+        // Refused before anything came back: no call to count.
+        gateway.reply = { throw LlmError.RateLimited(ErrorDetails(429), null) }
+        c.retry(id, stopped.id)
+        advanceUntilIdle()
+        assertThat(assistant(id).status).isEqualTo(MessageStatus.ERROR)
+        assertThat(usage.events).hasSize(1)
+
+        // On a free model the cost is known without counts.
+        models.rows.value = listOf(testModel(pricing = ModelPricing(0.0, 0.0)))
+        gateway.reply = {
+            emit(StreamEvent.TextDelta("Whole"))
+            emit(StreamEvent.Completed(StopReason.END_TURN, null))
+        }
+        c.retry(id, assistant(id).id)
+        advanceUntilIdle()
+        assertThat(usage.events.last().costUsd).isEqualTo(0.0)
+        assertThat(usage.events).hasSize(2)
     }
 
     @Test

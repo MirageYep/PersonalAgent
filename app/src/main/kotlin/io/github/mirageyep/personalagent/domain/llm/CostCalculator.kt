@@ -32,8 +32,8 @@ enum class CachePriceRule(val read: Double, val write: Double, val writeLong: Do
 /** Cost math (PLAN §4.9, §9.4.9, §9.4.22). Prices are USD per million tokens. */
 object CostCalculator {
     /**
-     * What one call costs. A provider-reported cost wins; unknown input or output prices give null. Above the model's
-     * long-prompt limit the whole call costs a multiple.
+     * What one call costs. A provider-reported cost wins; unknown input or output prices give null, and so do missing
+     * token counts unless the model is free. Above the model's long-prompt limit the whole call costs a multiple.
      */
     fun cost(
         usage: TokenUsage?,
@@ -43,9 +43,13 @@ object CostCalculator {
     ): Double? {
         if (usage == null) return null
         usage.reportedCostUsd?.let { return it }
+        if (usage.inputTokens == null && usage.outputTokens == null && !isFree(pricing)) return null
         val long = pricing?.longPrompt?.let { (usage.inputTokens ?: 0) > it.aboveTokens } ?: false
         return cost(TokenSums.of(usage), pricing, perSearchUsd, rule, long)
     }
+
+    /** Both prices are 0: a call costs nothing, whatever its tokens. */
+    fun isFree(pricing: ModelPricing?): Boolean = pricing?.inputPerMTok == 0.0 && pricing.outputPerMTok == 0.0
 
     /**
      * `uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong + out·pOut`, over 1e6, plus search fees.

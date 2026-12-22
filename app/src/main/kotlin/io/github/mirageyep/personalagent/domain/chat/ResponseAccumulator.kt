@@ -61,6 +61,9 @@ internal class ResponseAccumulator(private val messageId: String, private val id
     private var stepUsage: TokenUsage? = null
     private var earlierUsage: TokenUsage? = null
 
+    /** The provider answered in the current step, so the call counts even if it reports no tokens. */
+    private var stepBegan = false
+
     /** Usage of every step so far. */
     @get:Synchronized
     val usage: TokenUsage? get() = earlierUsage.plusOrNull(stepUsage)
@@ -76,6 +79,7 @@ internal class ResponseAccumulator(private val messageId: String, private val id
 
     @Synchronized
     fun add(event: StreamEvent, now: Long) {
+        stepBegan = true
         when (event) {
             is StreamEvent.TextDelta -> {
                 if (event.text.isEmpty()) return
@@ -177,12 +181,16 @@ internal class ResponseAccumulator(private val messageId: String, private val id
         }
     }
 
-    /** Ends the current step: returns its usage (null when none was reported) and adds it to [usage]. */
+    /**
+     * Ends the current step: returns its usage and adds it to [usage]. A step that began and reported nothing gives an
+     * empty usage and leaves [usage] as it was; one the provider never answered gives null.
+     */
     @Synchronized
     fun finishStep(): TokenUsage? {
-        val step = stepUsage
+        val step = stepUsage ?: TokenUsage().takeIf { stepBegan }
+        earlierUsage = earlierUsage.plusOrNull(stepUsage)
         stepUsage = null
-        earlierUsage = earlierUsage.plusOrNull(step)
+        stepBegan = false
         callsByIndex.clear()
         serverByIndex.clear()
         return step
