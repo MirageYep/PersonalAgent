@@ -32,8 +32,16 @@ data class ModelPricing(
     val inputPerMTok: Double? = null,
     val outputPerMTok: Double? = null,
     val cacheReadPerMTok: Double? = null,
-    val cacheWritePerMTok: Double? = null
+    val cacheWritePerMTok: Double? = null,
+    val longPrompt: LongPromptPrice? = null
 )
+
+/**
+ * With more than [aboveTokens] input tokens, cached ones included, the whole request costs these multiples of the
+ * model's prices. Cache prices follow the input price (PLAN §9.4.22).
+ */
+@Serializable
+data class LongPromptPrice(val aboveTokens: Int, val inputFactor: Double, val outputFactor: Double)
 
 @Serializable
 data class GenerationDefaults(
@@ -62,5 +70,7 @@ data class ModelConfig(
     val source: ModelSource,
     val sortOrder: Int,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** When [pricing] was saved from models.dev; null for any other price. */
+    val pricingUpdatedAt: Long? = null
 )

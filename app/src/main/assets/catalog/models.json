@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.21",
-  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03; cache prices from the prompt caching page, 2026-12-20. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. OpenAI GPT-6 entries: OpenAI pricing and model pages, 2026-12-21 (levels of the 6.2 models unverified). Gemini entries: Google's pricing, thinking, caching and model pages, 2026-12-21 (3.8 Flash: its price from 2027-01-01; cache writes on Gemini 4: from 2027-01-12). Other providers: unverified plan snapshot; the app fetches live model lists.",
+  "catalogVersion": "2026.12.22",
+  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03; cache prices from the prompt caching page, 2026-12-20. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. OpenAI GPT-6 entries: OpenAI pricing and model pages, 2026-12-21 (levels of the 6.2 models unverified). Gemini entries: Google's pricing, thinking, caching and model pages, 2026-12-21 (3.8 Flash: its price from 2027-01-01; cache writes on Gemini 4: from 2027-01-12). Prices of long prompts: Anthropic's pricing page, 2026-12-22, and OpenAI's, 2026-12-21. Other providers: unverified plan snapshot; the app fetches live model lists.",
   "models": [
     {
       "presetId": "anthropic",
@@ -87,7 +87,12 @@
         "inputPerMTok": 0.1,
         "outputPerMTok": 0.5,
         "cacheReadPerMTok": 0.01,
-        "cacheWritePerMTok": 0.125
+        "cacheWritePerMTok": 0.125,
+        "longPrompt": {
+          "aboveTokens": 100000,
+          "inputFactor": 5,
+          "outputFactor": 5
+        }
       }
     },
     {
@@ -367,7 +372,12 @@
         "inputPerMTok": 2,
         "outputPerMTok": 10,
         "cacheReadPerMTok": 0.1,
-        "cacheWritePerMTok": 2.5
+        "cacheWritePerMTok": 2.5,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -394,7 +404,12 @@
         "inputPerMTok": 8,
         "outputPerMTok": 40,
         "cacheReadPerMTok": 0.4,
-        "cacheWritePerMTok": 10
+        "cacheWritePerMTok": 10,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -421,7 +436,12 @@
         "inputPerMTok": 0.1,
         "outputPerMTok": 0.5,
         "cacheReadPerMTok": 0.01,
-        "cacheWritePerMTok": 0.125
+        "cacheWritePerMTok": 0.125,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -448,7 +468,12 @@
         "inputPerMTok": 1,
         "outputPerMTok": 5,
         "cacheReadPerMTok": 0.05,
-        "cacheWritePerMTok": 1.25
+        "cacheWritePerMTok": 1.25,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -475,7 +500,12 @@
         "inputPerMTok": 2,
         "outputPerMTok": 10,
         "cacheReadPerMTok": 0.1,
-        "cacheWritePerMTok": 2.5
+        "cacheWritePerMTok": 2.5,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -502,7 +532,12 @@
         "inputPerMTok": 2,
         "outputPerMTok": 10,
         "cacheReadPerMTok": 0.2,
-        "cacheWritePerMTok": 2.5
+        "cacheWritePerMTok": 2.5,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -529,7 +564,12 @@
         "inputPerMTok": 10,
         "outputPerMTok": 50,
         "cacheReadPerMTok": 1,
-        "cacheWritePerMTok": 12.5
+        "cacheWritePerMTok": 12.5,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {
@@ -556,7 +596,12 @@
         "inputPerMTok": 8,
         "outputPerMTok": 40,
         "cacheReadPerMTok": 0.4,
-        "cacheWritePerMTok": 10
+        "cacheWritePerMTok": 10,
+        "longPrompt": {
+          "aboveTokens": 272000,
+          "inputFactor": 2,
+          "outputFactor": 1.5
+        }
       }
     },
     {

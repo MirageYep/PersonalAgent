@@ -26,7 +26,7 @@ import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 
 @Database(
-    version = 8,
+    version = 9,
     exportSchema = true,
     entities = [
         ProviderEntity::class,

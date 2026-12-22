@@ -20,6 +20,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import java.net.URI
@@ -40,6 +41,9 @@ object ModelFormat {
         val output = p.outputPerMTok ?: return null
         return "$" + trim(input) + "/$" + trim(output)
     }
+
+    /** A multiple of a price: "5", "1.5". */
+    fun factor(v: Double): String = trim(v)
 
     /** Host (and non-default port) of a base URL, for display. */
     fun host(url: String): String = runCatching {
@@ -146,6 +150,15 @@ fun Tag(text: String, modifier: Modifier = Modifier, emphasized: Boolean = false
         )
     }
 }
+
+/** What long prompts cost, in words. */
+@Composable
+fun longPromptText(price: LongPromptPrice): String = stringResource(
+    R.string.price_long,
+    ModelFormat.tokens(price.aboveTokens),
+    ModelFormat.factor(price.inputFactor),
+    ModelFormat.factor(price.outputFactor)
+)
 
 /** "1M · $4/$20" style meta line for a model. */
 fun modelMeta(contextWindow: Int?, pricing: ModelPricing?): String =

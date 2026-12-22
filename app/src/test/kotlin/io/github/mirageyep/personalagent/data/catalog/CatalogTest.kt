@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import java.io.File
 import org.junit.Test
@@ -114,6 +115,25 @@ class CatalogTest {
         }
         val sol = models.models.single { it.modelId == "gpt-6.2-sol" }.pricing!!
         assertThat(sol.cacheReadPerMTok to sol.cacheWritePerMTok).isEqualTo(0.1 to 2.5)
+    }
+
+    @Test
+    fun `Haiku 5_5 and every GPT-6 model have a price for long prompts, and no other`() {
+        val known =
+            presets.presets.flatMap { p -> p.suggestedModels.map { Triple(p.id, it.modelId, it.pricing) } } +
+                models.models.map { Triple(it.presetId, it.modelId, it.pricing) }
+        val haiku = LongPromptPrice(100_000, 5.0, 5.0)
+        val gpt6 = LongPromptPrice(272_000, 2.0, 1.5)
+        known.forEach { (provider, id, pricing) ->
+            val want =
+                when {
+                    id == "claude-haiku-5-5" -> haiku
+                    provider == "openai" -> gpt6
+                    else -> null
+                }
+            assertWithMessage("$provider $id").that(pricing?.longPrompt).isEqualTo(want)
+        }
+        assertThat(models.models.filter { it.pricing?.longPrompt != null }).hasSize(9)
     }
 
     @Test

@@ -1007,4 +1007,9 @@
     <string name="privacy_cache_body">开启提示缓存后，Anthropic 会把每个对话开头的处理结果在内存中保留最多 5 分钟或 1 小时，让下一条消息更便宜。它不会写入磁盘，也不会与其他账号共享。可在“设置 → 对话”中关闭。</string>
     <string name="privacy_openai_body">Cupcake 会请求 OpenAI 不保存回复（store: false），因此回复不会留存以供日后读取。OpenAI 仍可能将请求保留最多 30 天用于滥用监控，其提示缓存也会在服务器上保留加密的处理结果，最长 24 小时。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
     <string name="privacy_gemini_body">使用 Gemini API 格式时，Cupcake 会请求 Google 不保存对话（store: false）。Google 仍会将提示和回复保留 55 天，用于检测滥用；其缓存也会保留处理结果，最长 24 小时。使用免费层级时，Google 会用你发送的内容和模型的回复来改进其产品，并且可能由人工查看：请勿在免费层级发送敏感、机密或个人信息。付费层级以及欧洲经济区、瑞士和英国不适用此条。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
+
+    <!-- Usage and prices (Phase 9d) -->
+    <string name="price_long">输入超过 %1$s token 时：输入和缓存为 %2$s 倍，输出为 %3$s 倍</string>
+    <string name="model_price_updated">价格来自 models.dev，%1$s</string>
+    <string name="model_price_long_remove">移除</string>
 </resources>

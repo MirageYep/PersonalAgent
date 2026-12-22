@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.MemoryEvent
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -141,7 +142,11 @@ fun ModelConfig.toEntity(): ModelEntity = ModelEntity(
     source = source,
     sortOrder = sortOrder,
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    priceLongAbove = pricing?.longPrompt?.aboveTokens,
+    priceLongIn = pricing?.longPrompt?.inputFactor,
+    priceLongOut = pricing?.longPrompt?.outputFactor,
+    priceUpdatedAt = pricingUpdatedAt
 )
 
 fun ModelEntity.toDomain(): ModelConfig = ModelConfig(
@@ -166,7 +171,7 @@ fun ModelEntity.toDomain(): ModelConfig = ModelConfig(
         if (listOf(priceIn, priceOut, priceCacheRead, priceCacheWrite).all { it == null }) {
             null
         } else {
-            ModelPricing(priceIn, priceOut, priceCacheRead, priceCacheWrite)
+            ModelPricing(priceIn, priceOut, priceCacheRead, priceCacheWrite, longPromptPrice())
         },
     defaults = GenerationDefaults(defMaxTokens, defTemperature, defEffort, defShowThinking),
     favorite = favorite,
@@ -174,8 +179,13 @@ fun ModelEntity.toDomain(): ModelConfig = ModelConfig(
     source = source,
     sortOrder = sortOrder,
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    pricingUpdatedAt = priceUpdatedAt
 )
+
+private fun ModelEntity.longPromptPrice(): LongPromptPrice? {
+    return LongPromptPrice(priceLongAbove ?: return null, priceLongIn ?: return null, priceLongOut ?: return null)
+}
 
 private fun csvToEfforts(csv: String): List<ReasoningEffort> = csv.split(',').mapNotNull(ReasoningEffort::of).distinct()
 

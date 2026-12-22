@@ -1037,4 +1037,9 @@
     <string name="privacy_openai_body">Cupcake asks OpenAI not to store replies (store: false), so they are not kept for later retrieval. OpenAI may still keep requests for up to 30 days for abuse monitoring, and its prompt cache keeps processed, encrypted copies on its servers for up to 24 hours. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
     <string name="privacy_gemini_title" translatable="false">Google Gemini</string>
     <string name="privacy_gemini_body">With the Gemini API format, Cupcake asks Google not to store chats (store: false). Google still keeps prompts and replies for 55 days to detect abuse, and its cache keeps processed copies for up to 24 hours. On the free tier, Google uses what you send and the replies to improve its products, and people may read them: do not send anything sensitive, confidential or personal there. This does not apply on the paid tier, or in the EEA, Switzerland and the UK. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
+
+    <!-- Usage and prices (Phase 9d) -->
+    <string name="price_long">Above %1$s input tokens: input and cache %2$s×, output %3$s×</string>
+    <string name="model_price_updated">Prices from models.dev, %1$s</string>
+    <string name="model_price_long_remove">Remove</string>
 </resources>

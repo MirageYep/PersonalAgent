@@ -179,6 +179,63 @@ val MIGRATION_7_8 =
             )
     }
 
+/**
+ * Prices (Phase 9d, PLAN §9.4.22): long prompts, and when a price came from models.dev. The nine models of the catalog
+ * that cost more above a limit get that price at their vendor's own address, unless their prices were changed.
+ */
+val MIGRATION_8_9 =
+    object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `models` ADD COLUMN `price_long_above` INTEGER")
+            db.execSQL("ALTER TABLE `models` ADD COLUMN `price_long_in` REAL")
+            db.execSQL("ALTER TABLE `models` ADD COLUMN `price_long_out` REAL")
+            db.execSQL("ALTER TABLE `models` ADD COLUMN `price_updated_at` INTEGER")
+            fill(db, "https://api.anthropic.com", listOf<Any>(100_000, 5.0, 5.0), CLAUDE)
+            fill(db, "https://api.openai.com", listOf<Any>(272_000, 2.0, 1.5), GPT)
+        }
+
+        private fun fill(
+            db: SupportSQLiteDatabase,
+            address: String,
+            longPrompt: List<Any>,
+            models: Map<String, Pair<Double, Double>>
+        ) {
+            for ((model, prices) in models) {
+                db.execSQL(
+                    """
+                    UPDATE models SET price_long_above = ?, price_long_in = ?, price_long_out = ?
+                    WHERE model_id = ? AND price_in = ? AND price_out = ?
+                      AND provider_id IN (SELECT id FROM providers WHERE base_url = ? OR base_url LIKE ?)
+                    """.trimIndent(),
+                    arrayOf(*longPrompt.toTypedArray(), model, prices.first, prices.second, address, "$address/%")
+                )
+            }
+        }
+
+        /** Input and output price (USD per million tokens). */
+        private val CLAUDE = mapOf("claude-haiku-5-5" to (0.1 to 0.5))
+        private val GPT =
+            mapOf(
+                "gpt-6-luna" to (0.1 to 0.5),
+                "gpt-6.1-terra" to (1.0 to 5.0),
+                "gpt-6-sol" to (2.0 to 10.0),
+                "gpt-6.1-sol" to (2.0 to 10.0),
+                "gpt-6.2-sol" to (2.0 to 10.0),
+                "gpt-6-astra" to (10.0 to 50.0),
+                "gpt-6.2-astra" to (8.0 to 40.0),
+                "gpt-6.3-astra" to (8.0 to 40.0)
+            )
+    }
+
 /** Every migration, oldest first. */
 val ALL_MIGRATIONS =
-    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+    arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+        MIGRATION_6_7,
+        MIGRATION_7_8,
+        MIGRATION_8_9
+    )
