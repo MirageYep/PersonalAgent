@@ -6,14 +6,18 @@ import io.github.mirageyep.personalagent.data.llm.anthropic.AnthropicAdapter
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.NetKind
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -109,6 +113,45 @@ class OkHttpIntegrationTest {
         assertThat(error).isNotNull()
         assertThat(ErrorMapper.fromThrowable(error!!, lanHost = false)).isInstanceOf(LlmError.Timeout::class.java)
     }
+
+    @Test
+    fun `a connection that breaks off mid-reply is lost, not unreachable`() {
+        // Reset as when Android cuts a background app's network, or just closed.
+        for (reset in listOf(true, false)) {
+            val error = ErrorMapper.fromThrowable(breakOff(reset), lanHost = false)
+            assertThat((error as LlmError.Network).kind).isEqualTo(NetKind.RESET)
+            assertThat(error.code).isEqualTo("connection_lost")
+        }
+    }
+
+    /** Answers with the head of a stream over a plain socket, then drops the connection. */
+    private fun breakOff(reset: Boolean): Throwable =
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { socket ->
+            val answer =
+                thread {
+                    socket.accept().use {
+                        val request = it.getInputStream().bufferedReader()
+                        while (request.readLine().isNotEmpty()) Unit
+                        val chunk = "${head.toByteArray().size.toString(16)}\r\n$head\r\n"
+                        val type = "Content-Type: text/event-stream\r\nTransfer-Encoding: chunked"
+                        it.getOutputStream().write("HTTP/1.1 200 OK\r\n$type\r\n\r\n$chunk".toByteArray())
+                        it.getOutputStream().flush()
+                        // Time to be read: a reset discards what still waits in the socket.
+                        Thread.sleep(200)
+                        if (reset) it.setSoLinger(true, 0)
+                    }
+                }
+            val provider = LlmTestSupport.provider(baseUrl = "http://127.0.0.1:${socket.localPort}")
+            val received = Collections.synchronizedList(ArrayList<StreamEvent>())
+            val error = runCatching {
+                runBlocking {
+                    AnthropicAdapter(client).stream(LlmTestSupport.target(provider), request).collect { received += it }
+                }
+            }.exceptionOrNull()
+            answer.join()
+            assertThat(received).isNotEmpty()
+            checkNotNull(error)
+        }
 
     @Test
     fun `cancelling the collector closes the socket`() = runBlocking {
