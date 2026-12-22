@@ -4,6 +4,25 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Usage** (Settings → Usage): what your calls cost this month, in the last 30 days and over all time, with a bar per
+  day and lists by model, provider, purpose and day. A call without a known cost is counted and named, never shown as
+  $0. A cost that was not recorded is estimated at today's price, and the page says how much of the total that is.
+- **Export as CSV:** the calls of the chosen time, one per line, with time, purpose, provider, model, tokens and cost,
+  and nothing from the chats.
+- **Update prices:** gets list prices for your providers from models.dev, a public price list, when you tap **Get
+  prices**. You see what would change, and only what you confirm is saved; a price you may have typed yourself is never
+  selected for you. models.dev sees your IP address and which providers you ask about, but no keys, chats or model
+  names.
+- Backups contain your usage: the newest 50,000 calls, without the chats they came from.
+
+### Changed
+- Long prompts cost what the provider charges for them: 5 times as much on Claude Haiku 5.5 above 100,000 input tokens,
+  and on GPT-6 above 272,000 twice as much for input and 1.5 times for output. **Such calls show a higher cost than
+  before.** Costs that are already recorded stay as they are.
+- Calls that end without token counts, such as a stopped reply with some providers, are recorded too, with an unknown
+  cost (database version 9). Those from before this version cannot be added.
+
 ## [1.7.1] - 2026-12-22
 
 ### Fixed

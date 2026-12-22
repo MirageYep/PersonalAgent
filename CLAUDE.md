@@ -115,6 +115,17 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   the tools, the system prompt or an earlier message costs a cache miss. Costs use `CostCalculator.cost(…, rule)`;
   Anthropic-format providers use `CachePriceRule.ANTHROPIC`. A new `ProviderOptions` field must also be copied in
   `ProviderValidator.toProvider`, or saving resets it.
+- Usage (PLAN §9.4.22): every model call writes one `UsageEvent`, also when no token counts came (a stopped reply). No
+  counts or no price means unknown, never $0 (`UsageAmount.unknown`). SQL adds up (`UsageDao.observeSums`), Kotlin
+  prices the groups (`UsageSummary`, `CostCalculator.cost` on `TokenSums`). Recorded costs never change, estimates are
+  never stored. Days are those of the profile's zone: `UsageDays` cuts a range into `UsageStretch`es of one UTC offset.
+  `LongPromptPrice` (in `ModelPricing`) multiplies a whole request above its limit, and cache prices follow the input
+  price. `ModelConfig.pricingUpdatedAt` marks a price saved from models.dev; editing the price clears it.
+- Prices from models.dev: `data/catalog/ModelsDevClient` has its own HTTP client (`di/PricesModule`) and asks only after
+  **Get prices**. `PriceHosts` knows a vendor by the exact host of the address; `PricePlan` knows a model by its exact
+  id and never preselects a price the user may have typed. `ModelsDevParser` is pure; its fixtures in
+  `app/src/test/resources/modelsdev` are cut down from real files. Tests get `FakePriceLists`. Optional live test, worth
+  a run before each release: `PA_LIVE_MODELS_DEV=1 ./gradlew testDebugUnitTest --tests "*ModelsDevLiveTest"`.
 - `ToolSupport.toolsNeedResponses` hides tools from every GPT-6 model on OpenAI's Chat Completions (they need
   Responses). The fake server simulates the cache (`--cache-seconds`, `--refuse-cache-control`).
 - OpenAI Responses (`data/llm/openai/OpenAiResponsesAdapter`, PLAN §9.4.20) is stateless (`store: false`); the system
