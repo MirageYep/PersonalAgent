@@ -867,7 +867,7 @@
     <string name="tools_about_save_note">New and changed notes show in the chat. Edit or delete them under Notes.</string>
     <string name="tools_about_create_reminder">Shows a notification at the time. Cancel it in the chat or under Tasks.</string>
     <string name="tools_about_remember">Follows your memory review setting. Undo it in the chat.</string>
-    <string name="tools_ask_after_web">After a chat reads a web page or searches the web, Cupcake asks before any tool saves or changes something, even tools set to Allow without asking.</string>
+    <string name="tools_ask_after_web">After a chat reads a web page (also with a command such as curl) or searches the web, Cupcake asks before any tool saves or changes something, even tools set to Allow without asking.</string>
     <string name="tools_group_web">Web</string>
     <string name="tools_local_addresses">Open local addresses</string>
     <string name="tools_local_addresses_summary">Lets Read web page open addresses on your network or on this phone, such as a router or a server in Termux.</string>

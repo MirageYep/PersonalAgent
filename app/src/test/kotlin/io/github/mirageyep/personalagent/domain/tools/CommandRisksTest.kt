@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.tools
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import org.junit.Test
 
@@ -35,6 +36,53 @@ class CommandRisksTest {
             "chmod +x run.sh"
         )) {
             assertThat(risks(c)).isEmpty()
+        }
+    }
+
+    @Test
+    fun `commands that read a web page are recognized`() {
+        for (c in listOf(
+            "curl -s https://example.com/page",
+            "curl example.com",
+            "/usr/bin/curl https://example.com",
+            "cd x && wget -q https://example.com/a.tgz",
+            "ls; w3m -dump https://example.com",
+            "bash -lc 'curl -s https://example.com | head'",
+            "for u in https://a.example https://b.example; do curl -s \"\$u\"; done",
+            "cat urls.txt | xargs -n 1 curl -s",
+            "xargs -I {} curl -s {} < urls.txt",
+            "timeout 10 curl https://example.com",
+            "URL=https://example.com; curl \$URL",
+            "TEXT=\$(curl -s https://example.com)",
+            "if curl -fs https://example.com > page.html; then echo ok; fi",
+            "bash <<'EOF'\ncurl https://example.com\nEOF",
+            "curl http://localhost:3000/a https://example.com/b",
+            "curl http://localhost.example.com/"
+        )) {
+            assertWithMessage(c).that(CommandRisks.readsWeb(c)).isTrue()
+        }
+    }
+
+    @Test
+    fun `a server on this phone, git, package managers and mentions of curl are not the web`() {
+        for (c in listOf(
+            "curl http://localhost:3000/api/items.json | python3 -m json.tool",
+            "curl -s localhost:8080/health",
+            "curl http://127.0.0.1:8000",
+            "curl http://[::1]:8000/",
+            "PORT=3000; curl http://localhost:\$PORT/",
+            "BASE=http://localhost:3000; curl \$BASE/a",
+            "curl --version && ls a.txt",
+            "command -v curl >/dev/null || pkg install -y curl",
+            "grep -rn \"curl \" src",
+            "echo 'curl https://example.com' >> README.md",
+            "cat > a.md <<'EOF'\nlinks to docs\nhttps://example.com\nEOF",
+            "git clone https://example.com/a.git",
+            "pip install requests",
+            "python3 -m http.server 8000",
+            "npm test"
+        )) {
+            assertWithMessage(c).that(CommandRisks.readsWeb(c)).isFalse()
         }
     }
 

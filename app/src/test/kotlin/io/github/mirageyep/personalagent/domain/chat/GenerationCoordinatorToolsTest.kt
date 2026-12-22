@@ -156,6 +156,30 @@ class GenerationCoordinatorToolsTest {
     }
 
     @Test
+    fun `after a command read a web page, changes ask even when they are allowed`() = toolsTest(
+        AppSettings(
+            activeModelRef = "m1",
+            toolPolicies =
+                mapOf(CodingTools.RUN_SHELL to ToolPolicy.AUTO, CodingTools.WRITE_FILE to ToolPolicy.AUTO)
+        )
+    ) {
+        val write = """{"path":"a.txt","content":"hi\\n"}"""
+        script(
+            toolCall("t1", CodingTools.RUN_SHELL, """{"command":"curl -s http://localhost:3000"}"""),
+            toolCall("t2", CodingTools.WRITE_FILE, write),
+            toolCall("t3", CodingTools.RUN_SHELL, """{"command":"curl -s https://example.com"}"""),
+            toolCall("t4", CodingTools.WRITE_FILE, write),
+            answer("Done.")
+        )
+        w.coordinator.send("c1", "Go")
+        runCurrent()
+        val waiting = w.coordinator.toolActivity.value.getValue("c1")
+        assertThat(waiting.callId to waiting.askReason).isEqualTo("t4" to AskReason.WEB_CONTENT)
+        w.coordinator.decide("c1", "t4", ApprovalDecision.DENY)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `the system prompt and tools are the same in every step and the next turn`() = toolsTest {
         script(toolCall("t1", CodingTools.LIST_DIR, "{}"), answer("Done."))
         w.coordinator.send("c1", "First")

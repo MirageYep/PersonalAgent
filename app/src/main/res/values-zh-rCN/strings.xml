@@ -845,7 +845,7 @@
     <string name="tools_about_save_note">新建和修改的笔记会显示在对话中。可在“笔记”中编辑或删除。</string>
     <string name="tools_about_create_reminder">到时会显示一条通知。可在对话或“任务”中取消。</string>
     <string name="tools_about_remember">遵循你的记忆审核设置。可在对话中撤销。</string>
-    <string name="tools_ask_after_web">对话读过网页或联网搜索之后，任何工具在保存或修改内容前，Cupcake 都会先询问，即使该工具设为直接允许。</string>
+    <string name="tools_ask_after_web">对话读过网页（包括用 curl 等命令读取）或联网搜索之后，任何工具在保存或修改内容前，Cupcake 都会先询问，即使该工具设为直接允许。</string>
     <string name="tools_group_web">网页</string>
     <string name="tools_local_addresses">允许打开本地地址</string>
     <string name="tools_local_addresses_summary">让“读取网页”可以打开你的局域网或这台手机上的地址，例如路由器或 Termux 中的服务器。</string>
