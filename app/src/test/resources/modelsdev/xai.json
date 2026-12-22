@@ -1,0 +1,183 @@
+{
+ "id": "xai",
+ "name": "SpaceXSI",
+ "models": {
+  "grok-4.20-0309-non-reasoning": {
+   "id": "grok-4.20-0309-non-reasoning",
+   "name": "Grok 4.20 (Non-Reasoning)",
+   "type": "chat",
+   "limit": {
+    "context": 1000000,
+    "output": 30000
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "price": 1.25,
+      "cache": {
+       "read": 0.2
+      },
+      "overrides": [
+       {
+        "when": {
+         "context": {
+          "gte": 200000
+         }
+        },
+        "price": 2.5,
+        "cache": {
+         "read": 0.4
+        }
+       }
+      ]
+     },
+     "output": {
+      "price": 2.5,
+      "overrides": [
+       {
+        "when": {
+         "context": {
+          "gte": 200000
+         }
+        },
+        "price": 5
+       }
+      ]
+     }
+    },
+    "web_search": {
+     "price": 5
+    },
+    "multipliers": [
+     {
+      "when": {
+       "service_tier": {
+        "equals": "priority"
+       }
+      },
+      "factor": {
+       "text": 2
+      }
+     },
+     {
+      "when": {
+       "batch": {
+        "equals": true
+       }
+      },
+      "factor": {
+       "text": 0.8
+      }
+     }
+    ]
+   }
+  },
+  "grok-4.20-0309-reasoning": {
+   "id": "grok-4.20-0309-reasoning",
+   "name": "Grok 4.20 (Reasoning)",
+   "type": "chat",
+   "limit": {
+    "context": 1000000,
+    "output": 30000
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "price": 1.25,
+      "cache": {
+       "read": 0.2
+      },
+      "overrides": [
+       {
+        "when": {
+         "context": {
+          "gte": 200000
+         }
+        },
+        "price": 2.5,
+        "cache": {
+         "read": 0.4
+        }
+       }
+      ]
+     },
+     "output": {
+      "price": 2.5,
+      "overrides": [
+       {
+        "when": {
+         "context": {
+          "gte": 200000
+         }
+        },
+        "price": 5
+       }
+      ]
+     }
+    },
+    "web_search": {
+     "price": 5
+    },
+    "multipliers": [
+     {
+      "when": {
+       "service_tier": {
+        "equals": "priority"
+       }
+      },
+      "factor": {
+       "text": 2
+      }
+     },
+     {
+      "when": {
+       "batch": {
+        "equals": true
+       }
+      },
+      "factor": {
+       "text": 0.8
+      }
+     }
+    ]
+   }
+  },
+  "grok-imagine-video": {
+   "id": "grok-imagine-video",
+   "name": "Grok Imagine Video",
+   "type": "video",
+   "limit": {
+    "context": 0,
+    "output": 0
+   },
+   "cost": {
+    "image": {
+     "input": {
+      "unit": "image",
+      "price": 0.002
+     }
+    },
+    "video": {
+     "input": {
+      "unit": "second",
+      "price": 0.01
+     },
+     "output": {
+      "unit": "second",
+      "price": 0.05,
+      "overrides": [
+       {
+        "when": {
+         "resolution": {
+          "equals": "720p"
+         }
+        },
+        "price": 0.07
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}
