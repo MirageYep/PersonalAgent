@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.chat
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
@@ -222,6 +223,41 @@ class GenerationCoordinatorTest {
             .containsExactly(LlmRole.USER, LlmRole.ASSISTANT, LlmRole.USER).inOrder()
         assertThat(second.replayThinking).isFalse()
         assertThat(gateway.completed).hasSize(1) // only the first exchange is titled
+    }
+
+    @Test
+    fun `a Gemini chat without tools sends its thoughts back, other formats leave them out`() = runTest {
+        val c = coordinator()
+        for (format in ApiFormat.entries) {
+            providers.saveProvider(testProvider().copy(apiFormat = format, baseUrl = "http://10.0.2.2:8787"))
+            val replay = { json: String -> ProviderReplay(format, "claude-sonnet-5-5", json) }
+            gateway.reply = {
+                emit(StreamEvent.ThinkingDelta("Plan"))
+                emit(StreamEvent.ThinkingComplete(null, replay("{\"step\":1}")))
+                emit(StreamEvent.TextDelta("Sure."))
+                emit(StreamEvent.TextBlockEnd(emptyList(), replay("{\"step\":2}")))
+                emit(StreamEvent.Completed(StopReason.END_TURN, null))
+            }
+            val id = c.startConversation("one")
+            advanceUntilIdle()
+            c.send(id, "two")
+            advanceUntilIdle()
+            val request = gateway.streamed.last().second
+            assertThat(request.messages.map { it.role })
+                .containsExactly(LlmRole.USER, LlmRole.ASSISTANT, LlmRole.USER).inOrder()
+            val text = LlmPart.Text("Sure.", replay("{\"step\":2}"))
+            val gemini = format == ApiFormat.GEMINI_INTERACTIONS
+            assertWithMessage("$format").that(request.replayThinking).isEqualTo(gemini)
+            assertWithMessage("$format").that(request.messages[1].parts)
+                .isEqualTo(
+                    if (gemini) {
+                        listOf(LlmPart.Thinking("Plan", null, replay("{\"step\":1}")), text)
+                    } else {
+                        listOf(text)
+                    }
+                )
+            assertWithMessage("$format").that(request.tools).isEmpty()
+        }
     }
 
     @Test

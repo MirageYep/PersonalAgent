@@ -243,6 +243,22 @@ class WebSearchLogicTest {
     }
 
     @Test
+    fun `Google's search is never offered, also when it is forced on`() {
+        val tools = testModel(capabilities = ModelCapabilities(tools = true))
+        val gemini =
+            testProvider(presetId = "gemini").copy(
+                apiFormat = ApiFormat.GEMINI_INTERACTIONS,
+                baseUrl = "https://generativelanguage.googleapis.com/v1beta"
+            )
+        for (choice in listOf(null, true, false)) {
+            val provider = gemini.copy(options = ProviderOptions(webSearch = choice))
+            assertThat(WebSearchSupport.spec(provider, tools, AppSettings(), ZoneId.of("UTC"))).isNull()
+        }
+        assertThat(WebSearchSupport.contextWindow(gemini, tools.copy(contextWindow = 1_048_576), null))
+            .isEqualTo(1_048_576)
+    }
+
+    @Test
     fun `an opened page reads as such, and untitled sources list their address`() {
         val openAi = { json: String -> ProviderReplay(ApiFormat.OPENAI_RESPONSES, "m", json) }
         val parts =

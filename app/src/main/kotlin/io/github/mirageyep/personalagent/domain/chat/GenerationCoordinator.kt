@@ -21,6 +21,7 @@ import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Conversation
@@ -440,7 +441,7 @@ constructor(
         private var contextWindow: Int? = null
         private var toolContext: ToolContext? = null
 
-        /** Tools or web search are offered: replies carry their thinking and provider blocks (PLAN §9.3.10). */
+        /** Tools or web search are offered, or it is Gemini: thinking and provider blocks go back (PLAN §9.3.10). */
         private var replay = false
         private var pauses = 0
         private var path: List<Message> = emptyList()
@@ -678,7 +679,9 @@ constructor(
                 }
             val active = toolContext != null
             val webSearch = WebSearchSupport.spec(resolved.target.provider.provider, model, s, zone)
-            replay = active || webSearch != null
+            // Gemini 3 and 4 think on every reply, and Google asks for every thought back (PLAN §9.4.21).
+            val gemini = resolved.target.provider.provider.apiFormat == ApiFormat.GEMINI_INTERACTIONS
+            replay = active || webSearch != null || gemini
             contextWindow = WebSearchSupport.contextWindow(resolved.target.provider.provider, model, webSearch)
             base =
                 placeholder.copy(
@@ -750,7 +753,8 @@ constructor(
                     entries.map { it.second },
                     system(known.all) + specsText, // an upper bound: memories of cut turns move to the system prompt
                     contextWindow,
-                    maxOutput
+                    maxOutput,
+                    modelId = model.modelId
                 )
             val cut = entries.take(first).flatMap { known.turns[it.first.id].orEmpty() }.distinctBy { it.id }
             _windowStart.update {
@@ -770,7 +774,8 @@ constructor(
                     includeThinking = s.showThinking && model.defaults.showThinking,
                     tools = offered,
                     // Tool loops need it (DEC-014); Anthropic gets only the current turn's (PLAN §9.3.10). Plain chat
-                    // leaves it out, so edits, trimming and persona changes do not invalidate it (DEC-008).
+                    // leaves it out, so edits, trimming and persona changes do not invalidate it (DEC-008), except
+                    // on Gemini.
                     replayThinking = replay,
                     webSearch = webSearch,
                     // Chat replies only: titles, memory and tests never repeat a prompt (PLAN §9.4.4).
@@ -797,10 +802,11 @@ constructor(
                     budgetText,
                     contextWindow,
                     request.maxOutputTokens,
-                    keepFrom = history.lastIndex.coerceAtLeast(0)
+                    keepFrom = history.lastIndex.coerceAtLeast(0),
+                    modelId = request.modelId
                 )
             val budget = ContextWindowPlanner.budget(budgetText, contextWindow, request.maxOutputTokens)
-            return request.copy(messages = compactToolResults(messages.drop(first), budget))
+            return request.copy(messages = compactToolResults(messages.drop(first), budget, request.modelId))
         }
 
         /** Images as empty parts, which are enough to plan the window; [loadImages] fills in the ones that are sent. */
@@ -989,8 +995,12 @@ constructor(
          * When the current turn alone does not fit, the oldest tool results in it are replaced by a short note. The
          * last two steps are always kept whole.
          */
-        internal fun compactToolResults(messages: List<LlmMessage>, budget: Int): List<LlmMessage> {
-            var total = messages.sumOf { ContextWindowPlanner.estimate(it) }
+        internal fun compactToolResults(
+            messages: List<LlmMessage>,
+            budget: Int,
+            modelId: String? = null
+        ): List<LlmMessage> {
+            var total = messages.sumOf { ContextWindowPlanner.estimate(it, modelId) }
             if (total <= budget) return messages
             val out = messages.toMutableList()
             val toolTurns = out.indices.filter { out[it].role == LlmRole.TOOL }.dropLast(2)

@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.tools.web
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -71,6 +72,17 @@ class KnownUrlsTest {
                 "https://note.example/g",
                 "https://file.example/h"
             )
+    }
+
+    @Test
+    fun `addresses in a Gemini reply and its raw steps stay unknown`() {
+        val step = """{"type":"model_output","content":[{"type":"text","annotations":[{"url":"$made"}]}]}"""
+        val thought = """{"type":"thought","summary":[{"type":"text","text":"$made"}]}"""
+        fun MessagePart.raw(json: String) =
+            copy(replayFormat = ApiFormat.GEMINI_INTERACTIONS, replayModelId = "gemini-helium", replayJson = json)
+        val parts = arrayOf(part(PartType.THINKING, made).raw(thought), part(PartType.TEXT, "See $made").raw(step))
+        assertThat(knownAfter(*parts)).isEmpty()
+        assertThat(KnownUrls.of(listOf(message(MessageRole.ASSISTANT, *parts)))).isEmpty()
     }
 
     @Test
