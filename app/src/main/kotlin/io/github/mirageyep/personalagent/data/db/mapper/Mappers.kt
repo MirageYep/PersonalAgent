@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.data.db.mapper
 
+import io.github.mirageyep.personalagent.data.db.dao.UsageSumRow
 import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
@@ -13,6 +14,7 @@ import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
@@ -32,6 +34,8 @@ import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.usage.UsageSum
+import java.time.LocalDate
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -335,6 +339,39 @@ fun UsageEvent.toEntity() = UsageEventEntity(
     id, at, purpose, providerId, modelIdSnapshot, conversationId, usage.inputTokens, usage.outputTokens,
     usage.cacheReadTokens, usage.cacheWriteTokens, usage.reasoningTokens, costUsd, usage.webSearchRequests,
     usage.cacheWrite1hTokens
+)
+
+fun UsageEventEntity.toDomain() = UsageEvent(
+    id = id,
+    at = at,
+    purpose = purpose,
+    providerId = providerId,
+    modelIdSnapshot = modelIdSnapshot,
+    conversationId = conversationId,
+    usage =
+        TokenUsage(
+            inputTokens = inTokens,
+            outputTokens = outTokens,
+            cacheReadTokens = cacheReadTokens,
+            cacheWriteTokens = cacheWriteTokens,
+            reasoningTokens = reasoningTokens,
+            webSearchRequests = webSearchRequests,
+            cacheWrite1hTokens = cacheWrite1hTokens
+        ),
+    costUsd = costUsd
+)
+
+fun UsageSumRow.toDomain() = UsageSum(
+    day = LocalDate.ofEpochDay(day),
+    purpose = purpose,
+    providerId = providerId,
+    modelId = modelId,
+    recorded = recorded,
+    longPrompt = longPrompt,
+    calls = calls,
+    silent = silent,
+    costUsd = cost,
+    tokens = TokenSums(input, output, cacheRead, cacheWrite, cacheWrite1h, reasoning, searches)
 )
 
 // ---- Notes and reminders ----

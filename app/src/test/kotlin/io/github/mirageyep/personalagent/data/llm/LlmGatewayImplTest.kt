@@ -25,9 +25,8 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
-import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
-import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.testing.MemUsage
 import java.net.ConnectException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -66,19 +65,9 @@ class LlmGatewayImplTest {
         override suspend fun listModels(provider: ResolvedProvider) = models()
     }
 
-    private class FakeUsage : UsageRepository {
-        val events = ArrayList<UsageEvent>()
-
-        override suspend fun record(event: UsageEvent) {
-            events += event
-        }
-
-        override fun observeCostSince(sinceMillis: Long) = flowOf(0.0)
-    }
-
     private var now = 0L
     private val sleeps = ArrayList<Long>()
-    private val usageRepo = FakeUsage()
+    private val usageRepo = MemUsage()
 
     private fun gateway(adapter: FakeAdapter, lanBlocked: Boolean = false) = LlmGatewayImpl(
         adapters = listOf(adapter),

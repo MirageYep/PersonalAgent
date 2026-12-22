@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.Note
@@ -287,7 +288,9 @@ class MigrationTest {
         assertThreadKept(db)
         val usage = db.messageDao().get("m1")!!.toDomain().usage!!
         assertThat(usage.cacheWriteTokens to usage.cacheWrite1hTokens).isEqualTo(600 to null)
-        assertThat(db.usageDao().observeCostSince(0).first()).isEqualTo(0.0)
+        val event = db.usageDao().page(0, 10, 0, "", 10).single().toDomain()
+        assertThat(event.usage).isEqualTo(TokenUsage(inputTokens = 3_640, cacheWriteTokens = 600))
+        assertThat(event.costUsd).isEqualTo(0.0)
         db.close()
     }
 

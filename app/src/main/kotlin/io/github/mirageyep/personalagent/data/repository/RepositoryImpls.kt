@@ -34,11 +34,14 @@ import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.domain.usage.UsageStretch
+import io.github.mirageyep.personalagent.domain.usage.UsageSum
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -269,5 +272,18 @@ class UsageRepositoryImpl
 constructor(private val dao: UsageDao) : UsageRepository {
     override suspend fun record(event: UsageEvent) = dao.insert(event.toEntity())
 
-    override fun observeCostSince(sinceMillis: Long) = dao.observeCostSince(sinceMillis)
+    override fun observeFirst() = dao.observeFirst()
+
+    override fun observeSums(stretches: List<UsageStretch>): Flow<List<UsageSum>> {
+        if (stretches.isEmpty()) return flowOf(emptyList())
+        return combine(stretches.map { dao.observeSums(it.from, it.until, it.offsetMillis) }) { parts ->
+            parts.flatMap { rows -> rows.map { it.toDomain() } }
+        }
+    }
+
+    override suspend fun page(from: Long, until: Long, after: UsageEvent?, limit: Int): List<UsageEvent> {
+        // Starting where the last page ended lets the index find the place.
+        val start = maxOf(from, after?.at ?: from)
+        return dao.page(start, until, after?.at ?: Long.MIN_VALUE, after?.id.orEmpty(), limit).map { it.toDomain() }
+    }
 }
