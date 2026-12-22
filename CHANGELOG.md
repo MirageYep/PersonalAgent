@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-21
+
 ### Added
 - **Replies go on in the background:** leaving Cupcake or locking the phone no longer cuts a reply off after a few
   seconds. While one is being written, a silent notification says so and opens the chat. Android 15 and later allow
