@@ -57,7 +57,7 @@ class UsageScreenshotTest {
 
     @Composable
     private fun Usage(events: List<UsageEvent>, range: UsageRange = UsageRange.MONTH) =
-        UsageScreen(UsageUiState(range, UsageSamples.report(events, range)), {}, {})
+        UsageScreen(UsageUiState(range, UsageSamples.report(events, range)), {}, {}, {})
 
     @Test
     fun usage() = snap("usage") { Usage(UsageSamples.month) }
@@ -98,7 +98,7 @@ class UsageScreenshotTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun usage_empty() = snap("usage_empty") { UsageScreen(UsageUiState(empty = true), {}, {}) }
+    fun usage_empty() = snap("usage_empty") { UsageScreen(UsageUiState(empty = true), {}, {}, {}) }
 
     private fun UsageEvent.ago(days: Long) = copy(id = "$id-$days", at = at - days * 86_400_000)
 }

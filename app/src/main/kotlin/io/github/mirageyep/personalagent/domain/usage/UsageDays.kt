@@ -14,8 +14,12 @@ data class UsageDays(
     val today: LocalDate,
     /** The chart and the list by date show months instead of days. */
     val monthly: Boolean,
+    val zone: ZoneId,
     val stretches: List<UsageStretch>
 ) {
+    val from: Long get() = stretches.first().from
+    val until: Long get() = stretches.last().until
+
     /** What the chart has a bar for: each day, or the first days of the newest [MONTHS] months. */
     val bars: List<LocalDate>
         get() =
@@ -53,7 +57,7 @@ data class UsageDays(
             val cut = cut(startOf(first), startOf(last.plusDays(1)), zone)
             // Calls made while the clock was ahead count too.
             val stretches = if (all) cut.dropLast(1) + cut.last().copy(until = Long.MAX_VALUE) else cut
-            return UsageDays(first, last, today, monthly = all, stretches)
+            return UsageDays(first, last, today, monthly = all, zone, stretches)
         }
 
         private fun cut(from: Long, until: Long, zone: ZoneId): List<UsageStretch> = buildList {

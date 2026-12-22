@@ -37,10 +37,13 @@ class UsageScreenTest {
 
     private var state by mutableStateOf(UsageUiState())
     private val ranges = ArrayList<UsageRange>()
+    private var exports = 0
 
     private fun show(events: List<UsageEvent>, range: UsageRange = UsageRange.MONTH) {
         state = UsageUiState(range, UsageSamples.report(events, range))
-        rule.setContent { CupcakeTheme { UsageScreen(state, onBack = {}, onRange = { ranges += it }) } }
+        rule.setContent {
+            CupcakeTheme { UsageScreen(state, onBack = {}, onRange = { ranges += it }, onExport = { exports++ }) }
+        }
     }
 
     private fun chart(label: String = "Cost per day") = rule.onNodeWithContentDescription(label)
@@ -123,6 +126,21 @@ class UsageScreenTest {
         state = UsageUiState(UsageRange.MONTH, report.copy(summary = report.summary.copy(total = free)))
         rule.onNodeWithText("About $0 of this is an estimate at today's prices, for 3 calls", substring = true)
             .assertExists()
+    }
+
+    @Test
+    fun `an export starts once, and is offered unless there was never a call`() {
+        show(calls)
+        rule.onNodeWithText("Export as CSV").performScrollTo().performClick()
+        assertThat(exports).isEqualTo(1)
+        state = state.copy(exporting = true)
+        rule.onNodeWithText("Working…").performClick()
+        assertThat(exports).isEqualTo(1)
+        state = UsageUiState(UsageRange.MONTH, UsageSamples.report(emptyList()))
+        rule.onNodeWithText("No calls in this period.").assertExists()
+        rule.onNodeWithText("Export as CSV").assertExists()
+        state = UsageUiState(empty = true)
+        rule.onNodeWithText("Export as CSV").assertDoesNotExist()
     }
 
     @Test

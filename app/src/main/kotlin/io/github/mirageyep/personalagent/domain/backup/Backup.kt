@@ -9,6 +9,7 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.provider.ExportedProvider
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
@@ -39,11 +40,16 @@ data class Backup(
     val profile: UserProfile = UserProfile(),
     val settings: AppSettings = AppSettings(),
     val notes: List<Note> = emptyList(),
-    val reminders: List<Reminder> = emptyList()
+    val reminders: List<Reminder> = emptyList(),
+    /** The newest [MAX_USAGE] calls, without the ids of their chats. */
+    val usage: List<UsageEvent> = emptyList()
 ) {
     companion object {
         const val TYPE = "personalagent.backup"
         const val VERSION = 1
+
+        /** At about 300 bytes a call, far less than a backup may hold. */
+        const val MAX_USAGE = 50_000
     }
 }
 

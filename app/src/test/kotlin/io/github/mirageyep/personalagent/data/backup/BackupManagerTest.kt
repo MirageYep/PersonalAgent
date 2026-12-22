@@ -15,6 +15,7 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupError
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
@@ -22,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.backup.BackupMerge
 import io.github.mirageyep.personalagent.domain.backup.OpenResult
 import io.github.mirageyep.personalagent.domain.backup.OpenedBackup
 import io.github.mirageyep.personalagent.domain.backup.StoredData
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
@@ -33,6 +35,8 @@ import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
@@ -81,6 +85,7 @@ class BackupManagerTest {
         val personas = PersonaRepositoryImpl(db.personaDao(), clock)
         val conversations = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
         val memories = MemoryRepositoryImpl(db.memoryDao())
+        val usage = UsageRepositoryImpl(db.usageDao())
         val settings = MemSettings(AppSettings())
         val profile = MemProfile(UserProfile())
         private val world = ChatWorld(scope) { 5_000 }
@@ -121,6 +126,8 @@ class BackupManagerTest {
             conversations.saveMessage(message("b", "a", 1, MessagePart("b0", "b", 0, PartType.TEXT, text = "Nice")))
             memories.saveMemory(testMemory("new", "User lives in Lyon", status = MemoryStatus.PENDING))
             memories.saveMemory(testMemory("old", "User lives in Berlin").copy(supersededById = "new"))
+            usage.record(call("u1", at = 11))
+            usage.record(call("u2", at = 12).copy(providerId = "deleted", usage = TokenUsage(), costUsd = null))
             settings.update { it.copy(activeModelRef = "m1", themeMode = ThemeMode.DARK) }
             profile.update { UserProfile(preferredName = "Alex") }
             folder.mkdirs()
@@ -135,6 +142,20 @@ class BackupManagerTest {
 
         fun open(file: ByteArray): OpenedBackup = (manager.open(ByteArrayInputStream(file)) as OpenResult.Ok).opened
     }
+
+    private fun call(id: String, at: Long) = UsageEvent(
+        id,
+        at,
+        UsagePurpose.CHAT,
+        "p1",
+        "claude-sonnet-5-5",
+        conversationId = "c1",
+        TokenUsage(6_000, 400, 4_000, 600, 90, webSearchRequests = 1, cacheWrite1hTokens = 400),
+        costUsd = 0.0175
+    )
+
+    /** What a backup of [this] holds: calls lose their chat. */
+    private fun StoredData.exported() = copy(usage = usage.map { it.copy(conversationId = null) })
 
     private fun message(id: String, parent: String?, seq: Int, part: MessagePart) = Message(
         id,
@@ -163,7 +184,8 @@ class BackupManagerTest {
         new.personas.ensureBuiltins()
         assertThat(new.open(file).images).isEqualTo(1)
         new.restore(file)
-        assertThat(new.storage.read()).isEqualTo(old.storage.read())
+        assertThat(old.storage.read().usage.map { it.conversationId }).containsExactly("c1", "c1")
+        assertThat(new.storage.read()).isEqualTo(old.storage.read().exported())
         assertThat(new.settings.settings.value.themeMode).isEqualTo(ThemeMode.DARK)
         assertThat(new.settings.settings.value.activeModelRef).isEqualTo("m1")
         assertThat(new.profile.profile.first().preferredName).isEqualTo("Alex")
@@ -175,6 +197,22 @@ class BackupManagerTest {
         assertThat(again.add.threads).isEmpty()
         assertThat(new.storage.read()).isEqualTo(before)
     }
+
+    @Test
+    fun `calls older than the newest of a full list are not added twice`() = runTest {
+        val device = Device(this)
+        (1L..5L).forEach { device.usage.record(call("u$it", at = it)) }
+        // Only the newest are read, oldest first.
+        assertThat(device.db.backupDao().usage(2).map { it.id }).containsExactly("u4", "u5").inOrder()
+        val stored = device.storage.read()
+        device.storage.restore { stored.toPlan(usage = listOf(call("u1", at = 1).copy(costUsd = 9.0), call("u9", 9))) }
+        assertThat(device.storage.read().usage).isEqualTo(stored.usage + call("u9", 9))
+    }
+
+    private fun StoredData.toPlan(usage: List<UsageEvent>) =
+        BackupMerge.plan(Backup(exportedAt = "", appVersion = ""), this, now = 0).let {
+            it.copy(add = it.add.copy(usage = usage))
+        }
 
     @Test
     fun `without images the file is JSON, and settings here are kept when asked`() = runTest {

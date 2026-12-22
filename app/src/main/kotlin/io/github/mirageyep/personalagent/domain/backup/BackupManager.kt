@@ -78,7 +78,8 @@ constructor(
                 profile = profile.profile.first(),
                 settings = settings.settings.first(),
                 notes = data.notes,
-                reminders = data.reminders
+                reminders = data.reminders,
+                usage = data.usage.map { it.copy(conversationId = null) }
             )
         val json = BackupCodec.encode(backup).toByteArray()
         if (!withImages) {

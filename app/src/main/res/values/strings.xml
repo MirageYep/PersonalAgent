@@ -586,7 +586,7 @@
     <string name="data_working">Working…</string>
     <string name="data_backup">Backup</string>
     <string name="data_export">Export everything</string>
-    <string name="data_export_summary">Chats, memories, personas, providers and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_export_summary">Chats, memories, personas, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
     <string name="data_images">Include images</string>
     <string name="data_images_summary">Saves a ZIP file, which can get large</string>
     <string name="data_import">Import a backup</string>
@@ -1085,4 +1085,7 @@
     <string name="usage_empty_title">No usage yet</string>
     <string name="usage_empty_body">Costs and tokens appear here after your first message.</string>
     <string name="usage_footnote">Costs are calculated from list prices. Your provider\'s bill counts.</string>
+    <string name="usage_export">Export as CSV</string>
+    <string name="usage_export_about">This period\'s calls with time, model, tokens and cost. No chat content.</string>
+    <string name="usage_exported">Usage exported</string>
 </resources>

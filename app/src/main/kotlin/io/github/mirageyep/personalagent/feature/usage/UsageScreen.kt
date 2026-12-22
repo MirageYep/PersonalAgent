@@ -1,6 +1,8 @@
 package io.github.mirageyep.personalagent.feature.usage
 
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -10,16 +12,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +49,7 @@ import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.usage.UsageAmount
+import io.github.mirageyep.personalagent.domain.usage.UsageCsv
 import io.github.mirageyep.personalagent.domain.usage.UsageGrouping
 import io.github.mirageyep.personalagent.domain.usage.UsageRange
 import io.github.mirageyep.personalagent.domain.usage.UsageRow
@@ -55,14 +64,41 @@ private val MaxCostWidth = 132.dp
 @Composable
 fun UsageRoute(onBack: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    UsageScreen(state, onBack = onBack, onRange = viewModel::select)
+    val resolver = LocalContext.current.applicationContext.contentResolver
+    val resources by rememberUpdatedState(LocalResources.current)
+    val snackbar = remember { SnackbarHostState() }
+    val export =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+            if (uri != null) viewModel.export { resolver.openOutputStream(uri, "wt") }
+        }
+    LaunchedEffect(viewModel) {
+        viewModel.exported.collect { ok ->
+            val text = if (ok) R.string.usage_exported else R.string.thread_export_failed
+            snackbar.showSnackbar(resources.getString(text))
+        }
+    }
+    UsageScreen(
+        state,
+        onBack = onBack,
+        onRange = viewModel::select,
+        onExport = { state.report?.let { export.launch(UsageCsv.fileName(it.days)) } },
+        snackbar = snackbar
+    )
 }
 
 /** What Cupcake's calls cost (PLAN §9.4.22). A number that is missing or estimated is named, never shown as $0. */
 @Composable
-fun UsageScreen(state: UsageUiState, onBack: () -> Unit, onRange: (UsageRange) -> Unit, modifier: Modifier = Modifier) {
+fun UsageScreen(
+    state: UsageUiState,
+    onBack: () -> Unit,
+    onRange: (UsageRange) -> Unit,
+    onExport: () -> Unit,
+    modifier: Modifier = Modifier,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() }
+) {
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = { PaTopBar(title = stringResource(R.string.usage_title), onBack = onBack) }
     ) { padding ->
         PageColumn(padding) {
@@ -88,6 +124,17 @@ fun UsageScreen(state: UsageUiState, onBack: () -> Unit, onRange: (UsageRange) -
                     })
                 }
                 if (report != null) Report(report)
+            }
+            if (report != null) {
+                RowGroup(Modifier.padding(top = Spacing.xl)) {
+                    ListRow(
+                        title = stringResource(R.string.usage_export),
+                        supporting =
+                            stringResource(if (state.exporting) R.string.data_working else R.string.usage_export_about),
+                        leadingIcon = R.drawable.ic_upload,
+                        onClick = { if (!state.exporting) onExport() }
+                    )
+                }
             }
             if (report != null || state.empty) {
                 Text(

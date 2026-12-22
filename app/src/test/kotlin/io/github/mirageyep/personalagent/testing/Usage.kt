@@ -134,11 +134,12 @@ object UsageSamples {
 
     fun report(events: List<UsageEvent>, range: UsageRange = UsageRange.MONTH): UsageReport {
         val days = UsageDays.of(range, now, ZoneOffset.UTC, events.minOfOrNull { it.at })
-        val within = events.filter { e -> days.stretches.any { e.at >= it.from && e.at < it.until } }
-        val sums =
-            countUsage(within, { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }) { e ->
-                models.single { it.modelId == e.modelIdSnapshot }.pricing?.longPrompt?.aboveTokens
-            }
-        return UsageReport(range, days, UsageSummary.of(sums, days, models, providers))
+        val within = events.filter { it.at >= days.from && it.at < days.until }
+        return UsageReport(range, days, UsageSummary.of(sums(within), days, models, providers))
     }
+
+    fun sums(events: List<UsageEvent>): List<UsageSum> =
+        countUsage(events, { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }) { e ->
+            models.single { it.modelId == e.modelIdSnapshot }.pricing?.longPrompt?.aboveTokens
+        }
 }

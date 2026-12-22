@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
 
 /** What the database holds. */
 data class StoredData(
@@ -26,7 +27,9 @@ data class StoredData(
     val messages: List<Message> = emptyList(),
     val memories: List<Memory> = emptyList(),
     val notes: List<Note> = emptyList(),
-    val reminders: List<Reminder> = emptyList()
+    val reminders: List<Reminder> = emptyList(),
+    /** Only the newest [Backup.MAX_USAGE] calls, oldest first. */
+    val usage: List<UsageEvent> = emptyList()
 )
 
 /** Rows to add, in an order that satisfies every reference. */
@@ -168,6 +171,13 @@ object BackupMerge {
                 )
             }
 
+        // Providers and models may be gone: their calls still count. Calls older than the device's list are found when
+        // they are added.
+        val usage =
+            backup.usage.distinctBy { it.id }.newTo(device.usage.ids { it.id }) { it.id }
+                .filter { it.isPlausible() }
+                .map { it.copy(conversationId = null) }
+
         val s = backup.settings
         return RestorePlan(
             add =
@@ -179,7 +189,8 @@ object BackupMerge {
                     messages,
                     memories,
                     notes,
-                    reminders
+                    reminders,
+                    usage
                 ),
             replacePersonas = replaced,
             settings =
@@ -210,6 +221,23 @@ object BackupMerge {
                 part.copy(messageId = m.id, localPath = part.localPath?.substringAfterLast('/'))
             }
     )
+
+    /** A negative number would lower the total. */
+    private fun UsageEvent.isPlausible(): Boolean {
+        val counts =
+            with(usage) {
+                listOf(
+                    inputTokens,
+                    outputTokens,
+                    cacheReadTokens,
+                    cacheWriteTokens,
+                    cacheWrite1hTokens,
+                    reasoningTokens,
+                    webSearchRequests
+                )
+            }
+        return at >= 0 && (costUsd ?: 0.0) >= 0 && counts.all { (it ?: 0) >= 0 }
+    }
 
     /** A file can turn tools off or make them ask, but never make a tool more permissive than its default. */
     private fun importedPolicies(policies: Map<String, ToolPolicy>): Map<String, ToolPolicy> =

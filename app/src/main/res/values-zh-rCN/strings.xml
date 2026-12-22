@@ -576,7 +576,7 @@
     <string name="data_working">正在处理…</string>
     <string name="data_backup">备份</string>
     <string name="data_export">导出所有内容</string>
-    <string name="data_export_summary">将对话、记忆、角色、服务商和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
+    <string name="data_export_summary">将对话、记忆、角色、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
     <string name="data_images">包含图片</string>
     <string name="data_images_summary">会保存为 ZIP 文件，可能较大</string>
     <string name="data_import">导入备份</string>
@@ -1051,4 +1051,7 @@
     <string name="usage_empty_title">暂无用量</string>
     <string name="usage_empty_body">发送第一条消息后，这里会显示费用和 token。</string>
     <string name="usage_footnote">费用按公开价格计算，以服务商账单为准。</string>
+    <string name="usage_export">导出为 CSV</string>
+    <string name="usage_export_about">此期间每次调用的时间、模型、token 和费用，不含对话内容。</string>
+    <string name="usage_exported">用量已导出</string>
 </resources>

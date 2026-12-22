@@ -385,6 +385,10 @@ interface BackupDao {
     @Query("SELECT * FROM reminders ORDER BY created_at")
     suspend fun reminders(): List<ReminderEntity>
 
+    /** The newest calls, at most [limit], oldest first. */
+    @Query("SELECT * FROM (SELECT * FROM usage_events ORDER BY at DESC, id DESC LIMIT :limit) ORDER BY at, id")
+    suspend fun usage(limit: Int): List<UsageEventEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addProviders(rows: List<ProviderEntity>)
 
@@ -411,6 +415,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addReminders(rows: List<ReminderEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addUsage(rows: List<UsageEventEntity>)
 
     @Upsert
     suspend fun replacePersonas(rows: List<PersonaEntity>)
