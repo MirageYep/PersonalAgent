@@ -868,3 +868,16 @@ The release check of 1.7.0 (DEC-024) had noted two problems, and the owner asked
   the first picture worked as well (8 of 8, without one attempt in which the emulator froze), and so did the tasks page
   (4 of 4).
 - `HomeHostTest` now flicks both ways with all points in one move. Not tried on a real phone.
+
+**Release check** (`api36`, the signed, minified 1.7.1 over 1.7.0 and over 1.6.1, fake server)
+- Every row was kept both ways (schema 8 stayed, 7 became 8).
+- With the same saved data, Home in 1.7.0 showed `deep_think` for a GPT model that does not offer it; 1.7.1 shows
+  Default.
+- The requests matched the button: with Default no level, and `low` once Carbon had it as its own default; with `xhigh`
+  on Helium, `xhigh`.
+- As the first touch after a cold start, at a touchscreen's pace, the drawer opened 3 of 3 times and the tasks page 2 of
+  2. A slow drag opened Tasks as well.
+- A 35-second reply finished after Home. Continue after `demo drop` took one request, and the note was saved once.
+- No crash and no refused request. Not tried: a real phone and real providers.
+
+**Released in 1.7.1** (versionCode 12, 2026-12-22), signed with the DEC-015 key.

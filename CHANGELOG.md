@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-22
+
 ### Fixed
 - A thinking level shown next to the composer is always one the model gets. Home and open chats could show a level
   chosen for another model, such as `max`, although the current one does not offer it and never received it.
