@@ -432,7 +432,7 @@ enum class ReasoningEffort { NONE, LOW, MEDIUM, HIGH, XHIGH, MAX }
     val maxTokensField: String = "max_tokens",     // OpenAI preset: "max_completion_tokens"
     val sendStreamUsage: Boolean = true,           // stream_options.include_usage
     val reasoningDialect: ReasoningDialect = ReasoningDialect.OPENAI_EFFORT,
-    val geminiApiRevision: String = "2026-05-20",
+    val geminiApiRevision: String = "2026-05-20", // unused, kept for backups: Google needs no Api-Revision (§9.4.21)
     val allowInsecureHttp: Boolean = false,
     val streamIdleTimeoutSec: Int = 300,
 )
@@ -580,13 +580,13 @@ interface LlmGateway {
 - Events: `response.created`, `response.output_item.added/done`, `response.output_text.delta`, `response.reasoning_summary_text.delta`, `response.function_call_arguments.delta`, `response.completed`/`incomplete`/`failed`, `error`. Usage: `input_tokens` (total), `input_tokens_details.cached_tokens` and `.cache_write_tokens`, `output_tokens_details.reasoning_tokens`.
 - `include: ["reasoning.encrypted_content"]` is legacy but accepted; `reasoning.context` is not sent.
 
-**D. Gemini native Interactions (`GEMINI_INTERACTIONS`, Phase 9c; outline in §9.4.21)**
+**D. Gemini native Interactions (`GEMINI_INTERACTIONS`, Phase 9c; full mapping in §9.4.21)**
 - Google now treats `generateContent` as legacy and the Interactions API as the default.
-- `POST https://generativelanguage.googleapis.com/v1beta/interactions`, headers `x-goog-api-key`, `Api-Revision: 2026-05-20`.
-- Body: `model`, `system_instruction`, `generation_config {max_output_tokens, thinking_level}`, `store: false`, `stream: true`.
-  - `input` is an array of steps (stateless mode): `{type:"user_input", content:[{type:"text",text},{type:"image",data,mime_type}]}`, plus prior model steps **resent exactly as received** (they carry signatures).
-- SSE events: `interaction.created` → Started; `step.start` (`thought` / `model_output` / `function_call`); `step.delta` (`text` → Text or Thinking depending on step type; `thought_signature` → store; `arguments_delta` → ToolCallDelta); `step.stop`; `interaction.completed` (usage `total_input_tokens`, `total_output_tokens`, `total_thought_tokens`, `total_cached_tokens`); `done` / `[DONE]`.
-- **MVP alternative:** the Gemini preset uses adapter B against `https://generativelanguage.googleapis.com/v1beta/openai`. That endpoint supports `reasoning_effort`, which maps to thinking levels.
+- `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `x-goog-api-key`.
+- Body: `model`, `system_instruction`, `input`, `tools`, `generation_config {max_output_tokens, thinking_level, thinking_summaries}`, `store: false`, `stream: true`.
+  - `input` is an array of steps (stateless mode): `{type:"user_input", content:[{type:"text",text},{type:"image",data,mime_type}]}`, plus prior model steps **resent exactly as received** (they carry signatures). Tool results go back as `function_result {call_id, name, result}`.
+- SSE events: `interaction.created` → Started; `step.start` (`thought` / `model_output` / `function_call`); `step.delta` (`text` → Text; `thought_summary` → Thinking; `thought_signature` → store; `arguments_delta` → ToolCallDelta); `step.stop`; `interaction.completed` (status `completed`, `requires_action`, `incomplete` or `failed`; usage `total_input_tokens`, `total_output_tokens`, `total_thought_tokens`, `total_cached_tokens`); `error`; `done` / `[DONE]`.
+- Until 1.6.1 the Gemini preset used adapter B against `https://generativelanguage.googleapis.com/v1beta/openai`. Providers made from it keep working; the editor offers a switch (§9.4.21).
 
 ### 4.4 Capability resolution
 Sources, in order of precedence (later wins):
@@ -667,7 +667,8 @@ sealed class LlmError(msg: String, cause: Throwable? = null) : Exception(msg, ca
 |---|---|---|---|
 | anthropic | ANTHROPIC_MESSAGES | https://api.anthropic.com | `claude-sonnet-5-5` ($2/$10), `claude-opus-5-5` ($4/$20), `claude-haiku-5-5` (utility), `claude-fable-5-2` ($8/$40) |
 | openai | OPENAI_RESPONSES (since 1.6.0) | https://api.openai.com/v1 | `gpt-6.2-sol` ($2/$10, cached $0.10), `gpt-6.3-astra` ($8/$40, cached $0.40, no temperature), `gpt-6-luna` (utility, $0.10/$0.50, cached $0.01); the Chat-only options (systemRole `developer`, maxTokensField `max_completion_tokens`) are kept for a switch back |
-| gemini-openai | OPENAI_CHAT, Bearer | https://generativelanguage.googleapis.com/v1beta/openai | `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-3.5-flash-lite` (utility) |
+| gemini | GEMINI_INTERACTIONS (since 1.7.0), X_GOOG_API_KEY | https://generativelanguage.googleapis.com/v1beta | `gemini-helium` ($1.50/$7.50, cached $0.075), `gemini-4-neon` ($3/$15), `gemini-4-carbon` ($4/$20), `gemini-3.5-flash-lite` (utility, $0.30/$2.50) |
+| gemini-openai (hidden since 1.7.0) | OPENAI_CHAT, Bearer | https://generativelanguage.googleapis.com/v1beta/openai | kept for providers made from it |
 | openrouter | OPENAI_CHAT, dialect OPENROUTER | https://openrouter.ai/api/v1 | optional headers `HTTP-Referer`, `X-Title: Cupcake`; extraBody `{"usage":{"include":true}}` (**VERIFY**: docs unreachable during research) |
 | deepseek | OPENAI_CHAT | https://api.deepseek.com | `deepseek-flash`, `deepseek-v4-pro`; streams `reasoning_content` |
 | ollama-lan | OPENAI_CHAT, auth NONE, isLocal | http://192.168.1.2:11434/v1 (requiresBaseUrlEdit) | models fetched from `/v1/models` |
@@ -675,7 +676,7 @@ sealed class LlmError(msg: String, cause: Throwable? = null) : Exception(msg, ca
 | custom-openai | OPENAI_CHAT | (empty) | |
 | custom-anthropic | ANTHROPIC_MESSAGES | (empty) | anthropicVersion `2023-06-01` |
 
-**Later presets:** xAI `https://api.x.ai/v1`, Mistral `https://api.mistral.ai/v1`, Groq `https://api.groq.com/openai/v1`, Moonshot `https://api.moonshot.ai/v1`, Zhipu `https://open.bigmodel.cn/api/paas/v4`, DashScope intl `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`, Ollama Cloud `https://ollama.com/v1`, DeepSeek (Anthropic format) `https://api.deepseek.com/anthropic`, Gemini native.
+**Later presets:** xAI `https://api.x.ai/v1`, Mistral `https://api.mistral.ai/v1`, Groq `https://api.groq.com/openai/v1`, Moonshot `https://api.moonshot.ai/v1`, Zhipu `https://open.bigmodel.cn/api/paas/v4`, DashScope intl `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`, Ollama Cloud `https://ollama.com/v1`, DeepSeek (Anthropic format) `https://api.deepseek.com/anthropic`.
 
 ### 4.9 Connection test, model fetch, cost
 ```kotlin
@@ -1293,7 +1294,7 @@ PersonalAgent/
 **Post-MVP:**
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
-- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter with grounding (1.7.0); 9d usage page and models.dev prices (1.8.0); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
+- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page and models.dev prices (1.8.0); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
@@ -2267,7 +2268,7 @@ When a reply waits for an approval while Cupcake is in the background, a notific
 - PDFs in `web_fetch`: later. It needs a PDF text library or the text APIs of newer `PdfRenderer` versions.
 - Web search on other providers:
   - OpenAI's `web_search` arrives with the Responses adapter (Phase 9);
-  - Gemini grounding arrives with the Gemini native adapter (Phase 9);
+  - Gemini grounding: left out, Google's terms do not fit a chat app that stores and reuses results (§9.4.21);
   - OpenRouter's web plugin can be tried today through the provider's extra JSON body (README tip, unverified).
 - Anthropic's dynamic filtering (`web_search_20260318`) and its server-side web fetch: deferred beyond Phase 9 (§9.4.1).
 - Notes with Markdown, tags or folders.
@@ -3107,7 +3108,7 @@ error:   [Web search failed: <error_code>]
 
 **What other providers get in 10b:** no provider-native search.
 - `web_fetch` works with every provider.
-- OpenAI's Responses `web_search` and Gemini grounding come with their Phase 9 adapters.
+- OpenAI's Responses `web_search` came with Phase 9b; Gemini grounding is left out (§9.4.21).
 - OpenRouter users can try its web plugin through the extra body (`{"plugins":[{"id":"web"}]}`). **VERIFY**; it is only a README tip.
 
 #### 9.3.10 Agent loop, prompt and transcript
@@ -3848,20 +3849,20 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 
 **Goal.** Make the providers people already use cheaper and more capable, and make setups quicker to switch and share:
 - Claude reuses the start of a chat from Anthropic's prompt cache, and costs count cache reads and writes at Anthropic's prices;
-- OpenAI and Gemini get native adapters, with their tool calling, thinking and web search;
+- OpenAI and Gemini get native adapters, with their tool calling and thinking, and OpenAI's web search;
 - a usage page shows what was spent, by model and by day, with prices refreshed from models.dev;
 - saved Modes, a Quick Settings tile and "Test all" make switching quick;
 - QR codes and CC Switch links move providers between devices.
 
-**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19) and 9b (§9.4.20) are specified in full. 9c–9f are outlines, to be specified before their branches start.
+**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20) and 9c (§9.4.21) are specified in full. 9d–9f are outlines, to be specified before their branches start.
 
 #### 9.4.1 Sub-milestones and order
 
 | Step | Branch | Proposed release | Scope | Size | Room |
 |---|---|---|---|---|---|
 | 9a | `phase/9a-prompt-caching` | 1.5.0 | Anthropic prompt caching; cache prices and one-hour cache writes in costs; no tools for GPT-6 Astra/Sol over Chat Completions until 9b | S–M, 9 commits | 6 |
-| 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search`; OpenAI cache prices | L, 10 commits | 7 (data only)n |
-| 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thought signatures; Google Search grounding | L | none |
+| 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search`; OpenAI cache prices | L, 10 commits | 7 (data only) |
+| 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thoughts replayed; limits and prices for saved Gemini models; one-tap switch | L, 10 commits | 8 (data only) |
 | 9d | `phase/9d-usage` | 1.8.0 | Usage page; price refresh from models.dev | M | maybe an index |
 | 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M | a `modes` table |
 | 9f | `phase/9f-sharing` | 1.10.0 | QR export and import (ZXing); CC Switch links | M | none |
@@ -3875,7 +3876,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
    - OpenAI's guides (read 2026-12-20) say GPT-6 Astra and GPT-6.1 Sol need the Responses API for tool calling, and that Chat Completions does not support it for them. Since 10b, Cupcake offers tools in every chat whose model has the Tools capability, so chats with these models likely fail on Chat Completions (not checked with a key).
    - 9a's second commit stops offering tools to them over Chat Completions (§9.4.10); it can ship alone as 1.4.1. 9b brings tools back through Responses, plus OpenAI's `web_search`.
    - 9b is about twice 9a's size and riskier (a new stream format, encrypted reasoning items), so it does not hold 9a back.
-3. **9c then: Gemini Interactions.** Gemini already works, tools included, through its OpenAI-compatible endpoint (10a keeps its thought signatures; unverified live). The native adapter adds Google Search grounding and native thinking. It follows 9b's patterns.
+3. **9c then: Gemini Interactions.** Gemini already works, tools included, through its OpenAI-compatible endpoint (10a keeps its thought signatures; unverified live). The native adapter adds thought summaries, thoughts carried from message to message, and the models' limits. Google Search grounding is left out (§9.4.21). It follows 9b's patterns.
 4. **9d: usage page and prices.** Most useful once every format reports cache and reasoning tokens. models.dev prices then fill in the models 9b and 9c add.
 5. **9e and 9f last.** Convenience features that do not depend on the adapters. They can swap places, or move earlier, on request.
 
@@ -5479,36 +5480,447 @@ The release commit (`chore(release): 1.6.0`) follows separately, as in earlier r
 
 **Status** (2026-12-21): implemented with every default; the owner can change any of them in review.
 
-#### 9.4.21 Phase 9c outline: Gemini Interactions
+#### 9.4.21 Phase 9c: Gemini Interactions
 
-Branch `phase/9c-gemini-interactions`. Proposed release 1.7.0. Size L. Room: none.
+**Goal.** Gemini models run on Google's own Interactions API instead of its OpenAI-compatible endpoint:
+- the thinking block shows Google's summaries of the model's thoughts;
+- the thoughts come back encrypted and go back to the same model with every later message, as Google requires, so tool loops keep their train of thought and Google's cache keeps matching;
+- replies no longer stop at 8,192 tokens, because the app knows the models' limits;
+- costs count Google's cache reads at Google's prices.
 
 **Scope**
-- `GeminiInteractionsAdapter` in `data/llm/gemini/` (format `GEMINI_INTERACTIONS`), and a native preset `gemini` next to `gemini-openai`, which stays.
-- Google Search grounding as a server tool, shown like Claude's search card.
-- Implicit cache reads (`total_cached_tokens`) and their prices (VERIFY).
-- Fake server: `POST /v1beta/interactions`.
+- `GeminiInteractionsAdapter` (format `GEMINI_INTERACTIONS`): stateless requests (`store: false`), thoughts replayed under the replay rule, Google's model list.
+- Google's error codes, and one flat resend when Google refuses replayed steps.
+- Preset `gemini`, which takes the place of `gemini-openai` in the add list; levels, limits and prices of the current models.
+- A one-tap switch in the provider editor for existing Gemini providers.
+- Schema 8 (data only): limits and prices for saved Gemini models that have none.
+- A privacy section on Google, free tier included.
+- Interactions in the fake LLM server.
 
-**Key design choices**
-- **Facts checked 2026-12-20:**
-  - `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `x-goog-api-key`;
-  - SSE events `interaction.created`, `interaction.status_update`, `step.start`, `step.delta`, `step.stop`, `interaction.completed`, `error`, and `done` (`[DONE]`);
-  - step types `model_output`, `thought`, `function_call`, `google_search_call`, `google_search_result` (and code execution);
-  - delta types `text`, `thought_summary`, `thought_signature`, `arguments_delta`;
-  - usage `total_input_tokens`, `total_output_tokens`, `total_cached_tokens`, `total_thought_tokens`, `total_tool_use_tokens`.
-- **Stateless:**
-  - earlier model steps are resent exactly as received, since they carry thought signatures;
-  - function results go back as `function_result` items with the `call_id`;
-  - `store: false` instead of `previous_interaction_id`, so interactions are not kept at Google (VERIFY that `store` exists and what its default is).
-- **`generation_config`:** `max_output_tokens`, `thinking_level` (from `ReasoningEffort`), and `thinking_summaries` when thinking is shown. VERIFY the wire names: the docs page showed only SDK names.
-- **The `Api-Revision` header** from §4.3 D: VERIFY that it still exists.
+**Not in scope**
+- Google Search grounding, URL context and Google's other server tools (see "Google Search grounding").
+- Moving existing providers without a tap.
+- Sending a thought to a different Gemini model (open question 3).
+- `cache_control`, explicit caching, `service_tier`, background interactions, replies above 65,536 tokens ("long decode"), `previous_interaction_id`.
+- PDFs, audio, video, structured output, streamed call arguments (preview).
+- Limits for DeepSeek, the other half of DEC-023's open point.
 
-**Main risks**
-- API churn.
-- Where signatures sit in resent steps.
-- Grounding terms: Google may require showing its search entry point. If that must be rendered HTML, show links or leave grounding out [open question].
-- Grounding prices.
-- Size.
+Branch `phase/9c-gemini-interactions` from `main` (1.6.1). One PR. No new commit scope. Size L, 10 commits. Room 8 (data only). Proposed release **1.7.0** (versionCode 11); the owner decides.
+
+##### Facts relied on (checked 2026-12-21)
+
+From Google's docs. The page name is in brackets; its address is `https://aistudio.google.com/docs/<name>`. The API reference is `https://aistudio.google.com/api-reference/interactions-api/create-interaction`. Nothing was tried with a key. **VERIFY** marks what the docs leave open or say in two ways.
+
+- **Endpoint.** `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `x-goog-api-key`. Generally available since June 2026 [interactions-overview].
+- **No revision header.** "You don't need to send an `Api-Revision` header"; the value `2026-05-07` gets a 400 [interactions-breaking-changes-may-2026]. Some examples still send `2026-05-20`.
+- **Storage.** `store` defaults to true (55 days on the paid tier, 1 day on the free tier); `store: false` turns it off and keeps implicit caching [interactions-overview, caching].
+- **Unknown fields** get 400 `parameter_unknown` [api-errors]. `temperature` and `top_p` are ignored and `top_k` is a 400 on current models [troubleshooting, whats-new-gemini-3.6].
+- **Thoughts.** In stateless mode "You **MUST** always resend all `thought` blocks exactly as they were received" [thinking]. The same holds for all model steps, also without tools [text-generation].
+- **Where signatures sit.** On `thought` steps and server tool steps, "never" on function calls [thinking]. But the examples in [function-calling], [tool-combination] and [caching] show one on `function_call` too. So every field received is kept.
+- **A missing or foreign signature.**
+  - Documented only for tool-search steps: 400 "Tool call part is missing thought_signature." [troubleshooting]. `missing_thought_signature` is an error code [api-errors]. For thoughts and calls: **VERIFY**.
+  - Another model's thoughts should be resent too: "The backend manages compatibility" [thinking].
+- **Order.** A request that ends with a model turn gets a 400 [whats-new-gemini-3.6]. Every call needs exactly one result with its id and name [whats-new-gemini-3.5].
+- **Function tools** take a subset of JSON Schema with a top-level `object` [function-calling]. `SchemaJson` stays inside it. Parallel calls are separate `function_call` steps.
+- **Function tools together with Google Search** work on Gemini 3 and 4, as a preview [tool-combination]. Grounding is not available on the free tier [pricing].
+- **Images.** base64 `data` plus `mime_type`; PNG, JPEG, WebP, HEIC, HEIF, GIF, BMP, TIFF; 20 MB per request [image-understanding]. An image counts 1,120 tokens by default [media-resolution], so `IMAGE_TOKENS` (1,600) covers it.
+- **Limits.** Gemini 4: input, thinking and output share one 1,048,576-token window. Gemini 3.x: 1,048,576 in and 65,536 out, separately. A streamed foreground request writes at most 65,536; `max_output_tokens` includes thinking. When input plus output is over the window, Gemini 4 lowers the output by itself [thinking, model pages].
+- **Thinking** cannot be turned off on Gemini 3 and 4 [openai]. Levels per model are in "Thinking levels and model data" [thinking]. Summaries come only with `thinking_summaries: "auto"`.
+- **Implicit caching** [caching]:
+  - from 4,096 tokens; reads cost 0.05× the input price on Gemini 4 and 0.1× on 3.x;
+  - the prefix is `thinking_level`, then tools, then the system instruction, then the history; Gemini 4 always reads about the last 2,050 tokens fresh;
+  - **from 2027-01-12, cache writes on Gemini 4 cost 1.25× the input price.** No usage field for written tokens is documented.
+- **Long prompts.** Only `gemini-3.1-pro-preview` costs more above 200K tokens [pricing].
+- **Data.**
+  - Prompts and output are kept 55 days to detect abuse, whatever `store` says [usage-policies].
+  - The cache lives up to 24 hours [caching].
+  - Free tier: Google "uses the content you submit to the Services and any generated responses to provide, improve, and develop Google products", "human reviewers may read, annotate, and process your API input and output", and "Do not submit sensitive, confidential, or personal information to the Unpaid Services" [terms].
+  - In the EEA, Switzerland and the UK the paid data terms apply to the free tier too, and an app offered there may use only the paid tier [terms].
+- **Who may use it.** The API is "for professional or business purposes, not for consumer use", from age 18 [terms]. This already holds for today's Gemini preset; 9c does not change it.
+- **Model list** [/api-reference/models]: `GET {base}/models?pageSize=&pageToken=` (at most 1,000) gives `models[]` with `name` (`models/<id>`), `displayName`, `inputTokenLimit`, `outputTokenLimit`, `supportedGenerationMethods`, `thinking`, and `nextPageToken`.
+- **Keys.** The format of AI Studio's new "auth keys" (since 2026-05-28) is not documented [api-key].
+
+##### Decisions
+1. **Stateless, as in 9b.** `store: false` and the whole window every time.
+2. **Every finished step is kept raw** and goes back under the replay rule, thoughts of every turn included (Anthropic: only the current turn's).
+3. **Thoughts go back in plain chats too.** Gemini 3 and 4 think on every reply. Other providers keep DEC-008's rule.
+4. **A thought needs no raw follower.** 9b's pairing rule is OpenAI's; Google asks for the opposite, every thought.
+5. **One flat resend after any 400** to a request with raw thoughts. Google does not document the wording, so there is nothing safe to match.
+6. **Errors are mapped by Google's `code`**, before the text rules.
+7. **No Google Search.** Cupcake cannot meet Google's terms today.
+8. **Existing providers stay where they are, with a one-tap switch.** The old endpoint works, tools included.
+9. **`gemini-openai` stays in `providers.json` but is hidden.** Saved providers need it; a second "Google Gemini" in the add list would only confuse.
+10. **Known limits and prices are filled in** (open question 1). No price step in `CostCalculator` and no cap in the planner: no suggested model has a higher long-prompt price.
+
+##### Request mapping
+
+`POST {base}/interactions`, base `https://generativelanguage.googleapis.com/v1beta`. Fields in golden order:
+
+| Field | Value |
+|---|---|
+| `model` | `request.modelId` |
+| `system_instruction` | the system prompt as a string; left out when blank |
+| `input` | `InteractionsInput.steps(request)` |
+| `tools` | function tools in request order: `type`, `name`, `description`, `parameters`; left out when there are none |
+| `generation_config.max_output_tokens` | `min(request.maxOutputTokens, 65_536)` |
+| `generation_config.thinking_level` | the effort's value, only when `caps.reasoning` and it is in `caps.reasoningEfforts`; never `none` |
+| `generation_config.thinking_summaries` | `"auto"` when `caps.reasoning && request.includeThinking` |
+| `store` | `false` |
+| `stream` | `true` |
+
+**Never sent:** sampling parameters, `stop_sequences`, `Api-Revision`, `previous_interaction_id`, `background`, `continuation_token`, `tool_choice` (the default is `auto`), `stream_function_call_arguments`, `google_search` and other server tools, `cache_control`, `safety_settings`, `service_tier`, `labels`.
+
+The second step of a tool loop:
+```json
+{
+  "model": "gemini-helium",
+  "system_instruction": "You are Cupcake.",
+  "input": [
+    {"type": "user_input", "content": [{"type": "text", "text": "Tidy my project"}]},
+    {"type": "thought", "signature": "c2lnLUE=", "summary": [{"type": "text", "text": "List the folder first."}]},
+    {"type": "function_call", "id": "fc_A", "name": "list_dir", "arguments": {}},
+    {"type": "function_result", "call_id": "fc_A", "name": "list_dir", "result": [{"type": "text", "text": "./ (0 entries)"}]}
+  ],
+  "tools": [{"type": "function", "name": "list_dir", "description": "List a folder.", "parameters": {"type": "object", "properties": {}}}],
+  "generation_config": {"max_output_tokens": 65536, "thinking_level": "high", "thinking_summaries": "auto"},
+  "store": false,
+  "stream": true
+}
+```
+- The extra body is merged at the top level, as everywhere. A `generation_config` there replaces Cupcake's whole object; `{"cache_control": {"mode": "off"}}` turns cache writes off.
+- The bytes stay stable within a thread: fixed key order, stored steps, the same tool list. A new thinking level costs one full cache miss, as on Claude.
+
+##### Replay rule
+
+`InteractionsInput.steps` in `data/llm/gemini/`. "Raw" means: `replay.matches(GEMINI_INTERACTIONS, request.modelId)` and `request.replayThinking`.
+
+| Part | Raw | Otherwise |
+|---|---|---|
+| user text, image | `user_input` with `{type: "text", text}` and `{type: "image", data, mime_type}`, in order | the same |
+| thinking | the `thought` step, if it has a `signature` | left out |
+| text | the `model_output` step | text in a `model_output` step |
+| tool call | the `function_call` step | the `[Called tool …]` text of §9.4.20 |
+| tool result | `function_result` with `call_id`, `name`, `result: [{type: "text", text}]`, and `is_error: true` only for errors | the `[Tool result: …]` or `[Tool error: …]` text in a `user_input` step |
+| server tool parts (Claude, GPT) | never | their `flat` text |
+
+- The result's `name` comes from the call with the same id earlier in the request. A result goes raw only if its call did.
+- With `replayThinking` false everything is flat, calls included: Google may refuse a call without its thought.
+- Neighboring user contents share one `user_input` step. Neighboring flat assistant texts are joined with a blank line in one `model_output` step. Raw steps are never merged or changed.
+- A stopped reply has a finished thought and unfinished text. The thought goes raw, the text as a new `model_output` step.
+- The request always ends with a question or tool results. **Continue** already resumes after the last tool result (DEC-023).
+
+##### Stream mapping
+
+The event type is `data.str("event_type") ?: sse.event`; steps are told apart by `index`.
+
+| Event | Becomes |
+|---|---|
+| the first event | `Started(interaction.id, interaction.model)` |
+| `step.start` `thought` / `model_output` | opens the step; text already in `summary` / `content` → `ThinkingDelta` / `TextDelta` |
+| `step.start` `function_call` | `ToolCallStart(index, id, name)` |
+| `step.delta` `text` | `TextDelta`; added to the step's last text content |
+| `step.delta` `thought_summary` | `ThinkingDelta(content.text)`; added to `summary` as a new item |
+| `step.delta` `thought_signature` | sets `signature` |
+| `step.delta` `arguments_delta` | `ToolCallDelta(index, arguments)`; collected |
+| `step.stop` `thought` | `ThinkingComplete(signature, replay)`; without a signature, no replay |
+| `step.stop` `model_output` | `TextBlockEnd(emptyList(), replay)`, if it had text |
+| `step.stop` `function_call` | `ToolCallComplete(index, id, name, arguments, replay)` |
+| `interaction.completed` | `UsageUpdate`, then `Completed` by `status` (below) |
+| `error` | throws `ErrorMapper.fromStreamError(error)` |
+| other steps, deltas and events (`interaction.status_update`, `text_annotation_delta`), and data that is not JSON (`[DONE]`) | ignored |
+| the body ends without `interaction.completed` | `LlmError.Network(INTERRUPTED)` |
+
+- **Status:** `completed` → `END_TURN` (`TOOL_USE` if a call came); `requires_action` → `TOOL_USE`; `incomplete` and `requires_continuation` → `MAX_TOKENS`; `failed` → throws `fromStreamError(errors[0])`, or a `ServerError` without one; anything else → `UNKNOWN`.
+- **Building the raw step.** No event carries the finished step. `StreamState` starts from the object in `step.start` and adds the deltas, as `AnthropicAdapter` does. Fields it does not know stay in.
+- **Between summary items** a blank line is added only when the text so far does not end with a line break and the next item starts with `**`. The docs call these deltas both "a new summary item" and "incremental", so nothing may be put into the middle of a sentence.
+- **Arguments** are the collected text, else the object from `step.start`, else `{}`. The raw step holds them as an object. If they are not a JSON object, the call has no replay and the tool loop answers as today (`CUT_OFF` after `MAX_TOKENS`).
+
+| `usage` field | `TokenUsage` |
+|---|---|
+| `total_input_tokens` | `inputTokens` (cached ones included) |
+| `total_cached_tokens` | `cacheReadTokens` |
+| `total_output_tokens` + `total_thought_tokens` | `outputTokens` |
+| `total_thought_tokens` | `reasoningTokens` |
+
+- `cacheWriteTokens` stays null: no field is documented. `total_tool_use_tokens` belongs to server tools; **VERIFY** that it is 0 with function tools only.
+- Usage in `step.stop` is ignored. A reply the user stops has no usage, as with OpenAI Responses.
+
+##### Types and settings
+
+```kotlin
+// domain/llm/CostCalculator.kt
+enum class CachePriceRule { …, GEMINI(0.1, 1.25, 1.25) }
+
+// domain/llm/ProviderHosts.kt, host generativelanguage.googleapis.com
+fun isGeminiApi(provider: Provider): Boolean   // preset `gemini` or the host
+fun isGeminiHost(url: String): Boolean         // for the editor's switch
+
+// domain/llm/PromptCache.kt: priceRule() gives GEMINI for isGeminiApi(provider), in either format
+
+// domain/llm/LlmTypes.kt
+/** Raw thoughts go back in this request. */
+val ChatRequest.sendsThoughts: Boolean         // replayThinking, and some Thinking part has a replay
+
+// domain/model/ProviderPreset.kt
+val hidden: Boolean = false                    // kept for providers made from it, not offered for new ones
+
+// domain/provider/ProviderDraft.kt
+fun ProviderDraft.withFormat(format: ApiFormat): ProviderDraft
+```
+- `ProviderOptions.geminiApiRevision` stays, unused, because backups hold it. Its KDoc says that it is no longer sent.
+- No new settings, provider options or columns.
+
+##### Adapter and gateway
+
+**New files in `data/llm/gemini/`**
+- `GeminiInteractionsAdapter.kt`: `stream()`, `buildBody(model, request)`, `StreamState(modelId)`, `PATH = "interactions"`, `MAX_OUTPUT_TOKENS = 65_536`. `stream()` works like `OpenAiResponsesAdapter`'s.
+- `InteractionsInput.kt`: the input steps and the replay rule.
+- `GeminiModels.kt`: `listGeminiModels(client, provider)`.
+  - `GET {base}/models?pageSize=1000`, following `nextPageToken` for at most 5 pages. `modelsPath` is not used.
+  - Keeps entries whose `supportedGenerationMethods` has `generateContent`. **VERIFY** the method name for Interactions; if no entry has it, all are kept.
+  - `id` is `name` without `models/`; `contextWindow` = `inputTokenLimit`; `maxOutput` = `min(outputTokenLimit, 65_536)`, since Gemini 4 may report its long-decode limit. Capabilities and prices stay null, so the catalog fills them in.
+
+`LlmModule.gateway` registers the adapter. The auth header needs no work: `HttpSupport` already sends `x-goog-api-key`.
+
+**`ErrorMapper`.** `fromStreamError` first looks up `error.code` in this table, then applies today's rules:
+
+| Google's code | `LlmError` |
+|---|---|
+| `rate_limit_exceeded`, `too_many_requests` | `RateLimited` |
+| `quota_exceeded`, `payment_required` | `InsufficientQuota` |
+| `service_unavailable` | `Overloaded` |
+| `api_error`, `deadline_exceeded`, `gateway_timeout`, `aborted`, `malformed_function_call`, `malformed_tool_call`, `unexpected_tool_call`, `too_many_tool_calls` | `ServerError` |
+| `authentication`, `permission_denied` | `Unauthorized` |
+| `not_found`, `model_not_found` | `NotFound` |
+| `failed_precondition`, `parameter_unknown`, `out_of_range`, `missing_thought_signature` | `InvalidRequest` |
+| `safety`, `recitation`, `language`, `prohibited_content`, `spii`, `blocklist`, `content_blocked` | `ContentFiltered` |
+
+- `invalid_request` is not in the table: today's rules look for a context overflow first, then give `InvalidRequest`.
+- `fromHttp`: 429 with `quota_exceeded` → `InsufficientQuota`; 416 is treated like 400.
+- `CONTEXT_PATTERNS` gets "exceeds the maximum number of tokens". **VERIFY**: the docs do not give the wording. If it is wrong, the card says "invalid request" instead of "too long".
+
+**Gateway** (`LlmGatewayImpl.stream`)
+- A last recovery, after the four existing ones: `!strippedThinking`, format `GEMINI_INTERACTIONS`, `InvalidRequest`, and `current.sendsThoughts` → set `strippedThinking` and resend once with `replayThinking = false`.
+- It comes last so that a refused output limit is first resent with 16,000 tokens and keeps its thoughts (`mayAcceptLessOutput` matches `max_output_tokens`).
+- As before: nothing is resent after content or for connection tests.
+- The connection test's 64 tokens may all go into thinking. That ends as `incomplete`, which counts as connected.
+
+**`Redactor`** gets `AQ\.[0-9A-Za-z_\-]{10,}` for Google's new keys, and `scripts/check-secrets.sh` the same shape with at least 20 characters (**VERIFY** the prefix). Keys sent as `x-goog-api-key` or `key=` are already covered.
+
+##### Coordinator and agent loop
+
+- One change in `Reply.prepare()`: `replay = active || webSearch != null || provider.apiFormat == ApiFormat.GEMINI_INTERACTIONS`. A Gemini chat without tools then goes through `ToolTranscript.toLlmMessages` with `replayThinking = true` and `replayCalls = false`.
+- Unchanged: the system prompt and tool list stay stable within a thread; the send time and memories stay in the user turn.
+- **Continue and background replies** need nothing: `finishedParts` drops the step that broke off, and the resumed request ends with tool results.
+- **Another model or provider** in the same thread gets flat text, as in 9b.
+- **Titles and memory** use Flash-Lite at its lowest level (`minimal`), with one user message and nothing to replay.
+- **`KnownUrls` and `WebContent`** do not change. Google's annotations are ignored, so no address from a Gemini reply counts as known and `web_fetch` asks first. If a later phase adds grounding, its links must stay unknown too: Google's terms forbid using them "to identify destination pages for crawling or scraping". This is the opposite of the rule for Claude's and GPT's results.
+
+##### Google Search grounding
+
+**Recommendation: leave it out. As Cupcake works today, it cannot meet Google's terms.** [open question 4]
+
+| Google's terms ("Grounding with Google Search") | Cupcake |
+|---|---|
+| Show results only "with the associated Search Suggestion(s)", an HTML and CSS snippet [google-search] | has no WebView |
+| Do not "cache" or store suggestions; but stateless requests must send the signed search steps back, and those hold the suggestions | stores every step for replay |
+| Store only the text, for up to two years, "only for the purpose of allowing that end user to view their chat history" | keeps chats without an end date, exports them, and restores backups |
+| Do not "analyze … or otherwise learn from" results; send them again only to Google, for a better grounded answer | sends the history to any model the user picks, and to titles and memory |
+| Do not let results be "accessed or collected by automated or programmatic means" | `web_fetch` opens addresses from search results |
+
+- **What 9c does:** `WebSearchSupport.offered()` stays false for this format, a test proves that `google_search` is never sent, and the editor says that there is no Google Search. `web_fetch` works as with every provider.
+- **What a later phase would need:** a WebView for the suggestions; grounded replies kept out of other providers, titles, memory, backups and `web_fetch`; deletion after two years; an answer to stateless replay, or `store: true`. Price: $14 per 1,000 queries after 5,000 free per month, paid tier only.
+
+##### Cost
+- The formula does not change. `CachePriceRule.GEMINI` only fills in cache prices a row lacks, on Google's API in either format. Until now, cache reads there were priced in full.
+- Example, Helium (1.50 in, 0.075 cached, 7.50 out): 12,000 tokens in, 9,000 of them cached; 300 tokens of text and 500 of thinking.
+  - (3,000×1.50 + 9,000×0.075 + 800×7.50) / 1e6 = **$0.011175**, shown as $0.01118.
+  - With the rule instead of the row's cache price: $0.01185. Without a cache price, as today: $0.024.
+- **Longer chats.** With the known limits the planner sends up to 878,182 tokens (1,048,576 − 65,536 − 10%). Uncached, such a message costs $1.32 on Helium and $3.51 on Carbon; on Helium with everything cached, $0.07. Claude and GPT chats already work this way. A smaller context window on the model's page is the brake.
+- **Cache writes from 2027-01-12.** Until Google reports them, the cost of a Gemini 4 reply may be too low by up to 0.25× the input price of the new tokens. **VERIFY** in January: if a usage field appears, map it to `cacheWriteTokens`; prices and rule are ready.
+- **Free tier.** The app cannot see the tier, so it shows paid prices. The editor says so.
+- `gemini-3.1-pro-preview`'s higher price above 200K tokens is not modeled (DEC-006); the model is not suggested.
+
+##### Thinking levels and model data
+
+**Preset `gemini`.** "Google Gemini", `GEMINI_INTERACTIONS`, `X_GOOG_API_KEY`, base URL `https://generativelanguage.googleapis.com/v1beta`, `keyHelpUrl` as before, `docsUrl` `https://aistudio.google.com/docs/interactions-overview`. Default `gemini-helium`, utility `gemini-3.5-flash-lite`.
+
+| Model | Levels | In / out / cache read / cache write | Free tier |
+|---|---|---|---|
+| `gemini-helium` "Gemini Helium" | MINIMAL, LOW, MEDIUM, HIGH, XHIGH | 1.50 / 7.50 / 0.075 / 1.875 | yes |
+| `gemini-4-neon` "Gemini Neon" | LOW, MEDIUM, HIGH, XHIGH | 3 / 15 / 0.15 / 3.75 | no |
+| `gemini-4-carbon` "Gemini Carbon" | LOW, MEDIUM, HIGH | 4 / 20 / 0.20 / 5 | no |
+| `gemini-3.5-flash-lite` "Gemini 3.5 Flash-Lite" | MINIMAL, LOW, MEDIUM, HIGH | 0.30 / 2.50 / 0.03 / 0.30 | yes |
+| catalog only: `gemini-4-hydrogen` "Gemini Hydrogen" | LOW, MEDIUM, HIGH, XHIGH | 1.50 / 7.50 / 0.075 / 1.875 | yes |
+| catalog only: `gemini-3.8-flash` "Gemini 3.8 Flash" | LOW, MEDIUM, HIGH | 1.50 / 7.50 / 0.15 / 1.50 | yes |
+
+- All six: 1,048,576 / 65,536; vision, tools and reasoning; `canDisableReasoning` false; `temperature` false. None has a shutdown date [deprecations].
+- **Why these:** Helium is the newest (2026-12-18), succeeds Hydrogen at the same price, has every level and a free tier. Neon and Carbon are the larger, paid-only choices. Flash-Lite is the cheapest for titles and memory.
+- 3.8 Flash has its price from 2027-01-01. Until then it costs half.
+- The catalog gets these six under `presetId` `gemini` and drops the four `gemini-openai` entries: `ModelsViewModel.hints()` finds models by id across presets, so old providers get the same data.
+- `gemini-openai` gets `"hidden": true`; its suggestions and helper model stay. `ProvidersViewModel` and `OnboardingViewModel` leave hidden presets out of their lists. `UtilityModel`, the editor and `hints()` still see them.
+
+##### Existing Gemini providers (schema 8)
+
+**The format: a one-tap switch, no migration.** 9b moved OpenAI's providers because GPT-6 had lost its tools. Gemini's old endpoint has not, and a move would change format, address, key header and preset at once. For an OpenAI-compatible provider on Google's host, the editor shows the hint and **Switch to Gemini**.
+
+The button and the format dropdown both use `ProviderDraft.withFormat`, which takes over from `ProviderEditorViewModel.setFormat`'s own logic:
+
+| To | Key header, if it was a default one | Only on Google's host |
+|---|---|---|
+| Gemini | `X_GOOG_API_KEY` | drop a trailing `/openai`; preset `gemini-openai` → `gemini` |
+| OpenAI-compatible, from Gemini | `BEARER` | add `/openai`; preset `gemini` → `gemini-openai` |
+| Anthropic | `X_API_KEY` | – |
+| any other change | `BEARER` | – |
+
+`NONE` and `CUSTOM_HEADER` never change. The key and the saved models stay: both APIs use the same ids. Old threads go on with flat history.
+
+**The data: `MIGRATION_7_8`.** For the six models above, on every provider with Google's address, in either format:
+
+```sql
+-- google := SELECT id FROM providers WHERE base_url LIKE 'https://generativelanguage.googleapis.com/%'
+UPDATE models SET context_window = 1048576
+  WHERE context_window IS NULL AND model_id IN (<the six>) AND provider_id IN (google);
+UPDATE models SET max_output_tokens = 65536
+  WHERE max_output_tokens IS NULL AND model_id IN (<the six>) AND provider_id IN (google);
+UPDATE models SET price_in = <in>, price_out = <out>, price_cache_read = <read>, price_cache_write = <write>
+  WHERE model_id = <id> AND provider_id IN (google) AND price_in IS NULL AND price_out IS NULL
+    AND price_cache_read IS NULL AND price_cache_write IS NULL;
+UPDATE models SET cap_disable_reasoning = 0
+  WHERE model_id IN (<the six>) AND provider_id IN (google)
+    AND ',' || lower(reasoning_efforts) || ',' NOT LIKE '%,none,%';
+```
+Whatever the user typed stays (DEC-007). Levels stay too; `minimal` and `xhigh` can be added on the model's page.
+
+##### UI and strings
+
+- `SupportedFormats` gets `GEMINI_INTERACTIONS`, so the dropdown has four entries. The label "Gemini" exists.
+- `FormatNote`: hint and button for `OPENAI_CHAT` with `isGeminiHost(baseUrl)`; the about line for `GEMINI_INTERACTIONS`.
+- Advanced for Gemini shows only the shared fields: extra body, timeout, HTTP.
+- `AboutScreens`: the Gemini section after OpenAI's. No other screen changes; `chat_error_quota` fits a used-up daily quota.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `editor_format_switch_gemini_hint` | Google's own API shows the model's thinking and keeps it from message to message. | Google 的原生 API 会显示模型的思考过程，并在后续消息中延续。 |
+| `editor_format_switch_gemini` | Switch to Gemini | 切换到 Gemini |
+| `editor_format_gemini_about` | Google's own API for Gemini: thinking and tools, but no Google Search. On the free tier, Google may use your chats to improve its products. Costs are shown at paid prices. | Google 的 Gemini 原生 API：支持思考和工具，但不支持 Google 搜索。使用免费层级时，Google 可能会用你的对话改进其产品。费用按付费价格显示。 |
+| `model_price_cache_hint` (changed) | Empty: models on Anthropic's, OpenAI's and Google's APIs use those providers' rates (read 0.1×, write 1.25× the input price), others the input price. | 留空时，Anthropic、OpenAI 和 Google API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。 |
+| `privacy_gemini_title` (`translatable="false"`) | Google Gemini | – |
+| `privacy_gemini_body` | With the Gemini API format, Cupcake asks Google not to store chats (store: false). Google still keeps prompts and replies for 55 days to detect abuse, and its cache keeps processed copies for up to 24 hours. On the free tier, Google uses what you send and the replies to improve its products, and people may read them: do not send anything sensitive, confidential or personal there. This does not apply on the paid tier, or in the EEA, Switzerland and the UK. The model's reasoning comes back encrypted, is stored only on this device and is sent back only to the same model. | 使用 Gemini API 格式时，Cupcake 会请求 Google 不保存对话（store: false）。Google 仍会将提示和回复保留 55 天，用于检测滥用；其缓存也会保留处理结果，最长 24 小时。使用免费层级时，Google 会用你发送的内容和模型的回复来改进其产品，并且可能由人工查看：请勿在免费层级发送敏感、机密或个人信息。付费层级以及欧洲经济区、瑞士和英国不适用此条。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。 |
+
+##### Data model, migration, backups, layering
+- **Room 8:** `MIGRATION_7_8` in `ALL_MIGRATIONS`, `8.json`; the tables do not change.
+- **Backups** stay at version 1. `replay_format = GEMINI_INTERACTIONS` is a value older versions already know. A backup restored from 1.6.1 skips the migration; its models keep empty limits until the user fills them in.
+- **Layering:** the adapter is in `data/llm/gemini`; hosts, price rule and `withFormat` are pure Kotlin in `domain`.
+- **Regexes:** the only new one has no literal braces.
+
+##### Testing
+
+**Adapter** (`GeminiInteractionsAdapterTest`)
+- Body goldens: `gemini_basic`, `gemini_image`, `gemini_tools_loop`, `gemini_parallel_calls`, `gemini_plain_replay` (two turns, no tools), `gemini_replay_other_model`, `gemini_flat_same_model` (`replayThinking` false), `gemini_stopped_reply` (raw thought, new text step).
+- Also: the 65,536 cap; no level the model does not list; no summaries with thinking hidden; never a sampling field; never `google_search`, even with web search on; the extra body wins.
+- Stream fixtures, written by hand from the docs:
+  - `gemini_text.sse` (summary and text already in `step.start`): `TokenUsage(input 62, output 468, reasoning 297)`;
+  - `gemini_tool.sse` (`requires_action`): input 138, output 161, reasoning 141;
+  - `gemini_parallel.sse`, `gemini_signature_only.sse`, `gemini_unknown_steps.sse`;
+  - `gemini_incomplete.sse` (no text, `MAX_TOKENS`), `gemini_failed.sse` (`safety`), `gemini_error.sse` (`gateway_timeout`), `gemini_truncated.sse` (`INTERRUPTED`).
+- A raw step keeps an unknown field and a signature on a call. Broken arguments give no replay.
+- Model list: two pages, prefix removed, output capped, an embedding model left out.
+
+**Other unit tests**
+- `ErrorMapperTest`: every code in the table; 416; 429 `quota_exceeded`.
+- `LlmGatewayImplTest`: one flat resend; none without thoughts, after content, or in a connection test; an output refusal keeps the thoughts. Its "unsupported api formats" test stays, since its gateway has no Gemini adapter.
+- `GenerationCoordinatorTest`: the second message of a plain Gemini chat carries the first thought; the same chat on Claude and GPT is unchanged; Continue after a broken step.
+- `WebSearchLogicTest`: not offered for Gemini; an address in a Gemini reply is not known to `web_fetch`.
+- `CostCalculatorTest` (the examples above), `PromptCacheSupportTest`, `ProviderHostsTest` (a look-alike host is not Google's), the `withFormat` table in `ProviderValidatorTest`.
+- `CatalogTest`: the model table; cache write = 1.25 × input on Gemini 4; only `gemini-openai` is hidden.
+
+**Robolectric and Roborazzi**
+- `MigrationTest` 7 → 8: preset rows filled in both formats; edited rows, other hosts and other models untouched.
+- `ProviderEditorScreenTest`: the switch, no switch on other hosts, a dropdown of four, no web search under Advanced. `ProviderViewModelsTest`: switch and save.
+- The add list and onboarding show Google Gemini once.
+- New goldens `provider_editor_switch_gemini`, `provider_editor_gemini`, `provider_editor_gemini_zh`. Re-recorded: `privacy`, `add_provider_light`, and any page that shows the cache price hint.
+
+**Optional live test** `GeminiLiveTest` (`PA_LIVE_GEMINI_KEY`, never in CI): a tool round trip with raw thoughts; the same without the thought, to learn the error; a plain second turn; the model list. It settles most VERIFY items.
+
+##### Fake LLM server and emulator acceptance
+
+`server.py` gets `POST /v1beta/interactions` and `GET /v1beta/models` (`fake-gemini` plus an embedding model, on two pages). Requests without `x-goog-api-key` get 401.
+- **Scripts:** the same words as the other formats, from `plain_reply`, `tool_plan`, `memory_operations` and `drops`. Every reply starts with a thought, with a summary only when asked. New words: `incomplete`, `blocked` (`failed` with `safety`), `fail` (an `error` event with `gateway_timeout`).
+- **Checks**, answered with 400 and `{"error": {"code", "message"}}`:
+  - unknown fields at the top level or in `generation_config`;
+  - a request that ends with a model step;
+  - results that do not match their calls by `call_id` and `name`, or a call without a result;
+  - a replayed step that differs from what the server sent (`InteractionsSent`, like `ResponsesSent`);
+  - a raw call without the thought before it. This one is an assumption, stricter than the docs.
+- **Cache:** the longest known prefix over level, tools, system instruction and steps, from 4,096 tokens, minus the last 2,050. It lives 6 × `--cache-seconds`.
+- **Flag** `--refuse-thoughts`: 400 for every request with a `thought` step.
+
+**On the emulator** (`api36`, prepared as in §9.4.20, base URL `http://10.0.2.2:8787/v1beta`, any key):
+1. Add **Google Gemini** with that URL; the test connects; the fetch lists `fake-gemini` only.
+2. `think`: summary, answer, and thinking tokens in the details.
+3. With tools off, send a second message: the server log shows the first thought coming back.
+4. `demo coding`, `demo everyday`, `parallel`, `badargs`, `think tool`: no 400 in the log.
+5. `demo drop`, then **Continue**; leave the app during `slow`.
+6. A long chat shows cached tokens, and costs fit the prices.
+7. `incomplete`, `blocked`, `fail`, `error 429`: each has the right message.
+8. With `--refuse-thoughts` replies still arrive; the log shows one 400, then a flat request.
+9. Change to another provider and back in one thread.
+10. Editor: type Google's compatible address; the switch changes address, key header and format; the dropdown changes them back.
+11. Upgrade from 1.6.1 with a Gemini provider: its models have limits and prices, an edited one keeps its values.
+12. Privacy and editor in both languages.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+
+1. `docs(plan): specify Phase 9c, Gemini Interactions`
+2. `feat(llm): build Gemini Interactions requests`: `buildBody`, `InteractionsInput`, body goldens.
+3. `feat(llm): read Gemini Interactions streams and model lists`: `StreamState`, `listGeminiModels`, `LlmModule`, fixtures.
+4. `feat(llm): map Google's error codes and resend refused steps flat`: `ErrorMapper`, gateway, `sendsThoughts`, `Redactor`, secret scan.
+5. `feat(chat): send Gemini's thoughts back in every chat`: the coordinator line and its tests.
+6. `feat(providers): native Gemini preset, model data and cache prices`: `providers.json`, `models.json`, `hidden`, `SupportedFormats`, `CachePriceRule.GEMINI`, `isGeminiApi`, the cache hint.
+7. `feat(ui): one-tap switch to Gemini and a privacy section`: `withFormat`, `isGeminiHost`, `FormatNote`, strings, goldens.
+8. `feat(db): schema 8 fills in limits and prices of saved Gemini models`
+9. `test(llm): Interactions scripts in the fake LLM server`
+10. `docs(llm): decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- The emulator steps pass without a crash. The server answers 400 only in step 8.
+- From tests and the server's checks: raw steps reach only the same model; every signed thought in the window goes back to it; no request ends with a model step; `google_search` is never sent.
+- Every existing Anthropic, Responses and Chat Completions golden passes unchanged, `gemini_openai_tools_signature` included.
+- A reply on a known Gemini model may use 65,536 tokens.
+- Upgrading from 1.6.1 changes only empty fields and `cap_disable_reasoning`. A 0.1.0 backup still restores.
+- Goldens reviewed, string parity green, every control labelled.
+- With a key: tools and a second turn work without a 400. Without one, DEC-024 lists what is unverified.
+
+##### Risks
+1. **Nothing was tried with a key.** Signature rules, error wordings, the model list's method names and key shapes come from docs that disagree in places. Mitigation: tolerant parsing, the flat resend, the fake server, `GeminiLiveTest`.
+2. **Flat resends hide a mistake.** If Google refuses our replay every time, each message costs a second request and loses its reasoning. Mitigation: run the live test before the release; the exact raw steps are pinned by goldens.
+3. **Longer chats cost more** and reach Google's limits sooner. Tier 1 allows $10 per 10 minutes, and cached tokens count in full toward tokens per minute [rate-limits]. Mitigation: open question 1; the window on the model's page; the changelog says it.
+4. **January 2027:** paid cache writes that no field reports. Mitigation: the VERIFY note under "Cost"; the extra body can turn them off.
+5. **Personal data on the free tier.** Mitigation: the editor's line and the privacy section.
+6. **Long silent thinking** may hit the 300-second idle timeout when summaries are off; no keep-alive is documented. Mitigation: the timeout under Advanced.
+7. **API churn.** The schema changed in May 2026. Mitigation: unknown steps, deltas and fields are tolerated; the switch goes both ways.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-024 "Phase 9c Gemini Interactions choices":** the ten decisions above, every VERIFY outcome, the answer to DEC-023's open point (DeepSeek stays open), and anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: the Gemini format, thought summaries, the switch, the privacy section. Changed: the Gemini preset; limits and prices for saved Gemini models, so long chats send more; Google's cache prices.
+- **`README.md`:** a "Gemini" bullet next to "OpenAI": the switch, the free tier, no Google Search.
+- **`CLAUDE.md`:** drop "Gemini Interactions is not implemented yet"; add the adapter, thoughts in every chat, the flat resend, `withFormat`, `hidden` presets, `CachePriceRule.GEMINI`, why there is no grounding, `/v1beta/interactions` with `--refuse-thoughts`, and the live test command.
+
+##### Open questions (defaults in brackets)
+1. Fill in the limits and prices of saved Gemini models? Replies and histories get longer and cost more. [Yes]
+2. Leave existing Gemini providers on the old endpoint until the user taps the switch? [Yes]
+3. Send thoughts only to the model that wrote them, although Google accepts those of other Gemini models? [Yes, one replay rule for every provider]
+4. Leave Google Search grounding out? [Yes]
+5. Hide `gemini-openai` from the add list? [Yes]
+6. Make Helium the default and Flash-Lite the helper? [Yes]
+7. Use 3.8 Flash's January price now? [Yes]
+8. Turn Gemini 4's cache writes off from 12 January? [No; chats reuse their start]
+9. Release as 1.7.0 (versionCode 11)? [Yes]
 
 #### 9.4.22 Phase 9d outline: usage page and prices
 
@@ -5600,7 +6012,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
   - [Models](https://developers.openai.com/api/docs/models.md)
 - OpenAI, for 9b (checked 2026-12-21 on developers.openai.com): prompt caching, pricing, the Responses create reference, conversation state, keeping the prefix unchanged, your data, the GPT-6 and GPT-6.2 latest-model guides, the model pages (gpt-6.3-astra, gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-astra, gpt-6-luna), and the Responses cookbook example.
   - Community (unofficial): the reasoning pairing-error threads (community.openai.com, the LangChain forum) and the summary-verification reports (LiteLLM issue BerriAI/litellm#16032, the LangChain forum).
-- Gemini: [Streaming interactions](https://aistudio.google.com/docs/streaming.md.txt), redirected from ai.google.dev/gemini-api/docs/interactions/streaming.
+- Gemini, for 9c (checked 2026-12-21 on aistudio.google.com/docs): interactions-overview, the create-interaction and models references, streaming, function-calling, tool-combination, text-generation, thinking, caching, api-errors, troubleshooting, interactions-breaking-changes-may-2026, image-understanding, media-resolution, google-search, terms, usage-policies, pricing, rate-limits, models and the model pages, deprecations, whats-new-gemini-3.5, -3.6 and -helium, openai, api-key.
 - models.dev: [README](https://raw.githubusercontent.com/anomalyco/models.dev/dev/README.md) and the [repository](https://github.com/anomalyco/models.dev) (MIT license).
 - CC Switch: [farion1231/cc-switch](https://github.com/farion1231/cc-switch). The README was not reachable and no public description of `ccswitch://` was found. Third-party mentions: [apiyi docs](https://docs.apiyi.com/en/scenarios/programming/cc-switch.md), [v3.7.1 release note](https://newreleases.io/project/github/farion1231/cc-switch/release/v3.7.1).
 
@@ -5640,7 +6052,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 3. **No backend**, the user's own keys, no telemetry, no cloud backup (`allowBackup=false`).
 4. Memory review mode **Auto with visible chips and Undo** (vs Ask by default); memory budget 800 tokens.
 5. Incognito threads are still saved locally but excluded from memory.
-6. Gemini via its OpenAI-compatible endpoint in the MVP; native Interactions later.
+6. Gemini via its OpenAI-compatible endpoint in the MVP; native Interactions later (done in 9c).
 7. Room 2.8.5 now, Room 3 later.
 8. MVP attachments: images only (no PDFs or files).
 9. Exports never include API keys (passphrase-encrypted export comes later).
