@@ -61,6 +61,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Thinking levels are per model (`ModelCapabilities.reasoningEfforts`), edited at the top of the model's page
   (`ModelEditorKey`, `ModelDraft`). `ReasoningEffort`
   is a value class holding the exact value sent to the API (`ReasoningEffort.of` validates and reads old enum names).
+  `TargetSelection.pickEffort` takes the first of thread, persona, Settings and the model's own default that the model
+  `accepts`; the composer shows a level only if the model accepts it, otherwise Default.
 - Quick choices next to a control are a `BubbleMenu` (`BubbleChoice`/`BubbleSwitch`/`BubbleAction`), such as the model,
   effort and **+** in the `Composer`; anything bigger belongs on a Settings page. Popup goldens use
   `captureScreenRoboImage`.
@@ -105,7 +107,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   for `POST_NOTIFICATIONS` only in context (`rememberNotificationPermissionRequest`); notifications open chats through
   `AppIntents`. The fake server also serves `/v1/messages` (Anthropic, search scripts and replay checks) and `/pages/*`.
 - Emulator: after a cold boot Wi-Fi may be on but not connected; run
-  `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`.
+  `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`. `input swipe` waits for the app after
+  every point, so a quick one right after a cold start stops short; that is not a bug in the app (DEC-025).
 - Prompt caching (PLAN §9.4): the coordinator sets `ChatRequest.cache` for chat replies only
   (`PromptCacheSupport.spec`); `AnthropicCache.mark` places at most three marks (the system prompt, the previous
   question and the last user turn; 5 minutes on tool results) and never touches assistant blocks. Anything that changes

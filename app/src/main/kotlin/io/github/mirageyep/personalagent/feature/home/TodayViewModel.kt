@@ -39,7 +39,7 @@ data class TodayData(
     val vision: Boolean = false,
     /** Efforts the model accepts; empty hides the choice. */
     val efforts: List<ReasoningEffort> = emptyList(),
-    /** Null follows the default. */
+    /** The level the next chat asks for; null follows the default. */
     val effort: ReasoningEffort? = null,
     val enterToSend: Boolean = false,
     val personas: List<Persona> = emptyList(),
@@ -118,12 +118,19 @@ constructor(
                 ms.firstOrNull { it.id == c.modelRef && it.enabled && it.providerId in usable }
                     ?: TargetSelection.pickModel(null, persona, s, ms, ps)
             val caps = model?.capabilities
+            // In the order of TargetSelection.pickEffort. "Default", chosen here, stays "Default".
+            val levels =
+                if (c.effortChosen && c.effort == null) {
+                    emptyList()
+                } else {
+                    listOfNotNull(c.effort, persona?.defaultEffort, s.defaultEffort)
+                }
             TodayData(
                 modelName = model?.displayName,
                 modelRef = model?.id,
                 vision = caps?.vision == true,
-                efforts = if (caps?.reasoning == true) caps.reasoningEfforts else emptyList(),
-                effort = if (c.effortChosen) c.effort else persona?.defaultEffort ?: s.defaultEffort,
+                efforts = caps?.offeredEfforts.orEmpty(),
+                effort = levels.firstOrNull { caps?.accepts(it) == true },
                 hasModels = ms.any { it.enabled && it.providerId in usable },
                 enterToSend = s.enterToSend,
                 personas = people,

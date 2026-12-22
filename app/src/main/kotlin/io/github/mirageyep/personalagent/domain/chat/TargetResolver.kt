@@ -37,22 +37,21 @@ object TargetSelection {
             .firstNotNullOfOrNull(usable::get)
     }
 
-    /** Requested effort (thread, persona, global, model default), or null when the model cannot honor it. */
+    /**
+     * The first level the model takes, in this order: thread, persona, settings, the model's own default. One it does
+     * not take was chosen for another model and is passed over. Null sends none: the provider decides.
+     */
     fun pickEffort(
         conversation: Conversation?,
         persona: Persona?,
         settings: AppSettings,
         model: ModelConfig
-    ): ReasoningEffort? {
-        val caps = model.capabilities
-        if (!caps.reasoning) return null
-        val wanted =
-            conversation?.effortOverride ?: persona?.defaultEffort ?: settings.defaultEffort
-                ?: model.defaults.reasoningEffort
-        return wanted?.takeIf {
-            it in caps.reasoningEfforts || (it == ReasoningEffort.NONE && caps.canDisableReasoning)
-        }
-    }
+    ): ReasoningEffort? = listOfNotNull(
+        conversation?.effortOverride,
+        persona?.defaultEffort,
+        settings.defaultEffort,
+        model.defaults.reasoningEffort
+    ).firstOrNull(model.capabilities::accepts)
 }
 
 /** Resolves a conversation to a provider (with its secrets), model, persona and effort. */

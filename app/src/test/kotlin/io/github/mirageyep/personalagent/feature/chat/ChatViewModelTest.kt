@@ -247,6 +247,25 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a chat shows only a level its model takes, and no levels while reasoning is off`() = runTest(dispatcher) {
+        val id = coordinator().startConversation("Hi")
+        conversations.updateConversation(id) {
+            it.copy(modelOverrideRef = "opus", effortOverride = ReasoningEffort.MAX)
+        }
+        switcher(id).state.test {
+            assertThat(awaitUntil { it.thread != null }.thread!!.effort).isNull()
+
+            conversations.updateConversation(id) { it.copy(effortOverride = ReasoningEffort.HIGH) }
+            assertThat(awaitUntil { it.thread?.effort != null }.thread!!.effort).isEqualTo(ReasoningEffort.HIGH)
+
+            // The model's page keeps the levels when reasoning is switched off.
+            models.saveModels(listOf(models.getModel("opus")!!.copy(capabilities = efforts.copy(reasoning = false))))
+            assertThat(awaitUntil { it.thread!!.efforts.isEmpty() }.thread!!.effort).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `variants carry their position and a search result opens its own branch`() = runTest(dispatcher) {
         val c = coordinator()
         val id = c.startConversation("Hi")

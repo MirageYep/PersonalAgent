@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -102,6 +103,36 @@ class HomeHostTest {
         }
         rule.waitForIdle()
         assertThat(tasks.isOpen).isTrue()
+    }
+
+    /** What a touchscreen sends while the app is busy: the points of a quick flick, all bundled into one move. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun flick(widths: Float) {
+        rule.onNodeWithTag("home").performTouchInput {
+            down(center)
+            updatePointerBy(0, Offset(width * widths, 0f))
+            moveWithHistory(
+                relativeHistoricalTimes = (1..11).map { (it - 12) * 8L },
+                historicalCoordinates = (1..11).map { center + Offset(width * widths * it / 12, 0f) },
+                delayMillis = 96
+            )
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `a flick that arrives in one piece opens the drawer or the tasks, although it is far from half way`() {
+        launch()
+        flick(0.2f)
+        assertThat(drawer.isOpen).isTrue()
+        assertThat(tasks.isVisible).isFalse()
+
+        back()
+        assertThat(drawer.isClosed).isTrue()
+        flick(-0.2f)
+        assertThat(tasks.isOpen).isTrue()
+        assertThat(drawer.isClosed).isTrue()
     }
 
     @Test

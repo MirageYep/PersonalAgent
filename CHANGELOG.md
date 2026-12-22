@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+- A thinking level shown next to the composer is always one the model gets. Home and open chats could show a level
+  chosen for another model, such as `max`, although the current one does not offer it and never received it.
+- When a model does not offer the level chosen last, the default level on its own page applies. It used to be skipped.
+- An open chat no longer shows the thinking button for a model whose reasoning is switched off.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added
