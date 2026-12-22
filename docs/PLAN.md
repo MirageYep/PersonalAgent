@@ -370,7 +370,7 @@ Planned extraction once build times grow: `:core:llm` as a pure JVM module, then
   - `EncryptedSharedPreferences` and `MasterKey` are deprecated (security-crypto 1.1.0) and are not used.
 - **Background work:** WorkManager with HiltWorkerFactory. Remove the default initializer in the manifest and have `App` implement `Configuration.Provider`.
   - Chat streaming does **not** run in WorkManager. It runs in `GenerationCoordinator`, which uses an application-scoped scope, so leaving the screen does not cancel it.
-  - Post-MVP: a user-initiated data-transfer job or foreground service for long generations.
+  - Post-MVP: a user-initiated data-transfer job or foreground service for long generations. Built as a foreground service (DEC-023).
 - **Navigation: Navigation 3.**
   - `@Serializable` keys implement `NavKey`; `rememberNavBackStack(TodayKey)`.
   - `NavDisplay(backStack, onBack = {…}, entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()), entryProvider = entryProvider { entry<ChatKey> { key -> … } })`.
@@ -522,7 +522,7 @@ interface LlmGateway {
 **A. Anthropic Messages (`ANTHROPIC_MESSAGES`, MVP)**
 - **Request:** `POST {baseUrl}/v1/messages`, base default `https://api.anthropic.com`.
   - Headers: `x-api-key`, `anthropic-version: <options.anthropicVersion>` (default `2026-10-21`), `content-type: application/json`, `accept: text/event-stream`.
-  - Body: `model`, `max_tokens` (required; default `min(model.maxOutput ?: 16000, 32000)`), `system` (string), `messages`, `stream: true`.
+  - Body: `model`, `max_tokens` (required; default `min(model.maxOutput ?: 16000, 32000)`; since DEC-023 the model's limit, at most a quarter of the context), `system` (string), `messages`, `stream: true`.
   - Content blocks: `text`; `image {source:{type:"base64", media_type, data}}`; `tool_use`/`tool_result`; and replayed `thinking`/`redacted_thinking` blocks when the replay rule allows.
   - Effort: `output_config: {effort: "low|medium|high|xhigh|max"}`, only if set and listed in capabilities.
   - Thinking display: `thinking: {type:"adaptive", display:"summarized"}` when `includeThinking`.
@@ -1364,7 +1364,7 @@ jobs:
 - Long-running servers.
 - Root.
 - The OpenAI Responses and Gemini native adapters (Phase 9).
-- A foreground service that keeps Cupcake alive during long tasks (open question).
+- A foreground service that keeps Cupcake alive during long tasks (open question; built later, DEC-023).
 - Notifications for waiting approvals (Phase 10b).
 
 Branch: `phase/10a-coding-tools`. One PR. Proposed release: `0.2.0` (versionCode 2).
@@ -2210,7 +2210,7 @@ Branch `phase/10a-coding-tools`. Add commit scope `tools` to §10. Each commit k
 3. Steps per reply [12]. Command time limit [2 min, maximum 10 min].
 4. Workspace root [`~/cupcake`]. Should the setup screen offer shared storage (`~/storage/shared/…`)? [No, only as a tip]
 5. Notify when an approval waits while Cupcake is in the background? [Phase 10b, together with POST_NOTIFICATIONS]
-6. Keep Cupcake alive with a foreground service while a tool loop runs? [Not in 10a; revisit after real use]
+6. Keep Cupcake alive with a foreground service while a tool loop runs? [Not in 10a; revisit after real use. Built in DEC-023]
 7. Add "Open in Termux" to run a command in a visible session (needs "Display over other apps")? [Later]
 
 Status (2026-12-15): built on `phase/10a-coding-tools`; emulator results and deviations are in DEC-014.
@@ -2273,7 +2273,7 @@ When a reply waits for an approval while Cupcake is in the background, a notific
 - Notes with Markdown, tags or folders.
 - Exporting a thread with its sources.
 - A notification when a reply finishes in the background.
-- A foreground service.
+- A foreground service (built later, DEC-023).
 - Allowing a tool call from a notification: only Deny is offered (§9.3.8).
 - Per-chat switches for everyday tools or web search.
 
@@ -3200,7 +3200,7 @@ Some tools work on the user's phone: checking the time, reading web pages, keepi
    - Once a web page or a search result is in the request, every WRITE or RUN tool asks first, whatever its policy or thread grant (`AskReason.WEB_CONTENT`).
    - The card says why and has no "Don't ask again".
    - Reason: a page could ask the model to plant notes, memories (including instructions the model later follows), reminders, file changes or commands.
-3. **Ask for a new address.** `web_fetch` set to Allow still asks when the address does not appear in the chat (`NEW_ADDRESS`).
+3. **Ask for a new address.** `web_fetch` set to Allow still asks when the address does not appear in the chat (`NEW_ADDRESS`). What counts as appearing in the chat is narrower since DEC-023.
 4. **Ask when it looks like a secret.** `save_note` and `create_reminder` ask when the text matches `SensitiveContentFilter` (`LOOKS_SECRET`). `remember` never stores such text.
 5. **No local addresses** for `web_fetch` unless the user allows them. Checked on every redirect and when connecting. `0.0.0.0`, `::`, multicast and broadcast addresses are always refused.
 6. **Untrusted content** is marked in four ways:
@@ -5624,7 +5624,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 ### 11.1 Risks and mitigations
 1. **Version newness (AGP 9.5 built-in Kotlin, KGP alignment, compileSdk naming `android-37.0`, Gradle 9.9.4 with AGP 9.5).** Phase 0 has explicit verification steps and fallbacks (Sections 7.1 and 7.3). Write every deviation into `docs/DECISIONS.md`.
 2. **Provider API churn.** Examples: Anthropic `2026-10-21` removed `temperature`; GPT-6 tools need Responses; Gemini moved to Interactions. Mitigations: data-driven presets, a per-provider `anthropicVersion`, tolerant parsers that ignore unknown fields and events, fixture tests, optional live tests, and the Advanced "extra body".
-3. **Streaming lost when the app is backgrounded or killed.** Throttled persistence plus `INTERRUPTED` recovery. Post-MVP: a user-initiated transfer job or foreground service.
+3. **Streaming lost when the app is backgrounded or killed.** Throttled persistence plus `INTERRUPTED` recovery. Since DEC-023 a foreground service keeps replies going in the background.
 4. **Android 17 LAN blocking shows up as timeouts.** Explicit permission flow plus an error hint. The installed emulator is API 36 and cannot exercise this. Test the decision logic in unit tests, and install an API 37 system image (find it with `sdkmanager --list | grep android-37`) for manual verification.
 5. **Keystore invalidation loses keys.** Detected and shown as "re-enter key". Keys are never backed up by design.
 6. **Markdown re-render cost on long streams.** Throttling plus a plain-text fallback above 8k characters.

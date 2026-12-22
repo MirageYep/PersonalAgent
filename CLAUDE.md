@@ -19,7 +19,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   with the OkHttp engine, no ContentNegotiation (explicit `Json.encodeToString`).
 - Providers are data-driven: presets in `assets/presets/providers.json`, model metadata in `assets/catalog/models.json`.
 - Navigation 3: keys in `navigation/NavKeys.kt`, shell in `CupcakeApp`/`HomeHost`. Hilt modules are in `di/`.
-- Background work: WorkManager with `HiltWorkerFactory` (`data/work`); chat streaming never runs in WorkManager.
+- Background work: WorkManager with `HiltWorkerFactory` (`data/work`); chat streaming never runs in WorkManager. When
+  the user leaves during a reply, `data/background` keeps it going with a foreground service (DEC-023).
 
 ## Commands
 - Full check (Definition of Done): `./gradlew spotlessCheck lintDebug testDebugUnitTest assembleDebug`
@@ -122,6 +123,16 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   (`WebSearchSupport.contextWindow`). OpenAI's API uses `CachePriceRule.OPENAI`. The gateway's `summaryRefused` drops
   reasoning summaries after a 400 about them. The fake server serves `/v1/responses` (`--refuse-reasoning-summary`).
   Optional live test: `PA_LIVE_OPENAI_KEY=... ./gradlew testDebugUnitTest --tests "*OpenAiLiveTest"`.
+- Background replies: `BackgroundReplies` alone starts and ends `ReplyService`, while `GenerationCoordinator.working` is
+  not empty and no screen shows. `GenerationCoordinator.finishedParts` decides what **Continue** goes on from; a step
+  that broke off is dropped and written again.
+- Output limit: `ContextWindowPlanner.maxOutputTokens` gives the model's own, at most a quarter of the window in use. A
+  provider that refuses it gets the same request once with 16,000 (`LlmError.mayAcceptLessOutput`).
+- Web guards: `KnownUrls` decides what `web_fetch` may open without asking. The model's own words never count, also when
+  a tool repeats them, and only the answers of `ToolKind.READ` tools are looked at. `CommandRisks.readsWeb` makes a
+  command such as `curl` count as web content.
+- Regexes: Android's engine (ICU) rejects patterns the JVM accepts, such as an unescaped `}`, and unit tests do not catch
+  it. Escape `{` and `}`.
 - Text files sent with a message are `PartType.FILE` parts (`fileName`, contents in `text`); `Message.text()` excludes
   them. Memories are written in `UserProfile.language` (`MemoryExtractor.language`).
 - Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files
