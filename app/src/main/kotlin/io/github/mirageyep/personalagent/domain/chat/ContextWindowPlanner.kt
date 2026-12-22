@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.domain.chat
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import kotlin.math.ceil
 import kotlin.math.max
@@ -29,14 +30,20 @@ object ContextWindowPlanner {
         return ceil((text.length - cjk) / CHARS_PER_TOKEN + cjk).toInt()
     }
 
-    fun estimate(message: LlmMessage): Int = PER_MESSAGE + message.parts.sumOf { part ->
+    /** [modelId]: the model the request goes to. */
+    fun estimate(message: LlmMessage, modelId: String? = null): Int = PER_MESSAGE + message.parts.sumOf { part ->
         when (part) {
             is LlmPart.Text -> estimateText(part.text)
 
             is LlmPart.Image -> IMAGE_TOKENS
 
-            // Only passed when it is replayed, which tool threads do (DEC-014).
-            is LlmPart.Thinking -> estimateText(part.text)
+            // Only passed when it is replayed, which tool threads do (DEC-014). A Gemini model gets all its thoughts
+            // back, and their size shows only in the encrypted steps (PLAN §9.4.21).
+            is LlmPart.Thinking -> {
+                val step =
+                    part.replay?.takeIf { modelId != null && it.matches(ApiFormat.GEMINI_INTERACTIONS, modelId) }
+                estimateText(step?.json ?: part.text)
+            }
 
             is LlmPart.ToolCall -> estimateText(part.name + part.argumentsJson)
 
@@ -74,13 +81,14 @@ object ContextWindowPlanner {
         system: String,
         contextWindow: Int?,
         maxOutput: Int,
-        keepFrom: Int = messages.lastIndex
+        keepFrom: Int = messages.lastIndex,
+        modelId: String? = null
     ): Int {
         if (messages.isEmpty()) return 0
         var left = budget(system, contextWindow, maxOutput)
         var first = messages.size
         while (first > 0) {
-            left -= estimate(messages[first - 1])
+            left -= estimate(messages[first - 1], modelId)
             if (left < 0 && first <= keepFrom) break
             first--
         }

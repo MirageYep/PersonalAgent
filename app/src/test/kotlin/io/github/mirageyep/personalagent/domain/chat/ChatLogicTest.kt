@@ -2,7 +2,10 @@ package io.github.mirageyep.personalagent.domain.chat
 
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
+import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.Conversation
@@ -105,6 +108,25 @@ class ChatLogicTest {
         assertThat(ContextWindowPlanner.estimateText("abcdefg")).isEqualTo(2)
         assertThat(ContextWindowPlanner.estimateText("今天天气")).isEqualTo(4)
         assertThat(ContextWindowPlanner.estimate(LlmMessage.user("abcdefg"))).isEqualTo(6)
+    }
+
+    @Test
+    fun `a Gemini thought counts with its encrypted step for the model that gets it back`() {
+        val step = ProviderReplay(ApiFormat.GEMINI_INTERACTIONS, "gemini-helium", "x".repeat(3_500))
+        val reply = LlmMessage(LlmRole.ASSISTANT, listOf(LlmPart.Thinking("abcdefg", null, step)))
+        assertThat(ContextWindowPlanner.estimate(reply, "gemini-helium")).isEqualTo(1_004)
+        // Other models never see it: the short summary counts, as before.
+        assertThat(ContextWindowPlanner.estimate(reply, "gemini-4-neon")).isEqualTo(6)
+        assertThat(ContextWindowPlanner.estimate(reply)).isEqualTo(6)
+        val claude = LlmPart.Thinking("abcdefg", "sig", step.copy(apiFormat = ApiFormat.ANTHROPIC_MESSAGES))
+        assertThat(ContextWindowPlanner.estimate(LlmMessage(LlmRole.ASSISTANT, listOf(claude)), "gemini-helium"))
+            .isEqualTo(6)
+        // The window is planned with it.
+        val chat = listOf(LlmMessage.user("a"), reply, LlmMessage.user("b"))
+        fun first(modelId: String) =
+            ContextWindowPlanner.firstIncluded(chat, "", 1_200, maxOutput = 100, modelId = modelId)
+        assertThat(first("gemini-helium")).isEqualTo(2)
+        assertThat(first("gemini-4-neon")).isEqualTo(0)
     }
 
     @Test

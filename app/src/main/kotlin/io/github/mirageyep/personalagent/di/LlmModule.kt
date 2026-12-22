@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.core.network.AndroidLanAccess
 import io.github.mirageyep.personalagent.data.llm.HttpClientFactory
 import io.github.mirageyep.personalagent.data.llm.LlmGatewayImpl
 import io.github.mirageyep.personalagent.data.llm.anthropic.AnthropicAdapter
+import io.github.mirageyep.personalagent.data.llm.gemini.GeminiInteractionsAdapter
 import io.github.mirageyep.personalagent.data.llm.openai.OpenAiChatAdapter
 import io.github.mirageyep.personalagent.data.llm.openai.OpenAiResponsesAdapter
 import io.github.mirageyep.personalagent.domain.llm.LanAccess
@@ -41,7 +42,13 @@ object LlmModule {
         clock: Clock,
         ids: IdGenerator
     ): LlmGateway = LlmGatewayImpl(
-        adapters = listOf(AnthropicAdapter(client), OpenAiChatAdapter(client), OpenAiResponsesAdapter(client)),
+        adapters =
+            listOf(
+                AnthropicAdapter(client),
+                OpenAiChatAdapter(client),
+                OpenAiResponsesAdapter(client),
+                GeminiInteractionsAdapter(client)
+            ),
         lanAccess = lanAccess,
         usage = usage,
         clock = clock,

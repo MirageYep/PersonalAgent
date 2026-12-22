@@ -413,16 +413,21 @@ private fun HeadersSection(headers: List<HeaderDraft>, error: DraftError?, onCha
     }
 }
 
-/** The one-tap switch for OpenAI's own API on the compatible format, or what OpenAI Responses is (PLAN §9.4.20). */
+/**
+ * The one-tap switch for OpenAI's and Google's own APIs on the compatible format, or what the vendor's own format is
+ * (PLAN §9.4.20, §9.4.21).
+ */
 @Composable
 private fun FormatNote(d: ProviderDraft, onFormat: (ApiFormat) -> Unit) {
+    val compatible = d.apiFormat == ApiFormat.OPENAI_CHAT
+    val toResponses = compatible && ProviderHosts.isOpenAiHost(d.baseUrl)
+    val toGemini = compatible && ProviderHosts.isGeminiHost(d.baseUrl)
     val note =
         when {
-            d.apiFormat == ApiFormat.OPENAI_CHAT && ProviderHosts.isOpenAiHost(d.baseUrl) ->
-                R.string.editor_format_switch_hint
-
+            toResponses -> R.string.editor_format_switch_hint
+            toGemini -> R.string.editor_format_switch_gemini_hint
             d.apiFormat == ApiFormat.OPENAI_RESPONSES -> R.string.editor_format_responses_about
-
+            d.apiFormat == ApiFormat.GEMINI_INTERACTIONS -> R.string.editor_format_gemini_about
             else -> return
         }
     Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -431,9 +436,14 @@ private fun FormatNote(d: ProviderDraft, onFormat: (ApiFormat) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (note == R.string.editor_format_switch_hint) {
+        if (toResponses) {
             InlineButton(onClick = { onFormat(ApiFormat.OPENAI_RESPONSES) }) {
                 Text(stringResource(R.string.editor_format_switch))
+            }
+        }
+        if (toGemini) {
+            InlineButton(onClick = { onFormat(ApiFormat.GEMINI_INTERACTIONS) }) {
+                Text(stringResource(R.string.editor_format_switch_gemini))
             }
         }
     }

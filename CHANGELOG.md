@@ -4,6 +4,24 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Gemini's own API:** a new API format for Google's Interactions API. The thinking block shows Google's summaries of
+  the model's thoughts. The thoughts themselves come back encrypted and go back to the same model with every later
+  message, as Google asks, so tool work keeps its train of thought. Requests ask Google not to store chats
+  (`store: false`).
+- The provider editor offers **Switch to Gemini** for an OpenAI-compatible provider on Google's address: one tap
+  changes the format, the address and the key header, and the format list changes them back.
+- The privacy page has a section on Google Gemini, including what Google does with chats on its free tier.
+
+### Changed
+- The Google Gemini preset uses Google's own API, with Gemini Helium, Neon, Carbon and 3.5 Flash-Lite. Providers you
+  already have keep working as before until you tap the switch.
+- When the app updates, saved Gemini models without limits or prices get them (database version 8); what you typed
+  stays. Their replies no longer stop at 8,192 tokens and long chats keep more of their history, **so a long chat can
+  cost more**: a message that fills the whole window costs about $1.30 on Helium and $3.50 on Carbon, less when Google
+  reads it from its cache. A smaller context window on the model's page limits that.
+- Costs count Google's cache reads at Google's prices; they used to be priced in full.
+
 ## [1.6.1] - 2026-12-21
 
 ### Added

@@ -33,6 +33,7 @@ import io.github.mirageyep.personalagent.domain.tools.shell.ShellUnavailable
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -443,6 +444,45 @@ class GenerationCoordinatorToolsTest {
         assertThat(w.shell.requests).hasSize(1)
         val (broken, again) = w.gateway.streamed.map { it.second }.takeLast(2)
         assertThat(again).isEqualTo(broken)
+    }
+
+    @Test
+    fun `on Gemini a broken reply goes on with its first thought and ends with the tool result`() = toolsTest {
+        w.providers.saveProvider(testProvider().copy(apiFormat = ApiFormat.GEMINI_INTERACTIONS))
+        val step = { n: Int -> ProviderReplay(ApiFormat.GEMINI_INTERACTIONS, "claude-sonnet-5-5", "{\"step\":$n}") }
+        var broken = false
+        script(
+            {
+                emit(StreamEvent.ThinkingDelta("List it"))
+                emit(StreamEvent.ThinkingComplete(null, step(1)))
+                emit(StreamEvent.ToolCallStart(1, "t1", CodingTools.LIST_DIR))
+                emit(StreamEvent.ToolCallComplete(1, "t1", CodingTools.LIST_DIR, "{}", step(2)))
+                emit(StreamEvent.Completed(StopReason.TOOL_USE, null))
+            },
+            {
+                emit(StreamEvent.ThinkingDelta("One entry"))
+                emit(StreamEvent.ThinkingComplete(null, step(3)))
+                if (!broken) {
+                    broken = true
+                    emit(StreamEvent.TextDelta("There is o"))
+                    throw LlmError.Network(NetKind.INTERRUPTED)
+                }
+                emit(StreamEvent.TextDelta("One file."))
+                emit(StreamEvent.Completed(StopReason.END_TURN, null))
+            }
+        )
+        w.coordinator.send("c1", "What is in my project?")
+        advanceUntilIdle()
+        assertThat(w.coordinator.continueReply("c1", reply().id)).isTrue()
+        advanceUntilIdle()
+        assertThat(reply().text()).isEqualTo("One file.")
+        val (first, again) = w.gateway.streamed.map { it.second }.takeLast(2)
+        assertThat(again).isEqualTo(first)
+        assertThat(again.replayThinking).isTrue()
+        assertThat(again.messages.map { it.role })
+            .containsExactly(LlmRole.USER, LlmRole.ASSISTANT, LlmRole.TOOL).inOrder()
+        assertThat(again.messages[1].parts.filterIsInstance<LlmPart.Thinking>().map { it.replay })
+            .containsExactly(step(1))
     }
 
     @Test

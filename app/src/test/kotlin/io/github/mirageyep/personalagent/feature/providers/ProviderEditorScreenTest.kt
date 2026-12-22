@@ -109,12 +109,42 @@ class ProviderEditorScreenTest {
     }
 
     @Test
-    fun `other hosts get no switch, and the format is a dropdown of three`() {
+    fun `other hosts get no switch, and the format is a dropdown of four`() {
         show(ProviderEditorUiState(loading = false, draft = draft))
         rule.onNodeWithText("Switch to OpenAI Responses").assertDoesNotExist()
+        rule.onNodeWithText("Switch to Gemini").assertDoesNotExist()
         rule.onNodeWithText("OpenAI-compatible").performClick()
         rule.onNodeWithText("OpenAI Responses").assertIsDisplayed()
         rule.onNodeWithText("Anthropic").assertIsDisplayed()
+        rule.onNodeWithText("Gemini").assertIsDisplayed()
+    }
+
+    private val google = "https://generativelanguage.googleapis.com/v1beta"
+
+    @Test
+    fun `Google's API on the compatible format offers a one-tap switch to Gemini`() {
+        var format: ApiFormat? = null
+        val old = draft.copy(name = "Google Gemini", baseUrl = "$google/openai")
+        show(ProviderEditorUiState(loading = false, draft = old), onFormat = { format = it })
+        rule.onNodeWithText("Google's own API shows the model's thinking and keeps it from message to message.")
+            .assertIsDisplayed()
+        rule.onNodeWithText("Switch to OpenAI Responses").assertDoesNotExist()
+        rule.onNodeWithText("Switch to Gemini").performClick()
+        assertThat(format).isEqualTo(ApiFormat.GEMINI_INTERACTIONS)
+    }
+
+    @Test
+    fun `Gemini says what it cannot do, and Advanced has neither paths nor web search`() {
+        val gemini = draft.copy(apiFormat = ApiFormat.GEMINI_INTERACTIONS, baseUrl = google)
+        show(ProviderEditorUiState(loading = false, draft = gemini))
+        rule.onNodeWithText("Switch to Gemini").assertDoesNotExist()
+        rule.onNodeWithText("no Google Search", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Google may use your chats", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Advanced").performClick()
+        rule.onNodeWithText("Extra JSON body").assertExists()
+        for (label in listOf("Models path", "Chat path", "System prompt role", "Web search", "Web search (OpenAI)")) {
+            rule.onNodeWithText(label).assertDoesNotExist()
+        }
     }
 
     @Test

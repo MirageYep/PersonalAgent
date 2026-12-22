@@ -143,6 +143,9 @@
     <string name="editor_format_switch_hint">GPT-6 模型只能通过 OpenAI Responses 使用工具。</string>
     <string name="editor_format_switch">切换到 OpenAI Responses</string>
     <string name="editor_format_responses_about">OpenAI 的新版 API：GPT-6 可以使用工具，推理过程以加密形式传回，还能联网搜索。其他服务器大多只支持 OpenAI 兼容格式。</string>
+    <string name="editor_format_switch_gemini_hint">Google 的原生 API 会显示模型的思考过程，并在后续消息中延续。</string>
+    <string name="editor_format_switch_gemini">切换到 Gemini</string>
+    <string name="editor_format_gemini_about">Google 的 Gemini 原生 API：支持思考和工具，但不支持 Google 搜索。使用免费层级时，Google 可能会用你的对话改进其产品。费用按付费价格显示。</string>
     <string name="editor_base_url">基础 URL</string>
     <string name="editor_base_url_hint">使用 HTTPS；你自己网络中的地址可以使用明文 http</string>
     <string name="editor_auth">认证方式</string>
@@ -996,11 +999,12 @@
     <string name="editor_prompt_cache_about">为服务器的提示缓存标记每个对话的开头。大多数兼容 Anthropic 的服务器都接受这些标记；如果你的服务器对缓存的 token 收费更低，请开启。</string>
     <string name="model_price_cache_read">缓存读取 $/百万</string>
     <string name="model_price_cache_write">缓存写入 $/百万</string>
-    <string name="model_price_cache_hint">留空时，Anthropic 和 OpenAI API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
+    <string name="model_price_cache_hint">留空时，Anthropic、OpenAI 和 Google API 上的模型按各自服务商的费率计算（读取为输入价格的 0.1 倍，写入为 1.25 倍），其他模型按输入价格计算。</string>
     <string name="chat_usage_cached">输入 %1$s（缓存 %2$s），输出 %3$s</string>
     <string name="chat_usage_cached_cd">输入 %1$d 个 token，其中 %2$d 个来自缓存，输出 %3$d 个 token</string>
     <string name="details_cache_write_long">写入缓存（1 小时）</string>
     <string name="privacy_cache_title">提示缓存</string>
     <string name="privacy_cache_body">开启提示缓存后，Anthropic 会把每个对话开头的处理结果在内存中保留最多 5 分钟或 1 小时，让下一条消息更便宜。它不会写入磁盘，也不会与其他账号共享。可在“设置 → 对话”中关闭。</string>
     <string name="privacy_openai_body">Cupcake 会请求 OpenAI 不保存回复（store: false），因此回复不会留存以供日后读取。OpenAI 仍可能将请求保留最多 30 天用于滥用监控，其提示缓存也会在服务器上保留加密的处理结果，最长 24 小时。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
+    <string name="privacy_gemini_body">使用 Gemini API 格式时，Cupcake 会请求 Google 不保存对话（store: false）。Google 仍会将提示和回复保留 55 天，用于检测滥用；其缓存也会保留处理结果，最长 24 小时。使用免费层级时，Google 会用你发送的内容和模型的回复来改进其产品，并且可能由人工查看：请勿在免费层级发送敏感、机密或个人信息。付费层级以及欧洲经济区、瑞士和英国不适用此条。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
 </resources>

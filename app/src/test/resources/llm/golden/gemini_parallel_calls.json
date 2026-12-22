@@ -1,0 +1,86 @@
+{
+  "model": "gemini-helium",
+  "system_instruction": "You are Cupcake.",
+  "input": [
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Both"
+        }
+      ]
+    },
+    {
+      "type": "thought",
+      "signature": "c2lnLUI="
+    },
+    {
+      "type": "function_call",
+      "id": "fc_1",
+      "name": "get_time",
+      "arguments": {}
+    },
+    {
+      "type": "function_call",
+      "id": "fc_2",
+      "name": "list_dir",
+      "arguments": {
+        "path": "docs"
+      }
+    },
+    {
+      "type": "function_result",
+      "call_id": "fc_1",
+      "name": "get_time",
+      "result": [
+        {
+          "type": "text",
+          "text": "12:00"
+        }
+      ]
+    },
+    {
+      "type": "function_result",
+      "call_id": "fc_2",
+      "name": "list_dir",
+      "result": [
+        {
+          "type": "text",
+          "text": "No folder"
+        }
+      ],
+      "is_error": true
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_time",
+      "description": "Current date and time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "name": "list_dir",
+      "description": "List a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "generation_config": {
+    "max_output_tokens": 16000,
+    "thinking_summaries": "auto"
+  },
+  "store": false,
+  "stream": true
+}

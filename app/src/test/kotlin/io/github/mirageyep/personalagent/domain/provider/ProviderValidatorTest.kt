@@ -203,4 +203,55 @@ class ProviderValidatorTest {
             assertThat(ProviderDraft.fromProvider(saved, null, emptySet()).promptCaching).isEqualTo(choice)
         }
     }
+
+    private val google = "https://generativelanguage.googleapis.com/v1beta"
+    private val oldGemini = valid.copy(presetId = "gemini-openai", baseUrl = "$google/openai")
+
+    @Test
+    fun `switching to Gemini moves the address, the key header and the preset, and back`() {
+        val gemini = oldGemini.withFormat(ApiFormat.GEMINI_INTERACTIONS)
+        assertThat(gemini).isEqualTo(
+            oldGemini.copy(
+                presetId = "gemini",
+                apiFormat = ApiFormat.GEMINI_INTERACTIONS,
+                baseUrl = google,
+                authScheme = AuthScheme.X_GOOG_API_KEY
+            )
+        )
+        assertThat(gemini.withFormat(ApiFormat.OPENAI_CHAT)).isEqualTo(oldGemini)
+        // Typed with a slash at the end, by a user without a preset.
+        val typed = valid.copy(baseUrl = " $google/openai/ ").withFormat(ApiFormat.GEMINI_INTERACTIONS)
+        assertThat(typed.baseUrl to typed.presetId).isEqualTo(google to null)
+        assertThat(errors(typed)).isEmpty()
+        // Already the native address: nothing to drop.
+        assertThat(valid.copy(baseUrl = google).withFormat(ApiFormat.GEMINI_INTERACTIONS).baseUrl).isEqualTo(google)
+    }
+
+    @Test
+    fun `other formats change the key header only`() {
+        fun scheme(from: ProviderDraft, to: ApiFormat) = from.withFormat(to).authScheme
+        val claude = valid.withFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        assertThat(claude.authScheme).isEqualTo(AuthScheme.X_API_KEY)
+        assertThat(scheme(claude, ApiFormat.OPENAI_CHAT)).isEqualTo(AuthScheme.BEARER)
+        assertThat(scheme(claude, ApiFormat.GEMINI_INTERACTIONS)).isEqualTo(AuthScheme.X_GOOG_API_KEY)
+        val gemini = valid.withFormat(ApiFormat.GEMINI_INTERACTIONS)
+        assertThat(scheme(gemini, ApiFormat.ANTHROPIC_MESSAGES)).isEqualTo(AuthScheme.X_API_KEY)
+        assertThat(scheme(gemini, ApiFormat.OPENAI_RESPONSES)).isEqualTo(AuthScheme.BEARER)
+        // Another host keeps its address and preset, and so does Google's for the formats it does not have.
+        for (format in ApiFormat.entries) {
+            val changed = valid.copy(presetId = "openrouter").withFormat(format)
+            assertThat(changed.baseUrl to changed.presetId).isEqualTo(valid.baseUrl to "openrouter")
+        }
+        assertThat(oldGemini.withFormat(ApiFormat.ANTHROPIC_MESSAGES).baseUrl).isEqualTo(oldGemini.baseUrl)
+        val native = oldGemini.withFormat(ApiFormat.GEMINI_INTERACTIONS)
+        assertThat(native.withFormat(ApiFormat.OPENAI_RESPONSES).baseUrl).isEqualTo(google)
+        // The user's own choice of no key or an own header stays, and so does everything on the same format.
+        for (own in listOf(AuthScheme.NONE, AuthScheme.CUSTOM_HEADER)) {
+            for (format in ApiFormat.entries) {
+                assertThat(scheme(valid.copy(authScheme = own), format)).isEqualTo(own)
+            }
+        }
+        val unusual = valid.copy(authScheme = AuthScheme.X_API_KEY)
+        assertThat(unusual.withFormat(ApiFormat.OPENAI_CHAT)).isEqualTo(unusual)
+    }
 }

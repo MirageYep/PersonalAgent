@@ -63,7 +63,7 @@ constructor(
         ) { current, pr, ps, model, me ->
             OnboardingUiState(
                 step = OnboardingStep.valueOf(current),
-                presets = pr,
+                presets = pr.filterNot { it.hidden },
                 connected = ps.map { it.name },
                 defaultModel = model,
                 profile = me

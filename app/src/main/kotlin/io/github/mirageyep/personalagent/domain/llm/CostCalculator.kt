@@ -20,7 +20,13 @@ enum class CachePriceRule(val read: Double, val write: Double, val writeLong: Do
     ANTHROPIC(0.1, 1.25, 2.0),
 
     /** OpenAI's API (GPT-5.6 and later): reads 0.1×, 30-minute writes 1.25×, 12-hour writes 2.5× (PLAN §9.4.20). */
-    OPENAI(0.1, 1.25, 2.5)
+    OPENAI(0.1, 1.25, 2.5),
+
+    /**
+     * Google's API: reads 0.1× (Gemini 4 has 0.05×, in the catalog); writes 1.25× on Gemini 4 from 2027-01-12, which
+     * the API does not report yet (PLAN §9.4.21).
+     */
+    GEMINI(0.1, 1.25, 1.25)
 }
 
 /** Cost math (PLAN §4.9, §9.4.9). Prices are USD per million tokens. */

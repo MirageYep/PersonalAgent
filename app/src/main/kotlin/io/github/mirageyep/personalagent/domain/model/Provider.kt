@@ -93,6 +93,7 @@ data class ProviderOptions(
     /** Send `stream_options.include_usage`. */
     val sendStreamUsage: Boolean = true,
     val reasoningDialect: ReasoningDialect = ReasoningDialect.OPENAI_EFFORT,
+    /** Unused: Google needs no `Api-Revision` header (PLAN §9.4.21). Kept because backups hold it. */
     val geminiApiRevision: String = "2026-05-20",
     /** Allow plain http:// on non-LAN hosts. */
     val allowInsecureHttp: Boolean = false,

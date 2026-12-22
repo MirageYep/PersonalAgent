@@ -30,7 +30,9 @@ object ErrorMapper {
             "context_length_exceeded",
             "maximum context length",
             "context window",
-            "too many tokens"
+            "too many tokens",
+            // The wording of Google's older API; VERIFY it for Interactions with a live key (PLAN §9.4.21).
+            "exceeds the maximum number of tokens"
         )
 
     fun fromHttp(
@@ -56,15 +58,18 @@ object ErrorMapper {
 
             status == 402 -> LlmError.InsufficientQuota(d)
 
-            status == 429 && "insufficient_quota" in text -> LlmError.InsufficientQuota(d)
+            status == 429 && ("insufficient_quota" in text || code == "quota_exceeded") -> LlmError.InsufficientQuota(d)
 
             status == 429 -> LlmError.RateLimited(d, retry)
 
             status == 529 || status == 503 -> LlmError.Overloaded(d, retry)
 
-            status == 400 || status == 422 ->
+            status == 400 || status == 416 || status == 422 ->
                 when {
                     CONTEXT_PATTERNS.any { it in text } -> LlmError.ContextTooLong(d)
+
+                    // Google's older API, which its model list belongs to; VERIFY with a live key (PLAN §9.4.21).
+                    "api_key_invalid" in text || "api key not valid" in text -> LlmError.Unauthorized(d)
 
                     // VERIFY the wording with a live key (PLAN §9.3.9); otherwise it is an invalid request.
                     "web search" in text && ("not enabled" in text || "disabled" in text) ->
@@ -98,7 +103,11 @@ object ErrorMapper {
                 Redactor.snippet(error.toString())
             )
         val text = "${type.orEmpty()} ${code.orEmpty()} ${message.orEmpty()}".lowercase()
+        val tooLong = CONTEXT_PATTERNS.any { it in text }
+        val google = googleError(code, d)
         return when {
+            google != null -> if (google is LlmError.InvalidRequest && tooLong) LlmError.ContextTooLong(d) else google
+
             "overloaded" in text -> LlmError.Overloaded(d, null)
 
             "rate_limit" in text -> LlmError.RateLimited(d, null)
@@ -107,7 +116,7 @@ object ErrorMapper {
 
             "authentication" in text || "permission" in text -> LlmError.Unauthorized(d)
 
-            CONTEXT_PATTERNS.any { it in text } -> LlmError.ContextTooLong(d)
+            tooLong -> LlmError.ContextTooLong(d)
 
             "invalid_request" in text -> LlmError.InvalidRequest(d)
 
@@ -122,6 +131,30 @@ object ErrorMapper {
 
             else -> LlmError.Unknown(d)
         }
+    }
+
+    /** Google's Interactions codes (PLAN §9.4.21). `invalid_request` is left to the rules that read the message. */
+    private fun googleError(code: String?, d: ErrorDetails): LlmError? = when (code) {
+        "rate_limit_exceeded", "too_many_requests" -> LlmError.RateLimited(d, null)
+
+        "quota_exceeded", "payment_required" -> LlmError.InsufficientQuota(d)
+
+        "service_unavailable" -> LlmError.Overloaded(d, null)
+
+        "api_error", "deadline_exceeded", "gateway_timeout", "aborted", "malformed_function_call",
+        "malformed_tool_call", "unexpected_tool_call", "too_many_tool_calls" -> LlmError.ServerError(d)
+
+        "authentication", "permission_denied" -> LlmError.Unauthorized(d)
+
+        "not_found", "model_not_found" -> LlmError.NotFound(d)
+
+        "failed_precondition", "parameter_unknown", "out_of_range", "missing_thought_signature" ->
+            LlmError.InvalidRequest(d)
+
+        "safety", "recitation", "language", "prohibited_content", "spii", "blocklist", "content_blocked" ->
+            LlmError.ContentFiltered(d)
+
+        else -> null
     }
 
     /** Maps a thrown exception; [lanHost] marks private-network targets (timeouts there are not retried). */

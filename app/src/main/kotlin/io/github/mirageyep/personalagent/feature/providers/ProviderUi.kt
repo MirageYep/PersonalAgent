@@ -63,7 +63,13 @@ fun ApiFormat.labelRes(): Int = when (this) {
 }
 
 /** Formats the gateway can talk to today. */
-val SupportedFormats = listOf(ApiFormat.OPENAI_CHAT, ApiFormat.OPENAI_RESPONSES, ApiFormat.ANTHROPIC_MESSAGES)
+val SupportedFormats =
+    listOf(
+        ApiFormat.OPENAI_CHAT,
+        ApiFormat.OPENAI_RESPONSES,
+        ApiFormat.ANTHROPIC_MESSAGES,
+        ApiFormat.GEMINI_INTERACTIONS
+    )
 
 @StringRes
 fun ConnectionStatus.labelRes(): Int = when (this) {

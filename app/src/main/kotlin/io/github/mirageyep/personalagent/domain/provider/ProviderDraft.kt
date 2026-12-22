@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.domain.provider
 
+import io.github.mirageyep.personalagent.domain.llm.ProviderHosts
 import io.github.mirageyep.personalagent.domain.llm.UrlCheck
 import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
@@ -133,6 +134,34 @@ data class ProviderDraft(
         )
 
         private val PrettyJson = Json { prettyPrint = true }
+    }
+}
+
+/**
+ * This draft after its format was changed to [format], in the dropdown or with a one-tap switch. The key header follows,
+ * unless the user chose none or a custom one. On Google's host the address and the preset follow too: there the
+ * OpenAI-compatible format lives under `/openai` (PLAN §9.4.21).
+ */
+fun ProviderDraft.withFormat(format: ApiFormat): ProviderDraft {
+    if (format == apiFormat) return this
+    val scheme =
+        when {
+            authScheme == AuthScheme.NONE || authScheme == AuthScheme.CUSTOM_HEADER -> authScheme
+            format == ApiFormat.ANTHROPIC_MESSAGES -> AuthScheme.X_API_KEY
+            format == ApiFormat.GEMINI_INTERACTIONS -> AuthScheme.X_GOOG_API_KEY
+            else -> AuthScheme.BEARER
+        }
+    val changed = copy(apiFormat = format, authScheme = scheme)
+    if (!ProviderHosts.isGeminiHost(baseUrl)) return changed
+    val native = baseUrl.trim().trimEnd('/').removeSuffix("/openai")
+    return when {
+        format == ApiFormat.GEMINI_INTERACTIONS ->
+            changed.copy(baseUrl = native, presetId = if (presetId == "gemini-openai") "gemini" else presetId)
+
+        format == ApiFormat.OPENAI_CHAT && apiFormat == ApiFormat.GEMINI_INTERACTIONS ->
+            changed.copy(baseUrl = "$native/openai", presetId = if (presetId == "gemini") "gemini-openai" else presetId)
+
+        else -> changed
     }
 }
 

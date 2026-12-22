@@ -11,8 +11,11 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.llm.LlmPart
+import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.NetKind
 import io.github.mirageyep.personalagent.domain.llm.PromptCacheSpec
+import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
@@ -324,6 +327,73 @@ class LlmGatewayImplTest {
         assertThat(limitsSent(long, failing(refused, StreamEvent.TextDelta("Hi")))).containsExactly(128_000)
         assertThat(limitsSent(request.copy(maxOutputTokens = 16_000), failing(refused))).containsExactly(16_000)
         assertThat(limitsSent(long, failing(other))).containsExactly(128_000)
+    }
+
+    private val gemini = target(provider(ApiFormat.GEMINI_INTERACTIONS, auth = AuthScheme.X_GOOG_API_KEY))
+
+    /** A second question to Gemini whose history holds a thought stored under [format]. */
+    private fun geminiRequest(format: ApiFormat = ApiFormat.GEMINI_INTERACTIONS, maxOutput: Int = 16_000): ChatRequest {
+        val thought = LlmPart.Thinking("", "sig", ProviderReplay(format, "gemini-helium", """{"type":"thought"}"""))
+        val reply = LlmMessage(LlmRole.ASSISTANT, listOf(thought, LlmPart.Text("Hello")))
+        return ChatRequest(
+            "gemini-helium",
+            null,
+            listOf(LlmMessage.user("Hi"), reply, LlmMessage.user("And?")),
+            maxOutput
+        )
+    }
+
+    private val geminiRefusal = LlmError.InvalidRequest(ErrorDetails(400, "invalid_request", "Step 3 is not valid."))
+
+    @Test
+    fun `a Gemini request with thoughts that gets a 400 is resent once as flat text`() = runTest {
+        val adapter =
+            FakeAdapter(
+                ApiFormat.GEMINI_INTERACTIONS,
+                listOf(failing(geminiRefusal), flowOf(*okEvents.toTypedArray()))
+            )
+        val events = gateway(adapter).stream(gemini, geminiRequest(), UsagePurpose.CHAT).toList()
+        assertThat(events.last()).isInstanceOf(StreamEvent.Completed::class.java)
+        assertThat(adapter.requests.map { it.replayThinking }).containsExactly(true, false).inOrder()
+        assertThat(sleeps).isEmpty()
+    }
+
+    @Test
+    fun `no flat resend twice, after content, without Gemini's thoughts, for other errors or in a test`() = runTest {
+        suspend fun sent(
+            chat: ChatRequest,
+            vararg scripts: Flow<StreamEvent>,
+            purpose: UsagePurpose = UsagePurpose.CHAT
+        ): Int {
+            val adapter = FakeAdapter(ApiFormat.GEMINI_INTERACTIONS, scripts.toList())
+            assertThat(runCatching { gateway(adapter).stream(gemini, chat, purpose).toList() }.isFailure).isTrue()
+            return adapter.requests.size
+        }
+        assertThat(sent(geminiRequest(), failing(geminiRefusal), failing(geminiRefusal))).isEqualTo(2)
+        assertThat(sent(geminiRequest(), failing(geminiRefusal, StreamEvent.TextDelta("Hi")))).isEqualTo(1)
+        assertThat(sent(geminiRequest(ApiFormat.OPENAI_CHAT), failing(geminiRefusal))).isEqualTo(1)
+        assertThat(sent(geminiRequest(), failing(LlmError.ContextTooLong(d)))).isEqualTo(1)
+        assertThat(sent(geminiRequest(), failing(geminiRefusal), purpose = UsagePurpose.TEST)).isEqualTo(1)
+    }
+
+    @Test
+    fun `other formats get no flat resend for a 400 they do not explain`() = runTest {
+        val adapter = FakeAdapter(ApiFormat.OPENAI_RESPONSES, listOf(failing(geminiRefusal)))
+        val chat = geminiRequest(ApiFormat.OPENAI_RESPONSES)
+        val openAi = target(provider(ApiFormat.OPENAI_RESPONSES))
+        assertThat(
+            runCatching { gateway(adapter).stream(openAi, chat, UsagePurpose.CHAT).toList() }.exceptionOrNull()
+        ).isSameInstanceAs(geminiRefusal)
+    }
+
+    @Test
+    fun `a refused output limit keeps Gemini's thoughts`() = runTest {
+        val refused = ErrorMapper.fromHttp(400, """{"error":{"message":"max_output_tokens is out of range"}}""")
+        val adapter =
+            FakeAdapter(ApiFormat.GEMINI_INTERACTIONS, listOf(failing(refused), flowOf(*okEvents.toTypedArray())))
+        gateway(adapter).stream(gemini, geminiRequest(maxOutput = 65_536), UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.maxOutputTokens to it.replayThinking })
+            .containsExactly(65_536 to true, 16_000 to true).inOrder()
     }
 
     @Test

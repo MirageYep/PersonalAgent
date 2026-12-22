@@ -14,7 +14,7 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   (`TargetResolver`: thread override, then persona, then default), builds the prompt (`PromptBuilder`,
   `ContextWindowPlanner`), streams through `domain/llm/LlmGateway`, runs the tool loop and writes to Room.
 - `data/llm/LlmGatewayImpl` picks a `ChatAdapter` by `Provider.apiFormat` (`ApiFormat`: Anthropic Messages, OpenAI Chat
-  Completions and OpenAI Responses; Gemini Interactions is not implemented yet), applies `UrlPolicy`, retries
+  Completions, OpenAI Responses and Gemini Interactions), applies `UrlPolicy`, retries
   and error mapping (`ErrorMapper` → `LlmError`); streams go through our own `data/llm/sse/SseParser`. HTTP is Ktor
   with the OkHttp engine, no ContentNegotiation (explicit `Json.encodeToString`).
 - Providers are data-driven: presets in `assets/presets/providers.json`, model metadata in `assets/catalog/models.json`.
@@ -123,6 +123,15 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   (`WebSearchSupport.contextWindow`). OpenAI's API uses `CachePriceRule.OPENAI`. The gateway's `summaryRefused` drops
   reasoning summaries after a 400 about them. The fake server serves `/v1/responses` (`--refuse-reasoning-summary`).
   Optional live test: `PA_LIVE_OPENAI_KEY=... ./gradlew testDebugUnitTest --tests "*OpenAiLiveTest"`.
+- Gemini Interactions (`data/llm/gemini`, PLAN §9.4.21) is stateless (`store: false`), like Responses, but Google wants
+  every thought back: `replayThinking` is on in every Gemini chat, also without tools, and a thought needs no raw
+  follower. No event carries a finished step, so `StreamState` builds it from `step.start` and the deltas and keeps
+  unknown fields. After any 400 to a request with raw thoughts, the gateway resends it once with a flat history.
+  Google's error codes are mapped first (`ErrorMapper.googleError`). Never send `google_search`: Google's terms do not
+  allow storing and reusing results. `ProviderDraft.withFormat` moves the address, key header and preset when the format
+  changes; a preset with `hidden` is kept for saved providers and not offered. Google's API uses `CachePriceRule.GEMINI`
+  in either format. The fake server serves `/v1beta/interactions` and `/v1beta/models` (`--refuse-thoughts`). Optional
+  live test: `PA_LIVE_GEMINI_KEY=... ./gradlew testDebugUnitTest --tests "*GeminiLiveTest"`.
 - Background replies: `BackgroundReplies` alone starts and ends `ReplyService`, while `GenerationCoordinator.working` is
   not empty and no screen shows. `GenerationCoordinator.finishedParts` decides what **Continue** goes on from; a step
   that broke off is dropped and written again.

@@ -147,6 +147,9 @@
     <string name="editor_format_switch_hint">GPT-6 models can use tools only through OpenAI Responses.</string>
     <string name="editor_format_switch">Switch to OpenAI Responses</string>
     <string name="editor_format_responses_about">OpenAI\'s newer API: tools for GPT-6, encrypted reasoning and web search. Most other servers speak only the OpenAI-compatible format.</string>
+    <string name="editor_format_switch_gemini_hint">Google\'s own API shows the model\'s thinking and keeps it from message to message.</string>
+    <string name="editor_format_switch_gemini">Switch to Gemini</string>
+    <string name="editor_format_gemini_about">Google\'s own API for Gemini: thinking and tools, but no Google Search. On the free tier, Google may use your chats to improve its products. Costs are shown at paid prices.</string>
     <string name="editor_base_url">Base URL</string>
     <string name="editor_base_url_hint">HTTPS, or plain http for addresses on your own network</string>
     <string name="editor_auth">Authentication</string>
@@ -1024,7 +1027,7 @@
     <string name="editor_prompt_cache_about">Marks the start of each chat for the server\'s prompt cache. Most Anthropic-compatible servers accept the marks; turn it on if yours charges less for cached tokens.</string>
     <string name="model_price_cache_read">Cache read $/M</string>
     <string name="model_price_cache_write">Cache write $/M</string>
-    <string name="model_price_cache_hint">Empty: models on Anthropic\'s and OpenAI\'s APIs use those providers\' rates (read 0.1×, write 1.25× the input price), others the input price.</string>
+    <string name="model_price_cache_hint">Empty: models on Anthropic\'s, OpenAI\'s and Google\'s APIs use those providers\' rates (read 0.1×, write 1.25× the input price), others the input price.</string>
     <string name="chat_usage_cached">%1$s in (%2$s cached), %3$s out</string>
     <string name="chat_usage_cached_cd">Tokens in: %1$d, %2$d of them from the cache, tokens out: %3$d</string>
     <string name="details_cache_write_long">Written to cache for 1 hour</string>
@@ -1032,4 +1035,6 @@
     <string name="privacy_cache_body">With prompt caching on, Anthropic keeps a processed copy of the start of each chat in memory for up to 5 minutes or 1 hour, so the next message costs less. It is not written to disk or shared with other accounts. Turn it off under Settings → Chat.</string>
     <string name="privacy_openai_title" translatable="false">OpenAI</string>
     <string name="privacy_openai_body">Cupcake asks OpenAI not to store replies (store: false), so they are not kept for later retrieval. OpenAI may still keep requests for up to 30 days for abuse monitoring, and its prompt cache keeps processed, encrypted copies on its servers for up to 24 hours. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
+    <string name="privacy_gemini_title" translatable="false">Google Gemini</string>
+    <string name="privacy_gemini_body">With the Gemini API format, Cupcake asks Google not to store chats (store: false). Google still keeps prompts and replies for 55 days to detect abuse, and its cache keeps processed copies for up to 24 hours. On the free tier, Google uses what you send and the replies to improve its products, and people may read them: do not send anything sensitive, confidential or personal there. This does not apply on the paid tier, or in the EEA, Switzerland and the UK. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
 </resources>

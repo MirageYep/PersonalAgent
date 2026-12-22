@@ -15,6 +15,14 @@ object ProviderHosts {
     /** The address is on `api.openai.com` (for the editor's switch to OpenAI Responses). */
     fun isOpenAiHost(url: String): Boolean = host(url) == "api.openai.com"
 
+    /** Preset `gemini` or Google's host, which also serves the OpenAI-compatible format. */
+    fun isGeminiApi(provider: Provider): Boolean = matches(provider, "gemini", GEMINI_HOST)
+
+    /** The address is on Google's Gemini API (for the editor's switch to Gemini). */
+    fun isGeminiHost(url: String): Boolean = host(url) == GEMINI_HOST
+
+    private const val GEMINI_HOST = "generativelanguage.googleapis.com"
+
     private fun matches(provider: Provider, preset: String, host: String): Boolean =
         provider.presetId == preset || host(provider.baseUrl) == host
 

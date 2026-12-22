@@ -1,0 +1,65 @@
+{
+  "model": "gemini-helium",
+  "system_instruction": "You are Cupcake.",
+  "input": [
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Tidy?"
+        }
+      ]
+    },
+    {
+      "type": "thought",
+      "signature": "c2lnLUI="
+    },
+    {
+      "type": "model_output",
+      "content": [
+        {
+          "type": "text",
+          "text": "Nothing to tidy."
+        }
+      ]
+    },
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sure?"
+        }
+      ]
+    },
+    {
+      "type": "thought",
+      "signature": "c2lnLUI="
+    },
+    {
+      "type": "model_output",
+      "content": [
+        {
+          "type": "text",
+          "text": "Nothing to tidy."
+        }
+      ]
+    },
+    {
+      "type": "user_input",
+      "content": [
+        {
+          "type": "text",
+          "text": "Thanks"
+        }
+      ]
+    }
+  ],
+  "generation_config": {
+    "max_output_tokens": 16000,
+    "thinking_summaries": "auto"
+  },
+  "store": false,
+  "stream": true
+}

@@ -232,9 +232,126 @@
       ]
     },
     {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "category": "official",
+      "apiFormat": "GEMINI_INTERACTIONS",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "auth": {
+        "scheme": "X_GOOG_API_KEY"
+      },
+      "keyHelpUrl": "https://aistudio.google.com/apikey",
+      "docsUrl": "https://aistudio.google.com/docs/interactions-overview",
+      "defaultModelId": "gemini-helium",
+      "utilityModelId": "gemini-3.5-flash-lite",
+      "suggestedModels": [
+        {
+          "modelId": "gemini-helium",
+          "displayName": "Gemini Helium",
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "MINIMAL",
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "XHIGH"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false
+          },
+          "pricing": {
+            "inputPerMTok": 1.5,
+            "outputPerMTok": 7.5,
+            "cacheReadPerMTok": 0.075,
+            "cacheWritePerMTok": 1.875
+          }
+        },
+        {
+          "modelId": "gemini-4-neon",
+          "displayName": "Gemini Neon",
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "XHIGH"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false
+          },
+          "pricing": {
+            "inputPerMTok": 3,
+            "outputPerMTok": 15,
+            "cacheReadPerMTok": 0.15,
+            "cacheWritePerMTok": 3.75
+          }
+        },
+        {
+          "modelId": "gemini-4-carbon",
+          "displayName": "Gemini Carbon",
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false
+          },
+          "pricing": {
+            "inputPerMTok": 4,
+            "outputPerMTok": 20,
+            "cacheReadPerMTok": 0.2,
+            "cacheWritePerMTok": 5
+          }
+        },
+        {
+          "modelId": "gemini-3.5-flash-lite",
+          "displayName": "Gemini 3.5 Flash-Lite",
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "capabilities": {
+            "vision": true,
+            "tools": true,
+            "reasoning": true,
+            "reasoningEfforts": [
+              "MINIMAL",
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "canDisableReasoning": false,
+            "temperature": false
+          },
+          "pricing": {
+            "inputPerMTok": 0.3,
+            "outputPerMTok": 2.5,
+            "cacheReadPerMTok": 0.03,
+            "cacheWritePerMTok": 0.3
+          }
+        }
+      ]
+    },
+    {
       "id": "gemini-openai",
       "name": "Google Gemini",
       "category": "official",
+      "hidden": true,
       "apiFormat": "OPENAI_CHAT",
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
       "auth": {

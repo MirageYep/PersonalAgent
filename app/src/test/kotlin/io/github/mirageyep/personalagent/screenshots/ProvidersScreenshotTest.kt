@@ -46,6 +46,7 @@ import io.github.mirageyep.personalagent.domain.provider.ModelMerge
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
+import io.github.mirageyep.personalagent.domain.provider.withFormat
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
@@ -168,7 +169,7 @@ class ProvidersScreenshotTest {
     @Config(qualifiers = "w411dp-h1400dp-xhdpi")
     fun add_provider_light() = snap("add_provider_light", sheet = true) {
         val presets = CatalogParser.presets(File("src/main/assets/presets/providers.json").readText()).presets
-        AddProviderContent(presets, {}, {}, {}, {})
+        AddProviderContent(presets.filterNot { it.hidden }, {}, {}, {}, {})
     }
 
     private val editor =
@@ -260,6 +261,36 @@ class ProvidersScreenshotTest {
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
     fun provider_editor_switch_hint() = snap("provider_editor_switch_hint") {
         Editor(responsesEditor.copy(draft = responsesEditor.draft.copy(apiFormat = ApiFormat.OPENAI_CHAT)))
+    }
+
+    private val geminiEditor =
+        editor.copy(
+            presetName = "Google Gemini",
+            keyHelpUrl = "https://aistudio.google.com/apikey",
+            draft =
+                ProviderDraft(
+                    presetId = "gemini",
+                    name = "Google Gemini",
+                    apiFormat = ApiFormat.GEMINI_INTERACTIONS,
+                    baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+                    authScheme = AuthScheme.X_GOOG_API_KEY,
+                    hasStoredKey = true,
+                    storedKeyLast4 = "52b8"
+                )
+        )
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xhdpi")
+    fun provider_editor_gemini() = snap("provider_editor_gemini") { Editor(geminiEditor, advanced = true) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1500dp-xhdpi")
+    fun provider_editor_gemini_zh() = snap("provider_editor_gemini_zh") { Editor(geminiEditor, advanced = true) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xhdpi")
+    fun provider_editor_switch_gemini() = snap("provider_editor_switch_gemini") {
+        Editor(geminiEditor.copy(draft = geminiEditor.draft.withFormat(ApiFormat.OPENAI_CHAT)))
     }
 
     @Test

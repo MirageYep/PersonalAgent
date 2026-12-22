@@ -13,7 +13,6 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
-import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
@@ -22,6 +21,7 @@ import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
+import io.github.mirageyep.personalagent.domain.provider.withFormat
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -135,16 +135,7 @@ constructor(
         refreshErrors()
     }
 
-    /** Switching format also swaps the default auth scheme when the user had not changed it. */
-    fun setFormat(format: ApiFormat) = edit { d ->
-        val scheme =
-            when {
-                format == ApiFormat.ANTHROPIC_MESSAGES && d.authScheme == AuthScheme.BEARER -> AuthScheme.X_API_KEY
-                format != ApiFormat.ANTHROPIC_MESSAGES && d.authScheme == AuthScheme.X_API_KEY -> AuthScheme.BEARER
-                else -> d.authScheme
-            }
-        d.copy(apiFormat = format, authScheme = scheme)
-    }
+    fun setFormat(format: ApiFormat) = edit { it.withFormat(format) }
 
     private fun refreshErrors() = _state.update { s ->
         val all = ProviderValidator.validate(s.draft)
