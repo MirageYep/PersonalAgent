@@ -16,6 +16,11 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Replies go on while Cupcake is in the background (DEC-023): a foreground service, and the phone kept awake for
+         it. All three are granted at install. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <queries>
         <!-- Package visibility: Termux's version and install source, and starting its RUN_COMMAND service. -->
@@ -94,6 +99,12 @@
         <receiver
             android:name=".data.notify.ApprovalActionReceiver"
             android:exported="false" />
+
+        <!-- Runs while a reply goes on in the background. -->
+        <service
+            android:name=".data.background.ReplyService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- WorkManager is configured in App (Hilt creates the workers). -->
         <provider

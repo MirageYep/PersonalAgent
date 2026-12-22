@@ -2,8 +2,10 @@ package io.github.mirageyep.personalagent.domain.chat
 
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.llm.NetKind
 import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
@@ -36,7 +38,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -135,6 +139,44 @@ class GenerationCoordinatorToolsTest {
         assertThat((tool.parts.single() as LlmPart.ToolResult).callId).isEqualTo("t1")
         // The workspace argument went to the script.
         assertThat(w.shell.requests.single().args.take(3)).containsExactly("list", "~/cupcake", "demo").inOrder()
+    }
+
+    @Test
+    fun `a chat is at work while it streams or runs a tool, not while it waits for the user`() = toolsTest {
+        val seen = mutableListOf<Set<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { w.coordinator.working.collect { seen += it } }
+        script(toolCall("t1", CodingTools.RUN_SHELL, """{"command":"echo hi"}"""), answer("Done."))
+        w.coordinator.send("c1", "Run it")
+        runCurrent()
+        assertThat(w.coordinator.toolActivity.value["c1"]?.state).isEqualTo(ToolActivity.State.WAITING)
+        assertThat(seen).containsExactly(emptySet<String>(), setOf("c1"), emptySet<String>()).inOrder()
+        w.coordinator.decide("c1", "t1", ApprovalDecision.ALLOW_ONCE)
+        advanceUntilIdle()
+        assertThat(seen.drop(3)).containsExactly(setOf("c1"), emptySet<String>()).inOrder()
+    }
+
+    @Test
+    fun `after a command read a web page, changes ask even when they are allowed`() = toolsTest(
+        AppSettings(
+            activeModelRef = "m1",
+            toolPolicies =
+                mapOf(CodingTools.RUN_SHELL to ToolPolicy.AUTO, CodingTools.WRITE_FILE to ToolPolicy.AUTO)
+        )
+    ) {
+        val write = """{"path":"a.txt","content":"hi\\n"}"""
+        script(
+            toolCall("t1", CodingTools.RUN_SHELL, """{"command":"curl -s http://localhost:3000"}"""),
+            toolCall("t2", CodingTools.WRITE_FILE, write),
+            toolCall("t3", CodingTools.RUN_SHELL, """{"command":"curl -s https://example.com"}"""),
+            toolCall("t4", CodingTools.WRITE_FILE, write),
+            answer("Done.")
+        )
+        w.coordinator.send("c1", "Go")
+        runCurrent()
+        val waiting = w.coordinator.toolActivity.value.getValue("c1")
+        assertThat(waiting.callId to waiting.askReason).isEqualTo("t4" to AskReason.WEB_CONTENT)
+        w.coordinator.decide("c1", "t4", ApprovalDecision.DENY)
+        advanceUntilIdle()
     }
 
     @Test
@@ -354,6 +396,117 @@ class GenerationCoordinatorToolsTest {
         val done = reply()
         assertThat(done.status).isEqualTo(MessageStatus.COMPLETE)
         assertThat(done.text()).isEqualTo("Ran it.")
+    }
+
+    /** The first step lists the folder. The next one emits [half] and breaks off, until the reply is continued. */
+    private fun breakOff(half: suspend FlowCollector<StreamEvent>.() -> Unit) {
+        var broken = false
+        script(
+            toolCall("t1", CodingTools.LIST_DIR, "{}"),
+            {
+                if (broken) {
+                    answer("One file.").invoke(this)
+                } else {
+                    broken = true
+                    half()
+                    throw LlmError.Network(NetKind.INTERRUPTED)
+                }
+            }
+        )
+    }
+
+    @Test
+    fun `a reply that lost its connection goes on after its last finished tool step`() = toolsTest {
+        breakOff {
+            emit(StreamEvent.ThinkingDelta("One entry"))
+            emit(StreamEvent.TextDelta("There is o"))
+        }
+        w.coordinator.send("c1", "What is in my project?")
+        advanceUntilIdle()
+        val failed = reply()
+        assertThat(failed.status).isEqualTo(MessageStatus.ERROR)
+        assertThat(failed.errorCode).isEqualTo("connection_lost")
+        // What had arrived stays readable until then.
+        assertThat(failed.text()).isEqualTo("There is o")
+        assertThat(GenerationCoordinator.canContinue(failed)).isTrue()
+
+        assertThat(w.coordinator.continueReply("c1", failed.id)).isTrue()
+        advanceUntilIdle()
+        val done = reply()
+        assertThat(done.id).isEqualTo(failed.id)
+        assertThat(done.status).isEqualTo(MessageStatus.COMPLETE)
+        assertThat(done.errorCode).isNull()
+        assertThat(done.parts.map { it.type })
+            .containsExactly(PartType.TOOL_CALL, PartType.TOOL_RESULT, PartType.TEXT).inOrder()
+        assertThat(done.text()).isEqualTo("One file.")
+        // The folder was listed once, and the model got the same request again.
+        assertThat(w.shell.requests).hasSize(1)
+        val (broken, again) = w.gateway.streamed.map { it.second }.takeLast(2)
+        assertThat(again).isEqualTo(broken)
+    }
+
+    @Test
+    fun `a tool call that broke off is neither run nor sent back`() = toolsTest(
+        AppSettings(activeModelRef = "m1", toolPolicies = mapOf(CodingTools.RUN_SHELL to ToolPolicy.AUTO))
+    ) {
+        breakOff {
+            emit(StreamEvent.ToolCallStart(0, "t2", CodingTools.RUN_SHELL))
+            emit(StreamEvent.ToolCallDelta(0, """{"command":"rm -rf build"""))
+        }
+        w.coordinator.send("c1", "Clean up")
+        advanceUntilIdle()
+        assertThat(reply().parts(PartType.TOOL_CALL)).hasSize(2)
+        w.coordinator.continueReply("c1", reply().id)
+        advanceUntilIdle()
+        assertThat(reply().parts(PartType.TOOL_CALL).map { it.toolCallId }).containsExactly("t1")
+        assertThat(reply().text()).isEqualTo("One file.")
+        assertThat(w.shell.requests.map { it.args.first() }).containsExactly("list")
+    }
+
+    @Test
+    fun `a reply stopped while it wrote its answer goes on after its last tool step`() = toolsTest {
+        val hold = CompletableDeferred<Unit>()
+        script(
+            toolCall("t1", CodingTools.LIST_DIR, "{}"),
+            {
+                emit(StreamEvent.TextDelta("There is o"))
+                hold.await()
+                answer("One file.").invoke(this)
+            }
+        )
+        w.coordinator.send("c1", "What is in my project?")
+        runCurrent()
+        w.coordinator.stop("c1")
+        advanceUntilIdle()
+        val stopped = reply()
+        assertThat(stopped.text()).isEqualTo("There is o")
+        assertThat(GenerationCoordinator.canContinue(stopped)).isTrue()
+        // The answer now arrives in one go, so nothing of the first try may be left.
+        script({ error("the tool must not run again") }, answer("One file."))
+        w.coordinator.continueReply("c1", stopped.id)
+        advanceUntilIdle()
+        assertThat(reply().text()).isEqualTo("One file.")
+    }
+
+    @Test
+    fun `only replies with a finished tool step can go on after an error`() = toolsTest {
+        w.gateway.reply = {
+            emit(StreamEvent.ToolCallStart(0, "t1", CodingTools.LIST_DIR))
+            emit(StreamEvent.ToolCallDelta(0, "{"))
+            throw LlmError.Network(NetKind.INTERRUPTED)
+        }
+        w.coordinator.send("c1", "Go")
+        advanceUntilIdle()
+        assertThat(reply().parts(PartType.TOOL_CALL)).hasSize(1)
+        assertThat(GenerationCoordinator.canContinue(reply())).isFalse()
+        assertThat(w.coordinator.continueReply("c1", reply().id)).isFalse()
+
+        // A finished reply that used tools has its answer.
+        script(toolCall("t1", CodingTools.LIST_DIR, "{}"), answer("One file."))
+        w.coordinator.retry("c1", reply().id)
+        advanceUntilIdle()
+        assertThat(reply().status).isEqualTo(MessageStatus.COMPLETE)
+        assertThat(GenerationCoordinator.canContinue(reply())).isFalse()
     }
 
     @Test

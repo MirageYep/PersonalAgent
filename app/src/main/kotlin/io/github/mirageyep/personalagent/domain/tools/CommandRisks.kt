@@ -30,6 +30,40 @@ object CommandRisks {
             Regex("\\bgit\\s+(clone|pull|push|fetch)\\b")
         )
 
+    /**
+     * Programs that read web pages, where a command can start: also in `sh -c "…"`, in a loop or a condition, and behind
+     * options, a time limit or variables. The group is what follows, up to the next command.
+     */
+    private val pageReaders =
+        Regex(
+            "(?:^|[;&|(`\\{!\\n]|\\s-\\w*c\\s+[\"']|\\b(?:then|do|else|if|while|until)\\s)\\s*" +
+                "(?:(?:sudo|xargs|env|time|nohup|exec|timeout)\\s+|" +
+                "-\\S+\\s+|\\{\\}\\s+|\\d\\S*\\s+|\\w+=\\S*\\s+){0,8}" +
+                "(?:[\\w.~/-]*/)?(?:curl|wget|lynx|w3m|links|elinks|https?|xh)(?=\\s|$)((?:(?!&&)[^;|\\n])*)"
+        )
+    private val server = Regex("\\b(?:https?|ftp)://([^\\s/\"'`?#;|&)]+)", RegexOption.IGNORE_CASE)
+    private val thisPhone =
+        Regex("(?:localhost|127\\.\\d+\\.\\d+\\.\\d+|0\\.0\\.0\\.0|\\[::1\\])(?::.*)?", RegexOption.IGNORE_CASE)
+    private val nameWithDot = Regex("(?:^|[\\s\"'])[\\w-]+(?:\\.[\\w-]+)+")
+
+    /**
+     * The command brings text from the web into the chat or a file, as `web_fetch` does (DEC-023). A server on this
+     * phone, such as a web app being tried out, is not the web. Scripts that fetch by themselves are not recognized.
+     */
+    fun readsWeb(command: String): Boolean = pageReaders.findAll(command).any { reader ->
+        val args = reader.groupValues[1]
+        // The address may be in a variable or come from another command.
+        val elsewhere = '$' in args || "xargs" in reader.value
+        val servers = serversIn(args).ifEmpty { if (elsewhere) serversIn(command) else emptyList() }
+        when {
+            servers.isNotEmpty() -> servers.any { !thisPhone.matches(it) }
+            thisPhone.containsMatchIn(args) -> false
+            else -> elsewhere || nameWithDot.containsMatchIn(args)
+        }
+    }
+
+    private fun serversIn(text: String): List<String> = server.findAll(text).map { it.groupValues[1] }.toList()
+
     fun ofCommand(command: String): Set<CommandRisk> = buildSet {
         if (deletes.any { it.containsMatchIn(command) }) add(CommandRisk.DELETES)
         if (installs.any { it.containsMatchIn(command) }) add(CommandRisk.INSTALLS)

@@ -142,6 +142,23 @@ class ChatScreenTest {
     }
 
     @Test
+    fun `a failed reply with finished tool work offers to go on before starting over`() {
+        val failed = reply(MessageStatus.ERROR, "Half", "connection_lost")
+        state = state.copy(messages = listOf(question, failed))
+        launch()
+        rule.onNodeWithText("Continue").assertDoesNotExist()
+        state = state.copy(messages = listOf(question, failed.copy(canContinue = true)))
+        listOf("Continue", "Retry").forEach { rule.onNodeWithText(it).performClick() }
+        assertThat(actions).containsExactly(ErrorAction.CONTINUE, ErrorAction.RETRY).inOrder()
+        assertThat(errorActions("unauthorized", hasProvider = true, canContinue = true)).containsExactly(
+            ErrorAction.EDIT_PROVIDER,
+            ErrorAction.CONTINUE,
+            ErrorAction.RETRY,
+            ErrorAction.SWITCH_MODEL
+        ).inOrder()
+    }
+
+    @Test
     fun `interrupted replies offer retry only at the end of the thread`() {
         state = state.copy(messages = listOf(question, reply(MessageStatus.INTERRUPTED, "Par")))
         launch()

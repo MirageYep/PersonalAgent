@@ -4,6 +4,26 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Replies go on in the background:** leaving Cupcake or locking the phone no longer cuts a reply off after a few
+  seconds. While one is being written, a silent notification says so and opens the chat. Android 15 and later allow
+  6 hours a day for this, renewed whenever you open Cupcake.
+- **Continue** on a reply that failed after some of its tools had run: it goes on from the last finished step. Retry
+  still starts over and runs the tools again.
+- The model's page explains the context window and the output limit.
+
+### Changed
+- A reply may be as long as the model allows (Max output on the model's page), up to a quarter of its context window.
+  Every reply used to stop at 16,000 tokens, thinking included, whatever the page said. If a provider refuses, for
+  example because your credit does not cover the longest possible reply, Cupcake asks again with 16,000.
+- Once a command such as `curl` has read a web page, Cupcake asks before any tool saves or changes something, as it does
+  after Read web page and web search.
+
+### Fixed
+- With Read web page set to Allow, an address the model made up could be opened without asking when another tool had
+  repeated it. Such an address now asks, and so do addresses printed by commands.
+- When a connection breaks off in the middle of a reply, the message says so instead of "Could not reach the provider".
+
 ## [1.6.0] - 2026-12-21
 
 ### Added

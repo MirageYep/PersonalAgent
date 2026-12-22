@@ -71,9 +71,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -128,6 +131,13 @@ constructor(
 
     /** Per conversation, the tool call that waits for approval or runs right now. */
     val toolActivity: StateFlow<Map<String, ToolActivity>> = _toolActivity.asStateFlow()
+
+    /** The conversations whose reply is being written or runs a tool; one that waits for the user is not at work. */
+    val working: Flow<Set<String>> =
+        combine(_live, _toolActivity) { replies, activity ->
+            replies.filterValues { it.status == MessageStatus.STREAMING }.keys
+                .filterTo(HashSet()) { activity[it]?.state != ToolActivity.State.WAITING }
+        }.distinctUntilChanged()
 
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<ApprovalDecision>>()
 
@@ -272,8 +282,8 @@ constructor(
     }
 
     /**
-     * Goes on with a stopped, interrupted or paused reply that used tools ([canContinue]): open calls are asked about
-     * again, then the model is called. The same message grows.
+     * Goes on with a paused, stopped, interrupted or failed reply that used tools ([canContinue]): a step that broke
+     * off is dropped, open calls are asked about again, then the model is called. The same message grows.
      */
     suspend fun continueReply(conversationId: String, messageId: String): Boolean {
         startup.await()
@@ -284,13 +294,14 @@ constructor(
                 val message =
                     conversations.observeMessages(conversationId).first().firstOrNull { it.id == messageId }
                         ?: return@withLock false
-                if (conversation.activeLeafId != messageId || !canContinue(message)) return@withLock false
+                if (conversation.activeLeafId != messageId) return@withLock false
                 val resumed =
                     message.copy(
                         status = MessageStatus.STREAMING,
                         errorCode = null,
                         errorMessage = null,
-                        completedAt = null
+                        completedAt = null,
+                        parts = finishedParts(message) ?: return@withLock false
                     )
                 conversations.saveMessage(resumed)
                 _live.update { it + (conversationId to resumed) }
@@ -497,7 +508,8 @@ constructor(
                     continue
                 }
                 // Addresses found so far, also in this reply's results (PLAN §9.3.4).
-                val known = KnownUrls.of(path) + KnownUrls.ofParts(received.parts())
+                val known =
+                    if (call.name == EverydayTools.WEB_FETCH) KnownUrls.of(path, received.parts()) else emptySet()
                 val prepared = tools.prepare(call, context.copy(knownUrls = known))
                 if (prepared is Prepared.Invalid) {
                     val cutOff =
@@ -731,7 +743,7 @@ constructor(
                             else -> listOf(m to LlmMessage.assistant(m.text()))
                         }
                     }
-            val maxOutput = ContextWindowPlanner.maxOutputTokens(model)
+            val maxOutput = ContextWindowPlanner.maxOutputTokens(model, contextWindow)
             val specsText = offered.joinToString("") { it.name + it.description + it.parametersJson }
             val first =
                 ContextWindowPlanner.firstIncluded(
@@ -947,15 +959,30 @@ constructor(
 
         private fun approvalKey(conversationId: String, callId: String) = "$conversationId/$callId"
 
+        /** Whether [continueReply] can go on with this reply, instead of starting over and running its tools again. */
+        fun canContinue(message: Message): Boolean = finishedParts(message) != null
+
         /**
-         * A stopped, interrupted or paused reply whose last part is a tool call or result: it can go on where it
-         * ended.
+         * The parts a reply goes on from; null when it has to start over. Text and thinking after the last tool call
+         * or result belong to a step that broke off, and the model writes that step again. After an error this
+         * includes calls without a result: their arguments may be cut off.
          */
-        fun canContinue(message: Message): Boolean {
-            if (message.role != MessageRole.ASSISTANT || !ToolTranscript.hasToolParts(message)) return false
-            if (message.status == MessageStatus.STREAMING || message.status == MessageStatus.PENDING) return false
-            val last = message.parts.maxByOrNull { it.idx } ?: return false
-            return last.type == PartType.TOOL_CALL || last.type == PartType.TOOL_RESULT
+        private fun finishedParts(message: Message): List<MessagePart>? {
+            if (message.role != MessageRole.ASSISTANT) return null
+            val parts = message.parts.sortedBy { it.idx }
+            val lastTool = parts.indexOfLast { it.type == PartType.TOOL_CALL || it.type == PartType.TOOL_RESULT }
+            val end =
+                when (message.status) {
+                    // Paused at the step limit or by a tool that cannot run; anything else has its answer.
+                    MessageStatus.COMPLETE -> lastTool.takeIf { it == parts.lastIndex } ?: -1
+
+                    MessageStatus.CANCELLED, MessageStatus.INTERRUPTED -> lastTool
+
+                    MessageStatus.ERROR -> parts.indexOfLast { it.type == PartType.TOOL_RESULT }
+
+                    MessageStatus.PENDING, MessageStatus.STREAMING -> -1
+                }
+            return parts.take(end + 1).ifEmpty { null }
         }
 
         /**

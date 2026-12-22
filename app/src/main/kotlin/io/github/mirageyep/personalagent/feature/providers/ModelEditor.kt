@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.feature.providers
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -263,8 +264,18 @@ fun ModelEditorScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    NumberField(draft.context, { v -> onEdit { it.copy(context = v) } }, R.string.model_context)
-                    NumberField(draft.maxOutput, { v -> onEdit { it.copy(maxOutput = v) } }, R.string.model_max_output)
+                    NumberField(
+                        draft.context,
+                        { v -> onEdit { it.copy(context = v) } },
+                        R.string.model_context,
+                        help = R.string.model_context_help
+                    )
+                    NumberField(
+                        draft.maxOutput,
+                        { v -> onEdit { it.copy(maxOutput = v) } },
+                        R.string.model_max_output,
+                        help = R.string.model_max_output_help
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         NumberField(
                             draft.priceIn,
@@ -456,12 +467,14 @@ private fun NumberField(
     onValue: (String) -> Unit,
     label: Int,
     modifier: Modifier = Modifier,
-    decimal: Boolean = false
+    decimal: Boolean = false,
+    @StringRes help: Int? = null
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = { v -> onValue(v.filter { it.isDigit() || (decimal && it == '.') }) },
         label = { Text(stringResource(label)) },
+        supportingText = help?.let { { Text(stringResource(it)) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         modifier = modifier.fillMaxWidth()

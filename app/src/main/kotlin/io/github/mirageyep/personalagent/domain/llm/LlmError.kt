@@ -20,6 +20,14 @@ sealed class LlmError(val details: ErrorDetails, cause: Throwable? = null) :
 
     val httpStatus: Int? get() = details.httpStatus
 
+    /**
+     * The request may pass with a lower output limit (DEC-023). Some providers hold back credit (OpenRouter, relays) or
+     * tokens per minute (OpenAI) for all a reply may write, and a server may allow less than the model's page says.
+     */
+    val mayAcceptLessOutput: Boolean
+        get() = this is InsufficientQuota ||
+            listOfNotNull(details.providerMessage, details.rawBodySnippet).any(OUTPUT_LIMIT::containsMatchIn)
+
     /** 401, or 403 permission error. */
     class Unauthorized(d: ErrorDetails) : LlmError(d) {
         override val code = "unauthorized"
@@ -158,6 +166,14 @@ object RetryPolicy {
         else -> false
     }
 }
+
+/** `max_tokens` in all its spellings, OpenAI's and vLLM's wordings, and the codes of common relays (one-api). */
+private val OUTPUT_LIMIT =
+    Regex(
+        "max_?(completion|output)?_?tokens|tokens per min|in the completion|" +
+            "insufficient_user_quota|pre_consume_token_quota",
+        RegexOption.IGNORE_CASE
+    )
 
 private val KEY_PATTERNS =
     listOf(

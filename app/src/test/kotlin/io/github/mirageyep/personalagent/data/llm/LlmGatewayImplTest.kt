@@ -292,6 +292,41 @@ class LlmGatewayImplTest {
     }
 
     @Test
+    fun `a refused output limit is resent once with the default one`() = runTest {
+        val long = request.copy(maxOutputTokens = 128_000)
+        val refusals =
+            listOf(
+                402 to "This request requires more credits, or fewer max_tokens.",
+                429 to "Request too large for gpt-6 on tokens per min (TPM): Limit 30000, Requested 130000.",
+                400 to "max_tokens: 128000 > 64000, which is the maximum allowed number of output tokens"
+            )
+        for ((status, message) in refusals) {
+            val refused = ErrorMapper.fromHttp(status, """{"error":{"message":"$message"}}""")
+            val adapter = FakeAdapter(scripts = listOf(failing(refused), flowOf(*okEvents.toTypedArray())))
+            gateway(adapter).stream(target(), long, UsagePurpose.CHAT).toList()
+            assertThat(adapter.requests.map { it.maxOutputTokens }).containsExactly(128_000, 16_000).inOrder()
+        }
+        assertThat(sleeps).isEmpty()
+    }
+
+    @Test
+    fun `no resend with a lower limit twice, after content, at the default or for other errors`() = runTest {
+        val refused = ErrorMapper.fromHttp(402, """{"error":{"message":"Insufficient credits"}}""")
+        val other = ErrorMapper.fromHttp(400, """{"error":{"message":"messages: invalid role"}}""")
+        val long = request.copy(maxOutputTokens = 128_000)
+        suspend fun limitsSent(chat: ChatRequest, vararg scripts: Flow<StreamEvent>): List<Int> {
+            val adapter = FakeAdapter(scripts = scripts.toList())
+            assertThat(runCatching { gateway(adapter).stream(target(), chat, UsagePurpose.CHAT).toList() }.isFailure)
+                .isTrue()
+            return adapter.requests.map { it.maxOutputTokens }
+        }
+        assertThat(limitsSent(long, failing(refused), failing(refused))).containsExactly(128_000, 16_000).inOrder()
+        assertThat(limitsSent(long, failing(refused, StreamEvent.TextDelta("Hi")))).containsExactly(128_000)
+        assertThat(limitsSent(request.copy(maxOutputTokens = 16_000), failing(refused))).containsExactly(16_000)
+        assertThat(limitsSent(long, failing(other))).containsExactly(128_000)
+    }
+
+    @Test
     fun `url policy and lan access are enforced before calling the adapter`() = runTest {
         val adapter = FakeAdapter(scripts = listOf(flowOf(*okEvents.toTypedArray())))
         val insecure = target(provider(ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "http://api.example.com"))

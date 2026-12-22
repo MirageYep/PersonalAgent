@@ -214,6 +214,24 @@ class ChatToolsScreenshotTest {
     }
 
     @Test
+    fun chat_tools_failed() {
+        val (question, reply) = done.messages
+        val failed =
+            reply.copy(
+                text = "Done. `hel",
+                status = MessageStatus.ERROR,
+                providerId = "p1",
+                stopReason = null,
+                errorCode = "connection_lost",
+                errorMessage = "Software caused connection abort",
+                canContinue = true,
+                blocks = reply.blocks.dropLast(1) + ReplyBlock.Text("t2", "Done. `hel")
+            )
+        show { ChatScreen(done.copy(messages = listOf(question, failed)), ChatActions()) }
+        capture("chat_tools_failed")
+    }
+
+    @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun chat_tools_zh() {
         show {

@@ -230,7 +230,9 @@
     <string name="model_editor_title">Edit model</string>
     <string name="model_display_name">Display name</string>
     <string name="model_context">Context window (tokens)</string>
+    <string name="model_context_help">How much of a chat the model can read. Cupcake assumes 32,768 if this is empty.</string>
     <string name="model_max_output">Max output (tokens)</string>
+    <string name="model_max_output_help">The most a reply may write, thinking included: 16,000 if empty, and at most a quarter of the context window.</string>
     <string name="model_price_in">Input $/M tokens</string>
     <string name="model_price_out">Output $/M tokens</string>
     <string name="picker_title">Choose models</string>
@@ -720,7 +722,7 @@
     <string name="tool_risk_not_encrypted">Not encrypted</string>
     <string name="tool_risk_local">Local address</string>
     <string name="tool_risk_sends_data">Sends data in the address</string>
-    <string name="tool_risk_new_address">Not mentioned in the chat</string>
+    <string name="tool_risk_new_address">May be made up</string>
     <string name="channel_reminders">Reminders</string>
     <string name="channel_reminders_desc">Reminders you set in a chat</string>
     <string name="notify_reminder_set_in">Set in “%1$s”</string>
@@ -731,6 +733,10 @@
     <string name="channel_approvals_desc">When a chat waits for you to allow a tool</string>
     <string name="notify_approval_public_title">Cupcake is waiting for you</string>
     <string name="notify_approval_public_text">Open Cupcake to allow or deny.</string>
+    <string name="channel_replies">Replies in progress</string>
+    <string name="channel_replies_desc">While Cupcake finishes a reply in the background</string>
+    <string name="notify_replying_title">Cupcake is still replying</string>
+    <string name="notify_replying_text">Tap to open the chat.</string>
     <string name="web_search_done">Searched the web</string>
     <string name="web_search_running">Searching the web…</string>
     <string name="web_search_failed">Search failed</string>
@@ -756,7 +762,7 @@
     <string name="tool_outcome_not_saved">Not saved</string>
     <string name="tool_reason_web">Asked because this chat contains text from the web.</string>
     <string name="tool_reason_secret">Asked because it looks like a password, key or card number.</string>
-    <string name="tool_reason_new_address">Asked because this address does not appear in the chat.</string>
+    <string name="tool_reason_new_address">Asked because the model may have made up this address.</string>
     <string name="reminder_cancel">Cancel reminder</string>
     <string name="reminder_cancelled">Reminder cancelled</string>
     <string name="reminder_dismiss">Dismiss</string>
@@ -856,12 +862,12 @@
     <string name="tools_everyday_switch">Everyday tools</string>
     <string name="tools_everyday_switch_summary">In every chat whose model can use tools. They add about 1,500 tokens to each message.</string>
     <string name="tools_about_get_time">Nothing leaves your phone.</string>
-    <string name="tools_about_web_fetch">Cupcake downloads the page itself, so the website sees your IP address. Its text goes to the chat\'s provider. Even when allowed, Cupcake asks for an address that does not appear in the chat.</string>
+    <string name="tools_about_web_fetch">Cupcake downloads the page itself, so the website sees your IP address. Its text goes to the chat\'s provider. Even when allowed, Cupcake asks for an address the model may have made up.</string>
     <string name="tools_about_search_notes">Notes it finds are sent to the chat\'s provider.</string>
     <string name="tools_about_save_note">New and changed notes show in the chat. Edit or delete them under Notes.</string>
     <string name="tools_about_create_reminder">Shows a notification at the time. Cancel it in the chat or under Tasks.</string>
     <string name="tools_about_remember">Follows your memory review setting. Undo it in the chat.</string>
-    <string name="tools_ask_after_web">After a chat reads a web page or searches the web, Cupcake asks before any tool saves or changes something, even tools set to Allow without asking.</string>
+    <string name="tools_ask_after_web">After a chat reads a web page (also with a command such as curl) or searches the web, Cupcake asks before any tool saves or changes something, even tools set to Allow without asking.</string>
     <string name="tools_group_web">Web</string>
     <string name="tools_local_addresses">Open local addresses</string>
     <string name="tools_local_addresses_summary">Lets Read web page open addresses on your network or on this phone, such as a router or a server in Termux.</string>

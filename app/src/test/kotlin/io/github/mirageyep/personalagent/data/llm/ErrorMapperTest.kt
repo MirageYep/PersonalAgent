@@ -206,6 +206,36 @@ class ErrorMapperTest {
     }
 
     @Test
+    fun `refusals of the output limit are told apart from other errors`() {
+        fun lessMayDo(status: Int, body: String) = ErrorMapper.fromHttp(status, body).mayAcceptLessOutput
+        // OpenRouter, OpenAI, vLLM, Anthropic (twice) and a relay, which puts its code after the type.
+        assertThat(lessMayDo(402, """{"error":{"code":402,"message":"Insufficient credits"}}""")).isTrue()
+        assertThat(
+            lessMayDo(429, openai("rate_limit_exceeded", "Rate limit reached on tokens per min (TPM): Limit 30000"))
+        ).isTrue()
+        assertThat(
+            lessMayDo(
+                400,
+                openai("x", "maximum context length is 32768 tokens (900 in the messages, 32000 in the completion)")
+            )
+        ).isTrue()
+        assertThat(lessMayDo(400, anthropic("invalid_request_error", "max_tokens: 300000 > 128000"))).isTrue()
+        assertThat(
+            lessMayDo(400, anthropic("invalid_request_error", "input length and `max_tokens` exceed context limit"))
+        ).isTrue()
+        assertThat(
+            lessMayDo(403, """{"error":{"message":"用户额度不足","type":"new_api_error","code":"insufficient_user_quota"}}""")
+        ).isTrue()
+
+        assertThat(lessMayDo(401, anthropic("authentication_error", "invalid x-api-key"))).isFalse()
+        assertThat(
+            lessMayDo(429, anthropic("rate_limit_error", "Number of requests has exceeded your limit"))
+        ).isFalse()
+        assertThat(lessMayDo(400, anthropic("invalid_request_error", "prompt is too long: 210000 tokens"))).isFalse()
+        assertThat(lessMayDo(529, anthropic("overloaded_error", "Overloaded"))).isFalse()
+    }
+
+    @Test
     fun `retry policy`() {
         val d = io.github.mirageyep.personalagent.domain.llm.ErrorDetails()
         assertThat(RetryPolicy.delayBeforeRetry(LlmError.ServerError(d), 1)).isEqualTo(1_000)

@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.data.notify
 
 import android.Manifest
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -64,6 +65,13 @@ constructor(
             NotificationChannelCompat.Builder(CHANNEL_APPROVALS, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(context.getString(R.string.channel_approvals))
                 .setDescription(context.getString(R.string.channel_approvals_desc))
+                .build()
+        )
+        manager.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_REPLIES, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName(context.getString(R.string.channel_replies))
+                .setDescription(context.getString(R.string.channel_replies_desc))
+                .setShowBadge(false)
                 .build()
         )
     }
@@ -184,9 +192,25 @@ constructor(
         ApprovalKind.OTHER -> R.string.tool_approve_read
     }
 
+    /**
+     * What the foreground service for [chats] shows (DEC-023): nothing about their content, so lock screens show it
+     * too. Android usually holds it back for 10 seconds, so a reply that ends sooner shows nothing.
+     */
+    fun replying(chats: Set<String>): Notification = NotificationCompat.Builder(context, CHANNEL_REPLIES)
+        .setSmallIcon(R.drawable.ic_stat_cupcake)
+        .setContentTitle(context.getString(R.string.notify_replying_title))
+        .setContentText(context.getString(R.string.notify_replying_text))
+        .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setOngoing(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+        .setContentIntent(openIntent(chats.firstOrNull(), REPLYING_TAG))
+        .build()
+
     override fun cancelAll() = manager.cancelAll()
 
-    private fun post(tag: String, notification: android.app.Notification) {
+    private fun post(tag: String, notification: Notification) {
         if (!allowed()) return
         try {
             manager.notify(tag, 0, notification)
@@ -221,7 +245,9 @@ constructor(
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
         const val CHANNEL_APPROVALS = "approvals"
+        const val CHANNEL_REPLIES = "replies"
         const val REMINDER_TAG = "reminder:"
         const val APPROVAL_TAG = "approval:"
+        private const val REPLYING_TAG = "replying"
     }
 }

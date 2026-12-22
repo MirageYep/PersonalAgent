@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.domain.llm.NetKind
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.utils.io.ClosedByteChannelException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -136,7 +137,8 @@ object ErrorMapper {
 
             is SSLException -> LlmError.Tls(t)
 
-            is SocketException -> LlmError.Network(NetKind.RESET, t)
+            // Ktor throws the second one, whatever the socket reported, when an answer breaks off while it is read.
+            is SocketException, is ClosedByteChannelException -> LlmError.Network(NetKind.RESET, t)
 
             is IOException -> LlmError.Network(NetKind.OTHER, t)
 

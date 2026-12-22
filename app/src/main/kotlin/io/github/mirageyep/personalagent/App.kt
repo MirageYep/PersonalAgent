@@ -3,9 +3,11 @@ package io.github.mirageyep.personalagent
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
+import io.github.mirageyep.personalagent.data.background.BackgroundReplies
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import javax.inject.Inject
@@ -31,11 +33,15 @@ class App :
 
     @Inject lateinit var visibility: AppVisibility
 
+    /** Created off the main thread: it brings the whole chat core with it. */
+    @Inject lateinit var backgroundReplies: Lazy<BackgroundReplies>
+
     override fun onCreate() {
         super.onCreate()
         visibility.register(this)
         // Before anything can post: an alarm may have started this process.
         notifier.createChannels()
         appScope.launch { startupTasks.run() }
+        appScope.launch { backgroundReplies.get().watch() }
     }
 }

@@ -1,0 +1,210 @@
+package io.github.mirageyep.personalagent.data.background
+
+import android.app.Activity
+import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import io.github.mirageyep.personalagent.core.common.AppIntents
+import io.github.mirageyep.personalagent.core.ui.AppVisibility
+import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.StreamEvent
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.repository.ModelRepository
+import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
+import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
+
+/** Replies that go on in the background (DEC-023), with the real coordinator and service and a scripted model. */
+@HiltAndroidTest
+@RunWith(AndroidJUnit4::class)
+@Config(application = HiltTestApplication::class)
+class BackgroundRepliesTest {
+    @get:Rule
+    val hilt = HiltAndroidRule(this)
+
+    @Inject lateinit var replies: BackgroundReplies
+
+    @Inject lateinit var visibility: AppVisibility
+
+    @Inject lateinit var coordinator: GenerationCoordinator
+
+    @Inject lateinit var gateway: FakeLlmGateway
+
+    @Inject lateinit var providers: ProviderRepository
+
+    @Inject lateinit var models: ModelRepository
+
+    @Inject lateinit var personas: PersonaRepository
+
+    @Inject lateinit var settings: SettingsRepository
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    private val screen = Robolectric.buildActivity(Activity::class.java).get()
+    private val rest = CompletableDeferred<Unit>()
+    private lateinit var chat: String
+
+    @Before
+    fun startReplying() {
+        hilt.inject()
+        gateway.reply = {
+            emit(StreamEvent.TextDelta("Hello"))
+            rest.await()
+            emit(StreamEvent.Completed(StopReason.END_TURN, null))
+        }
+        visibility.onActivityStarted(screen)
+        scope.launch { replies.watch() }
+        chat =
+            runBlocking {
+                personas.ensureBuiltins()
+                providers.saveProvider(testProvider())
+                providers.setApiKey("p1", "sk-test-background")
+                models.saveModels(listOf(testModel()))
+                settings.update { it.copy(activeModelRef = "m1") }
+                coordinator.startConversation("Hi")
+            }
+        waitFor("the reply to stream") { gateway.streamed.isNotEmpty() }
+    }
+
+    @After
+    fun stop() {
+        rest.complete(Unit)
+        scope.cancel()
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!condition()) {
+            assertWithMessage("waited for $what").that(System.nanoTime()).isLessThan(end)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(2)
+        }
+    }
+
+    private fun leave() = visibility.onActivityStopped(screen)
+
+    private fun comeBack() = visibility.onActivityStarted(screen)
+
+    private fun startRequest(): Intent {
+        waitFor("the service to be started") { shadowOf(app).peekNextStartedService() != null }
+        return shadowOf(app).nextStartedService
+    }
+
+    private fun run(request: Intent): ServiceController<ReplyService> =
+        Robolectric.buildService(ReplyService::class.java, request).create().startCommand(0, 1)
+
+    private fun ServiceController<ReplyService>.ended() = shadowOf(get()).isStoppedBySelf
+
+    @Test
+    fun `leaving during a reply starts the service, and coming back ends it`() {
+        // On screen there is no service and no notification.
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertThat(shadowOf(app).peekNextStartedService()).isNull()
+
+        leave()
+        val request = startRequest()
+        assertThat(request.component!!.className).isEqualTo(ReplyService::class.java.name)
+        val service = run(request)
+        val shown = shadowOf(service.get()).lastForegroundNotification
+        assertThat(shown.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is still replying")
+        assertThat(service.get().foregroundServiceType).isEqualTo(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        val opens = shadowOf(shown.contentIntent).savedIntent
+        assertThat(opens.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)).isEqualTo(chat)
+        val awake = ShadowPowerManager.getLatestWakeLock()
+        assertThat(awake.isHeld).isTrue()
+        assertThat(service.ended()).isFalse()
+
+        comeBack()
+        waitFor("the service to end") { service.ended() }
+        service.destroy()
+        assertThat(awake.isHeld).isFalse()
+
+        // Each time Cupcake is left, the reply is kept again.
+        leave()
+        assertThat(startRequest().component!!.className).isEqualTo(ReplyService::class.java.name)
+    }
+
+    @Test
+    fun `the service ends with the reply`() {
+        leave()
+        val service = run(startRequest())
+        rest.complete(Unit)
+        waitFor("the service to end") { service.ended() }
+        assertThat(coordinator.live.value[chat]!!.status).isEqualTo(MessageStatus.COMPLETE)
+        assertThat(shadowOf(app).peekNextStartedService()).isNull()
+    }
+
+    @Test
+    fun `a reply that ends while the service starts still gets its notification before the service ends`() {
+        leave()
+        val request = startRequest()
+        rest.complete(Unit)
+        waitFor("the reply to end") { replies.chats.isEmpty() }
+        val service = run(request)
+        assertThat(shadowOf(service.get()).lastForegroundNotification).isNotNull()
+        assertThat(service.ended()).isTrue()
+    }
+
+    @Test
+    fun `leaving again before the service has ended keeps the reply`() {
+        leave()
+        val service = run(startRequest())
+        comeBack()
+        waitFor("the service to be told to end") { service.ended() }
+        leave()
+        startRequest()
+        // Android ignores the older stop and hands the newer start to the same service, which answers to it from then on.
+        service.startCommand(0, 2)
+        rest.complete(Unit)
+        waitFor("the service to end") { shadowOf(service.get()).stopSelfId == 2 }
+    }
+
+    @Test
+    fun `when Android's time for the service is used up, the reply goes on without it`() {
+        leave()
+        val service = run(startRequest())
+        service.get().onTimeout(1, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        assertThat(service.ended()).isTrue()
+        service.destroy()
+
+        val refused = Robolectric.buildService(ReplyService::class.java).create()
+        shadowOf(refused.get()).setThrowInStartForeground(ForegroundServiceStartNotAllowedException("used up"))
+        refused.startCommand(0, 1)
+        assertThat(refused.ended()).isTrue()
+
+        rest.complete(Unit)
+        waitFor("the reply to end") { coordinator.live.value[chat]!!.status == MessageStatus.COMPLETE }
+    }
+}

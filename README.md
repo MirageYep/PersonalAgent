@@ -42,6 +42,8 @@ Ollama or LM Studio and enter its address.
   `auto`, or the provider's own. Set them on the model's page: Settings → Models & providers → Models, then tap the model. Thinking is at the top.
 - **Your language:** set it in Settings → About you. Memories are written in it (by default, your device's language).
 - **From other apps:** share text or images to Cupcake. They wait in the composer until you send them.
+- **Leaving Cupcake:** a reply goes on when you open another app or lock the phone. A silent notification shows it and
+  opens the chat. Android 15 and later allow 6 hours a day for this, renewed whenever you open Cupcake.
 - **Hardware keyboard:** Enter sends, Ctrl+N starts a thread, Ctrl+K switches the model, Esc stops a reply.
 - **OpenAI:** the OpenAI preset uses OpenAI's Responses API, which GPT-6 needs to use tools. Its reasoning comes back
   encrypted and stays on your device, and Cupcake asks OpenAI not to store replies. OpenAI caches the start of each
@@ -69,8 +71,9 @@ In every chat whose model can use tools (turn on Tools on the model's page), the
 - **remember** something you ask it to, following your memory review setting, with Undo in the chat.
 
 Saving runs without asking, but every step shows as a card in the reply, with Undo or Cancel where it applies; once a
-chat has read a web page or searched the web, Cupcake asks before anything is saved. One switch in Settings → Tools
-turns everyday tools off, and each tool can be set to ask or to stay off. They add about 1,500 tokens to each message.
+chat has read a web page (also with a command such as `curl`) or searched the web, Cupcake asks before anything is
+saved. One switch in Settings → Tools turns everyday tools off, and each tool can be set to ask or to stay off. They
+add about 1,500 tokens to each message.
 
 - **Web search:** Claude models on Anthropic's API and GPT models on OpenAI's API (OpenAI Responses) search the web and
   cite their sources, at most 5 searches per reply ($10 per 1,000 searches, shown in each reply's usage). The searches

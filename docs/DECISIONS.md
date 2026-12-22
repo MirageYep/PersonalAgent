@@ -523,7 +523,7 @@ only Deny, Home gets a Notes button, and the side page is renamed. Nothing was c
     the keyboard.
 - Open: the same firewall chain means a reply still streaming when Cupcake leaves the screen can lose its connection
   (not tested). A notification action gives a short allowance, so Deny from the shade completes. A foreground service
-  for long replies stays out of scope (§9.3).
+  for long replies stays out of scope (§9.3). Tested and fixed in DEC-023.
 
 **Released in 1.4.0** (versionCode 7, 2026-12-19), signed with the DEC-015 key.
 
@@ -659,3 +659,77 @@ in 1.6.0 (no 1.5.1), no GPT-6.1 Terra in the preset, release 1.6.0. Nothing was 
   cover the new screens).
 
 **Released in 1.6.0** (versionCode 9, 2026-12-21), signed with the DEC-015 key.
+
+## DEC-023: Replies that finish, and stricter web checks (2026-12-21)
+
+A review of 1.6.0 found four problems, and the owner asked to have them fixed before the next phase.
+
+**Replies in the background** (closes the open point of DEC-020 and question 6 of PLAN §9.2.14)
+- On 1.6.0 (`api36`, fake server) a streaming reply was cut 7.5 s after Home and 6.8 s after locking the phone, and the
+  error told people to check their connection.
+- `ReplyService` is a foreground service (type `dataSync`) that does no work itself: while it runs, Android leaves
+  Cupcake its network, and a partial wake lock keeps the phone awake between two pieces of a reply.
+- `BackgroundReplies` runs it only while a reply streams or a tool runs (`GenerationCoordinator.working`) and no screen
+  of Cupcake shows. A chat that waits for an approval does not need it.
+- It starts the moment the user leaves, or after Deny in an approval notification; Android allows both. If Android
+  refuses, the reply goes on for as long as the network lasts, as before.
+- The notification is silent, names no chat and opens the chat. Android usually holds it back for 10 seconds, so short
+  replies show nothing. The service also runs without the notification permission.
+- **Limit:** Android 15 and later allow 6 hours a day in the background, renewed when the user opens Cupcake. After that
+  a reply can be cut as before, and Continue goes on.
+- A user-initiated data transfer job was the alternative. It needs Android 14, so Android 12 and 13 would need the
+  service anyway.
+- A connection that breaks off mid-reply is now always `connection_lost`; Android's cut used to be reported as "Could
+  not reach the provider".
+
+**Continue after an error**
+- A failed reply that finished at least one tool step offers Continue before Retry. It goes on after the last tool
+  result. The step that broke off is dropped and written again, and so are calls without a result, whose arguments may
+  be cut off.
+- After Stop, or when Android closed Cupcake, Continue is now also offered when the next step had already begun.
+- Retry still starts over, and nothing continues by itself.
+
+**Output limit** (replaces the default in PLAN §4.3)
+- A reply may write as much as the model allows, thinking included, up to a quarter of the context window in use. For
+  Claude and GPT models with 1M tokens that is 128,000 (32,000 while OpenAI's web search is offered). It was 16,000 for
+  every model, whatever its page said.
+- A longer reply leaves less room for history. That matters only for smaller windows: with 200,000 tokens and a limit
+  of 64,000, about 130,000 tokens of history instead of 164,000. Max output on the model's page lowers it.
+- Some providers hold back credit (OpenRouter, relays) or tokens per minute (OpenAI) for the longest possible reply. A
+  refusal is answered once with the same request at 16,000 (`LlmError.mayAcceptLessOutput`), for that request only, so
+  the full limit is back as soon as it fits. Nothing had streamed, so nothing is paid twice.
+- **Open:** the catalog has no limits for Gemini and DeepSeek, so their replies still stop at 8,192 tokens unless the
+  model's page is filled in. Adding them would also send much longer histories, which cost more: the owner's choice.
+
+**Addresses `web_fetch` opens without asking** (narrows PLAN §9.3.4 and §9.3.11)
+- With Read web page set to Allow, only addresses from outside the model should open without asking, so that a page
+  cannot steer the model into sending private data in an address. But `search_notes` and `get_time` repeat what they were
+  given, and that made any address known.
+- What counts now: the user's text and files, opened pages, search results and citations, notes and files.
+- What does not: anything the model wrote in a call, compared by letters and digits only, because tools shorten and
+  quote; what tools that save or run something answer; a page OpenAI's search opened at an address the model chose; and
+  files once the model has changed one in that chat, because it could put an address together there in several edits.
+- An address that was found first stays known when the model repeats it.
+- The price: an address printed by a command, or read from a file after an edit, asks once more. The card therefore says
+  that the model may have made up the address, no longer that it does not appear in the chat.
+
+**Web text from commands**
+- A command that reads a page (curl, wget, lynx, w3m, links, HTTPie) now counts as web content, so tools that save or
+  change something ask from then on, as after `web_fetch`. Servers on this phone (`localhost`, `127.*`) do not count,
+  and neither do git and package managers.
+- Not recognized: scripts that fetch by themselves, for example in Python. Approving the command is the protection there.
+
+**VERIFY outcomes** (no keys)
+- Not verified: real refusals of the output limit by OpenAI, OpenRouter and relays (the matcher uses documented and
+  reported wordings); the 6-hour limit (only that the service stops in time, in a unit test); phones whose makers close
+  background apps on their own; a real `curl` in Termux.
+
+**Emulator acceptance** (`api36`, fake server)
+- Home during the one-minute `slow` reply: the service and the wake lock were on within 4 s, the notification came after
+  about 17 s, and the reply finished about a minute after leaving. Then service, lock and notification were gone. The
+  same on the lock screen with deep Doze forced. Nothing showed while Cupcake was open.
+- Deny in the notification shade while Cupcake was in the background: Android allowed the service, and the reply went on.
+- A tap on "Cupcake is still replying" opened the chat and ended the service.
+- `demo drop` (new in the fake server: two tools, then the connection breaks once): Continue finished the reply with one
+  request, and its note was saved once.
+- The new patterns gave the same results on Android's regex engine as in the unit tests (31 commands).

@@ -20,6 +20,7 @@ Tools (only when the request offers tools; give the model the Tools capability):
 
     demo coding          list_dir, write hello.sh, run it, then a short answer quoting its output
     demo everyday        get_time, create_reminder (1 minute, "Stretch"), save_note, search_notes, then an answer
+    demo drop            get_time, save_note, then the connection closes in the middle of the answer, once (try Continue)
     read PAGE            web_fetch http://10.0.2.2:8787/pages/PAGE (or a full URL), reading on once if there is more
     remember FACT        one remember call
     tools                the names of the offered tools
@@ -187,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
             results = [text_of(m) for m in after_last_user(messages) if m.get("role") == "tool"]
             plan = tool_plan(prompt, words, results, offered)
             if plan is not None:
-                return self.stream_tools(model, *plan)
+                return self.stream_tools(model, *plan, drop=drops(prompt, results))
 
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
@@ -227,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
         send({}, finish="stop", usage=usage)
         self.wfile.write(b"data: [DONE]\n\n")
 
-    def stream_tools(self, model, reasoning, text, calls):
+    def stream_tools(self, model, reasoning, text, calls, drop=False):
         """Streams like OpenAI: reasoning, text, then each call's id and name followed by argument fragments."""
         self.start_stream()
 
@@ -241,7 +242,10 @@ class Handler(BaseHTTPRequestHandler):
         send({"role": "assistant", "content": ""})
         for piece in chunks(reasoning):
             send({"reasoning_content": piece})
-        for piece in chunks(text):
+        pieces = chunks(text)
+        for i, piece in enumerate(pieces):
+            if drop and i > len(pieces) // 2:
+                return
             send({"content": piece})
         for i, (name, arguments) in enumerate(calls):
             call_id = f"call_{int(time.time() * 1000) % 100000}_{i}"
@@ -303,7 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                 blocks = [thinking_block(reasoning)] if reasoning else []
                 blocks += [text_block(text)] if text else []
                 blocks += [tool_use_block(name, arguments) for name, arguments in calls]
-                return self.stream_anthropic(model, blocks, "tool_use" if calls else "end_turn", "tools")
+                stop = "tool_use" if calls else "end_turn"
+                return self.stream_anthropic(model, blocks, stop, "tools", drop=drops(prompt, results))
         reply, delay, reasoning = plain_reply(prompt, system, last_user)
         blocks = ([thinking_block(reasoning)] if reasoning else []) + [text_block(reply)]
         self.stream_anthropic(model, blocks, "end_turn", "text", delay=delay, drop=prompt.startswith("drop"))
@@ -501,8 +506,8 @@ class Handler(BaseHTTPRequestHandler):
             if plan is not None:
                 plan_reasoning, text, calls = plan
                 think(plan_reasoning.strip() or "Next step.")
-                if text:
-                    out.message(text, delay=0.01)
+                if text and not out.message(text, delay=0.01, drop=drops(prompt, results)):
+                    return
                 for name, arguments in calls:
                     out.call(name, arguments)
                 return out.finish(usage)
@@ -651,6 +656,14 @@ def tool_plan(prompt, words, results, offered):
             return steps[step]
         reminder = first_line(results[1]) if len(results) > 1 else "?"
         return answer(f"All set. {reminder} Your packing list is saved, and searching for “packing” finds it.")
+    if prompt.startswith("demo drop"):
+        steps = [
+            ("", "Let me check the time.", [call("get_time")]),
+            ("", "", [call("save_note", title="Drop test", text="This note is saved once.")]),
+        ]
+        if step < len(steps):
+            return steps[step]
+        return answer("The note is saved, and this answer came through whole after Continue, without saving it again.")
     if prompt.startswith("read "):
         page = words.split(None, 1)[1].strip()
         url = page if re.match(r"https?://", page) else f"http://10.0.2.2:{PORT}/pages/{page}"
@@ -695,6 +708,17 @@ def tool_plan(prompt, words, results, offered):
             return ("Look at the folder before answering. " * 3, "", [call("list_dir")])
         return answer("Looked.")
     return None
+
+
+DROPPED = set()
+
+
+def drops(prompt, results):
+    """Whether "demo drop" breaks off this request: only the first answer after its two tools."""
+    if not prompt.startswith("demo drop") or len(results) < 2 or tuple(results) in DROPPED:
+        return False
+    DROPPED.add(tuple(results))
+    return True
 
 
 def after_last_user(messages):
