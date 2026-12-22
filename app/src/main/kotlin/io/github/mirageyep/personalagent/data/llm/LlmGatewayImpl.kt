@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.data.llm
 
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.chat.ContextWindowPlanner
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.CompletedToolCall
 import io.github.mirageyep.personalagent.domain.llm.CompletionResult
@@ -47,7 +48,8 @@ import kotlinx.coroutines.flow.flow
  * content arrives (never for connection tests), recovers once from rejected thinking signatures by resending
  * without replayed thinking, once from rejected prompt cache marks by resending without them, and once from refused
  * reasoning summaries by resending without thinking text (that provider then gets no marks or no summaries until the
- * app restarts). Records usage for non-chat purposes (chat usage is the coordinator's job).
+ * app restarts). A refused output limit is resent once with the default one. Records usage for non-chat purposes (chat
+ * usage is the coordinator's job).
  */
 class LlmGatewayImpl(
     adapters: List<ChatAdapter>,
@@ -103,6 +105,10 @@ class LlmGatewayImpl(
             if (current.cache != null && error is LlmError.InvalidRequest && error.isPromptCacheProblem) {
                 cacheRefused += provider.id
                 current = current.copy(cache = null)
+                continue
+            }
+            if (current.maxOutputTokens > ContextWindowPlanner.DEFAULT_MAX_OUTPUT && error.mayAcceptLessOutput) {
+                current = current.copy(maxOutputTokens = ContextWindowPlanner.DEFAULT_MAX_OUTPUT)
                 continue
             }
             val wait = RetryPolicy.delayBeforeRetry(error, attempt) ?: throw error

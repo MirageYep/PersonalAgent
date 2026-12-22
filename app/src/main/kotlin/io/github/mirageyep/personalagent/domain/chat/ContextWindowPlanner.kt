@@ -12,6 +12,8 @@ import kotlin.math.min
 object ContextWindowPlanner {
     /** Assumed when a model's context window is unknown (typical for local servers). */
     const val UNKNOWN_CONTEXT = 32_768
+
+    /** For models whose own limit is unknown, and when a provider refuses more. */
     const val DEFAULT_MAX_OUTPUT = 16_000
     const val IMAGE_TOKENS = 1_600
 
@@ -47,11 +49,14 @@ object ContextWindowPlanner {
         }
     }
 
-    /** The user's setting or [DEFAULT_MAX_OUTPUT], within the model's limit; by default at most 1/4 of the context. */
-    fun maxOutputTokens(model: ModelConfig): Int {
-        val context = model.contextWindow ?: UNKNOWN_CONTEXT
-        val wanted = model.defaults.maxOutputTokens ?: min(DEFAULT_MAX_OUTPUT, max(1, context / 4))
-        return min(wanted, model.maxOutputTokens ?: Int.MAX_VALUE)
+    /**
+     * How much a reply may write, thinking included: the model's limit, which its page can change (DEC-023), but at
+     * most a quarter of [contextWindow], so that the chat still fits.
+     */
+    fun maxOutputTokens(model: ModelConfig, contextWindow: Int? = model.contextWindow): Int {
+        val limit = model.maxOutputTokens
+        model.defaults.maxOutputTokens?.let { return min(it, limit ?: Int.MAX_VALUE) }
+        return min(limit ?: DEFAULT_MAX_OUTPUT, max(1, (contextWindow ?: UNKNOWN_CONTEXT) / 4))
     }
 
     /** Tokens left for messages: context − output − 10% − system prompt (and tool definitions). */

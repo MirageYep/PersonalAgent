@@ -230,7 +230,9 @@
     <string name="model_editor_title">Edit model</string>
     <string name="model_display_name">Display name</string>
     <string name="model_context">Context window (tokens)</string>
+    <string name="model_context_help">How much of a chat the model can read. Cupcake assumes 32,768 if this is empty.</string>
     <string name="model_max_output">Max output (tokens)</string>
+    <string name="model_max_output_help">The most a reply may write, thinking included: 16,000 if empty, and at most a quarter of the context window.</string>
     <string name="model_price_in">Input $/M tokens</string>
     <string name="model_price_out">Output $/M tokens</string>
     <string name="picker_title">Choose models</string>

@@ -226,7 +226,9 @@
     <string name="model_editor_title">编辑模型</string>
     <string name="model_display_name">显示名称</string>
     <string name="model_context">上下文窗口（token）</string>
+    <string name="model_context_help">模型最多能读取多少对话内容。留空时按 32,768 计算。</string>
     <string name="model_max_output">最大输出（token）</string>
+    <string name="model_max_output_help">一条回复最多能写多少，包括思考：留空为 16,000，且最多占上下文窗口的四分之一。</string>
     <string name="model_price_in">输入 $/百万 token</string>
     <string name="model_price_out">输出 $/百万 token</string>
     <string name="picker_title">选择模型</string>

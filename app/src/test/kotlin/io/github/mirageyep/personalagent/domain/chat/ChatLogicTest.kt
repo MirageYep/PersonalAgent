@@ -127,11 +127,16 @@ class ChatLogicTest {
     }
 
     @Test
-    fun `max output respects the model limit and small contexts`() {
-        assertThat(ContextWindowPlanner.maxOutputTokens(testModel())).isEqualTo(16_000)
-        assertThat(ContextWindowPlanner.maxOutputTokens(testModel(maxOutputTokens = 8_000))).isEqualTo(8_000)
-        assertThat(ContextWindowPlanner.maxOutputTokens(testModel(contextWindow = null, maxOutputTokens = null)))
-            .isEqualTo(8_192)
+    fun `a reply may use the model's whole limit, but at most a quarter of the context`() {
+        fun limit(context: Int?, max: Int?) =
+            ContextWindowPlanner.maxOutputTokens(testModel(contextWindow = context, maxOutputTokens = max))
+        assertThat(limit(1_000_000, 128_000)).isEqualTo(128_000)
+        assertThat(limit(1_000_000, 8_000)).isEqualTo(8_000)
+        assertThat(limit(200_000, 64_000)).isEqualTo(50_000)
+        assertThat(limit(1_000_000, null)).isEqualTo(16_000)
+        assertThat(limit(null, null)).isEqualTo(8_192)
+        // While OpenAI's web search is offered, less of the context counts.
+        assertThat(ContextWindowPlanner.maxOutputTokens(testModel(), contextWindow = 128_000)).isEqualTo(32_000)
         val custom = testModel(defaults = GenerationDefaults(maxOutputTokens = 50_000))
         assertThat(ContextWindowPlanner.maxOutputTokens(custom)).isEqualTo(50_000)
     }

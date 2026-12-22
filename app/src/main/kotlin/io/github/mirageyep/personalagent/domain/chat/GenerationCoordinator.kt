@@ -742,7 +742,7 @@ constructor(
                             else -> listOf(m to LlmMessage.assistant(m.text()))
                         }
                     }
-            val maxOutput = ContextWindowPlanner.maxOutputTokens(model)
+            val maxOutput = ContextWindowPlanner.maxOutputTokens(model, contextWindow)
             val specsText = offered.joinToString("") { it.name + it.description + it.parametersJson }
             val first =
                 ContextWindowPlanner.firstIncluded(
