@@ -179,6 +179,8 @@ private val KEY_PATTERNS =
     listOf(
         Regex("sk-[A-Za-z0-9_\\-]{6,}"),
         Regex("AIza[0-9A-Za-z_\\-]{10,}"),
+        // Google's newer keys; VERIFY the prefix, which its docs do not name.
+        Regex("AQ\\.[0-9A-Za-z_\\-]{10,}"),
         Regex("(?i)(bearer\\s+)[A-Za-z0-9._\\-]{8,}"),
         Regex("(?i)(\"?(?:api[_-]?key|x-api-key|authorization|key)\"?\\s*[:=]\\s*\"?)[^\"&\\s,}]{6,}")
     )

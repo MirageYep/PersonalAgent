@@ -1,8 +1,10 @@
 package io.github.mirageyep.personalagent.data.llm
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.llm.RetryPolicy
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import java.io.IOException
@@ -120,6 +122,9 @@ class ErrorMapperTest {
         assertThat(e.details.providerCode).isEqualTo("invalid_api_key")
         assertThat(e.details.rawBodySnippet).doesNotContain("abcdefghijklmnop")
         assertThat(e.details.rawBodySnippet!!.length).isAtMost(2048)
+        for (key in listOf("AIzaFake0123456789", "AQ.Fake0123456789")) {
+            assertThat(Redactor.redact("Key $key was refused")).isEqualTo("Key *** was refused")
+        }
     }
 
     @Test
@@ -160,6 +165,71 @@ class ErrorMapperTest {
         assertThat(map("image_too_large")).isInstanceOf(LlmError.InvalidRequest::class.java)
         assertThat(map("bio_policy")).isInstanceOf(LlmError.ContentFiltered::class.java)
         assertThat(map("misalignment_policy_violation")).isInstanceOf(LlmError.ContentFiltered::class.java)
+    }
+
+    @Test
+    fun `Gemini Interactions error codes`() {
+        fun map(code: String, message: String = "Something.") = ErrorMapper.fromStreamError(
+            Json.parseToJsonElement("""{"code":"$code","message":"$message"}""") as JsonObject
+        )
+        val expected =
+            mapOf(
+                LlmError.RateLimited::class.java to listOf("rate_limit_exceeded", "too_many_requests"),
+                LlmError.InsufficientQuota::class.java to listOf("quota_exceeded", "payment_required"),
+                LlmError.Overloaded::class.java to listOf("service_unavailable"),
+                LlmError.ServerError::class.java to
+                    listOf(
+                        "api_error",
+                        "deadline_exceeded",
+                        "gateway_timeout",
+                        "aborted",
+                        "malformed_function_call",
+                        "malformed_tool_call",
+                        "unexpected_tool_call",
+                        "too_many_tool_calls"
+                    ),
+                LlmError.Unauthorized::class.java to listOf("authentication", "permission_denied"),
+                LlmError.NotFound::class.java to listOf("not_found", "model_not_found"),
+                LlmError.InvalidRequest::class.java to
+                    listOf(
+                        "invalid_request",
+                        "failed_precondition",
+                        "parameter_unknown",
+                        "out_of_range",
+                        "missing_thought_signature"
+                    ),
+                LlmError.ContentFiltered::class.java to
+                    listOf(
+                        "safety",
+                        "recitation",
+                        "language",
+                        "prohibited_content",
+                        "spii",
+                        "blocklist",
+                        "content_blocked"
+                    )
+            )
+        for ((type, codes) in expected) for (code in codes) assertWithMessage(code).that(map(code)).isInstanceOf(type)
+        val overflow = "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."
+        for (code in listOf("invalid_request", "out_of_range")) {
+            assertWithMessage(code).that(map(code, overflow)).isInstanceOf(LlmError.ContextTooLong::class.java)
+        }
+    }
+
+    @Test
+    fun `Gemini Interactions http errors`() {
+        fun google(status: Int, code: String, message: String = "Something.") =
+            ErrorMapper.fromHttp(status, """{"error":{"code":"$code","message":"$message"}}""")
+        assertThat(google(429, "quota_exceeded")).isInstanceOf(LlmError.InsufficientQuota::class.java)
+        assertThat(google(429, "rate_limit_exceeded")).isInstanceOf(LlmError.RateLimited::class.java)
+        assertThat(google(416, "out_of_range")).isInstanceOf(LlmError.InvalidRequest::class.java)
+        assertThat(google(400, "parameter_unknown")).isInstanceOf(LlmError.InvalidRequest::class.java)
+        assertThat(google(401, "authentication")).isInstanceOf(LlmError.Unauthorized::class.java)
+        // The model list belongs to Google's older API, which answers a wrong key with 400.
+        val wrongKey =
+            """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.",""" +
+                """"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"""
+        assertThat(ErrorMapper.fromHttp(400, wrongKey)).isInstanceOf(LlmError.Unauthorized::class.java)
     }
 
     @Test
