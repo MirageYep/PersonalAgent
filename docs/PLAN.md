@@ -302,14 +302,14 @@ All opt-in:
 ### 2.8 Settings
 - **Appearance:** theme System/Light/Dark, wallpaper colors toggle, chat text size 85–130%, density.
 - **Chat:** Enter to send, show thinking, show usage footer, default persona, default effort.
-- **Models:** link to Providers, utility model.
+- **Models:** link to Providers, utility model, usage and prices (9d).
 - **Memory:** Learning on/off, review mode, budget, profile, forget all.
 - **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), clear attachments cache.
 - **Data:** export all / import / delete all.
 - **About:** version, open-source licenses, privacy statement.
 
 ### 2.9 Privacy and security
-- Only these requests leave the device: calls to providers the user configured, plus an optional user-triggered models.dev catalog refresh (post-MVP). From Phase 10b, also a GET to each web page a chat reads (`web_fetch`), made from the phone without cookies or accounts; by default each one is approved first (§9.3.4). Onboarding states this plainly.
+- Only these requests leave the device: calls to providers the user configured, plus, only when the user taps **Get prices**, one GET to models.dev for each provider it knows (Phase 9d, §9.4.22). From Phase 10b, also a GET to each web page a chat reads (`web_fetch`), made from the phone without cookies or accounts; by default each one is approved first (§9.3.4). Onboarding states this plainly.
 - No analytics or crash SDKs. Log redaction always runs: `sk-…`, `Bearer …`, `x-api-key`, `x-goog-api-key`.
 - `android:allowBackup="false"`, and `dataExtractionRules` exclude everything. In-app export replaces cloud backup.
 - Keys live in the SecretStore only, never in Room or exports. The UI shows only the last 4 characters.
@@ -597,6 +597,8 @@ Sources, in order of precedence (later wins):
 
 Heuristics apply only when nothing is known: ids containing `vl`, `vision`, `-v-` or `omni` → vision. Unknown context window defaults to 32k for budgeting.
 
+Saved prices change only on the model's page or through **Update prices**, after a preview (§9.4.22).
+
 ### 4.5 Error normalization
 ```kotlin
 sealed class LlmError(msg: String, cause: Throwable? = null) : Exception(msg, cause) {
@@ -689,7 +691,8 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Missing cache prices come from the provider's price rule: Anthropic Messages providers use Anthropic's multipliers (read 0.1×, 5-minute write 1.25×, 1-hour write 2× the input price); every other format falls back to `pIn`.
   - Reasoning tokens are already counted inside output.
   - `reportedCostUsd` (OpenRouter) wins when present.
-  - Unknown price: show tokens only.
+  - Long prompts: above a model's limit the whole request costs a multiple (`LongPromptPrice`, §9.4.22).
+  - Unknown price: show tokens only; the usage page estimates such calls at today's prices and says so (§9.4.22).
   - Use `Double` and display rounding to 4 significant digits (amounts under $0.01 shown as `<$0.01` or with 4 decimals).
 
 ### 4.10 Import/export and deep link
@@ -707,7 +710,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Payload limit 64 KB decoded. Unknown `type`/`version` is rejected.
   - Secret header values are omitted.
   - Base URLs over `http://` on non-LAN hosts are flagged.
-- **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile and settings.
+- **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings and usage (from 1.8.0).
 - **Post-MVP:** QR encoding of the same link via zxing (fits when under about 2.5 KB), scanning with CameraX and ZXing, or from a picture (Phase 9f; no Play services, D2), and parsing pasted CC Switch links (**VERIFY** the `ccswitch://` schema first).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
@@ -747,14 +750,14 @@ Return ONLY JSON: {"operations":[{"op":"ADD","type":"FACT|PREFERENCE|PERSON|GOAL
 
 ## 5. Data model (Room 2.8.5, `AppDatabase` version 1, `exportSchema = true`)
 
-Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12.
+Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12. Versions 7 and 8 (Phases 9b and 9c) change data only; see §9.4.20 and §9.4.21. Version 9 (Phase 9d) adds `models.price_long_above/price_long_in/price_long_out/price_updated_at`; see §9.4.22.
 
 All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are stored as `TEXT` names.
 
 | Table | Columns (key ones) | Relations / indices |
 |---|---|---|
 | `providers` | id PK, name, preset_id, api_format, base_url, auth_scheme, auth_header_name, headers_json (non-secret values; secret ones only flagged), options_json, extra_body_json, enabled, sort_order, created_at, updated_at, last_test_status, last_test_latency_ms, last_test_at, last_test_message | idx(sort_order) |
-| `models` | id PK, provider_id, model_id, display_name, context_window, max_output_tokens, cap_vision, cap_pdf, cap_tools, cap_reasoning, reasoning_efforts (CSV), cap_disable_reasoning, cap_temperature, cap_structured, price_in, price_out, price_cache_read, price_cache_write, def_max_tokens, def_temperature, def_effort, def_show_thinking, favorite, enabled, source, sort_order, created_at, updated_at | FK provider_id → providers CASCADE; UNIQUE(provider_id, model_id) |
+| `models` | id PK, provider_id, model_id, display_name, context_window, max_output_tokens, cap_vision, cap_pdf, cap_tools, cap_reasoning, reasoning_efforts (CSV), cap_disable_reasoning, cap_temperature, cap_structured, price_in, price_out, price_cache_read, price_cache_write, price_long_above, price_long_in, price_long_out, price_updated_at, def_max_tokens, def_temperature, def_effort, def_show_thinking, favorite, enabled, source, sort_order, created_at, updated_at | FK provider_id → providers CASCADE; UNIQUE(provider_id, model_id) |
 | `personas` | id PK, name, glyph, accent_argb, system_prompt, preferred_model_ref, default_effort, uses_memory, greeting, is_builtin, is_default, sort_order, created_at, updated_at | FK preferred_model_ref → models SET NULL |
 | `conversations` | id PK, title, title_source (AUTO/USER), persona_id, model_override_ref, effort_override, active_leaf_id, pinned, archived, incognito, memory_cursor_message_id, created_at, updated_at, last_message_at, total_in_tokens, total_out_tokens, total_cost_usd, summary (post-MVP), summary_through_id | FK persona_id → personas SET NULL; model_override_ref → models SET NULL; idx(archived, pinned, last_message_at) |
 | `messages` | id PK, conversation_id, parent_id, seq, role, status (PENDING/STREAMING/COMPLETE/CANCELLED/ERROR/INTERRUPTED), provider_id, model_ref, model_id_snapshot, provider_name_snapshot, persona_id_snapshot, created_at, completed_at, ttft_ms, duration_ms, in_tokens, out_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, stop_reason, error_code, error_message, memory_ids_used (CSV) | FK conversation_id CASCADE; parent_id → messages CASCADE; provider_id/model_ref SET NULL; idx(conversation_id, seq), idx(parent_id) |
@@ -1294,7 +1297,7 @@ PersonalAgent/
 **Post-MVP:**
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
-- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page and models.dev prices (1.8.0); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
+- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
@@ -3854,7 +3857,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 - saved Modes, a Quick Settings tile and "Test all" make switching quick;
 - QR codes and CC Switch links move providers between devices.
 
-**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20) and 9c (§9.4.21) are specified in full. 9d–9f are outlines, to be specified before their branches start.
+**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20), 9c (§9.4.21) and 9d (§9.4.22) are specified in full. 9e and 9f are outlines, to be specified before their branches start.
 
 #### 9.4.1 Sub-milestones and order
 
@@ -3863,7 +3866,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 | 9a | `phase/9a-prompt-caching` | 1.5.0 | Anthropic prompt caching; cache prices and one-hour cache writes in costs; no tools for GPT-6 Astra/Sol over Chat Completions until 9b | S–M, 9 commits | 6 |
 | 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search`; OpenAI cache prices | L, 10 commits | 7 (data only) |
 | 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thoughts replayed; limits and prices for saved Gemini models; one-tap switch | L, 10 commits | 8 (data only) |
-| 9d | `phase/9d-usage` | 1.8.0 | Usage page; price refresh from models.dev | M | maybe an index |
+| 9d | `phase/9d-usage` | 1.8.0 | Usage page with daily bars and CSV export; calls without a known cost shown as such; long-prompt prices; prices from models.dev after a preview | M, 9 commits | 9 |
 | 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M | a `modes` table |
 | 9f | `phase/9f-sharing` | 1.10.0 | QR export and import (ZXing); CC Switch links | M | none |
 
@@ -3877,7 +3880,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
    - 9a's second commit stops offering tools to them over Chat Completions (§9.4.10); it can ship alone as 1.4.1. 9b brings tools back through Responses, plus OpenAI's `web_search`.
    - 9b is about twice 9a's size and riskier (a new stream format, encrypted reasoning items), so it does not hold 9a back.
 3. **9c then: Gemini Interactions.** Gemini already works, tools included, through its OpenAI-compatible endpoint (10a keeps its thought signatures; unverified live). The native adapter adds thought summaries, thoughts carried from message to message, and the models' limits. Google Search grounding is left out (§9.4.21). It follows 9b's patterns.
-4. **9d: usage page and prices.** Most useful once every format reports cache and reasoning tokens. models.dev prices then fill in the models 9b and 9c add.
+4. **9d: usage page and prices.** Most useful once every format reports cache and reasoning tokens. models.dev has prices for models our catalog leaves without one, DeepSeek's first. The phase also prices long prompts, which 9a and 9b left out.
 5. **9e and 9f last.** Convenience features that do not depend on the adapters. They can swap places, or move earlier, on request.
 
 **Cut or deferred**
@@ -4207,7 +4210,7 @@ cost = (uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong
   - every Anthropic model gets `cacheReadPerMTok` and `cacheWritePerMTok` (the 5-minute price) from the table in §9.4.3;
   - new for Haiku 5.5: read 0.01, write 0.125;
   - `CatalogTest` checks that every Anthropic entry has both prices, that write = 1.25 × input, and that read ≤ 0.1 × input.
-- Haiku 5.5 prompts over 100,000 tokens cost five times as much. This is still not modeled (DEC-006).
+- Haiku 5.5 prompts over 100,000 tokens cost five times as much. This is still not modeled (DEC-006) (the long-prompt price is modeled since 9d, §9.4.22).
 
 #### 9.4.10 GPT-6 tools on Chat Completions (stopgap)
 
@@ -4568,7 +4571,7 @@ The release commit (`chore(release): 1.5.0`) follows separately, as in earlier r
 - Strict function schemas, `allowed_tools`, tool search, async tools, custom tools.
 - OpenAI's other built-in tools (file search, code interpreter, image generation, computer use, MCP, shell).
 - Image search, `web_search_call.results`, domain filters, `search_context_size`, `external_web_access`, `return_token_budget`.
-- Pricing tiers. The long-context price above 272K input tokens and the Flex, Fast and Ultrafast tiers are not modeled. Costs assume Standard, as DEC-006 left Haiku's tier out.
+- Pricing tiers. The long-context price above 272K input tokens and the Flex, Fast and Ultrafast tiers are not modeled. Costs assume Standard, as DEC-006 left Haiku's tier out (the long-prompt price is modeled since 9d, §9.4.22).
 - Chat Completions changes beyond the stopgap. OpenRouter's `cache_control` for Claude models (deferred again).
 - Presets for other Responses servers (Azure, OpenRouter, Ollama, vLLM). They work as custom providers.
 - `phase` on flat history, `input_file`, the usage page (9d).
@@ -5013,7 +5016,7 @@ contextWindow = WebSearchSupport.contextWindow(provider, model, webSearch)   // 
   - Without caching: (6,000×2 + 400×10) / 1e6 + 0.01 = $0.026.
   - With the rule instead of row prices: (5,200×0.20 + 800×2.50 + 400×10) / 1e6 + 0.01 = $0.01704.
 - Search costs $0.01 per counted search, for Anthropic Messages and OpenAI Responses providers.
-- Not modeled: the long-context price above 272K input tokens, and the Flex, Fast and Ultrafast tiers. A `service_tier` put in the extra body changes the bill, not the cost Cupcake shows.
+- Not modeled: the long-context price above 272K input tokens, and the Flex, Fast and Ultrafast tiers. A `service_tier` put in the extra body changes the bill, not the cost Cupcake shows (the long-prompt price is modeled since 9d, §9.4.22).
 - Every GPT-6 entry in the presets and catalog gets an exact `cacheReadPerMTok` and `cacheWritePerMTok` (the 30-minute write). `CatalogTest` checks write = 1.25 × input and read ≤ 0.1 × input.
 - OpenAI-compatible usage on api.openai.com moves from the input price to the OpenAI rule. Until now, its cache reads were priced in full.
 
@@ -5927,32 +5930,368 @@ The release commit follows separately.
 8. Turn Gemini 4's cache writes off from 12 January? [No; chats reuse their start]
 9. Release as 1.7.0 (versionCode 11)? [Yes]
 
-#### 9.4.22 Phase 9d outline: usage page and prices
+#### 9.4.22 Phase 9d: usage page and prices
 
-Branch `phase/9d-usage`. Proposed release 1.8.0. Size M. Room: maybe an index on `usage_events(provider_id, at)`.
+**Goal.** Settings shows what Cupcake's calls cost, and says where a number is missing or estimated:
+- a **Usage** page for this month, the last 30 days and all time: a bar per day, and lists by model, provider, purpose and day;
+- a call without a known cost is counted and named, never shown as $0;
+- prompts above a model's long-prompt limit cost what the provider charges for them;
+- **Update prices** gets list prices from models.dev and saves only what the user confirms.
 
 **Scope**
-- **Settings → Usage** (`UsageKey`):
-  - totals for this month, the last 30 days and all time: cost, tokens in and out, cache reads and writes, searches;
-  - the same by model, by provider and by purpose (chat, titles, memory, tests);
-  - an estimate of what caching saved (`cacheRead × (pIn − pRead)`);
-  - daily bars drawn with Canvas (no chart library);
-  - CSV export through SAF.
-- **"Update prices" from models.dev:** a preview of old → new prices per saved model, applied only after the user confirms. Prices the user typed are never changed silently (DEC-007).
+- Pages `UsageKey` and `PricesKey`, opened from Settings → Models.
+- Sums per local day in SQL; CSV export; usage in backups.
+- An event also for calls whose provider reports no tokens.
+- `LongPromptPrice` in costs, catalog, database and on the model's page.
+- A client for models.dev's provider files; matching by address and exact model id; a preview before anything is saved.
+- Schema 9: four columns on `models`.
 
-**Key design choices**
-- `UsageDao` aggregate queries over `usage_events`, which has one row per step since 10a, with cache and search counts. Days are grouped in the profile's time zone.
-- **models.dev source:**
-  - the repository (anomalyco/models.dev, formerly sst) is MIT-licensed; VERIFY that the data has the same terms.
-  - Prefer the per-provider files `https://models.dev/experimental/v2.0/providers/{id}.json` (one provider per request, with ETag and 304) for the providers in use.
-  - Fall back to `api.json` (several MB; VERIFY its size), read as a stream with `android.util.JsonReader` in `data/catalog/ModelsDevClient.kt`, skipping providers not in use.
-  - Fields used: `cost.input`, `cost.output`, `cost.cache_read`, `cost.cache_write` (USD per million), `limit.context`, `limit.output`, `modalities.input`, `tool_call`, `reasoning`.
-- **Privacy:** one GET to models.dev, only when the user taps (already in §2.9). Attribution goes in Licenses.
+**Not in scope**
+- Budgets and alerts, weeks, a month picker, a chart per model.
+- Prices by hour, region or service tier; price history; currencies other than USD.
+- Automatic updates, a stored copy of the list, the v1 file `api.json`.
+- Prices for OpenRouter, relays, custom and LAN providers.
+- DeepSeek's limits without a tap (open question 3).
 
-**Main risks**
-- The v2 endpoints are experimental.
-- Model ids differ between models.dev and providers.
-- Prices can be wrong upstream.
+Branch `phase/9d-usage` from `main` (1.7.1). One PR. No new commit scope. Size M, 9 commits. Room 9. Proposed release **1.8.0** (versionCode 13); the owner decides.
+
+##### Facts relied on (checked 2026-12-22)
+
+From models.dev's README, `schema-v2.ts`, license and files, all downloaded. **VERIFY** marks what they leave open.
+
+- **Address.** `GET https://models.dev/experimental/v2.0/providers/{id}.json` gives one provider; an unknown id gets a 404. Unpacked: DeepSeek 9 KB, Groq 13 KB, xAI 20 KB, Anthropic 32 KB, Mistral 48 KB, Google 108 KB, OpenAI 111 KB, OpenRouter 900 KB. v1's `api.json` is 7.4 MB, in another layout.
+- **Terms.** Data and code are one repository under the MIT license.
+- **Layout.** Per model `cost.text.input.price`, `cost.text.output.price`, `cost.text.input.cache.read`, `cost.text.input.cache.write` (a number, or an object by lifetime), `limit.context`, `limit.output`; USD per million tokens. The outline's `cost.input` is v1.
+- **Rules.** `overrides` and `multipliers` have a `when`. "Matching overrides merge field by field (nested objects included) in order, then every matching multiplier applies. Rules with unknown condition keys are skipped." [schema-v2.ts]
+- **Same prices as ours.** Read with the rules below, today's files give the input, output and cache-read prices of all 26 priced models in our catalog, and the cache-write prices of the 20 Claude and GPT models. Google's models have no write price there yet. DeepSeek's two models have prices and limits there, and none in our catalog.
+- **Long prompts.** 38 models on the seven hosts below cost a plain multiple above a limit: Haiku 5.5 5× above 100,000 tokens; 25 OpenAI models 2× for input and 1.5× for output above 272,000; five Google models the same above 200,000; seven xAI models 2× for both from 200,000. Cache prices follow the input price.
+- **Dates, hours, regions.** Gemini 3.8 Flash costs half until 2027-01-01. Gemini 4 gets a cache-write price on 2027-01-12. DeepSeek costs twice as much on weekdays, 01:00–04:00 and 06:00–10:00 UTC, except on Chinese holidays (**VERIFY** on api-docs.deepseek.com; only a note depends on it). Regional endpoints cost 1.1×; Cupcake uses the global ones.
+- **It can be wrong.** It gives Carbon an output limit of 32,768; Google's page says 65,536.
+- **Our code today.**
+  - `usage_events` has a row per model call, an index on `at` and no foreign keys, so rows outlive chats and providers.
+  - A call without reported usage leaves no row: a stopped or broken reply over Chat Completions, Responses or Gemini, or a server that sends no usage.
+  - `CostCalculator.cost` gives $0 for usage without counts, and `UsageRepository.observeCostSince` counts unknown costs as $0. No screen uses the latter.
+
+##### Decisions
+1. **Recorded costs never change.** Estimates are computed for display and never stored.
+2. **A call with tokens but no recorded cost is estimated** at today's saved price. The estimate counts in the total, the bars and the lists; a line says how much it is and for how many calls (open question 1).
+3. **What stays unknown is named next to the total, not hidden in it:** calls of models without a price, and calls without tokens.
+4. **Days and months are those of the profile's time zone** (`PromptBuilder.zone`). No weeks, so no first weekday to guess.
+5. **SQL adds up, Kotlin prices.** No new index: every query filters by `at`, which has one.
+6. **Long prompts are priced now** (open question 2), as a limit and two factors. Without that, Haiku 5.5 is shown up to five times too cheap.
+7. **v2 files only.** `api.json` would need a second parser for a case that costs the user nothing: if the address goes away, saved prices stay, and the next release brings a new catalog.
+8. **Match by address and exact id.** No preset, no similar name, no date cut off: a wrong price is worse than none.
+9. **A price the user may have typed is never preselected** (DEC-007). The new column `price_updated_at` lets the next update recognize a price that came from models.dev.
+10. **The normal price is stored,** not a temporary or hourly one. The row says when another one applies.
+11. **Limits only on request, and only into empty fields** (DEC-023).
+12. **Its own HTTP client,** neither the LLM client nor `web_fetch`'s.
+
+##### Recording calls
+- `ResponseAccumulator` notes `Started`. For a step that started and reported nothing, `finishStep()` returns an empty `TokenUsage()`; the message's own `usage` stays null. `recordStep()` then writes an event without tokens and cost. A request refused before its first event writes none, as today.
+- `LlmGatewayImpl.record()` takes a missing usage as an empty one. Titles, memory and tests are still recorded only when they complete.
+- `CostCalculator.cost` returns null when input and output counts are both missing, unless both prices are 0: a free local model costs $0 even if its server reports nothing.
+- The editor tests a new provider under the id it will be saved with, not `"draft"`, so the test counts for that provider.
+- Calls that left no row before 1.8.0 cannot be recovered. A stopped Claude reply has its input tokens but almost no output, so its cost stays too low.
+
+##### Types and queries
+
+```kotlin
+// domain/model. Above [aboveTokens] input tokens the whole request costs these multiples; cache prices follow the input.
+@Serializable
+data class LongPromptPrice(val aboveTokens: Int, val inputFactor: Double, val outputFactor: Double)
+// ModelPricing.longPrompt: LongPromptPrice? = null
+// ModelConfig.pricingUpdatedAt: Long? = null   when the price was saved from models.dev; null for any other price
+
+// domain/llm, next to TokenUsage, because the cost math uses it
+data class TokenSums(val input: Long, val output: Long, val cacheRead: Long, val cacheWrite: Long,
+    val cacheWrite1h: Long, val reasoning: Long, val searches: Long)
+
+// domain/usage
+enum class UsageRange { MONTH, LAST_30_DAYS, ALL }
+/** Epoch milliseconds, [until] excluded, with one UTC offset throughout. */
+data class UsageStretch(val from: Long, val until: Long, val offsetMillis: Long)
+/** Calls of one local day that share everything up to [longPrompt]. [silent]: calls without token counts. */
+data class UsageSum(val day: LocalDate, val purpose: UsagePurpose, val providerId: String?, val modelId: String?,
+    val recorded: Boolean, val longPrompt: Boolean, val calls: Int, val silent: Int, val costUsd: Double,
+    val tokens: TokenSums)
+/** [estimated], [unpriced] and [silent] count calls; the last two are in no cost. */
+data class UsageAmount(val recordedUsd: Double, val estimatedUsd: Double, val calls: Int, val estimated: Int,
+    val unpriced: Int, val silent: Int)
+
+interface UsageRepository {   // observeCostSince goes
+    suspend fun record(event: UsageEvent)
+    fun observeFirst(): Flow<Long?>
+    fun observeSums(stretches: List<UsageStretch>): Flow<List<UsageSum>>
+    /** The next events in time order, for the CSV file. */
+    suspend fun page(from: Long, until: Long, after: UsageEvent?, limit: Int): List<UsageEvent>
+}
+```
+
+`UsageDao`, one query per stretch:
+
+```sql
+SELECT (e.at + :offset) / 86400000 AS day, e.purpose, e.provider_id, e.model_id_snapshot,
+  e.cost_usd IS NOT NULL AS recorded, COALESCE(e.in_tokens > m.price_long_above, 0) AS long_prompt,
+  COUNT(*) AS calls, SUM(e.in_tokens IS NULL AND e.out_tokens IS NULL) AS silent,
+  TOTAL(e.cost_usd) AS cost, COALESCE(SUM(e.in_tokens), 0) AS input   -- the other counts alike
+FROM usage_events e LEFT JOIN models m ON m.provider_id = e.provider_id AND m.model_id = e.model_id_snapshot
+WHERE e.at >= :from AND e.at < :until
+GROUP BY day, e.purpose, e.provider_id, e.model_id_snapshot, recorded, long_prompt
+```
+- `UsageDays` (pure) turns a range into local days, and these into stretches, cut where the zone's offset changes (`ZoneRules.nextTransition`). A day of 23 or 25 hours is one bar. A month needs one or two queries, All time about two per year.
+- Tried with SQLite 3.45 on 100,000 rows over three years in Berlin time: the same days as counted row by row, through `index_usage_events_at` and the unique index on `models`.
+- **This month** is the calendar month; days to come stay empty. **30 days** is today and the 29 days before. **All time** has a bar per month, the newest 36; its total and lists cover everything.
+- A changed time zone regroups old calls. No row changes.
+- `UsageSummary.of(…)` (pure) prices the groups. Cost is linear, so the price of the sums is the sum of the prices.
+- **By model,** a row is one provider id and one model id: the same model under two providers is two rows, each naming its provider. The name is the saved model's, so a rename shows; without a saved model it is the id.
+- Calls of deleted providers keep their costs, under "Deleted provider". Calls from incognito and deleted chats count; the page shows no chat.
+- "Calls" are requests to a model. A reply with tools makes several.
+
+##### Cost
+- `CostCalculator` compares all input tokens, cached ones included, with `aboveTokens`. Above it, input, cache-read and cache-write prices are multiplied by `inputFactor` and the output price by `outputFactor`, for the whole request (as OpenAI does, §9.4.20). A reported cost still wins.
+- Anthropic's pricing page (checked 2026-12-22) says the same: the prompt length counts all input tokens, cache reads and writes included, and each request above the limit pays the higher prices for everything. **VERIFY** with a bill how a provider counts what its own web search reads: a reply with several searches reports one sum. Another answer changes one comparison.
+- The math moves to a function on `TokenSums`, used for single calls and for groups. Estimates use the provider's cache rule and search price, as new calls do.
+- **What caching saved:** `read × (pIn − pRead) − write5m × (pWrite − pIn) − write1h × (pWriteLong − pIn)`, over 1e6, at today's saved prices and with the long-prompt factor. An event does not store its prices, so the row says "about". Models without a price are left out. It can be negative; the row then says that caching cost more than it saved.
+
+| Example | Calculation | Result |
+|---|---|---|
+| Haiku 5.5, 120,000 in (100,000 cached), 1,000 out | (20,000 × 0.50 + 100,000 × 0.05 + 1,000 × 2.50) / 1e6 | $0.0175 (was $0.0035) |
+| GPT-6.2 Sol, 300,000 in, 2,000 out | (300,000 × 4 + 2,000 × 15) / 1e6 | $1.23 (was $0.62) |
+| DeepSeek Flash, estimate: 200,000 in (150,000 cached), 8,000 out | (50,000 × 0.15 + 150,000 × 0.003 + 8,000 × 0.60) / 1e6 | $0.01275 |
+| Saved on Helium: 9,000 read | 9,000 × (1.50 − 0.075) / 1e6 | $0.012825 |
+| Saved in §9.4.9's example: 3,000 read, 200 and 400 written | (3,000 × 1.90 − 200 × 0.50 − 400 × 2.00) / 1e6 | $0.0048 |
+
+##### Usage page
+
+`feature/usage/`: `UsageRoute`, `UsageScreen(state, …)`, `UsageViewModel`. A `PageColumn`, from top to bottom:
+1. **Range:** three `ChoiceChip`s in a `FlowRow`. They wrap at font scale 2, where `SegmentedChoice` would cut the words.
+2. **Total** in `headlineLarge`, then calls and tokens (`chat_usage`), then up to three notes: estimated, no price, no tokens. If no cost is known, "Cost unknown" stands in for the total.
+3. **Chart** in a `RowGroup`. It is left out when no cost is known.
+4. **By** Model (default), Provider, Purpose or Day (Month for All time), again chips; below them a `RowGroup` of `ListRow`s, dearest first, days newest first. At the end of a row its cost or "Cost unknown"; below the name calls, tokens and how many calls have no cost. Each row is one item for TalkBack (`mergeDescendants`).
+5. **Tokens and searches:** input, output, cache reads and writes, thinking, searches, and what caching saved.
+6. **Update prices** (with the date of the last update) and **Export as CSV**.
+7. A footnote: the provider's bill counts.
+- While another range loads, the old numbers stay. Without any call ever, an `EmptyState` replaces 1–5 and the export row goes.
+- Token sums use the chat's `compactTokens`, which moves to `core/ui` and takes a `Long`.
+
+**Chart** (`UsageChart`, Compose `Canvas`)
+- 160 dp high. Bars in `primary`, at most 24 dp wide, 2 dp apart, 4 dp round on top. Baseline and two hairlines in `outlineVariant`. The lines are at one and two steps, the step being the smallest 1, 2, 2.5 or 5 × 10ⁿ that fits (`UsageAxis`, pure). Labels in `onSurfaceVariant`.
+- The scale is linear and starts at 0. One very expensive day makes the others small, which is true. Any cost above 0 is at least 2 dp high, and the exact numbers are in the line above the chart and in the Day list. No broken axis, no log scale.
+- A day whose calls have no known cost gets a 2 dp mark in `outline` on the baseline.
+- Dates below the first, middle and last bar (`DateFormat.getBestDateTimePattern`: "MMMd", for months "yMMM"). The middle one goes when they would touch (`TextMeasurer`).
+- **A tap selects the nearest bar.** The line above the chart shows its date, cost and calls. Sliding sideways moves on; up and down scrolls the page. Nothing opens. At first the newest bar that is not in the future is selected. A 2 dp line below the bar marks it, so color is not needed.
+- **TalkBack:** the chart is one node with `contentDescription`, `progressBarRangeInfo`, `setProgress`, and the selected bar's line as `stateDescription`. Swiping up or down moves one bar: `setProgress` rounds to the nearest bar but always moves at least one. The Day list has every value as text, also for keyboards and Switch Access.
+- No animation. Colors come from the theme, so dark and wallpaper colors work.
+
+##### CSV export
+- `CreateDocument("text/csv")` with `cupcake-usage-<first day>-<last day>.csv`, for the selected range. `UsageViewModel.export(target)` streams pages of 1,000 events through `UsageCsv` (pure), like `BackupViewModel.export`; a snackbar tells how it went.
+- UTF-8 with a byte order mark (for Excel), CRLF, RFC 4180 quotes. The header is English in both languages:
+
+```
+time,purpose,provider,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cache_write_1h_tokens,reasoning_tokens,web_searches,cost_usd,estimated_cost_usd
+```
+- `time` is ISO 8601 with the offset, to the second, in the profile's zone (`2026-12-22T21:40:05+08:00`). `purpose` is the enum in lower case, `provider` its present name (empty when deleted), `model` the id. Numbers have a decimal point, no grouping and no exponent. Empty means unknown. `cost_usd` is what was recorded; an estimate is only in the last column.
+- No chat id, title or text.
+- A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe, so that a spreadsheet does not run it. Only provider names and model ids can hold such text.
+
+##### Prices from models.dev
+
+```kotlin
+// domain/pricing
+data class ListedModel(val id: String, val pricing: ModelPricing, val contextWindow: Int?, val maxOutputTokens: Int?,
+    val notes: List<PriceNote>)                 // Until(date), From(date), AtHours(factor)
+sealed interface PriceListResult                // Ok(models by id), Offline, Unusable
+fun interface PriceListSource { suspend fun fetch(listId: String, today: LocalDate): PriceListResult }
+```
+
+**Client** (`data/catalog/ModelsDevClient.kt`, provided by `di/PricesModule`, which tests replace)
+- Ktor with its own OkHttp engine. `web_fetch`'s guarded client does not fit: this address is a constant, so there is nothing to guard, and the guard refuses names that a VPN answers with private addresses.
+- https only; the id comes only from the table below. No redirects, cookies, cache or retries. Headers: `User-Agent: Cupcake/<version>` and `Accept: application/json`; no `Accept-Language`, no key, no model id.
+- Connect 10 s, socket 15 s, 30 s per file, at most 1 MB unpacked.
+- One request per known host, one after the other, only after **Get prices**. No network ends the run; a 404, a file that is too large or one that cannot be read skips only that provider. Leaving the page cancels.
+- models.dev sees the IP address and which files are asked for. The page and the privacy page say so.
+
+**Which provider** (`PriceHosts`, exact host of the base URL)
+
+| Host | models.dev | Our catalog |
+|---|---|---|
+| `api.anthropic.com` | `anthropic` | `anthropic` |
+| `api.openai.com` | `openai` | `openai` |
+| `generativelanguage.googleapis.com` | `google` | `gemini` |
+| `api.deepseek.com` | `deepseek` | `deepseek` |
+| `api.groq.com`, `api.mistral.ai`, `api.x.ai` | `groq`, `mistral`, `xai` | – |
+
+- `ProviderHosts` also accepts a preset; here only the host counts, because a relay made from the OpenAI preset has its own prices. Other providers are named as "not checked". OpenRouter reports its real cost with every reply.
+- **Which model:** the saved id, without a leading `models/`, must equal a listed id. Dated ids are listed as such or not at all. Saved models that are not listed are named and stay as they are.
+
+**From an entry to a price** (`ModelsDevParser`, pure)
+1. Start with input, output, cache-read and cache-write price. A write price by lifetime gives its lowest value; `CachePriceRule` derives the longer lifetime, and the result equals the list's (1.6× at Anthropic, 2× at OpenAI).
+2. Apply the rules in upstream's order for Cupcake's kind of request: standard tier, no batch, region `global`, no holiday, outside special hours, short prompt. The keys of a `when` are ANDed; `all`, `any` and `not` nest. A factor may be a number or an object by price.
+3. **Dates:** a rule counts if it matches today and has no end. One that ends gives the note `Until`, one that starts later the note `From`.
+4. **Hours:** computed again with `utc_days` and `utc_hours` taken as true. Another input price gives the note `AtHours`.
+5. **Long prompts:** computed again one token above the smallest `context` bound. The ratios to the short prices are the factors. No bound means no long-prompt price.
+6. An entry without text prices, in another unit, or with a price outside 0–10,000 or a factor outside 1–100 is left out. Limits must be 1–100,000,000.
+
+**Preview** (`PricePlan.build`, pure), for all saved models of the known hosts, disabled ones too:
+- A cache price the list leaves out keeps the saved value. If the input price changes, it becomes empty instead, and the provider's rule applies (§9.4.9).
+
+| Saved price | Row |
+|---|---|
+| no input and no output price | preselected |
+| its four prices equal our catalog's for that host, or `pricingUpdatedAt` is set | preselected |
+| anything else: typed, or from an older version of the app | not selected, note `price_own` |
+| input or output more than ten times higher or lower than the saved one | not selected, note `price_far` |
+| already the same, long-prompt price included | not listed |
+
+- A row is a checkbox row as in `ModelPickerContent`: model, provider, one line per changed price, notes. Prices are written in full, because `ModelFormat.price` would turn $0.003 into $0.
+- **Save** reads each chosen row again and skips it if its price is no longer the one shown. It writes `pricing`, `pricingUpdatedAt` and `updatedAt`. New calls use the new price at once.
+- **Limits:** the switch "Also fill in missing limits" is off, and shown only when a listed model lacks one. When it is on, rows show the limits too, and only empty fields are filled.
+- **States** (`PricesScreen`): before the tap (what is asked, which providers), loading, preview, all up to date, offline, no usable list for some providers, nothing to check.
+
+##### UI and strings
+- Settings → Models: a `ListRow` "Usage" after the helper model, icon `ic_bar_chart` (Material Symbols). `SettingsRoute(onOpenUsage)`, `UsageKey`, `PricesKey`, two entries in `CupcakeApp`.
+- **Model page:** below the prices the long-prompt line with **Remove**, and "Prices from models.dev, <date>". `ModelDraft` carries `longPrompt`; a changed price clears `pricingUpdatedAt`; without input or output price the long-prompt price goes too.
+- Privacy: a section after "Web pages and search". Licenses: `models.dev` in `EXTRA` of `scripts/update-licenses.py`, with `MIT-modelsdev.txt`.
+- Reused: `details_*`, `chat_usage`, `model_price_*`, `thread_export_failed`. Plurals also need `one` in English.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `usage_title` / `settings_usage_summary` | Usage / Costs and tokens by model and day | 用量 / 按模型和日期查看费用与 token |
+| `usage_month` / `usage_30_days` / `usage_all` | This month / 30 days / All time | 本月 / 近 30 天 / 全部 |
+| `usage_calls` (plural) | %1$d calls | %1$d 次调用 |
+| `usage_estimated` (plural) | About %2$s of this is an estimate at today's prices, for %1$d calls without a recorded cost. | 其中约 %2$s 是按当前价格的估算，来自 %1$d 次没有记录费用的调用。 |
+| `usage_unpriced` (plural) | Not included: %1$d calls of models without a price. Update prices below, or type one on the model's page (0 if it is free). | 未计入：%1$d 次调用的模型没有价格。可在下方更新价格，或在模型页面填写（免费则填 0）。 |
+| `usage_silent` (plural) | Not included: %1$d calls without token counts, for example stopped replies. | 未计入：%1$d 次调用没有 token 数据，例如被停止的回复。 |
+| `usage_cost_unknown` / `usage_without_cost` | Cost unknown / %1$d without a cost | 费用未知 / %1$d 次费用未知 |
+| `usage_chart_days` / `usage_chart_months` / `usage_bar` | Cost per day / Cost per month / %1$s: %2$s, %3$s | 每日费用 / 每月费用 / %1$s：%2$s，%3$s |
+| `usage_by_purpose` / `usage_by_day` / `usage_by_month` | Purpose / Day / Month | 用途 / 日期 / 月份 |
+| `usage_purpose_chat` / `_title` / `_memory` / `_summary` / `_test` | Chats / Chat titles / Memory / Summaries / Connection tests | 对话 / 对话标题 / 记忆 / 摘要 / 连接测试 |
+| `usage_provider_deleted` / `usage_tokens` | Deleted provider / Tokens and searches | 已删除的服务商 / Token 与搜索 |
+| `usage_cache_saved` / `usage_cache_lost` | Caching saved about %1$s / Caching cost about %1$s more than it saved | 缓存约节省 %1$s / 使用缓存多花了约 %1$s |
+| `usage_cache_about` | What cache reads saved, minus the extra price of cache writes, at today's prices. | 按当前价格计算：读取缓存节省的费用，减去写入缓存多付的费用。 |
+| `usage_none` | No calls in this period. | 此期间没有调用。 |
+| `usage_empty_title` / `usage_empty_body` | No usage yet / Costs and tokens appear here after your first message. | 暂无用量 / 发送第一条消息后，这里会显示费用和 token。 |
+| `usage_export` / `usage_export_about` / `usage_exported` | Export as CSV / This period's calls with time, model, tokens and cost. No chat content. / Usage exported | 导出为 CSV / 此期间每次调用的时间、模型、token 和费用，不含对话内容。 / 用量已导出 |
+| `usage_footnote` | Costs are calculated from list prices. Your provider's bill counts. | 费用按公开价格计算，以服务商账单为准。 |
+| `prices_title` / `prices_about` / `prices_updated` | Update prices / From models.dev, a public price list / Last updated %1$s | 更新价格 / 来自公开价格表 models.dev / 上次更新：%1$s |
+| `prices_intro` | Cupcake asks models.dev once for each provider below, without your keys, chats or model names. models.dev sees your IP address and which providers you ask about. | Cupcake 会就下列每个服务商向 models.dev 请求一次，不发送密钥、对话或模型名称。models.dev 能看到你的 IP 地址和你查询的服务商。 |
+| `prices_skipped` | Not checked: %1$s. Prices are looked up only for providers at their own address; OpenRouter reports its costs itself. | 不检查：%1$s。仅查询使用官方地址的服务商；OpenRouter 会自行报告费用。 |
+| `prices_get` / `prices_loading` | Get prices / Getting prices… | 获取价格 / 正在获取价格… |
+| `prices_offline` / `prices_unusable` | Could not reach models.dev. Saved prices stay. / No usable list for %1$s. Saved prices stay. | 无法连接 models.dev，已保存的价格不变。 / 没有可用的 %1$s 价格表，已保存的价格不变。 |
+| `prices_current` / `prices_unlisted` | All prices are up to date. / Not on the list: %1$s | 所有价格均为最新。 / 价格表中没有：%1$s |
+| `prices_none_title` / `prices_none_body` | Nothing to check / models.dev is asked about Anthropic, OpenAI, Google, DeepSeek, Groq, Mistral and xAI at their own addresses. | 没有可检查的服务商 / 可查询使用官方地址的 Anthropic、OpenAI、Google、DeepSeek、Groq、Mistral 和 xAI。 |
+| `price_change` / `price_change_cd` / `price_none` | %1$s: %2$s → %3$s / %1$s: from %2$s to %3$s / none | %1$s：%2$s → %3$s / %1$s：从 %2$s 改为 %3$s / 无 |
+| `price_long` | Above %1$s input tokens: input and cache %2$s×, output %3$s× | 输入超过 %1$s token 时：输入和缓存为 %2$s 倍，输出为 %3$s 倍 |
+| `price_own` / `price_far` | You may have set this price yourself. Select it to replace it. / More than ten times higher or lower. Check it first. | 这个价格可能是你自己设置的，勾选即可替换。 / 与原价相差十倍以上，请先核实。 |
+| `price_until` / `price_from` | Until %1$s another price applies; this is the one after it. / The price changes on %1$s. Update again then. | %1$s 之前适用其他价格，这里是之后的价格。 / 价格将于 %1$s 变化，届时请再次更新。 |
+| `price_hours` | %1$s× at certain hours. Cupcake counts the normal price. | 部分时段价格为 %1$s 倍。Cupcake 按正常价格计算。 |
+| `prices_limits` / `prices_limits_about` | Also fill in missing limits / Replies and histories get longer, so chats can cost more. | 同时填写缺少的上限 / 回复和历史会变长，对话费用可能增加。 |
+| `prices_limits_line` | Context window %1$s, max output %2$s | 上下文窗口 %1$s，最大输出 %2$s |
+| `prices_save` (plural) / `prices_saved` | Save %1$d changes / Prices saved | 保存 %1$d 项更改 / 价格已保存 |
+| `model_price_updated` / `model_price_long_remove` | Prices from models.dev, %1$s / Remove | 价格来自 models.dev，%1$s / 移除 |
+| `data_export_summary` (changed) | Chats, memories, personas, providers, usage and settings in one file. API keys are not included. The file is not encrypted. | 将对话、记忆、角色、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。 |
+| `privacy_prices_title` | Prices from models.dev | 来自 models.dev 的价格 |
+| `privacy_prices_body` | When you tap Get prices, Cupcake downloads public price lists from models.dev: one file for each of your providers that it knows, such as Anthropic or OpenAI. models.dev sees your IP address and which files you ask for, but no keys, chats or model names. Nothing is downloaded until you tap. | 点按“获取价格”时，Cupcake 会从 models.dev 下载公开价格表：你的服务商中它收录的每一家（例如 Anthropic 或 OpenAI）各一个文件。models.dev 能看到你的 IP 地址和你请求的文件，但看不到密钥、对话或模型名称。不点按就不会下载。 |
+
+##### Data model, migration, backups, layering
+
+```sql
+-- MIGRATION_8_9
+ALTER TABLE models ADD COLUMN price_long_above INTEGER;   -- also price_long_in REAL, price_long_out REAL, price_updated_at INTEGER
+UPDATE models SET price_long_above = ?, price_long_in = ?, price_long_out = ?
+  WHERE model_id = ? AND price_in = ? AND price_out = ? AND provider_id IN (<providers at the vendor's address>);
+```
+- The update covers Haiku 5.5 on `api.anthropic.com` (100,000, 5×, 5×) and the catalog's eight GPT-6 models on `api.openai.com` (272,000, 2×, 1.5×), only where input and output price are the catalog's. An address matches when it equals `https://<host>` or starts with `https://<host>/`.
+- The same nine models get `longPrompt` in `catalog/models.json` and `presets/providers.json`; new `catalogVersion`.
+- **Backups** stay at version 1. New: `Backup.usage: List<UsageEvent> = emptyList()` (`UsageEvent` becomes `@Serializable`), with the newest 50,000 calls and without chat ids. At about 300 bytes a call that stays far below `MAX_JSON_BYTES`. Restore leaves out events with negative numbers and inserts with `IGNORE`, so a second restore adds nothing.
+- A backup from 1.7.1 skips the migration. **Update prices** then offers the missing long-prompt prices, preselected.
+- **Layering:** `domain/usage` and `domain/pricing` are pure Kotlin; client and parser are in `data/catalog`. `ArchitectureTest`: `data/catalog` must not import `data.llm` or `core.security`. No new regex.
+
+##### Testing
+
+**Unit tests**
+- `CostCalculatorTest`: the table above, exactly at the limit and one token above, no counts, prices of 0.
+- `ResponseAccumulatorTest`, `GenerationCoordinatorTest`, `LlmGatewayImplTest`: a stopped step without usage writes one empty event and no message usage; a refused request writes none; a title without usage is recorded.
+- `UsageDaysTest`: Berlin in March and October, Shanghai, Santiago (no midnight on its spring day), month ends, 36 months. `UsageAxisTest`: 0, tiny amounts, one day at 1,000 times the rest.
+- `UsageSummaryTest`: every grouping adds up to the total; recorded, estimated, unpriced and silent calls; one model under two providers; renamed and deleted rows; savings of both signs.
+- `UsageCsvTest`: quotes, formula characters, small numbers without an exponent, empty fields, offsets.
+- `ModelsDevParserTest`, on trimmed copies of today's files (`src/test/resources/modelsdev/`, with the license): our catalog's prices and long-prompt prices come out; 3.8 Flash and Gemini 4 before and after their dates; DeepSeek's hours; an unknown key, unit or number costs only that rule or entry.
+- `PricePlanTest`: every row of the preview table, a look-alike host, a relay with the OpenAI preset, `models/` ids, near ids, cache prices the list leaves out, limits, a row changed since the preview.
+- `CatalogTest` (the nine models), `BackupTest` (`v1.json` unchanged, `everydaySample` with the new fields, damaged events), `ArchitectureTest`.
+
+**Data and UI tests**
+- `ModelsDevClientTest` (`MockEngine`): address and headers, a redirect not followed, 404, more than 1 MB, no network.
+- `DatabaseTest`: two stretches, silent and long-prompt groups, pages. With 100,000 rows the sums equal a count in Kotlin, and `EXPLAIN QUERY PLAN` names `index_usage_events_at`. No time limit, which would be flaky.
+- `MigrationTest` 8 → 9: the nine models filled in; a typed price, a relay and a look-alike host untouched; the same data as the catalog.
+- `UsageScreenTest`: tap, slide, `SetProgress` through every bar, also with only two; no known cost. `UsageViewModelTest`. `PricesViewModelTest`: no request before the tap, offline, Save. `ModelEditorTest`: the long-prompt price survives an edit and can be removed.
+- New goldens: `usage`, `usage_dark`, `usage_zh`, `usage_font2x`, `usage_first_day`, `usage_spike`, `usage_cost_unknown`, `usage_empty`, `prices`, `prices_preview`, `prices_preview_zh`, `prices_preview_font2x`, `prices_offline`, `model_page_long_prompt`. Re-recorded: `settings_light`, `settings_zh`, `settings_font2x`, `privacy`, `data_light`.
+
+**Optional live test** `ModelsDevLiveTest` (`PA_LIVE_MODELS_DEV=1`, never in CI): all seven files parse and still agree with our catalog. Worth a run before each release.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20. The fake server needs no change, and no step needs an API key.
+1. Upgrade from the published 1.7.1: schema 9, every row kept; Haiku 5.5 and GPT-6 models at their vendor's address have the long-prompt price, one with a typed price does not. Usage shows the calls made with 1.7.1.
+2. Chats in all four formats: total, bars and lists match the costs under the replies, added by hand.
+3. `slow` over Chat Completions, then Stop: one more call without token counts, the same total. `error 429` adds nothing.
+4. A DeepSeek provider pointed at `http://10.0.2.2:8787/v1`, three messages to `deepseek-flash`: three calls without a price. Set its address back to `https://api.deepseek.com`.
+5. **One real update:** **Get prices** preselects both DeepSeek models, at $0.15/$0.60 and $0.66/$1.98 unless models.dev has changed. After **Save** the three calls count as an estimate.
+6. Type a price for one of them and get prices again: it is listed, not selected, and stays. With the switch on, only empty limits are filled.
+7. `logcat`: one GET per known host, none before the tap. In airplane mode the page says so and nothing changes.
+8. Another time zone (`adb shell cmd alarm set-timezone`), with none in the profile: calls near midnight change their day, and back.
+9. CSV of this month and of all time: columns, quotes, no chat text.
+10. Back up, delete everything, restore: the same total. A second restore changes nothing.
+11. A database with 100,000 more events: the page opens and changes ranges without a visible freeze.
+12. Both languages, dark theme, font scale 2; TalkBack on the chart if the image has it.
+13. The minified build (`-PlocalRelease`) gets prices too.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+
+1. `docs(plan): specify Phase 9d, usage page and prices`
+2. `feat(llm): price long prompts`: `LongPromptPrice`, `CostCalculator`, catalog, presets, schema 9 with all four columns, the model's page.
+3. `feat(chat): record calls that report no tokens`: `ResponseAccumulator`, gateway, the editor's test id.
+4. `feat(db): sum usage by local day`: `UsageDao`, `UsageRepository`, `domain/usage`.
+5. `feat(ui): usage page with a bar per day`
+6. `feat(ui): export usage as CSV and keep it in backups`
+7. `feat(providers): read prices from models.dev`: client, parser, hosts, plan, fixtures.
+8. `feat(ui): update prices after a preview`: `PricesScreen`, privacy, license.
+9. `docs(llm): decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- No number on the page takes an unknown cost as $0. Every grouping adds up to the total, and so do the bars (All time: up to 36 months).
+- Recorded costs are the same before and after a price update.
+- Nothing goes to models.dev before **Get prices**; no request carries a key, a chat or a model id.
+- Nothing is saved before **Save**, and a price that may be the user's is never preselected.
+- Every golden of a request body passes unchanged. Backups from 0.1.0 and 1.7.1 restore.
+- Goldens reviewed, string parity green, every control labelled, every bar reachable through `setProgress`.
+
+##### Risks
+1. **The v2 address is experimental.** If it changes, the page says that there is no usable list; nothing else breaks. The live test shows it before a release.
+2. **A wrong price upstream.** Mitigation: the preview, the ten-times rule, nothing automatic.
+3. **An estimate taken for a bill.** Mitigation: the note, the footnote, separate CSV columns.
+4. **Costs still shown too low:** stopped Claude replies; DeepSeek at 9–12 and 14–18 o'clock Beijing time; Gemini 4's cache writes from 12 January (DEC-024); a `service_tier` in the extra body (§9.4.20); long prompts before 1.8.0.
+5. **The long-prompt limit** may count a provider's own searches differently (VERIFY under "Cost").
+6. **Years of data** on a slow phone. Mitigation: sums in SQL, step 11.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-026 "Phase 9d usage page and prices choices":** the twelve decisions, the VERIFY outcomes, that DEC-006's "not modeled" ends here, DEC-023's open point on DeepSeek, and anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: Usage, CSV, Update prices, usage in backups. Changed: long prompts on Haiku 5.5 and GPT-6 cost more than shown before (old costs stay); calls without token counts are recorded (database version 9).
+- **`README.md`:** a "Usage and prices" bullet: what is estimated, what models.dev sees.
+- **`CLAUDE.md`:** an event without tokens means unknown, never $0; `UsageDays` and stretches; `LongPromptPrice`; `pricingUpdatedAt`; the models.dev client and `PriceHosts`; the live test command.
+
+##### Open questions (defaults in brackets)
+1. Count estimates in the total, with a note? [Yes; otherwise DeepSeek's calls from before a price was set never show a cost]
+2. Price long prompts in this phase? [Yes]
+3. Fill in DeepSeek's missing limits? [Only through the switch, which is off. Its models would get 1,048,576 / 393,216 instead of the assumed 32,768 / 8,192. A message that fills the window then costs $0.10 on Flash and $0.45 on V4 Pro when nothing is cached, twice that at peak hours]
+4. Store DeepSeek's normal price, although it doubles at certain hours? [Yes, with the note]
+5. No fallback to `api.json`? [Yes]
+6. Leave OpenRouter out of the update? [Yes]
+7. Put usage into backups? [Yes, without chat ids]
+8. Release as 1.8.0 (versionCode 13)? [Yes]
 
 #### 9.4.23 Phase 9e outline: Modes, Quick Settings tile, test all providers
 
@@ -6018,7 +6357,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - OpenAI, for 9b (checked 2026-12-21 on developers.openai.com): prompt caching, pricing, the Responses create reference, conversation state, keeping the prefix unchanged, your data, the GPT-6 and GPT-6.2 latest-model guides, the model pages (gpt-6.3-astra, gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-astra, gpt-6-luna), and the Responses cookbook example.
   - Community (unofficial): the reasoning pairing-error threads (community.openai.com, the LangChain forum) and the summary-verification reports (LiteLLM issue BerriAI/litellm#16032, the LangChain forum).
 - Gemini, for 9c (checked 2026-12-21 on aistudio.google.com/docs): interactions-overview, the create-interaction and models references, streaming, function-calling, tool-combination, text-generation, thinking, caching, api-errors, troubleshooting, interactions-breaking-changes-may-2026, image-understanding, media-resolution, google-search, terms, usage-policies, pricing, rate-limits, models and the model pages, deprecations, whats-new-gemini-3.5, -3.6 and -helium, openai, api-key.
-- models.dev: [README](https://raw.githubusercontent.com/anomalyco/models.dev/dev/README.md) and the [repository](https://github.com/anomalyco/models.dev) (MIT license).
+- models.dev, for 9d (checked 2026-12-22): README, `schema-v2.ts`, license, `index.json`, the v2 files of anthropic, openai, google, deepseek, groq, mistral, xai and openrouter, and v1's `api.json`; [repository](https://github.com/anomalyco/models.dev) (MIT license).
 - CC Switch: [farion1231/cc-switch](https://github.com/farion1231/cc-switch). The README was not reachable and no public description of `ccswitch://` was found. Third-party mentions: [apiyi docs](https://docs.apiyi.com/en/scenarios/programming/cc-switch.md), [v3.7.1 release note](https://newreleases.io/project/github/farion1231/cc-switch/release/v3.7.1).
 
 ---
@@ -6045,7 +6384,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 4. **Android 17 LAN blocking shows up as timeouts.** Explicit permission flow plus an error hint. The installed emulator is API 36 and cannot exercise this. Test the decision logic in unit tests, and install an API 37 system image (find it with `sdkmanager --list | grep android-37`) for manual verification.
 5. **Keystore invalidation loses keys.** Detected and shown as "re-enter key". Keys are never backed up by design.
 6. **Markdown re-render cost on long streams.** Throttling plus a plain-text fallback above 8k characters.
-7. **Hidden spend from background utility calls.** Cheapest default utility model, `usage_events`, monthly utility cost shown in Settings, and the ability to pause learning.
+7. **Hidden spend from background utility calls.** Cheapest default utility model, `usage_events`, their cost by purpose on the usage page (9d), and the ability to pause learning.
 8. **Memory quality, privacy and prompt injection.** Visible and editable memories, the review mode, a sensitive filter, explicit "may be outdated" framing, and incognito. Post-MVP tools treat fetched content as untrusted and require approvals. Tools (Phase 10a): approvals, workspace confinement and the untrusted-data rule (§9.2.7).
 11. **Termux bridge fragility** (permission, background start, Doze). See §9.2.13.
 9. **The agent's habits from older APIs** (Room/Navigation 2, kotlinOptions, kapt). This plan pins exact APIs. When a symbol is unknown, fetch the official docs.
@@ -6076,6 +6415,8 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - Phase 10b questions: decided, see §9.3.21.
 - Phase 9a questions: decided, see §9.4.19.
 - Phase 9b questions, with defaults: see §9.4.20.
+- Phase 9c questions, with defaults: see §9.4.21.
+- Phase 9d questions, with defaults: see §9.4.22.
 
 ---
 
