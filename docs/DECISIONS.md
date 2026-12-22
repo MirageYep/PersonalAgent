@@ -822,3 +822,18 @@ the model that wrote them, no Google Search, the old preset hidden, Helium as th
   now have a prefix per run, and the same chat ran without a 400.
 - Not run on the device: images, a wrong key, dark theme and font scale 2 (unit tests and goldens cover them). The
   editor blocks screenshots, so its look is checked by goldens only.
+
+**Release check** (`api36`, the signed, minified 1.7.0 over the published 1.6.1, fake server)
+- Every row was kept (schema 7 to 8). The four models of a Gemini provider made in 1.6.1 got their limits and prices.
+- That provider took the one-tap switch and was saved without typing its key again. `think`, `demo everyday` and one
+  more message sent up to six thoughts back without a 400, and the costs were as calculated.
+- A 35-second reply finished after Home, with service, wake lock and notification. Continue after `demo drop` took one
+  request, and the note was saved once. A slow drag opened Tasks.
+- The first quick swipe after a cold start often did not open the drawer: it did 2 of 5 times, and 1 of 6 times in 1.6.1
+  with the same script. Only 2 or 3 of its movements reached the app. Every later swipe opened it in both versions (11
+  of 11 each). The cause is not known, and neither is whether a real phone does this.
+- Found, also in 1.6.1: the level on Home is the last one chosen, even when the model does not offer it. The request
+  leaves it out, so the model uses its own default. Left for a later version.
+- `GeminiLiveTest` has not run. The release notes say that Google's API was not tried.
+
+**Released in 1.7.0** (versionCode 11, 2026-12-22), signed with the DEC-015 key.
