@@ -27,6 +27,7 @@ import io.github.mirageyep.personalagent.domain.llm.UrlCheck
 import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
 import io.github.mirageyep.personalagent.domain.llm.isContent
+import io.github.mirageyep.personalagent.domain.llm.sendsThoughts
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
@@ -109,6 +110,15 @@ class LlmGatewayImpl(
             }
             if (current.maxOutputTokens > ContextWindowPlanner.DEFAULT_MAX_OUTPUT && error.mayAcceptLessOutput) {
                 current = current.copy(maxOutputTokens = ContextWindowPlanner.DEFAULT_MAX_OUTPUT)
+                continue
+            }
+            // Google does not document how it words a refused thought, so any 400 gets one try as flat text. This comes
+            // last: a refusal with a known reason keeps the thoughts (PLAN §9.4.21).
+            if (!strippedThinking && error is LlmError.InvalidRequest &&
+                provider.apiFormat == ApiFormat.GEMINI_INTERACTIONS && current.sendsThoughts(provider.apiFormat)
+            ) {
+                strippedThinking = true
+                current = current.copy(replayThinking = false)
                 continue
             }
             val wait = RetryPolicy.delayBeforeRetry(error, attempt) ?: throw error

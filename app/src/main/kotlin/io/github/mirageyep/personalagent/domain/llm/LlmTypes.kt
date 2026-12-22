@@ -87,6 +87,11 @@ data class ChatRequest(
     val cache: PromptCacheSpec? = null
 )
 
+/** Whether thoughts of this [format] and model go back raw in this request. */
+fun ChatRequest.sendsThoughts(format: ApiFormat): Boolean = replayThinking && messages.any { message ->
+    message.parts.any { it is LlmPart.Thinking && it.replay?.matches(format, modelId) == true }
+}
+
 sealed interface StreamEvent {
     data class Started(val responseId: String?, val model: String?) : StreamEvent
 
