@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
 ### Added
 - **Gemini's own API:** a new API format for Google's Interactions API. The thinking block shows Google's summaries of
   the model's thoughts. The thoughts themselves come back encrypted and go back to the same model with every later
