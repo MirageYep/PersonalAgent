@@ -145,11 +145,17 @@ class ProvidersScreenshotTest {
             ProviderCardUi("c", "OpenRouter", ApiFormat.OPENAI_CHAT, "openrouter.ai", false, 0, true, null, false)
         )
     private val providers =
-        ProvidersUiState(loading = false, cards = cards, defaultModelName = "Claude Sonnet 5.5", now = now)
+        ProvidersUiState(
+            loading = false,
+            cards = cards,
+            defaultModelName = "Claude Sonnet 5.5",
+            now = now,
+            canTestAll = true
+        )
 
     @Composable
     private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
-        state, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
+        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
     )
 
     @Test
@@ -165,6 +171,22 @@ class ProvidersScreenshotTest {
 
     @Test
     fun providers_font2x() = snap("providers_font2x", fontScale = 2f) { Providers() }
+
+    @Test
+    fun providers_testing_all() = snap("providers_testing_all") {
+        val relay = ConnectionTestResult(ConnectionStatus.NO_MODEL_LIST, null, null, null, null, "404", now)
+        Providers(
+            providers.copy(
+                cards =
+                    listOf(
+                        cards[0].copy(lastTest = cards[0].lastTest?.copy(at = now)),
+                        cards[1].copy(testing = true),
+                        cards[2].copy(name = "Relay", host = "relay.example", needsKey = false, lastTest = relay)
+                    ),
+                testingAll = true
+            )
+        )
+    }
 
     @Test
     fun providers_empty() = snap("providers_empty") { Providers(ProvidersUiState(loading = false, now = now)) }

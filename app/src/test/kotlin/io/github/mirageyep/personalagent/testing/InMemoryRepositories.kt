@@ -155,7 +155,9 @@ class MemProviders(vararg initial: Provider) : ProviderRepository {
 
     override suspend fun setSecretHeader(providerId: String, headerName: String, value: String?) = Unit
 
-    override suspend fun recordTestResult(providerId: String, result: ConnectionTestResult) = Unit
+    override suspend fun recordTestResult(providerId: String, result: ConnectionTestResult) = rows.update { l ->
+        l.map { if (it.id == providerId) it.copy(lastTest = result) else it }
+    }
 
     override suspend fun apiKeyLast4(providerId: String): String? = null
 

@@ -78,6 +78,7 @@
     <string name="test_unreachable">Unreachable</string>
     <string name="test_lan_needed">Needs local network access</string>
     <string name="test_insecure">Insecure URL</string>
+    <string name="test_no_list">No model list</string>
     <string name="test_error">Error</string>
     <string name="test_just_now">Just now</string>
     <string name="test_latency">%1$d ms</string>
@@ -88,6 +89,7 @@
     <string name="test_lan_needed_hint">Allow \"local network\" access for Cupcake to reach servers on your network.</string>
     <string name="test_auth_failed_hint">Check the API key and that it has access to this endpoint.</string>
     <string name="test_insecure_hint">Use https://, or turn on \"Allow plain http\" under Advanced if you trust this network.</string>
+    <string name="test_no_list_hint">There is no model list at this address. Check the address, or add a model by hand and test again.</string>
 
     <!-- Capabilities -->
     <string name="cap_vision">Vision</string>
@@ -107,6 +109,8 @@
     <string name="providers_needs_key">Needs a key</string>
     <string name="providers_not_tested">Not tested</string>
     <string name="providers_test">Test</string>
+    <string name="providers_test_all">Test all</string>
+    <string name="providers_tested">%1$d of %2$d providers connected. Only their model lists were read; no tokens were used.</string>
     <string name="providers_models">Models</string>
     <string name="providers_use">Use</string>
     <string name="providers_more">More options for %1$s</string>

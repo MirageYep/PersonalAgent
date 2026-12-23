@@ -50,7 +50,13 @@ class FakeLlmGateway : LlmGateway {
     var models: List<RemoteModel> = emptyList()
     var listError: Throwable? = null
     var testStatus: ConnectionStatus = ConnectionStatus.OK
-    val tested = mutableListOf<ResolvedProvider>()
+
+    /** Gives the status of a connection test; suspend to keep it running. */
+    var onTest: suspend (ResolvedProvider) -> ConnectionStatus = { testStatus }
+    val tested = CopyOnWriteArrayList<ResolvedProvider>()
+
+    /** For each of [tested], the model that gets a prompt, or null for none. */
+    val probes = CopyOnWriteArrayList<String?>()
     val listed = mutableListOf<ResolvedProvider>()
 
     /** What [stream] emits; throw an LlmError to fail. */
@@ -87,21 +93,10 @@ class FakeLlmGateway : LlmGateway {
 
     override suspend fun testConnection(provider: ResolvedProvider, probeModelId: String?): ConnectionTestResult {
         tested += provider
-        return ConnectionTestResult(
-            testStatus,
-            120,
-            models.size,
-            probeModelId,
-            300,
-            if (testStatus ==
-                ConnectionStatus.OK
-            ) {
-                "OK"
-            } else {
-                "Failed"
-            },
-            1_000
-        )
+        probes += probeModelId
+        val status = onTest(provider)
+        val message = if (status == ConnectionStatus.OK) "OK" else "Failed"
+        return ConnectionTestResult(status, 120, models.size, probeModelId, 300, message, 1_000)
     }
 }
 

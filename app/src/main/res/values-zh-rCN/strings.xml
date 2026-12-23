@@ -76,6 +76,7 @@
     <string name="test_unreachable">无法连接</string>
     <string name="test_lan_needed">需要局域网权限</string>
     <string name="test_insecure">不安全的地址</string>
+    <string name="test_no_list">没有模型列表</string>
     <string name="test_error">出错</string>
     <string name="test_just_now">刚刚</string>
     <string name="test_latency">%1$d 毫秒</string>
@@ -85,6 +86,7 @@
     <string name="test_lan_needed_hint">允许 Cupcake 访问“本地网络”，才能连接你网络中的服务器。</string>
     <string name="test_auth_failed_hint">请检查 API 密钥，并确认它有权访问此端点。</string>
     <string name="test_insecure_hint">请使用 https://；如果信任此网络，也可以在“高级”中开启“允许明文 http”。</string>
+    <string name="test_no_list_hint">此地址没有模型列表。请检查地址，或手动添加模型后再测试。</string>
 
     <!-- Capabilities -->
     <string name="cap_vision">视觉</string>
@@ -103,6 +105,8 @@
     <string name="providers_needs_key">需要密钥</string>
     <string name="providers_not_tested">未测试</string>
     <string name="providers_test">测试</string>
+    <string name="providers_test_all">全部测试</string>
+    <string name="providers_tested">%2$d 个服务商中有 %1$d 个已连接。仅读取了模型列表，未消耗 token。</string>
     <string name="providers_models">模型</string>
     <string name="providers_use">使用</string>
     <string name="providers_more">%1$s 的更多选项</string>

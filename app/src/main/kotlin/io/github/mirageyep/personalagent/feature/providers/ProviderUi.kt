@@ -86,12 +86,16 @@ fun ConnectionStatus.labelRes(): Int = when (this) {
     ConnectionStatus.UNREACHABLE -> R.string.test_unreachable
     ConnectionStatus.LAN_PERMISSION_NEEDED -> R.string.test_lan_needed
     ConnectionStatus.INSECURE_URL -> R.string.test_insecure
+    ConnectionStatus.NO_MODEL_LIST -> R.string.test_no_list
     ConnectionStatus.ERROR -> R.string.test_error
 }
 
 fun ConnectionStatus.pillStatus(): Status = when (this) {
     ConnectionStatus.OK -> Status.Ok
-    ConnectionStatus.LAN_PERMISSION_NEEDED, ConnectionStatus.INSECURE_URL -> Status.Warning
+
+    ConnectionStatus.LAN_PERMISSION_NEEDED, ConnectionStatus.INSECURE_URL, ConnectionStatus.NO_MODEL_LIST ->
+        Status.Warning
+
     else -> Status.Error
 }
 
