@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
+import io.github.mirageyep.personalagent.domain.chat.defaultFor
 import io.github.mirageyep.personalagent.domain.chat.files
 import io.github.mirageyep.personalagent.domain.chat.images
 import io.github.mirageyep.personalagent.domain.chat.text
@@ -41,6 +42,7 @@ import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -61,7 +63,8 @@ import io.github.mirageyep.personalagent.feature.attachments.toUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
-import io.github.mirageyep.personalagent.feature.personas.defaultFor
+import io.github.mirageyep.personalagent.feature.modes.ModeUi
+import io.github.mirageyep.personalagent.feature.modes.modeCatalog
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -139,6 +142,7 @@ data class ChatUiState(
     val incognito: Boolean = false,
     val persona: Persona? = null,
     val personas: List<Persona> = emptyList(),
+    val modes: List<ModeUi> = emptyList(),
     /** The model that will answer next; null when none is usable. */
     val modelName: String? = null,
     /** Whether that model accepts images. */
@@ -179,7 +183,8 @@ constructor(
     providers: ProviderRepository,
     models: ModelRepository,
     personas: PersonaRepository,
-    settings: SettingsRepository,
+    private val modes: ModeRepository,
+    private val settings: SettingsRepository,
     private val coordinator: GenerationCoordinator,
     private val threads: ThreadActions,
     private val attachments: AttachmentStore,
@@ -209,12 +214,6 @@ constructor(
         val remembered: Map<String, List<RememberedUi>> = emptyMap()
     )
 
-    private data class Catalog(
-        val providers: List<Provider>,
-        val models: List<ModelConfig>,
-        val personas: List<Persona>
-    )
-
     private val events = MutableStateFlow<List<MemoryEvent>>(emptyList())
 
     private val thread =
@@ -231,8 +230,7 @@ constructor(
             Thread(c, path, variantsOf(all, path), byId, rememberedIn(path, byId, e))
         }
 
-    private val catalog =
-        combine(providers.observeProviders(), models.observeModels(), personas.observePersonas(), ::Catalog)
+    private val catalog = modeCatalog(modes, providers, models, personas)
 
     private val draft = AttachmentDraft(attachments, viewModelScope)
     private val fileDraft = FileDraft(textFiles, viewModelScope)
@@ -260,7 +258,9 @@ constructor(
             val reply = live[conversationId]
             val names = c.models.associate { it.id to it.displayName }
             val persona = c.personas.firstOrNull { it.id == conversation.personaId } ?: c.personas.defaultFor(s)
-            val model = TargetSelection.pickModel(conversation, persona, s, c.models, c.providers)
+            val model = TargetSelection.pickModel(conversation.modelOverrideRef, persona, s, c.models, c.providers)
+            val next =
+                c.next(conversation.personaId, conversation.modelOverrideRef, conversation.effortOverride, s)
             val activity = activities[conversationId]
             ChatUiState(
                 loading = false,
@@ -269,6 +269,7 @@ constructor(
                 incognito = conversation.incognito,
                 persona = persona,
                 personas = c.personas,
+                modes = c.rows(s, now = next),
                 modelName = model?.displayName,
                 vision = model?.capabilities?.vision == true,
                 messages =
@@ -399,6 +400,16 @@ constructor(
 
     /** Takes effect with the next message. */
     fun setPersona(id: String) = viewModelScope.launch { threads.setPersona(conversationId, id) }
+
+    /**
+     * Persona, model and effort from the next message on. Without a persona the chat gets today's default, as a new
+     * one does, so a later default does not change its system prompt.
+     */
+    fun setMode(id: String) = viewModelScope.launch {
+        val mode = modes.getMode(id) ?: return@launch
+        val persona = mode.personaId ?: catalog.first().personas.defaultFor(settings.settings.first())?.id
+        threads.setTarget(conversationId, persona, mode.modelRef, mode.effort)
+    }
 
     fun setIncognito(on: Boolean) = viewModelScope.launch { threads.setIncognito(conversationId, on) }
 

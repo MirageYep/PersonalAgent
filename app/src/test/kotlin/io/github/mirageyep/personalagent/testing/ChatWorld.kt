@@ -44,6 +44,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val providers = MemProviders(testProvider())
     val models = MemModels(testModel())
     val personas = MemPersonas(BuiltinPersonas.all(0))
+    val modes = MemModes()
     val gateway = FakeLlmGateway()
     val store = FakeAttachmentStore()
     val scheduler = FakeMemoryScheduler()

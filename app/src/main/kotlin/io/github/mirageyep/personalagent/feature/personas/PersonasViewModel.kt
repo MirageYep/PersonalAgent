@@ -9,7 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
-import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.chat.defaultFor
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
@@ -26,10 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-/** The persona new threads use: the one from the settings, otherwise the built-in default. */
-fun List<Persona>.defaultFor(settings: AppSettings): Persona? =
-    firstOrNull { it.id == settings.defaultPersonaId } ?: firstOrNull { it.isDefault }
 
 /** A model that can be chosen somewhere, with its provider's name to tell equal names apart. */
 data class ModelChoice(

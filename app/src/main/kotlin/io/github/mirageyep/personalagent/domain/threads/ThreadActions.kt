@@ -9,6 +9,7 @@ import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.tools.Workspace
@@ -63,6 +64,12 @@ constructor(
     /** Takes effect with the next message. */
     suspend fun setPersona(id: String, personaId: String) =
         conversations.updateConversation(id) { it.copy(personaId = personaId) }
+
+    /** Persona, model and effort in one write, from the next message on. Null leaves one to the defaults. */
+    suspend fun setTarget(id: String, personaId: String?, modelRef: String?, effort: ReasoningEffort?) =
+        conversations.updateConversation(id) {
+            it.copy(personaId = personaId, modelOverrideRef = modelRef, effortOverride = effort)
+        }
 
     /** Coding tools are offered in this thread from its next message on. */
     suspend fun setTools(id: String, on: Boolean) = conversations.updateConversation(id) { it.copy(toolsEnabled = on) }

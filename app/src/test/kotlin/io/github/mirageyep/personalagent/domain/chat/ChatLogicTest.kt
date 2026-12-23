@@ -8,13 +8,11 @@ import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
-import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
@@ -171,7 +169,7 @@ class ChatLogicTest {
         val persona = companion.copy(preferredModelRef = "b")
         val settings = AppSettings(activeModelRef = "c")
         fun pick(override: String?, p: Persona? = persona) =
-            TargetSelection.pickModel(conversation(override), p, settings, models, listOf(testProvider()))?.id
+            TargetSelection.pickModel(override, p, settings, models, listOf(testProvider()))?.id
         assertThat(pick("a")).isEqualTo("a")
         assertThat(pick(null)).isEqualTo("b")
         assertThat(pick("off")).isEqualTo("b")
@@ -190,12 +188,8 @@ class ChatLogicTest {
                 canDisableReasoning = false
             )
         val model = testModel(capabilities = caps)
-        fun pick(global: ReasoningEffort?, thread: ReasoningEffort? = null) = TargetSelection.pickEffort(
-            conversation(null).copy(effortOverride = thread),
-            null,
-            AppSettings(defaultEffort = global),
-            model
-        )
+        fun pick(global: ReasoningEffort?, thread: ReasoningEffort? = null) =
+            TargetSelection.pickEffort(thread, null, AppSettings(defaultEffort = global), model)
         assertThat(pick(ReasoningEffort.LOW)).isEqualTo(ReasoningEffort.LOW)
         assertThat(pick(ReasoningEffort.LOW, thread = ReasoningEffort.HIGH)).isEqualTo(ReasoningEffort.HIGH)
         assertThat(pick(ReasoningEffort.MAX)).isNull()
@@ -219,7 +213,7 @@ class ChatLogicTest {
             global: ReasoningEffort? = null,
             own: ReasoningEffort? = null
         ) = TargetSelection.pickEffort(
-            conversation(null).copy(effortOverride = thread),
+            thread,
             companion.copy(defaultEffort = persona),
             AppSettings(defaultEffort = global),
             testModel(capabilities = caps, defaults = GenerationDefaults(reasoningEffort = own))
@@ -233,6 +227,53 @@ class ChatLogicTest {
         assertThat(pick(global = ReasoningEffort.MAX, own = ReasoningEffort.XHIGH)).isNull()
     }
 
+    @Test
+    fun `what answers next falls back to the defaults, choice by choice`() {
+        val levels =
+            ModelCapabilities(
+                reasoning = true,
+                reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+                canDisableReasoning = false
+            )
+        val models =
+            listOf(
+                testModel("a", capabilities = levels),
+                testModel(
+                    "b",
+                    capabilities = levels,
+                    defaults = GenerationDefaults(reasoningEffort = ReasoningEffort.LOW)
+                ),
+                testModel("plain"),
+                testModel("off", enabled = false)
+            )
+        val fox = companion.copy(id = "fox", isDefault = false, preferredModelRef = "b")
+        val owl = companion.copy(id = "owl", isDefault = false, defaultEffort = ReasoningEffort.LOW)
+        var settings = AppSettings(activeModelRef = "a")
+        fun next(persona: String? = null, model: String? = null, effort: ReasoningEffort? = null) =
+            TargetSelection.next(
+                persona,
+                model,
+                effort,
+                settings,
+                listOf(companion, fox, owl),
+                models,
+                listOf(testProvider())
+            )
+        assertThat(next()).isEqualTo(NextTarget(companion.id, "a", null))
+        assertThat(next("fox")).isEqualTo(NextTarget("fox", "b", ReasoningEffort.LOW)) // both the model's own
+        assertThat(next("fox", "a", ReasoningEffort.HIGH)).isEqualTo(NextTarget("fox", "a", ReasoningEffort.HIGH))
+        assertThat(next("owl")).isEqualTo(NextTarget("owl", "a", ReasoningEffort.LOW))
+        // Gone, turned off, or a level the model does not take: the next one counts.
+        assertThat(next("deleted", "deleted")).isEqualTo(next())
+        assertThat(next("fox", "off")).isEqualTo(next("fox"))
+        assertThat(next("owl", effort = ReasoningEffort.MAX)).isEqualTo(next("owl"))
+        assertThat(next("owl", "plain", ReasoningEffort.HIGH)).isEqualTo(NextTarget("owl", "plain", null))
+
+        settings = AppSettings(defaultPersonaId = "owl", defaultEffort = ReasoningEffort.HIGH)
+        assertThat(next()).isEqualTo(NextTarget("owl", null, null)) // no model, so nothing to think with
+        assertThat(next("fox")).isEqualTo(NextTarget("fox", "b", ReasoningEffort.HIGH))
+    }
+
     // --- Titles ---
 
     @Test
@@ -243,21 +284,4 @@ class ChatLogicTest {
         assertThat(TitleGenerator.fallback("  Plan my\n week  ")).isEqualTo("Plan my week")
         assertThat(TitleGenerator.fallback("a".repeat(39) + "🧁 cake")).isEqualTo("a".repeat(39) + "…")
     }
-
-    private fun conversation(override: String?) = Conversation(
-        id = "c1",
-        title = null,
-        titleSource = TitleSource.AUTO,
-        personaId = null,
-        modelOverrideRef = override,
-        effortOverride = null,
-        activeLeafId = null,
-        pinned = false,
-        archived = false,
-        incognito = false,
-        memoryCursorMessageId = null,
-        createdAt = 0,
-        updatedAt = 0,
-        lastMessageAt = null
-    )
 }

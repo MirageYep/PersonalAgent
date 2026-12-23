@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
+import io.github.mirageyep.personalagent.domain.chat.defaultFor
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
@@ -18,8 +20,10 @@ import io.github.mirageyep.personalagent.feature.attachments.AttachmentDraft
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.FileDraft
-import io.github.mirageyep.personalagent.feature.personas.defaultFor
+import io.github.mirageyep.personalagent.feature.modes.ModeUi
+import io.github.mirageyep.personalagent.feature.modes.modeCatalog
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +52,7 @@ data class TodayData(
     val incognito: Boolean = false,
     /** Terminal mode: the coding tools, in Termux. */
     val terminal: Boolean = false,
+    val modes: List<ModeUi> = emptyList(),
     /** What to call the user, from "About you". */
     val userName: String? = null,
     val loading: Boolean = true
@@ -58,8 +63,9 @@ class TodayViewModel
 @Inject
 constructor(
     providers: ProviderRepository,
-    models: ModelRepository,
-    personas: PersonaRepository,
+    private val models: ModelRepository,
+    private val personas: PersonaRepository,
+    private val modes: ModeRepository,
     profile: ProfileRepository,
     private val settings: SettingsRepository,
     private val attachments: AttachmentStore,
@@ -97,6 +103,28 @@ constructor(
         viewModelScope.launch { settings.update { it.copy(defaultEffort = effort) } }
     }
 
+    /** Looking up a mode takes a moment; [start] waits for it. */
+    private var choosing: Job? = null
+
+    /**
+     * Persona, model and effort for the next chat, and no setting: what the mode leaves empty follows the defaults,
+     * whatever was chosen here before.
+     */
+    fun setMode(id: String) {
+        choosing =
+            viewModelScope.launch {
+                val mode = modes.getMode(id) ?: return@launch
+                choice.update {
+                    it.copy(
+                        personaId = mode.personaId,
+                        modelRef = mode.modelRef,
+                        effortChosen = mode.effort != null,
+                        effort = mode.effort
+                    )
+                }
+            }
+    }
+
     /** Starts over: nothing chosen, nothing attached. */
     fun reset() {
         choice.value = Choice()
@@ -106,17 +134,15 @@ constructor(
 
     val data: StateFlow<TodayData> =
         combine(
-            providers.observeProviders(),
-            models.observeModels(),
-            personas.observePersonas(),
+            modeCatalog(modes, providers, models, personas),
             settings.settings,
-            choice
-        ) { ps, ms, people, s, c ->
+            choice,
+            profile.profile
+        ) { all, s, c, about ->
+            val people = all.personas
             val persona = people.firstOrNull { it.id == c.personaId } ?: people.defaultFor(s)
-            val usable = ps.filter { it.enabled }.map { it.id }.toSet()
-            val model =
-                ms.firstOrNull { it.id == c.modelRef && it.enabled && it.providerId in usable }
-                    ?: TargetSelection.pickModel(null, persona, s, ms, ps)
+            val usable = all.providers.filter { it.enabled }.map { it.id }.toSet()
+            val model = TargetSelection.pickModel(c.modelRef, persona, s, all.models, all.providers)
             val caps = model?.capabilities
             // In the order of TargetSelection.pickEffort. "Default", chosen here, stays "Default".
             val levels =
@@ -131,16 +157,16 @@ constructor(
                 vision = caps?.vision == true,
                 efforts = caps?.offeredEfforts.orEmpty(),
                 effort = levels.firstOrNull { caps?.accepts(it) == true },
-                hasModels = ms.any { it.enabled && it.providerId in usable },
+                hasModels = all.models.any { it.enabled && it.providerId in usable },
                 enterToSend = s.enterToSend,
                 personas = people,
                 persona = persona,
                 incognito = c.incognito ?: s.incognitoDefault,
                 terminal = c.terminal ?: (persona?.toolsEnabled == true),
+                modes = all.rows(s, now = all.next(c.personaId, c.modelRef, c.effort, s)),
+                userName = about.preferredName?.trim()?.takeIf { it.isNotEmpty() },
                 loading = false
             )
-        }.combine(profile.profile) { data, about ->
-            data.copy(userName = about.preferredName?.trim()?.takeIf { it.isNotEmpty() })
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayData())
 
     private val started = Channel<String>(Channel.BUFFERED)
@@ -169,15 +195,19 @@ constructor(
         starting = true
         viewModelScope.launch {
             try {
+                choosing?.join()
                 val c = choice.value
+                // Deleted since it was chosen here: the thread could not be saved with it.
+                val persona = c.personaId?.let { personas.getPersona(it) }
+                val model = c.modelRef?.let { models.getModel(it) }
                 val id =
                     coordinator.startConversation(
                         text,
                         images.take(),
-                        c.personaId,
+                        persona?.id,
                         c.incognito,
                         files = files.take(),
-                        modelRef = c.modelRef,
+                        modelRef = model?.id,
                         effort = c.effort.takeIf { c.effortChosen },
                         toolsEnabled = c.terminal
                     )

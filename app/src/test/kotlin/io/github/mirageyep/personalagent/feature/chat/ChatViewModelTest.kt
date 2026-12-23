@@ -39,6 +39,7 @@ import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemModels
+import io.github.mirageyep.personalagent.testing.MemModes
 import io.github.mirageyep.personalagent.testing.MemPersonas
 import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemProviders
@@ -46,6 +47,7 @@ import io.github.mirageyep.personalagent.testing.MemReminders
 import io.github.mirageyep.personalagent.testing.MemSettings
 import io.github.mirageyep.personalagent.testing.MemUsage
 import io.github.mirageyep.personalagent.testing.testMemory
+import io.github.mirageyep.personalagent.testing.testMode
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
 import io.github.mirageyep.personalagent.testing.testToolBox
@@ -76,6 +78,7 @@ class ChatViewModelTest {
             testModel("opus", modelId = "claude-opus-5-5", displayName = "Opus", capabilities = efforts)
         )
     private val personas = MemPersonas(BuiltinPersonas.all(0))
+    private val modes = MemModes()
     private val gateway = FakeLlmGateway()
 
     @Before
@@ -117,6 +120,7 @@ class ChatViewModelTest {
         providers,
         models,
         personas,
+        modes,
         settings,
         c,
         ThreadActions(conversations, c, store, this),
@@ -224,6 +228,39 @@ class ChatViewModelTest {
             sheet.select("sonnet", forThread = false)
             awaitUntil { it.modelName == "Sonnet" }
             assertThat(conversations.getConversation(id)!!.modelOverrideRef).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a mode sets persona, model and level of the chat, and no setting`() = runTest(dispatcher) {
+        val coach = BuiltinPersonas.COACH_ID
+        modes.saveModes(listOf(testMode("deep", coach, "opus", ReasoningEffort.HIGH), testMode("mine", sortOrder = 1)))
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+
+        suspend fun target() =
+            conversations.getConversation(id)!!.let { Triple(it.personaId, it.modelOverrideRef, it.effortOverride) }
+
+        fun ChatUiState.current() = modes.filter { it.current }.map { it.id }
+        vm.state.test {
+            assertThat(awaitUntil { !it.loading && !it.generating }.current()).containsExactly("mine")
+            val before = settings.settings.value
+            vm.setMode("deep")
+            val deep = awaitUntil { it.modelName == "Opus" }
+            assertThat(deep.persona?.id).isEqualTo(coach)
+            assertThat(deep.current()).containsExactly("deep")
+            assertThat(target()).isEqualTo(Triple(coach, "opus", ReasoningEffort.HIGH))
+
+            // What it leaves empty follows the defaults, but the persona is today's: a later default changes nothing.
+            vm.setMode("mine")
+            assertThat(awaitUntil { it.modelName == "Sonnet" }.current()).containsExactly("mine")
+            assertThat(target()).isEqualTo(Triple(BuiltinPersonas.COMPANION_ID, null, null))
+            assertThat(settings.settings.value).isEqualTo(before)
+            settings.update { it.copy(defaultPersonaId = coach) }
+            val later = awaitUntil { it.current().isEmpty() }
+            assertThat(later.persona?.id).isEqualTo(BuiltinPersonas.COMPANION_ID)
             cancelAndIgnoreRemainingEvents()
         }
     }

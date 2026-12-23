@@ -12,6 +12,7 @@ import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
@@ -19,6 +20,7 @@ import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.AskReason
@@ -196,6 +198,37 @@ class GenerationCoordinatorToolsTest {
             val before = requests[i - 1].messages
             assertThat(requests[i].messages.take(before.size)).isEqualTo(before)
         }
+    }
+
+    @Test
+    fun `persona, model and level chosen during a reply count from the next one`() = toolsTest {
+        val levels =
+            ModelCapabilities(
+                tools = true,
+                reasoning = true,
+                reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH)
+            )
+        w.models.rows.value = listOf(testModel(capabilities = levels), testModel("m2", capabilities = levels))
+        val coach = BuiltinPersonas.all(0).first { it.id == BuiltinPersonas.COACH_ID }
+        script(
+            {
+                w.threads.setTarget("c1", coach.id, "m2", ReasoningEffort.HIGH)
+                toolCall("t1", CodingTools.LIST_DIR, "{}").invoke(this)
+            },
+            answer("Done.")
+        )
+        w.coordinator.send("c1", "First")
+        advanceUntilIdle()
+        w.coordinator.send("c1", "Second")
+        advanceUntilIdle()
+        val (targets, requests) = w.gateway.streamed.unzip()
+        assertThat(targets.map { it.model.id }).containsExactly("m1", "m1", "m2", "m2").inOrder()
+        assertThat(requests.map { it.reasoningEffort })
+            .containsExactly(null, null, ReasoningEffort.HIGH, ReasoningEffort.HIGH).inOrder()
+        assertThat(requests[1].system).isEqualTo(requests[0].system)
+        assertThat(requests[0].system).doesNotContain(coach.systemPrompt)
+        assertThat(requests[2].system).contains(coach.systemPrompt)
+        assertThat(requests[3].system).isEqualTo(requests[2].system)
     }
 
     @Test

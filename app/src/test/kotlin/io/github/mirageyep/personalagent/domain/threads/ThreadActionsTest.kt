@@ -5,12 +5,17 @@ import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.testing.ChatWorld
+import io.github.mirageyep.personalagent.testing.testConversation
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
@@ -65,6 +70,27 @@ class ThreadActionsTest {
         assertThat(conversations.getConversation(id)!!.titleSource).isEqualTo(TitleSource.USER)
         actions.rename(id, " ")
         assertThat(conversations.getConversation(id)!!.title).isEqualTo("My run")
+    }
+
+    @Test
+    fun `persona, model and effort change in one write, and nothing else does`() = runTest {
+        val (_, actions) = setUp()
+        val thread =
+            testConversation("c1", 0).copy(
+                personaId = "old",
+                effortOverride = ReasoningEffort.LOW,
+                incognito = true,
+                toolsEnabled = true,
+                toolGrants = listOf("run_shell")
+            )
+        conversations.saveConversation(thread)
+        val seen = mutableListOf<Conversation?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            conversations.observeConversation("c1").collect { seen += it }
+        }
+        actions.setTarget("c1", "coach", "m1", effort = null)
+        val changed = thread.copy(personaId = "coach", modelOverrideRef = "m1", effortOverride = null)
+        assertThat(seen).containsExactly(thread, changed).inOrder()
     }
 
     @Test

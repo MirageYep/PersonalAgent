@@ -7,6 +7,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
+import io.github.mirageyep.personalagent.domain.chat.defaultFor
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -114,8 +115,8 @@ constructor(
                 default = choice(s.activeModelRef?.takeIf { it in byRef }, s.defaultEffort),
                 thread =
                     c?.let {
-                        val persona = people.firstOrNull { it.id == c.personaId }
-                        choice(TargetSelection.pickModel(c, persona, s, ms, ps)?.id, c.effortOverride)
+                        val persona = people.firstOrNull { it.id == c.personaId } ?: people.defaultFor(s)
+                        choice(TargetSelection.pickModel(c.modelOverrideRef, persona, s, ms, ps)?.id, c.effortOverride)
                     }
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwitcherUiState())
