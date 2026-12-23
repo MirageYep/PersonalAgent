@@ -11,13 +11,16 @@ import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
+import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.Note
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import java.io.File
@@ -211,7 +214,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 9 runs every migration`() = runTest {
+    fun `1 to 10 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -221,7 +224,7 @@ class MigrationTest {
     @Test
     fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
         create(version = 3) { addThread() }
-        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        val db = open(*ALL_MIGRATIONS.drop(2).toTypedArray())
         assertThreadKept(db)
         assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
         db.close()
@@ -230,7 +233,7 @@ class MigrationTest {
     @Test
     fun `4 to 5 adds notes, reminders and web search columns and keeps every thread`() = runTest {
         create(version = 4) { addThread() }
-        val db = open(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        val db = open(*ALL_MIGRATIONS.drop(3).toTypedArray())
         assertThreadKept(db)
         val message = db.messageDao().get("m1")!!.toDomain()
         assertThat(message.usage).isNull()
@@ -284,7 +287,7 @@ class MigrationTest {
                 "cost_usd" to 0
             )
         }
-        val db = open(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        val db = open(*ALL_MIGRATIONS.drop(4).toTypedArray())
         assertThreadKept(db)
         val usage = db.messageDao().get("m1")!!.toDomain().usage!!
         assertThat(usage.cacheWriteTokens to usage.cacheWrite1hTokens).isEqualTo(600 to null)
@@ -553,5 +556,27 @@ class MigrationTest {
             assertWithMessage(m.modelId).that(models.getValue(m.modelId).pricing?.longPrompt)
                 .isEqualTo(m.pricing?.longPrompt)
         }
+    }
+
+    @Test
+    fun `9 to 10 adds modes, which outlive their persona and model, and keeps every thread`() = runTest {
+        create(version = 9) {
+            addThread()
+            addProvider("p", null, "https://llm.example/v1")
+            addTextModel("p", "big")
+        }
+        val db = open(MIGRATION_9_10)
+        assertThreadKept(db)
+        val modes = ModeRepositoryImpl(db.modeDao())
+        assertThat(modes.observeModes().first()).isEmpty()
+        val mode =
+            ChatMode("x", "Fox", "mine", "p/big", ReasoningEffort.HIGH, sortOrder = 0, createdAt = 1, updatedAt = 1)
+        modes.saveModes(listOf(mode))
+        assertThat(modes.getMode("x")).isEqualTo(mode)
+
+        db.personaDao().delete("mine")
+        db.modelDao().delete("p/big")
+        assertThat(modes.getMode("x")).isEqualTo(mode.copy(personaId = null, modelRef = null))
+        db.close()
     }
 }

@@ -34,7 +34,8 @@ constructor(
             memories = dao.memories().map { it.toDomain() },
             notes = dao.notes().map { it.toDomain() },
             reminders = dao.reminders().map { it.toDomain() },
-            usage = dao.usage(Backup.MAX_USAGE).map { it.toDomain() }
+            usage = dao.usage(Backup.MAX_USAGE).map { it.toDomain() },
+            modes = dao.modes().map { it.toDomain() }
         )
     }
 
@@ -55,6 +56,7 @@ constructor(
         dao.addNotes(add.notes.map { it.toEntity() })
         dao.addReminders(add.reminders.map { it.toEntity() })
         dao.addUsage(add.usage.map { it.toEntity() })
+        dao.addModes(add.modes.map { it.toEntity() })
         result
     }
 

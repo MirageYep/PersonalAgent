@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
@@ -26,12 +27,14 @@ import io.github.mirageyep.personalagent.domain.backup.StoredData
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
@@ -86,6 +89,7 @@ class BackupManagerTest {
         val conversations = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
         val memories = MemoryRepositoryImpl(db.memoryDao())
         val usage = UsageRepositoryImpl(db.usageDao())
+        val modes = ModeRepositoryImpl(db.modeDao())
         val settings = MemSettings(AppSettings())
         val profile = MemProfile(UserProfile())
         private val world = ChatWorld(scope) { 5_000 }
@@ -128,6 +132,9 @@ class BackupManagerTest {
             memories.saveMemory(testMemory("old", "User lives in Berlin").copy(supersededById = "new"))
             usage.record(call("u1", at = 11))
             usage.record(call("u2", at = 12).copy(providerId = "deleted", usage = TokenUsage(), costUsd = null))
+            modes.saveModes(
+                listOf(ChatMode("o1", "Deep", BuiltinPersonas.COACH_ID, "m1", ReasoningEffort.LOW, 0, 3, 3))
+            )
             settings.update { it.copy(activeModelRef = "m1", themeMode = ThemeMode.DARK) }
             profile.update { UserProfile(preferredName = "Alex") }
             folder.mkdirs()

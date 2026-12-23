@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
@@ -18,6 +19,7 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
@@ -171,8 +173,8 @@ class BackupTest {
         )
 
     /**
-     * Adds every field added for everyday tools (schema 5), prompt caching (schema 6) and prices (schema 9) to
-     * [toolSample].
+     * Adds every field added for everyday tools (schema 5), prompt caching (schema 6), prices (schema 9) and modes
+     * (schema 10) to [toolSample].
      */
     private val everydaySample =
         toolSample.copy(
@@ -277,6 +279,11 @@ class BackupTest {
                     ),
                     // A stopped call of a provider that was deleted since.
                     UsageEvent("u2", 9, UsagePurpose.TITLE, "gone", "x", conversationId = null, TokenUsage(), null)
+                ),
+            modes =
+                listOf(
+                    ChatMode("o1", "Deep work", "mine", "m1", ReasoningEffort.HIGH, 0, createdAt = 3, updatedAt = 4),
+                    ChatMode("o2", "My defaults", sortOrder = 1, createdAt = 5, updatedAt = 5)
                 )
         )
 
@@ -507,6 +514,30 @@ class BackupTest {
         val again = BackupMerge.plan(backup, device, NOW)
         assertThat(again.add.notes).isEmpty()
         assertThat(again.add.reminders).isEmpty()
+    }
+
+    @Test
+    fun `modes are restored with what they will find here, and never changed`() {
+        val (deep, defaults) = everydaySample.modes
+        val backup =
+            everydaySample.copy(
+                modes =
+                    everydaySample.modes +
+                        deep.copy(name = "The same id again") +
+                        deep.copy(id = "lost", personaId = "gone", modelRef = "gone") +
+                        deep.copy(id = "blank", name = " ")
+            )
+        val device = StoredData(providers = listOf(provider), models = listOf(testModel(id = "here")))
+        val plan = BackupMerge.plan(backup, device, NOW)
+        assertThat(plan.add.modes)
+            .containsExactly(
+                deep.copy(modelRef = "here"),
+                defaults,
+                deep.copy(id = "lost", personaId = null, modelRef = null)
+            ).inOrder()
+
+        val changedHere = plan.add.modes.map { it.copy(name = "Mine", modelRef = null) }
+        assertThat(BackupMerge.plan(backup, device.copy(modes = changedHere), NOW).add.modes).isEmpty()
     }
 
     @Test

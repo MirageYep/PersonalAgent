@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageWithParts
+import io.github.mirageyep.personalagent.data.db.entity.ModeEntity
 import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
 import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
@@ -303,6 +304,21 @@ data class UsageSumRow(
 )
 
 @Dao
+interface ModeDao {
+    @Query("SELECT * FROM modes ORDER BY sort_order, created_at")
+    fun observeAll(): Flow<List<ModeEntity>>
+
+    @Query("SELECT * FROM modes WHERE id = :id")
+    suspend fun get(id: String): ModeEntity?
+
+    @Upsert
+    suspend fun upsertAll(modes: List<ModeEntity>)
+
+    @Query("DELETE FROM modes WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
+@Dao
 interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC")
     fun observeAll(): Flow<List<NoteEntity>>
@@ -389,6 +405,9 @@ interface BackupDao {
     @Query("SELECT * FROM (SELECT * FROM usage_events ORDER BY at DESC, id DESC LIMIT :limit) ORDER BY at, id")
     suspend fun usage(limit: Int): List<UsageEventEntity>
 
+    @Query("SELECT * FROM modes ORDER BY sort_order, created_at")
+    suspend fun modes(): List<ModeEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addProviders(rows: List<ProviderEntity>)
 
@@ -418,6 +437,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addUsage(rows: List<UsageEventEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addModes(rows: List<ModeEntity>)
 
     @Upsert
     suspend fun replacePersonas(rows: List<PersonaEntity>)

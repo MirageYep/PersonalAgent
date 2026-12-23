@@ -12,6 +12,7 @@ import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
@@ -22,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
@@ -338,6 +340,36 @@ class DatabaseTest {
 
         repo.resetBuiltin(BuiltinPersonas.COMPANION_ID)
         assertThat(repo.getPersona(BuiltinPersonas.COMPANION_ID)!!.systemPrompt).isEqualTo(companion.systemPrompt)
+    }
+
+    @Test
+    fun `modes keep the user's order and outlive their persona and model`() = runTest {
+        db.providerDao().upsert(provider().toEntity())
+        db.modelDao().upsertAll(listOf(model().toEntity()))
+        PersonaRepositoryImpl(db.personaDao(), clock).ensureBuiltins()
+        val repo = ModeRepositoryImpl(db.modeDao())
+        val deep =
+            ChatMode(
+                "deep",
+                "Deep",
+                BuiltinPersonas.COACH_ID,
+                "m1",
+                ReasoningEffort.HIGH,
+                1,
+                createdAt = 1,
+                updatedAt = 1
+            )
+        val quick = ChatMode("quick", "Quick", sortOrder = 0, createdAt = 3, updatedAt = 3)
+        val later = ChatMode("later", "Quick", sortOrder = 1, createdAt = 2, updatedAt = 2)
+        repo.saveModes(listOf(later, deep, quick))
+        assertThat(repo.observeModes().first()).containsExactly(quick, deep, later).inOrder()
+
+        db.personaDao().delete(BuiltinPersonas.COACH_ID)
+        db.providerDao().delete("p1") // and its models
+        assertThat(repo.getMode("deep")).isEqualTo(deep.copy(personaId = null, modelRef = null))
+
+        repo.deleteMode("quick")
+        assertThat(repo.observeModes().first().map { it.id }).containsExactly("deep", "later").inOrder()
     }
 
     @Test

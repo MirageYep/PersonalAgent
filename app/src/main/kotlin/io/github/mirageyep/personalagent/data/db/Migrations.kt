@@ -227,6 +227,22 @@ val MIGRATION_8_9 =
             )
     }
 
+/** Modes (Phase 9e, PLAN §9.4.23): one new table. The statements are Room's own from `schemas/…/10.json`. */
+val MIGRATION_9_10 =
+    object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `modes` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `persona_id` TEXT, " +
+                    "`model_ref` TEXT, `effort` TEXT, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, " +
+                    "`updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`persona_id`) REFERENCES " +
+                    "`personas`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`model_ref`) REFERENCES " +
+                    "`models`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_modes_persona_id` ON `modes` (`persona_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_modes_model_ref` ON `modes` (`model_ref`)")
+        }
+    }
+
 /** Every migration, oldest first. */
 val ALL_MIGRATIONS =
     arrayOf(
@@ -237,5 +253,6 @@ val ALL_MIGRATIONS =
         MIGRATION_5_6,
         MIGRATION_6_7,
         MIGRATION_7_8,
-        MIGRATION_8_9
+        MIGRATION_8_9,
+        MIGRATION_9_10
     )
