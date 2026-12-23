@@ -69,6 +69,7 @@ import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
+import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
 import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
@@ -105,7 +106,8 @@ data class TodayUiState(
     val personaName: String? = null,
     val personaGreeting: String? = null,
     val incognito: Boolean = false,
-    val terminal: Boolean = false
+    val terminal: Boolean = false,
+    val modes: List<ModeUi> = emptyList()
 )
 
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
@@ -124,7 +126,9 @@ class TodayActions(
     val onRemoveFile: (Int) -> Unit = {},
     val onTerminal: (Boolean) -> Unit = {},
     val onPersonaClick: () -> Unit = {},
-    val onIncognito: (Boolean) -> Unit = {}
+    val onIncognito: (Boolean) -> Unit = {},
+    val onMode: (String) -> Unit = {},
+    val onManageModes: () -> Unit = {}
 )
 
 @Composable
@@ -132,6 +136,7 @@ fun TodayRoute(
     onOpenProviders: () -> Unit,
     onOpenChat: (String) -> Unit,
     onOpenPersonas: () -> Unit,
+    onOpenModes: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenMemory: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
@@ -196,7 +201,8 @@ fun TodayRoute(
                 personaName = data.persona?.name,
                 personaGreeting = data.persona?.greeting,
                 incognito = data.incognito,
-                terminal = data.terminal
+                terminal = data.terminal,
+                modes = data.modes
             ),
         actions =
             TodayActions(
@@ -221,7 +227,9 @@ fun TodayRoute(
                 onRemoveFile = viewModel::removeFile,
                 onTerminal = viewModel::setTerminal,
                 onPersonaClick = { choosingPersona = true },
-                onIncognito = viewModel::setIncognito
+                onIncognito = viewModel::setIncognito,
+                onMode = viewModel::setMode,
+                onManageModes = onOpenModes
             ),
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
@@ -438,7 +446,10 @@ private fun TodayComposer(
                 personaName = state.personaName,
                 onPersona = actions.onPersonaClick,
                 incognito = state.incognito,
-                onIncognito = actions.onIncognito
+                onIncognito = actions.onIncognito,
+                modes = state.modes,
+                onMode = actions.onMode,
+                onManageModes = actions.onManageModes
             )
         },
         modifier = modifier

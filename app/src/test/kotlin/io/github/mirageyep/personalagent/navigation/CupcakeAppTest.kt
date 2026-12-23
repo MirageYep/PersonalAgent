@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -26,6 +30,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
+import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
@@ -50,6 +55,8 @@ class CupcakeAppTest {
 
     @Inject lateinit var settings: SettingsRepository
 
+    @Inject lateinit var personas: PersonaRepository
+
     @Inject lateinit var backups: BackupManager
 
     @Inject lateinit var gateway: FakeLlmGateway
@@ -63,6 +70,10 @@ class CupcakeAppTest {
 
     private fun await(text: String) = composeRule.waitUntil(10_000) {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun awaitGone(text: String) = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
     }
 
     /** Home, by its New chat button: the greeting changes with the time of day. */
@@ -158,9 +169,7 @@ class CupcakeAppTest {
         composeRule.onRoot().performTouchInput { swipeLeft() }
         await("Nothing here yet")
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("Nothing here yet").fetchSemanticsNodes().isEmpty()
-        }
+        awaitGone("Nothing here yet")
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
     }
 
@@ -176,6 +185,45 @@ class CupcakeAppTest {
         composeRule.onNodeWithContentDescription("Back").performClick()
         awaitHome()
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a mode made in Settings can be chosen on Home`() {
+        launch()
+        runBlocking { personas.ensureBuiltins() }
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await("No conversations yet")
+        composeRule.onNodeWithText("Settings").performClick()
+        await("Modes")
+        composeRule.onNodeWithText("Modes").performScrollTo().performClick()
+        await("No modes yet")
+        composeRule.onNodeWithText("New mode").performClick()
+        await("Effort")
+        composeRule.onNode(hasSetTextAction()).performTextInput("Tutor time")
+        composeRule.onNodeWithText("Persona").performClick()
+        await("Coach")
+        composeRule.onNodeWithText("Coach").performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        // The name is in the editor too, so first wait for that to close.
+        awaitGone("Effort")
+        await("Tutor time")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        await("Settings")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitHome()
+
+        fun openPlus() = composeRule.onNodeWithContentDescription("Add to message").performClick()
+        openPlus()
+        composeRule.onNode(hasText("Tutor time") and isSelected()).assertDoesNotExist()
+        composeRule.onNodeWithText("Tutor time").performScrollTo().performClick()
+        // Its persona answers next, so it has the check mark.
+        openPlus()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(hasText("Tutor time") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Manage modes").performScrollTo().performClick()
+        await("Coach")
     }
 
     @Test

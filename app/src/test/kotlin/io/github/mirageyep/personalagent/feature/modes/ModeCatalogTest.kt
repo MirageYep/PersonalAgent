@@ -44,7 +44,7 @@ class ModeCatalogTest {
                 testMode("model off", modelRef = "off"),
                 testMode("provider off", modelRef = "gone-dark"),
                 testMode("not its level", modelRef = "opus", effort = ReasoningEffort.MAX)
-            ).rows(settings)
+            ).rows()
         assertThat(rows)
             .containsExactly(
                 ModeUi("all", "Deep work", coach.name, "Opus", effort = ReasoningEffort.HIGH),
@@ -78,6 +78,6 @@ class ModeCatalogTest {
         // Another default: the spelled-out mode no longer gives the same reply.
         assertThat(current(null, null, null, AppSettings(activeModelRef = "opus")))
             .containsExactly("defaults")
-        assertThat(all.rows(settings).filter { it.current }).isEmpty()
+        assertThat(all.rows().filter { it.current }).isEmpty()
     }
 }

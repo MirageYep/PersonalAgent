@@ -10,13 +10,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.BubbleAction
+import io.github.mirageyep.personalagent.core.designsystem.component.BubbleChoice
+import io.github.mirageyep.personalagent.core.designsystem.component.BubbleHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.BubbleMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.BubbleSwitch
 import io.github.mirageyep.personalagent.core.designsystem.component.ComposerPlusButton
+import io.github.mirageyep.personalagent.feature.modes.ModeUi
+import io.github.mirageyep.personalagent.feature.modes.modeSummary
 
 /**
  * The plus next to Send and its bubble: add a picture or a file, and turn terminal mode on for the chat. The persona
- * and incognito are offered when [personaName] or [incognito] is set.
+ * and incognito are offered when [personaName] or [incognito] is set, and the user's modes below.
  */
 @Composable
 fun PlusMenu(
@@ -30,7 +34,10 @@ fun PlusMenu(
     personaName: String? = null,
     onPersona: () -> Unit = {},
     incognito: Boolean? = null,
-    onIncognito: (Boolean) -> Unit = {}
+    onIncognito: (Boolean) -> Unit = {},
+    modes: List<ModeUi> = emptyList(),
+    onMode: (String) -> Unit = {},
+    onManageModes: () -> Unit = {}
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
 
@@ -77,6 +84,14 @@ fun PlusMenu(
                     R.drawable.ic_visibility_off,
                     supporting = stringResource(R.string.plus_incognito_summary)
                 )
+            }
+            if (modes.isNotEmpty()) {
+                HorizontalDivider()
+                BubbleHeader(stringResource(R.string.modes_title))
+                modes.forEach { mode ->
+                    BubbleChoice(mode.name, mode.current, then { onMode(mode.id) }, supporting = modeSummary(mode))
+                }
+                BubbleAction(stringResource(R.string.modes_manage), then(onManageModes), R.drawable.ic_tune)
             }
         }
     }

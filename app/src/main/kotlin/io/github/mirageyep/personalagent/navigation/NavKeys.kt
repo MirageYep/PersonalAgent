@@ -94,6 +94,14 @@ data object PersonasKey : NavKey
 @Serializable
 data class PersonaEditorKey(val personaId: String? = null) : NavKey
 
+/** Persona, model and effort in one choice. */
+@Serializable
+data object ModesKey : NavKey
+
+/** Mode editor; null creates a new one. */
+@Serializable
+data class ModeEditorKey(val modeId: String? = null) : NavKey
+
 /** Coding tools: Termux, approvals and limits. */
 @Serializable
 data object ToolsSettingsKey : NavKey

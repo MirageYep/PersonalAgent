@@ -24,8 +24,10 @@ import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
 import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
@@ -51,6 +53,13 @@ import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
 import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.modes.ModeEditorActions
+import io.github.mirageyep.personalagent.feature.modes.ModeEditorScreen
+import io.github.mirageyep.personalagent.feature.modes.ModeEditorState
+import io.github.mirageyep.personalagent.feature.modes.ModeUi
+import io.github.mirageyep.personalagent.feature.modes.ModesActions
+import io.github.mirageyep.personalagent.feature.modes.ModesData
+import io.github.mirageyep.personalagent.feature.modes.ModesScreen
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingActions
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingScreen
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingStep
@@ -413,6 +422,50 @@ class ScreenshotTest {
     fun persona_picker() = snap("persona_picker") {
         Surface { PersonaPickerContent(personas, personas.first().id, {}, {}) }
     }
+
+    private val modes =
+        listOf(
+            ModeUi("1", "Deep work", "Coder", "Claude Opus 5.5", effort = ReasoningEffort.HIGH, current = true),
+            ModeUi("2", "Quick answers", model = "Claude Haiku 5.5", modelOff = true),
+            ModeUi("3", "Everyday")
+        )
+
+    @Test
+    fun modes() = snap("modes") { ModesScreen(ModesData(false, modes), ModesActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun modes_zh() = snap("modes_zh") { ModesScreen(ModesData(false, modes), ModesActions()) }
+
+    @Test
+    fun modes_empty() = snap("modes_empty") { ModesScreen(ModesData(loading = false), ModesActions()) }
+
+    @Composable
+    private fun ModeEditor() {
+        val levels =
+            ModelCapabilities(
+                reasoning = true,
+                reasoningEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.MAX)
+            )
+        ModeEditorScreen(
+            ModeEditorState(
+                loading = false,
+                isNew = false,
+                draft =
+                    ChatMode("1", "Deep work", personas.last().id, "o", ReasoningEffort.HIGH, 0, 0, 0),
+                changed = true,
+                personas = personas,
+                models = listOf(ModelChoice("o", "Claude Opus 5.5", "Anthropic", "1M · $4/$20", levels, off = true))
+            ),
+            ModeEditorActions()
+        )
+    }
+
+    @Test
+    fun mode_editor() = snap("mode_editor") { ModeEditor() }
+
+    @Test
+    fun mode_editor_fontScale2() = snap("mode_editor_font2x", fontScale = 2f) { ModeEditor() }
 
     @Test
     fun settings_light() = snap("settings_light") {

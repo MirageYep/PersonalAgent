@@ -508,7 +508,7 @@
     <string name="persona_reset_title">重置“%1$s”？</string>
     <string name="persona_reset_body">你对此角色的更改将会丢失。</string>
     <string name="persona_delete_title">删除“%1$s”？</string>
-    <string name="persona_delete_body">使用它的对话将改用默认角色。</string>
+    <string name="persona_delete_body">使用它的对话和模式将改用默认角色。</string>
     <string name="persona_discard_title">放弃更改？</string>
     <string name="persona_discard_body">此角色有尚未保存的更改。</string>
     <string name="persona_discard">放弃</string>
@@ -525,6 +525,21 @@
     <string name="persona_same_as_app">与应用相同</string>
     <string name="persona_memory">使用记忆</string>
     <string name="persona_memory_summary">关闭后，使用此角色的对话不会使用也不会添加记忆。</string>
+
+    <!-- Modes -->
+    <string name="modes_title">模式</string>
+    <string name="settings_modes_summary">一次选好角色、模型和思考强度</string>
+    <string name="modes_body">模式会同时设置角色、模型和思考强度。点按输入框旁的“+”即可选择。在首页用于下一个对话，在对话中从下一条消息起生效。</string>
+    <string name="modes_empty_title">还没有模式</string>
+    <string name="modes_empty_body">把经常一起使用的角色、模型和思考强度存为一个模式。</string>
+    <string name="modes_manage">管理模式</string>
+    <string name="mode_new">新建模式</string>
+    <string name="mode_edit">编辑模式</string>
+    <string name="mode_model_about">默认：使用角色自己的模型，或默认模型。</string>
+    <string name="mode_model_off">%1$s（已关闭）</string>
+    <string name="mode_follows_defaults">使用默认设置</string>
+    <string name="mode_delete_body">已有对话保持当前设置。</string>
+    <string name="mode_discard_body">此模式有尚未保存的更改。</string>
 
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">你和你的伙伴</string>
@@ -576,7 +591,7 @@
     <string name="data_working">正在处理…</string>
     <string name="data_backup">备份</string>
     <string name="data_export">导出所有内容</string>
-    <string name="data_export_summary">将对话、记忆、角色、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
+    <string name="data_export_summary">将对话、记忆、角色、模式、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
     <string name="data_images">包含图片</string>
     <string name="data_images_summary">会保存为 ZIP 文件，可能较大</string>
     <string name="data_import">导入备份</string>

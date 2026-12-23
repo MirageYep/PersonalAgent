@@ -4,6 +4,7 @@ import io.github.mirageyep.personalagent.domain.chat.NextTarget
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ChatMode
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
@@ -39,8 +40,8 @@ data class ModeCatalog(
     fun next(personaId: String?, modelRef: String?, effort: ReasoningEffort?, settings: AppSettings): NextTarget =
         TargetSelection.next(personaId, modelRef, effort, settings, personas, models, providers)
 
-    /** In the user's order. Modes that would leave [now] as it is are marked as current. */
-    fun rows(settings: AppSettings, now: NextTarget? = null): List<ModeUi> {
+    /** In the user's order. */
+    fun rows(): List<ModeUi> {
         val on = providers.filter { it.enabled }.map { it.id }.toSet()
         return modes.map { mode ->
             val model = models.firstOrNull { it.id == mode.modelRef }
@@ -50,13 +51,20 @@ data class ModeCatalog(
                 persona = personas.firstOrNull { it.id == mode.personaId }?.name,
                 model = model?.displayName,
                 modelOff = model != null && !(model.enabled && model.providerId in on),
-                // A level its model does not take is never sent.
-                effort = mode.effort?.takeIf { model == null || model.capabilities.accepts(it) },
-                current = now != null && now == next(mode.personaId, mode.modelRef, mode.effort, settings)
+                effort = mode.effortFor(model?.capabilities)
             )
         }
     }
+
+    /** [rows], with those marked as current that would leave [now] as it is. */
+    fun rows(settings: AppSettings, now: NextTarget): List<ModeUi> = rows().zip(modes) { row, mode ->
+        row.copy(current = now == next(mode.personaId, mode.modelRef, mode.effort, settings))
+    }
 }
+
+/** Its level, unless its model does not take that one: then it is never sent. Without a model of its own, any will do. */
+fun ChatMode.effortFor(capabilities: ModelCapabilities?): ReasoningEffort? =
+    effort?.takeIf { capabilities == null || capabilities.accepts(it) }
 
 fun modeCatalog(
     modes: ModeRepository,
