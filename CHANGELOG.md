@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
 ### Added
 - **Usage** (Settings → Usage): what your calls cost this month, in the last 30 days and over all time, with a bar per
   day and lists by model, provider, purpose and day. A call without a known cost is counted and named, never shown as

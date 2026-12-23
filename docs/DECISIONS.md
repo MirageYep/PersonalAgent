@@ -1038,3 +1038,16 @@ key, release 1.9.0. Nothing was cut.
   8 times, and the bubble opened at the top.
 - No crash. Not tried: opening Cupcake from the tile on API 31–33, API 37's question about the local network, a real
   phone, and real providers.
+
+**Release check** (`api36`, the signed, minified 1.9.0 over the published 1.7.1 and over 1.6.1, fake server)
+- Every row was kept both ways (schemas 8 and 7 became 10), and the files with the settings and the keys were unchanged.
+- A mode answered with its persona and model, and the tile went through the three favorites. **Test all** sent three
+  GETs for model lists, one to each provider with a key, and skipped the one without.
+- The usage page showed the calls that 1.7.1 had recorded. **Update prices** asked the real models.dev about OpenAI:
+  all prices were up to date. `ModelsDevLiveTest` passed on the same day.
+- After the persona chosen on Home was deleted, sending started a chat. The published 1.7.1 crashes there.
+- A one-minute reply finished whole (120 of 120 sentences) while the launcher was in front.
+- No crash. Not tried: a real phone and real providers.
+
+**Released in 1.9.0** (versionCode 14, 2026-12-23) together with Phase 9d (DEC-026), signed with the DEC-015 key. The
+planned 1.8.0 was skipped, because the owner released both phases at once.
