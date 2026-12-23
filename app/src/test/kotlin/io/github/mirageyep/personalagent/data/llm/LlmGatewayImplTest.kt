@@ -25,9 +25,8 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
-import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
-import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.testing.MemUsage
 import java.net.ConnectException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -66,19 +65,9 @@ class LlmGatewayImplTest {
         override suspend fun listModels(provider: ResolvedProvider) = models()
     }
 
-    private class FakeUsage : UsageRepository {
-        val events = ArrayList<UsageEvent>()
-
-        override suspend fun record(event: UsageEvent) {
-            events += event
-        }
-
-        override fun observeCostSince(sinceMillis: Long) = flowOf(0.0)
-    }
-
     private var now = 0L
     private val sleeps = ArrayList<Long>()
-    private val usageRepo = FakeUsage()
+    private val usageRepo = MemUsage()
 
     private fun gateway(adapter: FakeAdapter, lanBlocked: Boolean = false) = LlmGatewayImpl(
         adapters = listOf(adapter),
@@ -429,6 +418,18 @@ class LlmGatewayImplTest {
         assertThat(event.modelIdSnapshot).isEqualTo("claude-sonnet-5-5")
         // 1000 in at $2/MTok + 500 out at $10/MTok
         assertThat(event.costUsd).isWithin(1e-12).of(0.007)
+    }
+
+    @Test
+    fun `a background call whose provider reports no usage is recorded without a cost`() = runTest {
+        val silent = flowOf(StreamEvent.TextDelta("A title"), StreamEvent.Completed(StopReason.END_TURN, null))
+        val gw = gateway(FakeAdapter(scripts = listOf(silent, flow { throw LlmError.NotFound(ErrorDetails(404)) })))
+        assertThat(gw.complete(target(), request, UsagePurpose.TITLE).text).isEqualTo("A title")
+        val event = usageRepo.events.single()
+        assertThat(event.usage to event.costUsd).isEqualTo(TokenUsage() to null)
+        // A refused one leaves no trace.
+        assertThat(runCatching { gw.complete(target(), request, UsagePurpose.TITLE) }.isFailure).isTrue()
+        assertThat(usageRepo.events).hasSize(1)
     }
 
     @Test

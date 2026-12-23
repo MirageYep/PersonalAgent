@@ -29,11 +29,11 @@ enum class CachePriceRule(val read: Double, val write: Double, val writeLong: Do
     GEMINI(0.1, 1.25, 1.25)
 }
 
-/** Cost math (PLAN §4.9, §9.4.9). Prices are USD per million tokens. */
+/** Cost math (PLAN §4.9, §9.4.9, §9.4.22). Prices are USD per million tokens. */
 object CostCalculator {
     /**
-     * `uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong + out·pOut`, over 1e6, plus search fees.
-     * Missing cache prices come from [rule]; a provider-reported cost wins; unknown input or output prices give null.
+     * What one call costs. A provider-reported cost wins; unknown input or output prices give null, and so do missing
+     * token counts unless the model is free. Above the model's long-prompt limit the whole call costs a multiple.
      */
     fun cost(
         usage: TokenUsage?,
@@ -43,25 +43,76 @@ object CostCalculator {
     ): Double? {
         if (usage == null) return null
         usage.reportedCostUsd?.let { return it }
-        val pIn = pricing?.inputPerMTok ?: return null
-        val pOut = pricing.outputPerMTok ?: return null
-        val pRead = pricing.cacheReadPerMTok ?: (rule.read * pIn)
-        val pWrite = pricing.cacheWritePerMTok ?: (rule.write * pIn)
-        val pWriteLong = pWrite * rule.writeLong / rule.write
-        val input = usage.inputTokens ?: 0
-        val cacheRead = usage.cacheReadTokens ?: 0
-        val cacheWrite = usage.cacheWriteTokens ?: 0
-        val write1h = (usage.cacheWrite1hTokens ?: 0).coerceIn(0, cacheWrite)
-        val uncached = max(0, input - cacheRead - cacheWrite)
+        if (usage.inputTokens == null && usage.outputTokens == null && !isFree(pricing)) return null
+        val long = pricing?.longPrompt?.let { (usage.inputTokens ?: 0) > it.aboveTokens } ?: false
+        return cost(TokenSums.of(usage), pricing, perSearchUsd, rule, long)
+    }
+
+    /** Both prices are 0: a call costs nothing, whatever its tokens. */
+    fun isFree(pricing: ModelPricing?): Boolean = pricing?.inputPerMTok == 0.0 && pricing.outputPerMTok == 0.0
+
+    /**
+     * `uncached·pIn + cacheRead·pRead + write5m·pWrite + write1h·pWriteLong + out·pOut`, over 1e6, plus search fees.
+     * [tokens] may be the sum of many calls, as long as [longPrompt] holds for all or none of them.
+     */
+    fun cost(
+        tokens: TokenSums,
+        pricing: ModelPricing?,
+        perSearchUsd: Double?,
+        rule: CachePriceRule,
+        longPrompt: Boolean
+    ): Double? {
+        val p = Prices.of(pricing, rule, longPrompt) ?: return null
+        val write1h = tokens.cacheWrite1h.coerceIn(0, tokens.cacheWrite)
+        val uncached = max(0, tokens.input - tokens.cacheRead - tokens.cacheWrite)
         val total =
-            uncached * pIn +
-                cacheRead * pRead +
-                (cacheWrite - write1h) * pWrite +
-                write1h * pWriteLong +
-                (usage.outputTokens ?: 0) * pOut
+            uncached * p.input +
+                tokens.cacheRead * p.read +
+                (tokens.cacheWrite - write1h) * p.write +
+                write1h * p.writeLong +
+                tokens.output * p.output
         // Server-side web searches are billed per search on top of tokens.
-        val searches = (usage.webSearchRequests ?: 0) * (perSearchUsd ?: 0.0)
-        return total / 1_000_000.0 + searches
+        return total / 1_000_000.0 + tokens.searches * (perSearchUsd ?: 0.0)
+    }
+
+    /**
+     * What reading [tokens] from the cache saved against the input price, less what writing them cost on top of it.
+     * Negative when caching cost more than it saved; null when the prices are unknown.
+     */
+    fun savedByCaching(tokens: TokenSums, pricing: ModelPricing?, rule: CachePriceRule, longPrompt: Boolean): Double? {
+        val p = Prices.of(pricing, rule, longPrompt) ?: return null
+        val write1h = tokens.cacheWrite1h.coerceIn(0, tokens.cacheWrite)
+        val saved =
+            tokens.cacheRead * (p.input - p.read) -
+                (tokens.cacheWrite - write1h) * (p.write - p.input) -
+                write1h * (p.writeLong - p.input)
+        return saved / 1_000_000.0
+    }
+
+    /** Every price of a model, with what it lacks filled in from the rule. */
+    private class Prices(
+        val input: Double,
+        val output: Double,
+        val read: Double,
+        val write: Double,
+        val writeLong: Double
+    ) {
+        companion object {
+            fun of(pricing: ModelPricing?, rule: CachePriceRule, longPrompt: Boolean): Prices? {
+                val input = pricing?.inputPerMTok ?: return null
+                val output = pricing.outputPerMTok ?: return null
+                val long = pricing.longPrompt?.takeIf { longPrompt }
+                val times = long?.inputFactor ?: 1.0
+                val write = pricing.cacheWritePerMTok ?: (rule.write * input)
+                return Prices(
+                    input = input * times,
+                    output = output * (long?.outputFactor ?: 1.0),
+                    read = (pricing.cacheReadPerMTok ?: (rule.read * input)) * times,
+                    write = write * times,
+                    writeLong = write * rule.writeLong / rule.write * times
+                )
+            }
+        }
     }
 
     /** `$0`, `<$0.0001`, `$0.0042` (4 decimals under a cent), otherwise 4 significant digits (`$1.50`, `$12.35`). */

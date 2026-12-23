@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.data.db.dao.USAGE_SUMS
 import io.github.mirageyep.personalagent.data.db.dao.likeContains
+import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
@@ -14,6 +16,8 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -21,6 +25,7 @@ import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.MemoryAction
 import io.github.mirageyep.personalagent.domain.model.MemoryEvent
@@ -45,7 +50,15 @@ import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.usage.UsageDays
+import io.github.mirageyep.personalagent.domain.usage.UsageRange
+import io.github.mirageyep.personalagent.domain.usage.UsageSum
+import io.github.mirageyep.personalagent.testing.countUsage
 import io.github.mirageyep.personalagent.testing.testMemory
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.random.Random
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -485,6 +498,162 @@ class DatabaseTest {
         val event = UsageEvent("u1", 1, UsagePurpose.CHAT, null, null, "c1", usage, 0.01).toEntity()
         assertThat(event.cacheWrite1hTokens).isEqualTo(400)
         db.usageDao().insert(event)
-        assertThat(db.usageDao().observeCostSince(0).first()).isEqualTo(0.01)
+        assertThat(db.usageDao().page(0, 10, 0, "", 10).single().toDomain().usage).isEqualTo(usage)
+    }
+
+    private fun event(id: String, at: String, usage: TokenUsage = TokenUsage(), cost: Double? = null) = UsageEvent(
+        id,
+        Instant.parse(at).toEpochMilli(),
+        UsagePurpose.CHAT,
+        "p1",
+        "claude-haiku-5-5",
+        null,
+        usage,
+        cost
+    )
+
+    @Test
+    fun `calls are added up by local day, across a change of the clock`() = runTest {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val repo = UsageRepositoryImpl(db.usageDao())
+        assertThat(repo.observeFirst().first()).isNull()
+        assertThat(repo.observeSums(emptyList()).first()).isEmpty()
+        db.providerDao().upsert(provider().toEntity())
+        ModelRepositoryImpl(db.modelDao(), clock).saveModels(
+            listOf(
+                model(modelId = "claude-haiku-5-5")
+                    .copy(pricing = ModelPricing(0.1, 0.5, longPrompt = LongPromptPrice(100_000, 5.0, 5.0)))
+            )
+        )
+        val events =
+            listOf(
+                event("a", "2027-02-28T22:59:59Z", TokenUsage(1, 1)),
+                event("b", "2027-02-28T23:00:00Z", TokenUsage(100_000, 1), 0.25),
+                event("c", "2027-03-28T00:30:00Z", TokenUsage(100_001, 2, cacheReadTokens = 5)),
+                event("d", "2027-03-28T21:59:59Z", TokenUsage(100_001, 3, webSearchRequests = 1)),
+                event("e", "2027-03-28T21:59:59Z"),
+                event("f", "2027-03-28T22:00:00Z", TokenUsage(outputTokens = 4)),
+                event("g", "2027-03-31T22:00:00Z", TokenUsage(1, 1))
+            )
+        events.forEach { repo.record(it) }
+        assertThat(repo.observeFirst().first()).isEqualTo(events.first().at)
+        val days = UsageDays.of(UsageRange.MONTH, Instant.parse("2027-03-30T12:00:00Z").toEpochMilli(), berlin, null)
+
+        fun sum(day: Int, recorded: Boolean, long: Boolean, calls: Int, silent: Int, cost: Double, tokens: TokenSums) =
+            UsageSum(
+                LocalDate.of(2027, 3, day),
+                UsagePurpose.CHAT,
+                "p1",
+                "claude-haiku-5-5",
+                recorded,
+                long,
+                calls,
+                silent,
+                cost,
+                tokens
+            )
+        assertThat(repo.observeSums(days.stretches).first()).containsExactly(
+            sum(1, true, false, 1, 0, 0.25, TokenSums(100_000, 1)),
+            // The 28th has two stretches: its first call is before the clocks change.
+            sum(28, false, true, 1, 0, 0.0, TokenSums(100_001, 2, cacheRead = 5)),
+            sum(28, false, true, 1, 0, 0.0, TokenSums(100_001, 3, searches = 1)),
+            sum(28, false, false, 1, 1, 0.0, TokenSums()),
+            sum(29, false, false, 1, 0, 0.0, TokenSums(output = 4))
+        )
+
+        // Pages hold every call once, also those of the same moment.
+        val from = events.first().at
+        val until = events.last().at
+        val pages = ArrayList<List<UsageEvent>>()
+        while (true) {
+            val next = repo.page(from, until, pages.lastOrNull()?.last(), limit = 2)
+            if (next.isEmpty()) break
+            pages += next
+        }
+        assertThat(pages.map { it.size }).containsExactly(2, 2, 2).inOrder()
+        assertThat(pages.flatten()).containsExactlyElementsIn(events.dropLast(1)).inOrder()
+    }
+
+    @Test
+    fun `100,000 calls over three years add up to the same as counted one by one, through the index`() = runTest {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val random = Random(9)
+        val start = Instant.parse("2024-01-01T00:00:00Z").toEpochMilli()
+        val end = Instant.parse("2026-12-22T12:00:00Z").toEpochMilli()
+        db.providerDao().upsert(provider().toEntity())
+        ModelRepositoryImpl(db.modelDao(), clock).saveModels(
+            listOf(
+                model(modelId = "haiku")
+                    .copy(pricing = ModelPricing(0.1, 0.5, longPrompt = LongPromptPrice(100_000, 5.0, 5.0)))
+            )
+        )
+        val events =
+            List(100_000) { i ->
+                UsageEvent(
+                    id = "e$i",
+                    at = random.nextLong(start, end),
+                    purpose = UsagePurpose.entries.random(random),
+                    providerId = "p1",
+                    modelIdSnapshot = if (random.nextBoolean()) "haiku" else "sonnet",
+                    conversationId = null,
+                    usage = TokenUsage(
+                        listOf(null, 500, 100_000, 100_001).random(random),
+                        listOf(null, 9).random(random)
+                    ),
+                    // Quarters add up exactly, in any order.
+                    costUsd = listOf(null, 0.25).random(random)
+                )
+            }
+        val sql = db.openHelper.writableDatabase
+        sql.beginTransaction()
+        val insert =
+            sql.compileStatement(
+                "INSERT INTO usage_events (id, at, purpose, provider_id, model_id_snapshot, in_tokens, out_tokens, " +
+                    "cost_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            )
+        for (e in events) {
+            insert.clearBindings()
+            insert.bindString(1, e.id)
+            insert.bindLong(2, e.at)
+            insert.bindString(3, e.purpose.name)
+            insert.bindString(4, e.providerId!!)
+            insert.bindString(5, e.modelIdSnapshot!!)
+            e.usage.inputTokens?.let { insert.bindLong(6, it.toLong()) }
+            e.usage.outputTokens?.let { insert.bindLong(7, it.toLong()) }
+            e.costUsd?.let { insert.bindDouble(8, it) }
+            insert.executeInsert()
+        }
+        sql.setTransactionSuccessful()
+        sql.endTransaction()
+
+        val days = UsageDays.of(UsageRange.ALL, end, berlin, start)
+        val sums = UsageRepositoryImpl(db.usageDao()).observeSums(days.stretches).first()
+        // A day in two stretches comes twice; together they are the count.
+        val merged =
+            sums.groupBy { it.copy(calls = 0, silent = 0, costUsd = 0.0, tokens = TokenSums()) }.map { (key, parts) ->
+                key.copy(
+                    calls = parts.sumOf { it.calls },
+                    silent = parts.sumOf { it.silent },
+                    costUsd = parts.sumOf { it.costUsd },
+                    tokens = parts.map { it.tokens }.reduce(TokenSums::plus)
+                )
+            }
+        val counted =
+            countUsage(
+                events,
+                { Instant.ofEpochMilli(it).atZone(berlin).toLocalDate() },
+                { e -> 100_000.takeIf { e.modelIdSnapshot == "haiku" } }
+            )
+        assertThat(merged.toSet()).isEqualTo(counted.toSet())
+        assertThat(merged.sumOf { it.calls }).isEqualTo(100_000)
+
+        val plan =
+            db.query("EXPLAIN QUERY PLAN $USAGE_SUMS", arrayOf<Any?>(0L, start, end)).use { c ->
+                generateSequence {
+                    if (c.moveToNext()) c.getString(c.getColumnIndexOrThrow("detail")) else null
+                }.toList()
+            }
+        assertThat(plan.any { "index_usage_events_at" in it }).isTrue()
+        assertThat(plan.any { "index_models_provider_id_model_id" in it }).isTrue()
     }
 }

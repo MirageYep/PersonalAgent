@@ -10,11 +10,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -85,6 +87,55 @@ class ModelEditorTest {
         assertThat(draft.copy(priceCacheRead = "x").valid).isFalse()
         val empty = draft.copy(priceIn = "", priceOut = "", priceCacheRead = "", priceCacheWrite = "")
         assertThat(empty.applyTo(thinker).pricing).isNull()
+    }
+
+    @Test
+    fun `a price for long prompts survives an edit and goes with the prices it multiplies`() {
+        val long = LongPromptPrice(272_000, 2.0, 1.5)
+        val listed = thinker.copy(pricing = thinker.pricing!!.copy(longPrompt = long), pricingUpdatedAt = 7)
+        val draft = ModelDraft.from(listed)
+        assertThat(draft.applyTo(listed)).isEqualTo(listed)
+        // Renaming keeps the note where the price came from; another price does not.
+        assertThat(draft.copy(name = "Mine").applyTo(listed).pricingUpdatedAt).isEqualTo(7)
+        val own = draft.copy(priceIn = "3").applyTo(listed)
+        assertThat(own.pricing?.longPrompt to own.pricingUpdatedAt).isEqualTo(long to null)
+        val removed = draft.copy(longPrompt = null).applyTo(listed)
+        assertThat(removed.pricing to removed.pricingUpdatedAt).isEqualTo(thinker.pricing to null)
+        assertThat(draft.copy(priceOut = "").applyTo(listed).pricing)
+            .isEqualTo(ModelPricing(inputPerMTok = 2.0, cacheReadPerMTok = 0.2))
+    }
+
+    @Test
+    fun `small prices are shown without an exponent`() {
+        val cheap = thinker.copy(pricing = ModelPricing(0.0005, 0.12))
+        val draft = ModelDraft.from(cheap)
+        assertThat(draft.priceIn.toDouble()).isEqualTo(0.0005)
+        assertThat(draft.priceIn).doesNotContain("E")
+        assertThat(draft.applyTo(cheap)).isEqualTo(cheap)
+    }
+
+    @Test
+    fun `the page shows the price for long prompts and where the price came from until it changes`() {
+        val listed =
+            thinker.copy(
+                pricing = ModelPricing(2.0, 10.0, longPrompt = LongPromptPrice(272_000, 2.0, 1.5)),
+                pricingUpdatedAt = 1_800_000_000_000
+            )
+        val draft = ModelDraft.from(listed)
+        var state by mutableStateOf(
+            ModelEditorUiState(false, false, listed.modelId, draft, draft, listed.pricingUpdatedAt)
+        )
+        rule.setContent {
+            CupcakeTheme {
+                ModelEditorScreen(state, { change -> state = state.copy(draft = state.draft?.let(change)) }, {}, {})
+            }
+        }
+        rule.onNodeWithText("Above 272K input tokens: input and cache 2×, output 1.5×").assertExists()
+        rule.onNodeWithText("Prices from models.dev, Jan 15, 2027").assertExists()
+        rule.onNodeWithText("Remove").performScrollTo().performClick()
+        rule.onNodeWithText("Above 272K", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Prices from models.dev", substring = true).assertDoesNotExist()
+        assertThat(state.canSave).isTrue()
     }
 
     @Test

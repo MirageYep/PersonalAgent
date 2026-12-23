@@ -1,0 +1,126 @@
+{
+ "id": "mistral",
+ "name": "Mistral",
+ "models": {
+  "codestral-2508": {
+   "id": "codestral-2508",
+   "name": "Codestral 25.08",
+   "type": "chat",
+   "limit": {
+    "context": 256000,
+    "output": 8192
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "price": 0.3,
+      "cache": {
+       "read": 0.03
+      }
+     },
+     "output": {
+      "price": 0.9
+     }
+    },
+    "multipliers": [
+     {
+      "when": {
+       "region": {
+        "equals": "eu"
+       }
+      },
+      "factor": {
+       "text": 1.1
+      }
+     },
+     {
+      "when": {
+       "batch": {
+        "equals": true
+       }
+      },
+      "factor": {
+       "text": 0.5
+      }
+     }
+    ]
+   }
+  },
+  "codestral-latest": {
+   "id": "codestral-latest",
+   "name": "Codestral (latest)",
+   "type": "chat",
+   "limit": {
+    "context": 256000,
+    "output": 4096
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "price": 0.3,
+      "cache": {
+       "read": 0.03
+      }
+     },
+     "output": {
+      "price": 0.9
+     }
+    },
+    "multipliers": [
+     {
+      "when": {
+       "region": {
+        "equals": "eu"
+       }
+      },
+      "factor": {
+       "text": 1.1
+      }
+     },
+     {
+      "when": {
+       "batch": {
+        "equals": true
+       }
+      },
+      "factor": {
+       "text": 0.5
+      }
+     }
+    ]
+   }
+  },
+  "voxtral-mini-latest": {
+   "id": "voxtral-mini-latest",
+   "name": "Voxtral Mini (latest)",
+   "type": "transcription",
+   "limit": {
+    "context": 0,
+    "output": 0
+   },
+   "cost": {
+    "audio": {
+     "input": {
+      "unit": "minute",
+      "price": 0.003
+     }
+    },
+    "multipliers": [
+     {
+      "when": {
+       "region": {
+        "in": [
+         "eu",
+         "us"
+        ]
+       }
+      },
+      "factor": {
+       "audio": 1.1
+      }
+     }
+    ]
+   }
+  }
+ }
+}

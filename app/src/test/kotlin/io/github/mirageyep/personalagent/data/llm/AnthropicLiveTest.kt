@@ -13,8 +13,7 @@ import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
-import io.github.mirageyep.personalagent.domain.repository.UsageRepository
-import kotlinx.coroutines.flow.flowOf
+import io.github.mirageyep.personalagent.testing.MemUsage
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -33,12 +32,7 @@ class AnthropicLiveTest {
     private fun gateway() = LlmGatewayImpl(
         adapters = listOf(AnthropicAdapter(HttpClientFactory.create(debugLogging = false))),
         lanAccess = { false },
-        usage =
-            object : UsageRepository {
-                override suspend fun record(event: io.github.mirageyep.personalagent.domain.model.UsageEvent) = Unit
-
-                override fun observeCostSince(sinceMillis: Long) = flowOf(0.0)
-            },
+        usage = MemUsage(),
         clock = SystemClock,
         ids = UuidGenerator
     )

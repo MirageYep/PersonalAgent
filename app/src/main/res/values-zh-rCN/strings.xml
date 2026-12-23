@@ -576,7 +576,7 @@
     <string name="data_working">正在处理…</string>
     <string name="data_backup">备份</string>
     <string name="data_export">导出所有内容</string>
-    <string name="data_export_summary">将对话、记忆、角色、服务商和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
+    <string name="data_export_summary">将对话、记忆、角色、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
     <string name="data_images">包含图片</string>
     <string name="data_images_summary">会保存为 ZIP 文件，可能较大</string>
     <string name="data_import">导入备份</string>
@@ -639,7 +639,7 @@
     <string name="onboarding_point_memory">看得见的记忆</string>
     <string name="onboarding_point_memory_body">Cupcake 会记住重要的事，你可以修改或删除其中任何内容。</string>
     <string name="onboarding_point_privacy">注重隐私</string>
-    <string name="onboarding_point_privacy_body">无需账号，没有跟踪。数据保存在此设备上。消息只会发送给你的服务商；只有当对话读取某个网站的网页时，才会访问该网站。</string>
+    <string name="onboarding_point_privacy_body">无需账号，没有跟踪。数据保存在此设备上。消息只会发送给你的服务商；只有当对话读取网页或你更新价格时，才会访问相应的网站。</string>
     <string name="onboarding_privacy">详细了解隐私</string>
     <string name="onboarding_restore">我有备份</string>
     <string name="onboarding_connect_title">连接模型</string>
@@ -1007,4 +1007,81 @@
     <string name="privacy_cache_body">开启提示缓存后，Anthropic 会把每个对话开头的处理结果在内存中保留最多 5 分钟或 1 小时，让下一条消息更便宜。它不会写入磁盘，也不会与其他账号共享。可在“设置 → 对话”中关闭。</string>
     <string name="privacy_openai_body">Cupcake 会请求 OpenAI 不保存回复（store: false），因此回复不会留存以供日后读取。OpenAI 仍可能将请求保留最多 30 天用于滥用监控，其提示缓存也会在服务器上保留加密的处理结果，最长 24 小时。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
     <string name="privacy_gemini_body">使用 Gemini API 格式时，Cupcake 会请求 Google 不保存对话（store: false）。Google 仍会将提示和回复保留 55 天，用于检测滥用；其缓存也会保留处理结果，最长 24 小时。使用免费层级时，Google 会用你发送的内容和模型的回复来改进其产品，并且可能由人工查看：请勿在免费层级发送敏感、机密或个人信息。付费层级以及欧洲经济区、瑞士和英国不适用此条。模型的推理过程以加密形式返回，只保存在这台设备上，并且只会回传给同一个模型。</string>
+
+    <!-- Usage and prices (Phase 9d) -->
+    <string name="price_long">输入超过 %1$s token 时：输入和缓存为 %2$s 倍，输出为 %3$s 倍</string>
+    <string name="model_price_updated">价格来自 models.dev，%1$s</string>
+    <string name="model_price_long_remove">移除</string>
+    <string name="usage_title">用量</string>
+    <string name="settings_usage_summary">按模型和日期查看费用与 token</string>
+    <string name="usage_month">本月</string>
+    <string name="usage_30_days">近 30 天</string>
+    <string name="usage_all">全部</string>
+    <plurals name="usage_calls">
+        <item quantity="other">%1$d 次调用</item>
+    </plurals>
+    <plurals name="usage_estimated">
+        <item quantity="other">其中约 %2$s 是按当前价格的估算，来自 %1$d 次没有记录费用的调用。</item>
+    </plurals>
+    <plurals name="usage_unpriced">
+        <item quantity="other">未计入：%1$d 次调用的模型没有价格。可在下方更新价格，或在模型页面填写（免费则填 0）。</item>
+    </plurals>
+    <plurals name="usage_silent">
+        <item quantity="other">未计入：%1$d 次调用没有 token 数据，例如被停止的回复。</item>
+    </plurals>
+    <string name="usage_cost_unknown">费用未知</string>
+    <string name="usage_without_cost">%1$d 次费用未知</string>
+    <string name="usage_chart_days">每日费用</string>
+    <string name="usage_chart_months">每月费用</string>
+    <string name="usage_bar">%1$s：%2$s，%3$s</string>
+    <string name="usage_by_purpose">用途</string>
+    <string name="usage_by_day">日期</string>
+    <string name="usage_by_month">月份</string>
+    <string name="usage_purpose_chat">对话</string>
+    <string name="usage_purpose_title">对话标题</string>
+    <string name="usage_purpose_memory">记忆</string>
+    <string name="usage_purpose_summary">摘要</string>
+    <string name="usage_purpose_test">连接测试</string>
+    <string name="usage_provider_deleted">已删除的服务商</string>
+    <string name="usage_tokens">Token 与搜索</string>
+    <string name="usage_cache_saved">缓存约节省 %1$s</string>
+    <string name="usage_cache_lost">使用缓存多花了约 %1$s</string>
+    <string name="usage_cache_about">按当前价格计算：读取缓存节省的费用，减去写入缓存多付的费用。</string>
+    <string name="usage_none">此期间没有调用。</string>
+    <string name="usage_empty_title">暂无用量</string>
+    <string name="usage_empty_body">发送第一条消息后，这里会显示费用和 token。</string>
+    <string name="usage_footnote">费用按公开价格计算，以服务商账单为准。</string>
+    <string name="usage_export">导出为 CSV</string>
+    <string name="usage_export_about">此期间每次调用的时间、模型、token 和费用，不含对话内容。</string>
+    <string name="usage_exported">用量已导出</string>
+    <string name="prices_title">更新价格</string>
+    <string name="prices_about">来自公开价格表 models.dev</string>
+    <string name="prices_updated">上次更新：%1$s</string>
+    <string name="prices_intro">Cupcake 会就下列每个服务商向 models.dev 请求一次，不发送密钥、对话或模型名称。models.dev 能看到你的 IP 地址和你查询的服务商。</string>
+    <string name="prices_skipped">不检查：%1$s。仅查询使用官方地址的服务商；OpenRouter 会自行报告费用。</string>
+    <string name="prices_get">获取价格</string>
+    <string name="prices_loading">正在获取价格…</string>
+    <string name="prices_offline">无法连接 models.dev，已保存的价格不变。</string>
+    <string name="prices_unusable">没有可用的 %1$s 价格表，已保存的价格不变。</string>
+    <string name="prices_current">所有价格均为最新。</string>
+    <string name="prices_unlisted">价格表中没有：%1$s</string>
+    <string name="prices_none_title">没有可检查的服务商</string>
+    <string name="prices_none_body">可查询使用官方地址的 Anthropic、OpenAI、Google、DeepSeek、Groq、Mistral 和 xAI。</string>
+    <string name="price_change">%1$s：%2$s → %3$s</string>
+    <string name="price_change_cd">%1$s：从 %2$s 改为 %3$s</string>
+    <string name="price_none">无</string>
+    <string name="price_own">这个价格可能是你自己设置的，勾选即可替换。</string>
+    <string name="price_far">与原价相差十倍以上，请先核实。</string>
+    <string name="price_until">%1$s 之前适用其他价格，这里是之后的价格。</string>
+    <string name="price_from">价格将于 %1$s 变化，届时请再次更新。</string>
+    <string name="price_hours">部分时段价格为 %1$s 倍。Cupcake 按正常价格计算。</string>
+    <string name="prices_limits">同时填写缺少的上限</string>
+    <string name="prices_limits_about">回复和历史会变长，对话费用可能增加。</string>
+    <string name="prices_limits_line">上下文窗口 %1$s，最大输出 %2$s</string>
+    <plurals name="prices_save">
+        <item quantity="other">保存 %1$d 项更改</item>
+    </plurals>
+    <string name="prices_saved">价格已保存</string>
+    <string name="privacy_prices_title">来自 models.dev 的价格</string>
+    <string name="privacy_prices_body">点按“获取价格”时，Cupcake 会从 models.dev 下载公开价格表：你的服务商中它收录的每一家（例如 Anthropic 或 OpenAI）各一个文件。models.dev 能看到你的 IP 地址和你请求的文件，但看不到密钥、对话或模型名称。不点按就不会下载。</string>
 </resources>

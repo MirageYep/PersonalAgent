@@ -90,7 +90,13 @@ data class ModelEntity(
     val source: ModelSource,
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
-    @ColumnInfo(name = "updated_at") val updatedAt: Long
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** Above this many input tokens a request costs [priceLongIn] and [priceLongOut] times as much. */
+    @ColumnInfo(name = "price_long_above") val priceLongAbove: Int? = null,
+    @ColumnInfo(name = "price_long_in") val priceLongIn: Double? = null,
+    @ColumnInfo(name = "price_long_out") val priceLongOut: Double? = null,
+    /** When the prices were saved from models.dev. */
+    @ColumnInfo(name = "price_updated_at") val priceUpdatedAt: Long? = null
 )
 
 @Entity(

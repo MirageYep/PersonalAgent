@@ -49,12 +49,15 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.mediumDate
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.feature.switcher.labelRes
+import java.math.BigDecimal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,6 +73,7 @@ data class ModelDraft(
     val priceOut: String = "",
     val priceCacheRead: String = "",
     val priceCacheWrite: String = "",
+    val longPrompt: LongPromptPrice? = null,
     val vision: Boolean = false,
     val reasoning: Boolean = false,
     val tools: Boolean = false,
@@ -84,19 +88,29 @@ data class ModelDraft(
         }
     val valid: Boolean get() = name.isNotBlank() && countsOk && pricesOk
 
-    fun applyTo(model: ModelConfig): ModelConfig {
-        val pricing =
-            ModelPricing(
-                inputPerMTok = priceIn.toDoubleOrNull(),
-                outputPerMTok = priceOut.toDoubleOrNull(),
+    /** What is saved as the price. A price for long prompts is a multiple, so it needs both prices. */
+    val pricing: ModelPricing?
+        get() {
+            val input = priceIn.toDoubleOrNull()
+            val output = priceOut.toDoubleOrNull()
+            return ModelPricing(
+                inputPerMTok = input,
+                outputPerMTok = output,
                 cacheReadPerMTok = priceCacheRead.toDoubleOrNull(),
-                cacheWritePerMTok = priceCacheWrite.toDoubleOrNull()
+                cacheWritePerMTok = priceCacheWrite.toDoubleOrNull(),
+                longPrompt = longPrompt?.takeIf { input != null && output != null }
             ).takeIf { it != ModelPricing() }
+        }
+
+    fun applyTo(model: ModelConfig): ModelConfig {
+        val pricing = pricing
         return model.copy(
             displayName = name.trim(),
             contextWindow = context.toIntOrNull(),
             maxOutputTokens = maxOutput.toIntOrNull(),
             pricing = pricing,
+            // A price the user changed is no longer the one from models.dev.
+            pricingUpdatedAt = model.pricingUpdatedAt?.takeIf { pricing == model.pricing },
             capabilities =
                 model.capabilities.copy(
                     vision = vision,
@@ -115,16 +129,20 @@ data class ModelDraft(
             name = model.displayName,
             context = model.contextWindow?.toString().orEmpty(),
             maxOutput = model.maxOutputTokens?.toString().orEmpty(),
-            priceIn = model.pricing?.inputPerMTok?.toString().orEmpty(),
-            priceOut = model.pricing?.outputPerMTok?.toString().orEmpty(),
-            priceCacheRead = model.pricing?.cacheReadPerMTok?.toString().orEmpty(),
-            priceCacheWrite = model.pricing?.cacheWritePerMTok?.toString().orEmpty(),
+            priceIn = digits(model.pricing?.inputPerMTok),
+            priceOut = digits(model.pricing?.outputPerMTok),
+            priceCacheRead = digits(model.pricing?.cacheReadPerMTok),
+            priceCacheWrite = digits(model.pricing?.cacheWritePerMTok),
+            longPrompt = model.pricing?.longPrompt,
             vision = model.capabilities.vision,
             reasoning = model.capabilities.reasoning,
             tools = model.capabilities.tools,
             levels = model.capabilities.reasoningEfforts,
             defaultLevel = model.defaults.reasoningEffort
         )
+
+        /** Without an exponent, which the number fields would drop: 0.0005, not 5.0E-4. */
+        private fun digits(price: Double?) = price?.let { BigDecimal.valueOf(it).toPlainString() }.orEmpty()
     }
 }
 
@@ -142,9 +160,14 @@ data class ModelEditorUiState(
     val missing: Boolean = false,
     val modelId: String = "",
     val draft: ModelDraft? = null,
-    val original: ModelDraft? = null
+    val original: ModelDraft? = null,
+    /** When the saved price came from models.dev. */
+    val pricingUpdatedAt: Long? = null
 ) {
     val dirty: Boolean get() = draft != original
+
+    /** [pricingUpdatedAt], as long as the page still shows that price. */
+    val listedSince: Long? get() = pricingUpdatedAt?.takeIf { draft?.pricing == original?.pricing }
     val canSave: Boolean get() = draft != null && draft.valid && dirty
 }
 
@@ -174,7 +197,13 @@ constructor(
                     ModelEditorUiState(loading = false, missing = true)
                 } else {
                     val draft = ModelDraft.from(m)
-                    ModelEditorUiState(loading = false, modelId = m.modelId, draft = draft, original = draft)
+                    ModelEditorUiState(
+                        loading = false,
+                        modelId = m.modelId,
+                        draft = draft,
+                        original = draft,
+                        pricingUpdatedAt = m.pricingUpdatedAt
+                    )
                 }
         }
     }
@@ -186,8 +215,9 @@ constructor(
         val s = _state.value
         val draft = s.draft?.takeIf { s.canSave } ?: return
         viewModelScope.launch {
-            models.saveModels(listOf(draft.applyTo(m).copy(updatedAt = clock.now())))
-            _state.update { it.copy(original = draft) }
+            val saved = draft.applyTo(m).copy(updatedAt = clock.now())
+            models.saveModels(listOf(saved))
+            _state.update { it.copy(original = draft, pricingUpdatedAt = saved.pricingUpdatedAt) }
             onSaved()
         }
     }
@@ -313,6 +343,16 @@ fun ModelEditorScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    draft.pricing?.longPrompt?.let { long ->
+                        LongPromptLine(long, onRemove = { onEdit { it.copy(longPrompt = null) } })
+                    }
+                    state.listedSince?.let { at ->
+                        Text(
+                            stringResource(R.string.model_price_updated, mediumDate(at)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             RowGroup(title = stringResource(R.string.model_section_capabilities)) {
@@ -328,6 +368,14 @@ fun ModelEditorScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LongPromptLine(price: LongPromptPrice, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(longPromptText(price), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = onRemove) { Text(stringResource(R.string.model_price_long_remove)) }
     }
 }
 

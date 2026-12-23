@@ -19,6 +19,8 @@ import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.usage.UsageStretch
+import io.github.mirageyep.personalagent.domain.usage.UsageSum
 import kotlinx.coroutines.flow.Flow
 
 interface ProviderRepository {
@@ -183,8 +185,14 @@ interface ProfileRepository {
 interface UsageRepository {
     suspend fun record(event: UsageEvent)
 
-    /** Total recorded cost (USD) since [sinceMillis]. */
-    fun observeCostSince(sinceMillis: Long): Flow<Double>
+    /** When the first call was made; null before any. */
+    fun observeFirst(): Flow<Long?>
+
+    /** The calls of all [stretches] added up. A day can appear in two stretches. */
+    fun observeSums(stretches: List<UsageStretch>): Flow<List<UsageSum>>
+
+    /** The next calls of a time in order, at most [limit]: those behind [after], or the first ones. */
+    suspend fun page(from: Long, until: Long, after: UsageEvent?, limit: Int): List<UsageEvent>
 }
 
 interface CatalogRepository {

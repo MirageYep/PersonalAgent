@@ -54,6 +54,13 @@ Ollama or LM Studio and enter its address.
   products and people may read it, so keep personal things out of it; Settings → Privacy has the details. For a
   Gemini provider made with 1.6.1 or older, the provider editor offers a one-tap switch. Google Search is not
   available: Google's terms do not fit an app that keeps and reuses results.
+- **Usage and prices:** Settings → Usage shows what your calls cost, by day, model, provider and purpose, and exports
+  them as CSV. The costs are calculated from list prices; your provider's bill counts. A call without a recorded cost is
+  estimated at today's price, and the page says how much of the total is an estimate. What nobody knows, such as the
+  cost of a model without a price, is named and never shown as $0. **Update prices** looks up list prices at
+  [models.dev](https://models.dev), once per provider and only when you tap **Get prices**. models.dev sees your IP
+  address and which providers you ask about, but no keys, chats or model names, and nothing is saved before you confirm
+  it. Relays, local servers and OpenRouter are not looked up.
 - **Prompt caching (Claude):** on Anthropic's API, Claude keeps the start of each chat (the instructions, the tools and
   the messages so far) in Anthropic's prompt cache, so later messages and tool steps cost less and start sooner. Reading
   from the cache costs a tenth of the input price or less; saving to it costs 2× the input price for 1 hour (the

@@ -91,6 +91,9 @@ constructor(
     private var existing: Provider? = null
     private var preset: ProviderPreset? = null
 
+    /** The id a new provider will have. Its tests use it too, so that they count for this provider. */
+    private val newId = ids.newId()
+
     init {
         viewModelScope.launch { load() }
     }
@@ -155,7 +158,7 @@ constructor(
         val draft = _state.value.draft
         val now = clock.now()
         val old = existing
-        val id = old?.id ?: ids.newId()
+        val id = old?.id ?: newId
         val sortOrder =
             old?.sortOrder ?: ((providers.observeProviders().first().maxOfOrNull { it.sortOrder } ?: -1) + 1)
         val provider = ProviderValidator.toProvider(
@@ -213,7 +216,7 @@ constructor(
         try {
             val draft = _state.value.draft
             val stored = existing?.let { providers.resolve(it.id) }
-            val provider = ProviderValidator.toProvider(draft, existing?.id ?: "draft", 0, 0, clock.now())
+            val provider = ProviderValidator.toProvider(draft, existing?.id ?: newId, 0, 0, clock.now())
             val typedKey = draft.apiKeyInput.trim().takeIf { it.isNotEmpty() }
             val key = typedKey ?: stored?.apiKey?.takeUnless { draft.clearStoredKey }
             val headers =

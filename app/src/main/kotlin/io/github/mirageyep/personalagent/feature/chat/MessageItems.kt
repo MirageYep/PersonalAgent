@@ -56,6 +56,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
+import io.github.mirageyep.personalagent.core.ui.compactTokens
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
@@ -512,13 +513,3 @@ private fun ChatMessageUi.stopNoteRes(): Int? = when {
 
     else -> null
 }
-
-/** 340 → "340", 1234 → "1.2K", 1200000 → "1.2M"; null → "?". */
-internal fun compactTokens(n: Int?): String = when {
-    n == null -> "?"
-    n >= 1_000_000 -> oneDecimal(n / 1_000_000.0) + "M"
-    n >= 1_000 -> oneDecimal(n / 1_000.0) + "K"
-    else -> n.toString()
-}
-
-private fun oneDecimal(v: Double) = String.format(Locale.ROOT, "%.1f", v).removeSuffix(".0")

@@ -47,6 +47,7 @@ private val PrivacySections =
         R.string.privacy_images_title to R.string.privacy_images_body,
         R.string.privacy_tools_title to R.string.privacy_tools_body,
         R.string.privacy_web_title to R.string.privacy_web_body,
+        R.string.privacy_prices_title to R.string.privacy_prices_body,
         R.string.privacy_reminders_title to R.string.privacy_reminders_body,
         R.string.privacy_control_title to R.string.privacy_control_body
     )

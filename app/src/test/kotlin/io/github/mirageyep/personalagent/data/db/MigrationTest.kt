@@ -7,12 +7,16 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
@@ -207,7 +211,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 8 runs every migration`() = runTest {
+    fun `1 to 9 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -217,7 +221,7 @@ class MigrationTest {
     @Test
     fun `3 to 4 adds file names to parts and keeps every thread`() = runTest {
         create(version = 3) { addThread() }
-        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        val db = open(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
         assertThreadKept(db)
         assertThat(db.messageDao().get("m1")!!.toDomain().parts.single().fileName).isNull()
         db.close()
@@ -226,7 +230,7 @@ class MigrationTest {
     @Test
     fun `4 to 5 adds notes, reminders and web search columns and keeps every thread`() = runTest {
         create(version = 4) { addThread() }
-        val db = open(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        val db = open(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
         assertThreadKept(db)
         val message = db.messageDao().get("m1")!!.toDomain()
         assertThat(message.usage).isNull()
@@ -280,11 +284,13 @@ class MigrationTest {
                 "cost_usd" to 0
             )
         }
-        val db = open(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        val db = open(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
         assertThreadKept(db)
         val usage = db.messageDao().get("m1")!!.toDomain().usage!!
         assertThat(usage.cacheWriteTokens to usage.cacheWrite1hTokens).isEqualTo(600 to null)
-        assertThat(db.usageDao().observeCostSince(0).first()).isEqualTo(0.0)
+        val event = db.usageDao().page(0, 10, 0, "", 10).single().toDomain()
+        assertThat(event.usage).isEqualTo(TokenUsage(inputTokens = 3_640, cacheWriteTokens = 600))
+        assertThat(event.costUsd).isEqualTo(0.0)
         db.close()
     }
 
@@ -487,6 +493,65 @@ class MigrationTest {
             assertThat(listOf(saved.contextWindow, saved.maxOutputTokens, saved.pricing))
                 .isEqualTo(listOf(m.contextWindow, m.maxOutputTokens, m.pricing))
             assertThat(saved.capabilities.canDisableReasoning).isEqualTo(m.capabilities.canDisableReasoning)
+        }
+    }
+
+    private fun SQLiteDatabase.addPriced(providerId: String, modelId: String, priceIn: Double?, priceOut: Double?) {
+        addTextModel(providerId, modelId)
+        val row = ContentValues()
+        if (priceIn == null) row.putNull("price_in") else row.put("price_in", priceIn)
+        if (priceOut == null) row.putNull("price_out") else row.put("price_out", priceOut)
+        update("models", row, "id = ?", arrayOf("$providerId/$modelId"))
+    }
+
+    @Test
+    fun `8 to 9 adds long-prompt prices at the vendor's address and leaves typed prices alone`() = runTest {
+        create(version = 8) {
+            addThread()
+            addProvider("claude", "anthropic", "https://api.anthropic.com")
+            addProvider("claude2", null, "https://api.anthropic.com/v1")
+            addProvider("openai", null, "https://api.openai.com/v1")
+            addProvider("relay", "openai", "https://relay.example.com/v1")
+            addProvider("fake", "anthropic", "https://api.anthropic.com.evil.example")
+            addPriced("claude", "claude-haiku-5-5", 0.1, 0.5)
+            addPriced("claude", "claude-sonnet-5-5", 2.0, 10.0)
+            addPriced("claude2", "claude-haiku-5-5", 0.1, 0.4)
+            addPriced("openai", "gpt-6.2-sol", 2.0, 10.0)
+            addPriced("openai", "gpt-6-luna", null, null)
+            addPriced("relay", "gpt-6.2-sol", 2.0, 10.0)
+            addPriced("fake", "claude-haiku-5-5", 0.1, 0.5)
+        }
+        val db = open(*ALL_MIGRATIONS)
+        assertThreadKept(db)
+        val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.id }
+        db.close()
+        assertThat(models.mapValues { it.value.pricing?.longPrompt }.filterValues { it != null }).containsExactly(
+            "claude/claude-haiku-5-5",
+            LongPromptPrice(100_000, 5.0, 5.0),
+            "openai/gpt-6.2-sol",
+            LongPromptPrice(272_000, 2.0, 1.5)
+        )
+        assertThat(models.getValue("claude2/claude-haiku-5-5").pricing).isEqualTo(ModelPricing(0.1, 0.4))
+        assertThat(models.values.mapNotNull { it.pricingUpdatedAt }).isEmpty()
+    }
+
+    @Test
+    fun `8 to 9 fills in the same long-prompt prices as the catalog`() = runTest {
+        val known =
+            CatalogParser.models(File("src/main/assets/${CatalogParser.MODELS_ASSET}").readText())
+                .models.filter { it.presetId in setOf("anthropic", "openai") }
+        create(version = 8) {
+            addProvider("anthropic", "anthropic", "https://api.anthropic.com")
+            addProvider("openai", "openai", "https://api.openai.com/v1")
+            known.forEach { addPriced(it.presetId, it.modelId, it.pricing?.inputPerMTok, it.pricing?.outputPerMTok) }
+        }
+        val db = open(*ALL_MIGRATIONS)
+        val models = ModelRepositoryImpl(db.modelDao(), Clock { 2 }).observeModels().first().associateBy { it.modelId }
+        db.close()
+        assertThat(known.mapNotNull { it.pricing?.longPrompt }).hasSize(9)
+        for (m in known) {
+            assertWithMessage(m.modelId).that(models.getValue(m.modelId).pricing?.longPrompt)
+                .isEqualTo(m.pricing?.longPrompt)
         }
     }
 }

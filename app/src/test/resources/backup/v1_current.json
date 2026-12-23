@@ -66,7 +66,12 @@
             "maxOutputTokens": 128000,
             "pricing": {
                 "inputPerMTok": 2.0,
-                "outputPerMTok": 10.0
+                "outputPerMTok": 10.0,
+                "longPrompt": {
+                    "aboveTokens": 200000,
+                    "inputFactor": 2.0,
+                    "outputFactor": 1.5
+                }
             },
             "defaults": {
                 "showThinking": true
@@ -76,7 +81,8 @@
             "source": "PRESET",
             "sortOrder": 0,
             "createdAt": 0,
-            "updatedAt": 0
+            "updatedAt": 0,
+            "pricingUpdatedAt": 9
         }
     ],
     "personas": [
@@ -327,6 +333,33 @@
             "sourceMessageId": "b",
             "createdAt": 7,
             "updatedAt": 7
+        }
+    ],
+    "usage": [
+        {
+            "id": "u1",
+            "at": 8,
+            "purpose": "CHAT",
+            "providerId": "p1",
+            "modelIdSnapshot": "claude-sonnet-5-5",
+            "usage": {
+                "inputTokens": 6000,
+                "outputTokens": 400,
+                "cacheReadTokens": 4000,
+                "cacheWriteTokens": 600,
+                "reasoningTokens": 90,
+                "webSearchRequests": 1,
+                "cacheWrite1hTokens": 400
+            },
+            "costUsd": 0.0175
+        },
+        {
+            "id": "u2",
+            "at": 9,
+            "purpose": "TITLE",
+            "providerId": "gone",
+            "modelIdSnapshot": "x",
+            "usage": {}
         }
     ]
 }

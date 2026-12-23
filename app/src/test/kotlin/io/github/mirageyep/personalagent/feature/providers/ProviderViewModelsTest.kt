@@ -235,6 +235,8 @@ class ProviderViewModelsTest {
         assertThat(result.status).isEqualTo(ConnectionStatus.AUTH_FAILED)
         assertThat(gateway.tested.single().apiKey).isEqualTo("sk-test-typed")
         assertThat(runBlocking { providers.observeProviders().first() }).isEmpty()
+        // The call counts for the provider that is saved afterwards.
+        assertThat(vm.saveAndWait().providerId).isEqualTo(gateway.tested.single().provider.id)
     }
 
     @Test

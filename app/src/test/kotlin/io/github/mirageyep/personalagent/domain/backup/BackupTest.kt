@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessagePart
@@ -21,6 +22,8 @@ import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
@@ -167,7 +170,10 @@ class BackupTest {
                 )
         )
 
-    /** Adds every field added for everyday tools (schema 5) and prompt caching (schema 6) to [toolSample]. */
+    /**
+     * Adds every field added for everyday tools (schema 5), prompt caching (schema 6) and prices (schema 9) to
+     * [toolSample].
+     */
     private val everydaySample =
         toolSample.copy(
             providers =
@@ -249,6 +255,28 @@ class BackupTest {
                         createdAt = 7,
                         updatedAt = 7
                     )
+                ),
+            models =
+                toolSample.models.map {
+                    it.copy(
+                        pricing = it.pricing?.copy(longPrompt = LongPromptPrice(200_000, 2.0, 1.5)),
+                        pricingUpdatedAt = 9
+                    )
+                },
+            usage =
+                listOf(
+                    UsageEvent(
+                        "u1",
+                        at = 8,
+                        UsagePurpose.CHAT,
+                        "p1",
+                        "claude-sonnet-5-5",
+                        conversationId = null,
+                        TokenUsage(6_000, 400, 4_000, 600, 90, webSearchRequests = 1, cacheWrite1hTokens = 400),
+                        costUsd = 0.0175
+                    ),
+                    // A stopped call of a provider that was deleted since.
+                    UsageEvent("u2", 9, UsagePurpose.TITLE, "gone", "x", conversationId = null, TokenUsage(), null)
                 )
         )
 
@@ -479,5 +507,26 @@ class BackupTest {
         val again = BackupMerge.plan(backup, device, NOW)
         assertThat(again.add.notes).isEmpty()
         assertThat(again.add.reminders).isEmpty()
+    }
+
+    @Test
+    fun `calls are restored once, without damaged ones and without chats`() {
+        val good = everydaySample.usage.first()
+        val negative = TokenUsage(-1)
+        val backup =
+            everydaySample.copy(
+                usage =
+                    everydaySample.usage +
+                        good.copy(costUsd = 99.0) + // the same id again
+                        good.copy(id = "chat", conversationId = "c1") +
+                        good.copy(id = "early", at = -1) +
+                        good.copy(id = "paid back", costUsd = -0.5) +
+                        good.copy(id = "in", usage = negative) +
+                        good.copy(id = "out", usage = TokenUsage(outputTokens = -1)) +
+                        good.copy(id = "searches", usage = TokenUsage(webSearchRequests = -1))
+            )
+        val plan = BackupMerge.plan(backup, StoredData(), NOW)
+        assertThat(plan.add.usage).isEqualTo(everydaySample.usage + good.copy(id = "chat"))
+        assertThat(BackupMerge.plan(backup, StoredData(usage = plan.add.usage), NOW).add.usage).isEmpty()
     }
 }

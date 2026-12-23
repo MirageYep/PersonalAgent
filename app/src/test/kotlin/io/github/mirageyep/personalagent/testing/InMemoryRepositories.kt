@@ -28,7 +28,6 @@ import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.TitleSource
-import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
@@ -40,7 +39,6 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
-import io.github.mirageyep.personalagent.domain.repository.UsageRepository
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.flow.Flow
@@ -130,16 +128,6 @@ class MemProfile(initial: UserProfile = UserProfile()) : ProfileRepository {
     override val profile = MutableStateFlow(initial)
 
     override suspend fun update(transform: (UserProfile) -> UserProfile) = profile.update(transform)
-}
-
-class MemUsage : UsageRepository {
-    val events = mutableListOf<UsageEvent>()
-
-    override suspend fun record(event: UsageEvent) {
-        events += event
-    }
-
-    override fun observeCostSince(sinceMillis: Long): Flow<Double> = MutableStateFlow(0.0)
 }
 
 class MemProviders(vararg initial: Provider) : ProviderRepository {

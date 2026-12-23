@@ -56,6 +56,41 @@ fun TokenUsage?.plusOrNull(other: TokenUsage?): TokenUsage? {
     )
 }
 
+/** Counts of one call, or of many added up; a missing count is 0. The fields mean the same as in [TokenUsage]. */
+data class TokenSums(
+    val input: Long = 0,
+    val output: Long = 0,
+    val cacheRead: Long = 0,
+    val cacheWrite: Long = 0,
+    val cacheWrite1h: Long = 0,
+    val reasoning: Long = 0,
+    val searches: Long = 0
+) {
+    operator fun plus(other: TokenSums) = TokenSums(
+        input + other.input,
+        output + other.output,
+        cacheRead + other.cacheRead,
+        cacheWrite + other.cacheWrite,
+        cacheWrite1h + other.cacheWrite1h,
+        reasoning + other.reasoning,
+        searches + other.searches
+    )
+
+    companion object {
+        fun of(usage: TokenUsage) = TokenSums(
+            input = usage.inputTokens.orZero(),
+            output = usage.outputTokens.orZero(),
+            cacheRead = usage.cacheReadTokens.orZero(),
+            cacheWrite = usage.cacheWriteTokens.orZero(),
+            cacheWrite1h = usage.cacheWrite1hTokens.orZero(),
+            reasoning = usage.reasoningTokens.orZero(),
+            searches = usage.webSearchRequests.orZero()
+        )
+
+        private fun Int?.orZero() = (this ?: 0).toLong()
+    }
+}
+
 /** [PAUSED]: the provider paused a long turn (Anthropic `pause_turn`); sending the reply back resumes it. */
 enum class StopReason {
     END_TURN,

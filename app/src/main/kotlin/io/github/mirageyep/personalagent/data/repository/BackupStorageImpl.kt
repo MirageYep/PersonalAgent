@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.core.security.SecretStore
 import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
+import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.backup.RestorePlan
 import io.github.mirageyep.personalagent.domain.backup.StoredData
@@ -32,7 +33,8 @@ constructor(
             messages = dao.messages().map { it.toDomain() },
             memories = dao.memories().map { it.toDomain() },
             notes = dao.notes().map { it.toDomain() },
-            reminders = dao.reminders().map { it.toDomain() }
+            reminders = dao.reminders().map { it.toDomain() },
+            usage = dao.usage(Backup.MAX_USAGE).map { it.toDomain() }
         )
     }
 
@@ -52,6 +54,7 @@ constructor(
         dao.replaceMemories(add.memories.filter { it.supersededById != null }.map { it.toEntity() })
         dao.addNotes(add.notes.map { it.toEntity() })
         dao.addReminders(add.reminders.map { it.toEntity() })
+        dao.addUsage(add.usage.map { it.toEntity() })
         result
     }
 

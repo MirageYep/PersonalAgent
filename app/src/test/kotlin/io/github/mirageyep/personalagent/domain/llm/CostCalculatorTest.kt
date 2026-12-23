@@ -1,12 +1,69 @@
 package io.github.mirageyep.personalagent.domain.llm
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import org.junit.Test
 
 class CostCalculatorTest {
     private val sonnet =
         ModelPricing(inputPerMTok = 2.0, outputPerMTok = 10.0, cacheReadPerMTok = 0.1, cacheWritePerMTok = null)
+
+    private val haiku = ModelPricing(0.1, 0.5, 0.01, 0.125, LongPromptPrice(100_000, 5.0, 5.0))
+    private val sol = ModelPricing(2.0, 10.0, 0.1, 2.5, LongPromptPrice(272_000, 2.0, 1.5))
+
+    @Test
+    fun `above the long-prompt limit the whole request costs a multiple`() {
+        // PLAN §9.4.22. Cached tokens count towards the limit and cost the multiple too.
+        val haikuCall = TokenUsage(inputTokens = 120_000, outputTokens = 1_000, cacheReadTokens = 100_000)
+        assertThat(CostCalculator.cost(haikuCall, haiku, rule = CachePriceRule.ANTHROPIC)).isWithin(1e-12).of(0.0175)
+        val solCall = TokenUsage(inputTokens = 300_000, outputTokens = 2_000)
+        assertThat(CostCalculator.cost(solCall, sol, rule = CachePriceRule.OPENAI)).isWithin(1e-12).of(1.23)
+        // Written for five minutes and for an hour: 1.25x and 2x the higher input price.
+        val written =
+            TokenUsage(150_000, 0, cacheReadTokens = 0, cacheWriteTokens = 150_000, cacheWrite1hTokens = 50_000)
+        assertThat(CostCalculator.cost(written, haiku, rule = CachePriceRule.ANTHROPIC))
+            .isWithin(1e-12).of((100_000 * 0.625 + 50_000 * 1.0) / 1e6)
+        // What the provider reports still wins.
+        assertThat(CostCalculator.cost(solCall.copy(reportedCostUsd = 0.5), sol)).isEqualTo(0.5)
+    }
+
+    @Test
+    fun `at the long-prompt limit the normal price applies`() {
+        assertThat(CostCalculator.cost(TokenUsage(100_000, 1_000), haiku)).isWithin(1e-12).of(0.0105)
+        assertThat(CostCalculator.cost(TokenUsage(100_001, 1_000), haiku)).isWithin(1e-12).of(0.0525005)
+        assertThat(CostCalculator.cost(TokenUsage(outputTokens = 1_000), haiku)).isWithin(1e-12).of(0.0005)
+    }
+
+    @Test
+    fun `summed counts cost what the calls cost`() {
+        val calls = List(3) { TokenUsage(9_000 + it, 700, 5_000, 1_000 * it, 100, null, 1, 400 * it) }
+        val each = calls.sumOf { CostCalculator.cost(it, sonnet, 0.01, CachePriceRule.ANTHROPIC)!! }
+        val sum = calls.map(TokenSums::of).reduce(TokenSums::plus)
+        assertThat(CostCalculator.cost(sum, sonnet, 0.01, CachePriceRule.ANTHROPIC, longPrompt = false))
+            .isWithin(1e-12).of(each)
+    }
+
+    @Test
+    fun `caching saves on reads, and writes cost extra`() {
+        val helium = ModelPricing(1.5, 7.5, 0.075, 1.875)
+        val read = TokenSums(input = 10_000, cacheRead = 9_000)
+        assertThat(CostCalculator.savedByCaching(read, helium, CachePriceRule.GEMINI, false))
+            .isWithin(1e-12).of(0.012825)
+        // The example of PLAN §9.4.9: $0.00848 without the cache, $0.00368 with it.
+        val mixed = TokenSums(3_640, 120, cacheRead = 3_000, cacheWrite = 600, cacheWrite1h = 400)
+        val exact = ModelPricing(2.0, 10.0, cacheReadPerMTok = 0.1, cacheWritePerMTok = 2.5)
+        assertThat(CostCalculator.savedByCaching(mixed, exact, CachePriceRule.ANTHROPIC, false))
+            .isWithin(1e-12).of(0.0048)
+        // Written and never read: caching cost money. Above the limit the difference grows with the price.
+        val wasted = TokenSums(input = 1_000, cacheWrite = 1_000)
+        assertThat(CostCalculator.savedByCaching(wasted, exact, CachePriceRule.ANTHROPIC, false))
+            .isWithin(1e-12).of(-0.0005)
+        val long = TokenSums(input = 120_000, cacheRead = 100_000)
+        assertThat(CostCalculator.savedByCaching(long, haiku, CachePriceRule.ANTHROPIC, true))
+            .isWithin(1e-12).of(0.045)
+        assertThat(CostCalculator.savedByCaching(long, null, CachePriceRule.ANTHROPIC, false)).isNull()
+    }
 
     @Test
     fun `plain input and output`() {
@@ -27,6 +84,18 @@ class CostCalculatorTest {
         assertThat(CostCalculator.cost(TokenUsage(10, 10), null)).isNull()
         assertThat(CostCalculator.cost(TokenUsage(10, 10), ModelPricing(inputPerMTok = 1.0))).isNull()
         assertThat(CostCalculator.cost(null, sonnet)).isNull()
+    }
+
+    @Test
+    fun `without token counts the cost is unknown, except on a free model`() {
+        assertThat(CostCalculator.cost(TokenUsage(), sonnet)).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(cacheReadTokens = 5, webSearchRequests = 1), sonnet, 0.01)).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(outputTokens = 0), sonnet)).isEqualTo(0.0)
+        val free = ModelPricing(0.0, 0.0)
+        assertThat(CostCalculator.cost(TokenUsage(), free)).isEqualTo(0.0)
+        assertThat(CostCalculator.cost(TokenUsage(), ModelPricing(0.0, 1.0))).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(), null)).isNull()
+        assertThat(CostCalculator.cost(TokenUsage(reportedCostUsd = 0.3), sonnet)).isEqualTo(0.3)
     }
 
     @Test

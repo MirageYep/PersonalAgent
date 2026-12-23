@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.data.db.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -22,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import kotlinx.coroutines.flow.Flow
 
 // All DAOs are suspend/Flow only (no Cursor / SupportSQLite) to keep the later Room 3 move mechanical.
@@ -250,9 +252,55 @@ interface UsageDao {
     @Insert
     suspend fun insert(event: UsageEventEntity)
 
-    @Query("SELECT COALESCE(SUM(cost_usd), 0.0) FROM usage_events WHERE at >= :since")
-    fun observeCostSince(since: Long): Flow<Double>
+    @Query("SELECT MIN(at) FROM usage_events")
+    fun observeFirst(): Flow<Long?>
+
+    @Query(USAGE_SUMS)
+    fun observeSums(from: Long, until: Long, offset: Long): Flow<List<UsageSumRow>>
+
+    @Query(
+        """SELECT * FROM usage_events
+        WHERE at >= :from AND at < :until AND (at > :afterAt OR (at = :afterAt AND id > :afterId))
+        ORDER BY at, id LIMIT :limit"""
+    )
+    suspend fun page(from: Long, until: Long, afterAt: Long, afterId: String, limit: Int): List<UsageEventEntity>
 }
+
+/**
+ * The calls from :from until before :until by local day (:offset is the zone's, in milliseconds). Grouped by all that
+ * decides their price, so that adding up the tokens first gives the same cost (PLAN §9.4.22).
+ */
+internal const val USAGE_SUMS =
+    """SELECT (e.at + :offset) / 86400000 AS day, e.purpose, e.provider_id, e.model_id_snapshot,
+        e.cost_usd IS NOT NULL AS recorded, COALESCE(e.in_tokens > m.price_long_above, 0) AS long_prompt,
+        COUNT(*) AS calls, SUM(e.in_tokens IS NULL AND e.out_tokens IS NULL) AS silent, TOTAL(e.cost_usd) AS cost,
+        COALESCE(SUM(e.in_tokens), 0) AS input, COALESCE(SUM(e.out_tokens), 0) AS output,
+        COALESCE(SUM(e.cache_read_tokens), 0) AS cache_read, COALESCE(SUM(e.cache_write_tokens), 0) AS cache_write,
+        COALESCE(SUM(e.cache_write_1h_tokens), 0) AS cache_write_1h,
+        COALESCE(SUM(e.reasoning_tokens), 0) AS reasoning, COALESCE(SUM(e.web_search_requests), 0) AS searches
+        FROM usage_events e LEFT JOIN models m ON m.provider_id = e.provider_id AND m.model_id = e.model_id_snapshot
+        WHERE e.at >= :from AND e.at < :until
+        GROUP BY day, e.purpose, e.provider_id, e.model_id_snapshot, recorded, long_prompt"""
+
+/** One row of [USAGE_SUMS]; [day] counts from 1970-01-01. */
+data class UsageSumRow(
+    val day: Long,
+    val purpose: UsagePurpose,
+    @ColumnInfo(name = "provider_id") val providerId: String?,
+    @ColumnInfo(name = "model_id_snapshot") val modelId: String?,
+    val recorded: Boolean,
+    @ColumnInfo(name = "long_prompt") val longPrompt: Boolean,
+    val calls: Int,
+    val silent: Int,
+    val cost: Double,
+    val input: Long,
+    val output: Long,
+    @ColumnInfo(name = "cache_read") val cacheRead: Long,
+    @ColumnInfo(name = "cache_write") val cacheWrite: Long,
+    @ColumnInfo(name = "cache_write_1h") val cacheWrite1h: Long,
+    val reasoning: Long,
+    val searches: Long
+)
 
 @Dao
 interface NoteDao {
@@ -337,6 +385,10 @@ interface BackupDao {
     @Query("SELECT * FROM reminders ORDER BY created_at")
     suspend fun reminders(): List<ReminderEntity>
 
+    /** The newest calls, at most [limit], oldest first. */
+    @Query("SELECT * FROM (SELECT * FROM usage_events ORDER BY at DESC, id DESC LIMIT :limit) ORDER BY at, id")
+    suspend fun usage(limit: Int): List<UsageEventEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addProviders(rows: List<ProviderEntity>)
 
@@ -363,6 +415,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addReminders(rows: List<ReminderEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addUsage(rows: List<UsageEventEntity>)
 
     @Upsert
     suspend fun replacePersonas(rows: List<PersonaEntity>)

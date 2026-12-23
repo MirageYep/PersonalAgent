@@ -26,7 +26,8 @@ object ProviderHosts {
     private fun matches(provider: Provider, preset: String, host: String): Boolean =
         provider.presetId == preset || host(provider.baseUrl) == host
 
-    private fun host(url: String): String? = try {
+    /** The host of an address in lower case; null when it is not an address. */
+    fun host(url: String): String? = try {
         URI(url.trim()).host?.lowercase()
     } catch (e: URISyntaxException) {
         null

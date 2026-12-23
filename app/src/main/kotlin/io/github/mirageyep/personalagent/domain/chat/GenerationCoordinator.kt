@@ -862,7 +862,7 @@ constructor(
             costUsd = cost
         )
 
-        /** Usage of the step that just ended: one usage event per step, and the thread's totals. */
+        /** Usage of the step that just ended: one usage event per step, also without counts, and the thread's totals. */
         private suspend fun recordStep() {
             val tokens = received.finishStep() ?: return
             val target = chat?.target ?: return

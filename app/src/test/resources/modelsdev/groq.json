@@ -1,0 +1,61 @@
+{
+ "id": "groq",
+ "name": "Groq",
+ "models": {
+  "allam-2-7b": {
+   "id": "allam-2-7b",
+   "name": "ALLaM-2-7b",
+   "type": "chat",
+   "limit": {
+    "context": 4096,
+    "output": 4096
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "price": 0
+     },
+     "output": {
+      "price": 0
+     }
+    }
+   }
+  },
+  "meta-llama/llama-prompt-guard-2-22m": {
+   "id": "meta-llama/llama-prompt-guard-2-22m",
+   "name": "Llama Prompt Guard 2 22M",
+   "type": "chat",
+   "limit": {
+    "context": 512,
+    "output": 512
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "price": 0.03
+     },
+     "output": {
+      "price": 0.03
+     }
+    }
+   }
+  },
+  "canopylabs/orpheus-arabic-saudi": {
+   "id": "canopylabs/orpheus-arabic-saudi",
+   "name": "Canopy Labs Orpheus Arabic Saudi",
+   "type": "speech",
+   "limit": {
+    "context": 4000,
+    "output": 50000
+   },
+   "cost": {
+    "text": {
+     "input": {
+      "unit": "character",
+      "price": 40
+     }
+    }
+   }
+  }
+ }
+}

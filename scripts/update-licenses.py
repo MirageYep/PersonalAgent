@@ -55,6 +55,7 @@ EXTRA = [
     ("Inter", "OFL-1.1", "OFL-inter.txt", ["font"]),
     ("Newsreader", "OFL-1.1", "OFL-newsreader.txt", ["font"]),
     ("JetBrains Mono", "OFL-1.1", "OFL-jetbrainsmono.txt", ["font"]),
+    ("models.dev", "MIT", "MIT-modelsdev.txt", ["public price lists, read on request"]),
 ]
 
 

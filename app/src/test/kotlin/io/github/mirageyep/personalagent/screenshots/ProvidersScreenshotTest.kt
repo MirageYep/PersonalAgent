@@ -29,6 +29,7 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
@@ -474,6 +475,23 @@ class ProvidersScreenshotTest {
     @Test
     @Config(qualifiers = "w411dp-h1100dp-xhdpi")
     fun model_page() = snap("model_page") { ModelEditorScreen(modelPage(reasoning = true), {}, {}, {}) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xhdpi")
+    fun model_page_long_prompt() = snap("model_page_long_prompt") {
+        val model =
+            savedModels[2].copy(
+                pricing = ModelPricing(0.1, 0.5, 0.01, 0.125, LongPromptPrice(100_000, 5.0, 5.0)),
+                pricingUpdatedAt = 1_797_940_800_000
+            )
+        val draft = ModelDraft.from(model).copy(reasoning = false)
+        ModelEditorScreen(
+            ModelEditorUiState(false, false, model.modelId, draft, draft, model.pricingUpdatedAt),
+            {},
+            {},
+            {}
+        )
+    }
 
     @Test
     fun model_page_reasoning_off() = snap("model_page_reasoning_off") {

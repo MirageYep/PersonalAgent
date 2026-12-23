@@ -45,6 +45,14 @@ data object PrivacyKey : NavKey
 @Serializable
 data object LicensesKey : NavKey
 
+/** What the calls cost: totals, a chart and lists. */
+@Serializable
+data object UsageKey : NavKey
+
+/** Reading prices from the public lists, and choosing which to save. */
+@Serializable
+data object PricesKey : NavKey
+
 /** One conversation, optionally opened at a message (search results). */
 @Serializable
 data class ChatKey(val conversationId: String, val messageId: String? = null) : NavKey

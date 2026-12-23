@@ -521,7 +521,9 @@ class ScreenshotTest {
         Surface { RestoreContent(backup, {}, {}, {}, zone = ZoneId.of("UTC")) }
     }
 
+    /** The whole page: people should be able to review every section. */
     @Test
+    @Config(qualifiers = "w411dp-h2200dp-xhdpi")
     fun privacy() = snap("privacy") { PrivacyScreen(onBack = {}) }
 
     @Test

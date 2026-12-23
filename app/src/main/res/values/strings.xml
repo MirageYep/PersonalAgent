@@ -586,7 +586,7 @@
     <string name="data_working">Working…</string>
     <string name="data_backup">Backup</string>
     <string name="data_export">Export everything</string>
-    <string name="data_export_summary">Chats, memories, personas, providers and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_export_summary">Chats, memories, personas, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
     <string name="data_images">Include images</string>
     <string name="data_images_summary">Saves a ZIP file, which can get large</string>
     <string name="data_import">Import a backup</string>
@@ -649,7 +649,7 @@
     <string name="onboarding_point_memory">Memory you can see</string>
     <string name="onboarding_point_memory_body">Cupcake remembers what matters. You can change or delete all of it.</string>
     <string name="onboarding_point_privacy">Private</string>
-    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device. Messages go only to your providers, and a website is contacted only when a chat reads one of its pages.</string>
+    <string name="onboarding_point_privacy_body">No account, no tracking. Your data stays on this device. Messages go only to your providers, and a website is contacted only when a chat reads one of its pages or you update prices.</string>
     <string name="onboarding_privacy">Read more about privacy</string>
     <string name="onboarding_restore">I have a backup</string>
     <string name="onboarding_connect_title">Connect a model</string>
@@ -1037,4 +1037,86 @@
     <string name="privacy_openai_body">Cupcake asks OpenAI not to store replies (store: false), so they are not kept for later retrieval. OpenAI may still keep requests for up to 30 days for abuse monitoring, and its prompt cache keeps processed, encrypted copies on its servers for up to 24 hours. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
     <string name="privacy_gemini_title" translatable="false">Google Gemini</string>
     <string name="privacy_gemini_body">With the Gemini API format, Cupcake asks Google not to store chats (store: false). Google still keeps prompts and replies for 55 days to detect abuse, and its cache keeps processed copies for up to 24 hours. On the free tier, Google uses what you send and the replies to improve its products, and people may read them: do not send anything sensitive, confidential or personal there. This does not apply on the paid tier, or in the EEA, Switzerland and the UK. The model\'s reasoning comes back encrypted, is stored only on this device and is sent back only to the same model.</string>
+
+    <!-- Usage and prices (Phase 9d) -->
+    <string name="price_long">Above %1$s input tokens: input and cache %2$s×, output %3$s×</string>
+    <string name="model_price_updated">Prices from models.dev, %1$s</string>
+    <string name="model_price_long_remove">Remove</string>
+    <string name="usage_title">Usage</string>
+    <string name="settings_usage_summary">Costs and tokens by model and day</string>
+    <string name="usage_month">This month</string>
+    <string name="usage_30_days">30 days</string>
+    <string name="usage_all">All time</string>
+    <plurals name="usage_calls">
+        <item quantity="one">%1$d call</item>
+        <item quantity="other">%1$d calls</item>
+    </plurals>
+    <plurals name="usage_estimated">
+        <item quantity="one">About %2$s of this is an estimate at today\'s prices, for %1$d call without a recorded cost.</item>
+        <item quantity="other">About %2$s of this is an estimate at today\'s prices, for %1$d calls without a recorded cost.</item>
+    </plurals>
+    <plurals name="usage_unpriced">
+        <item quantity="one">Not included: %1$d call of a model without a price. Update prices below, or type one on the model\'s page (0 if it is free).</item>
+        <item quantity="other">Not included: %1$d calls of models without a price. Update prices below, or type one on the model\'s page (0 if it is free).</item>
+    </plurals>
+    <plurals name="usage_silent">
+        <item quantity="one">Not included: %1$d call without token counts, for example a stopped reply.</item>
+        <item quantity="other">Not included: %1$d calls without token counts, for example stopped replies.</item>
+    </plurals>
+    <string name="usage_cost_unknown">Cost unknown</string>
+    <string name="usage_without_cost">%1$d without a cost</string>
+    <string name="usage_chart_days">Cost per day</string>
+    <string name="usage_chart_months">Cost per month</string>
+    <string name="usage_bar">%1$s: %2$s, %3$s</string>
+    <string name="usage_by_purpose">Purpose</string>
+    <string name="usage_by_day">Day</string>
+    <string name="usage_by_month">Month</string>
+    <string name="usage_purpose_chat">Chats</string>
+    <string name="usage_purpose_title">Chat titles</string>
+    <string name="usage_purpose_memory">Memory</string>
+    <string name="usage_purpose_summary">Summaries</string>
+    <string name="usage_purpose_test">Connection tests</string>
+    <string name="usage_provider_deleted">Deleted provider</string>
+    <string name="usage_tokens">Tokens and searches</string>
+    <string name="usage_cache_saved">Caching saved about %1$s</string>
+    <string name="usage_cache_lost">Caching cost about %1$s more than it saved</string>
+    <string name="usage_cache_about">What cache reads saved, minus the extra price of cache writes, at today\'s prices.</string>
+    <string name="usage_none">No calls in this period.</string>
+    <string name="usage_empty_title">No usage yet</string>
+    <string name="usage_empty_body">Costs and tokens appear here after your first message.</string>
+    <string name="usage_footnote">Costs are calculated from list prices. Your provider\'s bill counts.</string>
+    <string name="usage_export">Export as CSV</string>
+    <string name="usage_export_about">This period\'s calls with time, model, tokens and cost. No chat content.</string>
+    <string name="usage_exported">Usage exported</string>
+    <string name="prices_title">Update prices</string>
+    <string name="prices_about">From models.dev, a public price list</string>
+    <string name="prices_updated">Last updated %1$s</string>
+    <string name="prices_intro">Cupcake asks models.dev once for each provider below, without your keys, chats or model names. models.dev sees your IP address and which providers you ask about.</string>
+    <string name="prices_skipped">Not checked: %1$s. Prices are looked up only for providers at their own address; OpenRouter reports its costs itself.</string>
+    <string name="prices_get">Get prices</string>
+    <string name="prices_loading">Getting prices…</string>
+    <string name="prices_offline">Could not reach models.dev. Saved prices stay.</string>
+    <string name="prices_unusable">No usable list for %1$s. Saved prices stay.</string>
+    <string name="prices_current">All prices are up to date.</string>
+    <string name="prices_unlisted">Not on the list: %1$s</string>
+    <string name="prices_none_title">Nothing to check</string>
+    <string name="prices_none_body">models.dev is asked about Anthropic, OpenAI, Google, DeepSeek, Groq, Mistral and xAI at their own addresses.</string>
+    <string name="price_change">%1$s: %2$s → %3$s</string>
+    <string name="price_change_cd">%1$s: from %2$s to %3$s</string>
+    <string name="price_none">none</string>
+    <string name="price_own">You may have set this price yourself. Select it to replace it.</string>
+    <string name="price_far">More than ten times higher or lower. Check it first.</string>
+    <string name="price_until">Until %1$s another price applies; this is the one after it.</string>
+    <string name="price_from">The price changes on %1$s. Update again then.</string>
+    <string name="price_hours">%1$s× at certain hours. Cupcake counts the normal price.</string>
+    <string name="prices_limits">Also fill in missing limits</string>
+    <string name="prices_limits_about">Replies and histories get longer, so chats can cost more.</string>
+    <string name="prices_limits_line">Context window %1$s, max output %2$s</string>
+    <plurals name="prices_save">
+        <item quantity="one">Save %1$d change</item>
+        <item quantity="other">Save %1$d changes</item>
+    </plurals>
+    <string name="prices_saved">Prices saved</string>
+    <string name="privacy_prices_title">Prices from models.dev</string>
+    <string name="privacy_prices_body">When you tap Get prices, Cupcake downloads public price lists from models.dev: one file for each of your providers that it knows, such as Anthropic or OpenAI. models.dev sees your IP address and which files you ask for, but no keys, chats or model names. Nothing is downloaded until you tap.</string>
 </resources>

@@ -881,3 +881,76 @@ The release check of 1.7.0 (DEC-024) had noted two problems, and the owner asked
 - No crash and no refused request. Not tried: a real phone and real providers.
 
 **Released in 1.7.1** (versionCode 12, 2026-12-22), signed with the DEC-015 key.
+
+## DEC-026: Phase 9d usage page and prices choices (2026-12-22)
+
+9d is the usage page, the price of long prompts and price updates from models.dev, as planned in PLAN §9.4.22. The owner
+asked for the plan to be followed as written, without a separate approval of each step. The eight open questions
+therefore have their defaults, which the owner can change in review: estimates count in the total and are named, long
+prompts are priced now, DeepSeek's limits come only through the switch, its normal price is stored with a note, no
+fallback to `api.json`, no prices for OpenRouter, usage in backups without chat ids, release 1.8.0. Nothing was cut.
+
+**Choices**
+- **Recorded costs never change.** Estimates are computed for display and never stored.
+- **A call with tokens but no recorded cost is estimated** at today's saved price. It counts in the total, the bars and
+  the lists, and a line says how much of the total that is and for how many calls.
+- **What stays unknown is named next to the total:** calls of models without a price, and calls without token counts.
+- **Days and months are those of the profile's time zone.** A changed zone regroups old calls; no row changes.
+- **SQL adds up, Kotlin prices.** Cost is linear, so the price of the sums is the sum of the prices. No new index.
+- **Long prompts are a limit and two factors** (`LongPromptPrice`); cache prices follow the input price.
+- **Only models.dev's v2 files.** Their address is called experimental. If it goes away, saved prices stay, and the next
+  release brings a new catalog.
+- **A match needs the vendor's own address and the exact model id.** No preset, no similar name, no date cut off: a
+  wrong price is worse than none.
+- **A price the user may have typed is never preselected** (DEC-007). `price_updated_at` marks one that came from
+  models.dev, so that the next update recognizes it.
+- **The normal price is stored,** not a temporary or hourly one. The row says when another one applies.
+- **Limits only on request, and only into empty fields.**
+- **Its own HTTP client,** neither that of the providers nor that of `web_fetch`.
+
+**What it closes**
+- DEC-006's "not modeled": Haiku 5.5 now costs 5 times as much above 100,000 tokens, and the eight GPT-6 models of the
+  catalog cost 2 and 1.5 times as much above 272,000. Schema 9 fills this in for saved models at the vendor's address
+  whose prices are still the catalog's.
+- DEC-023's open point on DeepSeek: **Update prices** offers its limits (1,048,576 and 393,216 tokens) through the
+  switch. Without it, replies still stop at 8,192 tokens.
+
+**Differences from the plan**
+- The welcome page said that a website is contacted only when a chat reads one of its pages. With **Update prices** that
+  would no longer be true, so both languages now add "or you update prices".
+- The golden `privacy` shows the whole page. A phone's height ended above the new section.
+- The CSV file of the running month is named up to today, not up to the month's last day.
+
+**VERIFY outcomes** (2026-12-22)
+- DeepSeek's pricing page confirms the double price from Monday to Friday, 01:00-04:00 and 06:00-10:00 UTC, except on
+  Chinese public holidays. Its prices and limits are those of models.dev.
+- Anthropic's pricing page says that the limit counts all input tokens, cache reads and writes included, and that the
+  whole request pays the higher price.
+- Not verified, because it needs a bill: how a provider counts what its own web search reads.
+- `ModelsDevLiveTest` ran against the real lists: all seven could be read, and they agree with all 26 priced models of
+  the catalog. Google's list has no price for cache writes yet, so the saved one stays.
+
+**Emulator acceptance** (`api36`, debug build, fake server, and models.dev for the updates)
+- Upgrade, with a copy of a database that the published 1.7.1 had written and with the debug app's own data (both schema
+  8): every row was kept. Haiku 5.5 and GPT-6.2 Sol at their vendors' addresses got the price for long prompts; GPT-6
+  Luna with a typed price and a relay did not. Updating the signed app in place is left to the release check.
+- Chats in all four formats: the total and the lists by model, provider, purpose and day were the same as numbers
+  calculated separately from the rows.
+- `slow` over Chat Completions, then Stop: one more call without token counts and the same total. `error 429`: none.
+- DeepSeek: calls without a price, then one real update. One request, after the tap; both models preselected at
+  $0.15/$0.60 and $0.66/$1.98. After Save the calls counted as an estimate and recorded costs were unchanged.
+- A typed price was listed, not selected, and stayed. With the switch on, a typed context window stayed and only the
+  empty output limit was filled.
+- With three known hosts: three requests, one after the other. In airplane mode the page said so and nothing changed.
+  The first try right after reconnecting failed as well, the next one worked.
+- Shanghai as the time zone moved the calls near midnight to other days; New York moved them back.
+- CSV of this month and of all time: 257 lines, whose two cost columns add up to the page's total. A provider name with
+  a leading `=`, a comma and quotes was escaped. No text of a chat.
+- Backup, Delete everything, restore: the same total. A second restore changed nothing.
+- 100,000 more calls over three years: the page opened and changed ranges. The longest work on the main thread was
+  0.23 s, when it opened, against 0.12 s with 257 calls.
+- Chinese with the dark theme, English with font scale 2. TalkBack focused the chart, and a swipe moved it by one bar.
+- The minified build got prices, used them for a new call, and exported the CSV file and a backup.
+- Three small changes came after this run and were tried on the final debug build: a period without calls and its CSV
+  file, which has only the header; an estimate of $0; the sentence on the welcome page.
+- No crash and no refused request. Not tried: a real phone and real providers.

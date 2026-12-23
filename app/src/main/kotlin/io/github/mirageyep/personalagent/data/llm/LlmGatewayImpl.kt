@@ -261,8 +261,9 @@ class LlmGatewayImpl(
             .ErrorDetails(providerMessage = "API format $format is not supported yet")
     )
 
-    private suspend fun record(target: ResolvedTarget, purpose: UsagePurpose, tokens: TokenUsage?) {
-        tokens ?: return
+    /** A provider that reports no [reported] usage still made a call, so that is recorded too (PLAN §9.4.22). */
+    private suspend fun record(target: ResolvedTarget, purpose: UsagePurpose, reported: TokenUsage?) {
+        val tokens = reported ?: TokenUsage()
         usage.record(
             UsageEvent(
                 id = ids.newId(),

@@ -69,4 +69,9 @@ class ArchitectureTest {
     fun `the web client is separate from the provider client`() {
         assertNoImports("data/web", listOf("$base.data.llm."))
     }
+
+    @Test
+    fun `price lists are read without providers and secrets`() {
+        assertNoImports("data/catalog", listOf("$base.data.llm.", "$base.core.security."))
+    }
 }
