@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +40,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.feature.personas.toChoice
@@ -180,6 +184,12 @@ private fun ModeMenu(
     }
 }
 
+/** Cuts a long name in the field already, so that it shows what is saved. */
+private val CutModeName = InputTransformation {
+    val fits = cutModeName(asCharSequence().toString()).length
+    if (fits < length) delete(fits, length)
+}
+
 class ModeEditorActions(
     val onName: (String) -> Unit = {},
     val onPersona: (String?) -> Unit = {},
@@ -233,10 +243,10 @@ fun ModeEditorScreen(state: ModeEditorState, actions: ModeEditorActions, modifie
         val mode = state.draft ?: return@Scaffold
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             OutlinedTextField(
-                value = mode.name,
-                onValueChange = actions.onName,
+                state = rememberLinkedTextFieldState(mode.name, actions.onName),
                 label = { Text(stringResource(R.string.persona_name)) },
-                singleLine = true,
+                inputTransformation = CutModeName,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
             )

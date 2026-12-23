@@ -83,6 +83,9 @@ data class ModeEditorState(
         }
 }
 
+/** What fits into the name of a mode, without cutting an emoji in half. */
+fun cutModeName(name: String): String = name.take(ChatMode.MAX_NAME_CHARS).dropLastWhile { it.isHighSurrogate() }
+
 @HiltViewModel(assistedFactory = ModeEditorViewModel.Factory::class)
 class ModeEditorViewModel
 @AssistedInject
@@ -142,9 +145,7 @@ constructor(
         return ChatMode(ids.newId(), "", sortOrder = (last?.sortOrder ?: -1) + 1, createdAt = now, updatedAt = now)
     }
 
-    /** Without cutting an emoji in half. */
-    fun setName(name: String) =
-        change { it.copy(name = name.take(ChatMode.MAX_NAME_CHARS).dropLastWhile { c -> c.isHighSurrogate() }) }
+    fun setName(name: String) = change { it.copy(name = cutModeName(name)) }
 
     fun setPersona(id: String?) = change { it.copy(personaId = id) }
 
