@@ -541,6 +541,10 @@
     <string name="mode_delete_body">已有对话保持当前设置。</string>
     <string name="mode_discard_body">此模式有尚未保存的更改。</string>
 
+    <!-- Quick Settings tile; the label has at most 18 characters -->
+    <string name="tile_label">Cupcake 模型</string>
+    <string name="tile_cd">Cupcake，默认模型：%1$s</string>
+
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">你和你的伙伴</string>
     <string name="settings_personas_summary">语气、指令和首选模型</string>
@@ -996,7 +1000,7 @@
     <string name="tasks_command_not_run">未运行</string>
     <string name="tasks_command_failed">失败</string>
     <string name="settings_default_model">默认模型</string>
-    <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型也会更改它。</string>
+    <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型，或点按 Cupcake 的快捷设置图块，也会更改它。</string>
     <string name="profile_language">你的语言</string>
     <string name="profile_language_hint">记忆会用这种语言记录。留空则使用此设备的语言：%1$s</string>
     <string name="chat_settings_cache">提示缓存（Claude）</string>

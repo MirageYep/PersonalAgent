@@ -3,11 +3,12 @@ package io.github.mirageyep.personalagent.feature.launch
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.service.quicksettings.TileService
 import androidx.core.content.IntentCompat
 import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 
-/** What another app, a launcher shortcut or a link asked for. Nothing here is carried out without the user. */
+/** What another app, a shortcut, the tile or a link asked for. Nothing here is carried out without the user. */
 sealed interface LaunchRequest {
     /** A `personalagent://import` link, shown on the import confirmation screen. */
     data class ImportProviders(val link: String) : LaunchRequest
@@ -27,9 +28,11 @@ sealed interface LaunchRequest {
     /** A notification without a chat was tapped: Home with the Tasks page open. */
     data object OpenTasks : LaunchRequest
 
+    /** The Quick Settings tile was pressed long: Home, then Settings over it. */
+    data object OpenSettings : LaunchRequest
+
     companion object {
         const val ACTION_NEW_THREAD = "io.github.mirageyep.personalagent.action.NEW_THREAD"
-        const val ACTION_SWITCH_MODEL = "io.github.mirageyep.personalagent.action.SWITCH_MODEL"
 
         /** base64 of 64 KB plus the prefix; anything longer cannot be a valid link. */
         private const val MAX_LINK_CHARS = 96 * 1024
@@ -48,7 +51,9 @@ sealed interface LaunchRequest {
 
                 ACTION_NEW_THREAD -> NewThread
 
-                ACTION_SWITCH_MODEL -> SwitchModel
+                AppIntents.ACTION_SWITCH_MODEL -> SwitchModel
+
+                TileService.ACTION_QS_TILE_PREFERENCES -> OpenSettings
 
                 AppIntents.ACTION_OPEN_CHAT ->
                     intent.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)?.takeIf { it.isNotBlank() }?.let(::OpenChat)

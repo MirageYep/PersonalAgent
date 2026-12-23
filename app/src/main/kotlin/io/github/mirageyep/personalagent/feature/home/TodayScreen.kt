@@ -164,7 +164,8 @@ fun TodayRoute(
     LaunchedEffect(request) {
         when (request) {
             // Handled by the app shell.
-            null, is LaunchRequest.ImportProviders, is LaunchRequest.OpenChat, LaunchRequest.OpenTasks ->
+            null, is LaunchRequest.ImportProviders, is LaunchRequest.OpenChat, LaunchRequest.OpenTasks,
+            LaunchRequest.OpenSettings ->
                 return@LaunchedEffect
 
             LaunchRequest.NewThread -> focus.requestFocus()

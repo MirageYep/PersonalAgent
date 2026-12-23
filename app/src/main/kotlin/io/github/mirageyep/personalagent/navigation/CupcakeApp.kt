@@ -103,6 +103,11 @@ fun CupcakeApp(
                 navigator.navigate(ChatKey(request.conversationId))
             }
 
+            LaunchRequest.OpenSettings -> {
+                showHome()
+                navigator.navigate(SettingsKey)
+            }
+
             LaunchRequest.OpenTasks -> {
                 navigator.home()
                 drawer.close()

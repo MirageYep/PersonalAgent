@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.defaultFor
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFileReader
+import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.repository.ModeRepository
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -77,11 +79,16 @@ constructor(
         val personaId: String? = null,
         val incognito: Boolean? = null,
         val modelRef: String? = null,
+        /** [modelRef] was picked here, which also made it the default, and did not come with a mode. */
+        val picked: Boolean = false,
         /** Set once an effort was chosen here, "Default" included. */
         val effortChosen: Boolean = false,
         val effort: ReasoningEffort? = null,
         val terminal: Boolean? = null
-    )
+    ) {
+        /** Whoever changed the default last wins: a picked model gives way to the tile or to Settings. */
+        fun modelRef(settings: AppSettings): String? = modelRef?.takeIf { !picked || it == settings.activeModelRef }
+    }
 
     private val choice = MutableStateFlow(Choice())
 
@@ -91,10 +98,17 @@ constructor(
 
     fun setTerminal(on: Boolean) = choice.update { it.copy(terminal = on) }
 
+    /** Saving the default or looking up a mode takes a moment; [start] waits for it. */
+    private var choosing: Job? = null
+
     /** Also the default for later chats, as the last choice usually is. */
     fun setModel(ref: String) {
-        choice.update { it.copy(modelRef = ref, effortChosen = false, effort = null) }
-        viewModelScope.launch { settings.update { it.withActiveModel(ref) } }
+        choosing =
+            viewModelScope.launch {
+                // First, or the choice would look outdated.
+                settings.update { it.withActiveModel(ref) }
+                choice.update { it.copy(modelRef = ref, picked = true, effortChosen = false, effort = null) }
+            }
     }
 
     /** Also the default for later chats. */
@@ -102,9 +116,6 @@ constructor(
         choice.update { it.copy(effortChosen = true, effort = effort) }
         viewModelScope.launch { settings.update { it.copy(defaultEffort = effort) } }
     }
-
-    /** Looking up a mode takes a moment; [start] waits for it. */
-    private var choosing: Job? = null
 
     /**
      * Persona, model and effort for the next chat, and no setting: what the mode leaves empty follows the defaults,
@@ -118,6 +129,7 @@ constructor(
                     it.copy(
                         personaId = mode.personaId,
                         modelRef = mode.modelRef,
+                        picked = false,
                         effortChosen = mode.effort != null,
                         effort = mode.effort
                     )
@@ -142,7 +154,8 @@ constructor(
             val people = all.personas
             val persona = people.firstOrNull { it.id == c.personaId } ?: people.defaultFor(s)
             val usable = all.providers.filter { it.enabled }.map { it.id }.toSet()
-            val model = TargetSelection.pickModel(c.modelRef, persona, s, all.models, all.providers)
+            val modelRef = c.modelRef(s)
+            val model = TargetSelection.pickModel(modelRef, persona, s, all.models, all.providers)
             val caps = model?.capabilities
             // In the order of TargetSelection.pickEffort. "Default", chosen here, stays "Default".
             val levels =
@@ -163,7 +176,7 @@ constructor(
                 persona = persona,
                 incognito = c.incognito ?: s.incognitoDefault,
                 terminal = c.terminal ?: (persona?.toolsEnabled == true),
-                modes = all.rows(s, now = all.next(c.personaId, c.modelRef, c.effort, s)),
+                modes = all.rows(s, now = all.next(c.personaId, modelRef, c.effort, s)),
                 userName = about.preferredName?.trim()?.takeIf { it.isNotEmpty() },
                 loading = false
             )
@@ -199,7 +212,7 @@ constructor(
                 val c = choice.value
                 // Deleted since it was chosen here: the thread could not be saved with it.
                 val persona = c.personaId?.let { personas.getPersona(it) }
-                val model = c.modelRef?.let { models.getModel(it) }
+                val model = c.modelRef(settings.settings.first())?.let { models.getModel(it) }
                 val id =
                     coordinator.startConversation(
                         text,

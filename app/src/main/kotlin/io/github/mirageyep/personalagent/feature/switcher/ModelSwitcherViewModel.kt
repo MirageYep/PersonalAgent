@@ -6,6 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.domain.chat.FavoriteModels
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.defaultFor
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
@@ -108,8 +109,7 @@ constructor(
             }
             SwitcherUiState(
                 loading = false,
-                favorites =
-                    ms.filter { it.favorite }.sortedBy { it.displayName.lowercase() }.mapNotNull { byRef[it.id] },
+                favorites = FavoriteModels.of(ms, ps).mapNotNull { byRef[it.id] },
                 recents = s.recentModelRefs.mapNotNull { byRef[it] },
                 groups = groups,
                 default = choice(s.activeModelRef?.takeIf { it in byRef }, s.defaultEffort),

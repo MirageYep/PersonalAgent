@@ -192,6 +192,38 @@ class TodayViewModelTest {
     }
 
     @Test
+    fun `a model picked here gives way when the default is changed elsewhere`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("mine"))
+        // It wins over the persona's own model, and also became the default.
+        w.personas.savePersona(personas.first { it.isDefault }.copy(preferredModelRef = "claude"))
+        vm.setModel("gemini")
+        shown()
+        assertThat(vm.data.value.modelRef to current()).isEqualTo("gemini" to emptyList<String>())
+        assertThat(w.settings.settings.value.activeModelRef).isEqualTo("gemini")
+
+        // From the tile or Settings.
+        w.settings.update { it.withActiveModel("claude") }
+        shown()
+        assertThat(vm.data.value.modelRef to current()).isEqualTo("claude" to listOf("mine"))
+        assertThat(started().modelOverrideRef).isNull()
+
+        // The next pick counts again.
+        vm.setModel("gemini")
+        assertThat(started().modelOverrideRef).isEqualTo("gemini")
+    }
+
+    @Test
+    fun `a mode's model stays when the default changes`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("deep", modelRef = "gemini"))
+        vm.setModel("claude")
+        vm.setMode("deep")
+        w.settings.update { it.copy(activeModelRef = null) }
+        shown()
+        assertThat(vm.data.value.modelRef).isEqualTo("gemini")
+        assertThat(started().modelOverrideRef).isEqualTo("gemini")
+    }
+
+    @Test
     fun `Terminal mode follows a mode's persona unless it was switched here`() = runTest(dispatcher) {
         home(AppSettings(activeModelRef = "claude"), testMode("code", BuiltinPersonas.CODER_ID), testMode("mine"))
         vm.setMode("code")

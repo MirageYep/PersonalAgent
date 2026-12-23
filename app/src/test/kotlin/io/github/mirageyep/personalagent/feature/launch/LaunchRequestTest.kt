@@ -52,7 +52,7 @@ class LaunchRequestTest {
         assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
             .isEqualTo(LaunchRequest.ImportProviders(link))
         assertThat(LaunchRequest.of(Intent(LaunchRequest.ACTION_NEW_THREAD))).isEqualTo(LaunchRequest.NewThread)
-        assertThat(LaunchRequest.of(Intent(LaunchRequest.ACTION_SWITCH_MODEL))).isEqualTo(LaunchRequest.SwitchModel)
+        assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_SWITCH_MODEL))).isEqualTo(LaunchRequest.SwitchModel)
     }
 
     @Test
@@ -91,7 +91,7 @@ class LaunchRequestTest {
             file("debug").replace("targetPackage=\"$id.debug\"", "targetPackage=\"$id\"")
         ).isEqualTo(file("main"))
         assertThat(file("main")).contains(LaunchRequest.ACTION_NEW_THREAD)
-        assertThat(file("main")).contains(LaunchRequest.ACTION_SWITCH_MODEL)
+        assertThat(file("main")).contains(AppIntents.ACTION_SWITCH_MODEL)
     }
 
     @Test

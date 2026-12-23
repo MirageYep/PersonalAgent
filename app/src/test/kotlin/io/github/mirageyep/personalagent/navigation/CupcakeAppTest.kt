@@ -148,6 +148,24 @@ class CupcakeAppTest {
     }
 
     @Test
+    fun `a long press on the tile opens Settings over Home, from wherever the app was`() {
+        hilt.inject()
+        var request by mutableStateOf<LaunchRequest?>(null)
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Memory").performClick()
+        await("Nothing remembered yet")
+        request = LaunchRequest.OpenSettings
+        await("Helper model")
+        assertThat(request).isNull()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitHome()
+        composeRule.onNodeWithText("Nothing remembered yet").assertDoesNotExist()
+    }
+
+    @Test
     fun `opens on Home with the composer and model chip, and no navigation bar`() {
         launch()
         awaitHome()

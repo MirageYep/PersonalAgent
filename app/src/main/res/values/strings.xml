@@ -551,6 +551,10 @@
     <string name="mode_delete_body">Chats keep what they use now.</string>
     <string name="mode_discard_body">This mode has changes that are not saved.</string>
 
+    <!-- Quick Settings tile; the label has at most 18 characters -->
+    <string name="tile_label">Cupcake model</string>
+    <string name="tile_cd">Cupcake, default model: %1$s</string>
+
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">You and your companion</string>
     <string name="settings_personas_summary">Tone, instructions and preferred model</string>
@@ -1024,7 +1028,7 @@
     <string name="tasks_command_not_run">Not run</string>
     <string name="tasks_command_failed">Failed</string>
     <string name="settings_default_model">Default model</string>
-    <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too.</string>
+    <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too, and so does Cupcake\'s Quick Settings tile.</string>
     <string name="profile_language">Your language</string>
     <string name="profile_language_hint">Memories are written in it. Leave empty to use this device\'s: %1$s</string>
     <string name="chat_settings_cache">Prompt caching (Claude)</string>

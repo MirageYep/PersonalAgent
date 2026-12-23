@@ -9,6 +9,7 @@ import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.data.background.BackgroundReplies
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
+import io.github.mirageyep.personalagent.data.tile.ModelTile
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,8 @@ class App :
     /** Created off the main thread: it brings the whole chat core with it. */
     @Inject lateinit var backgroundReplies: Lazy<BackgroundReplies>
 
+    @Inject lateinit var modelTile: Lazy<ModelTile>
+
     override fun onCreate() {
         super.onCreate()
         visibility.register(this)
@@ -43,5 +46,6 @@ class App :
         notifier.createChannels()
         appScope.launch { startupTasks.run() }
         appScope.launch { backgroundReplies.get().watch() }
+        appScope.launch { modelTile.get().watch() }
     }
 }
