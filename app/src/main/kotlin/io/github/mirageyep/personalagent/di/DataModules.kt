@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
@@ -40,6 +41,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
@@ -92,6 +94,8 @@ object DatabaseModule {
     @Provides fun noteDao(db: AppDatabase) = db.noteDao()
 
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
+
+    @Provides fun modeDao(db: AppDatabase) = db.modeDao()
 }
 
 @Module
@@ -175,6 +179,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun reminders(impl: ReminderRepositoryImpl): ReminderRepository
+
+    @Binds @Singleton
+    abstract fun modes(impl: ModeRepositoryImpl): ModeRepository
 }
 
 @Module

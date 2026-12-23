@@ -302,7 +302,7 @@ All opt-in:
 ### 2.8 Settings
 - **Appearance:** theme System/Light/Dark, wallpaper colors toggle, chat text size 85–130%, density.
 - **Chat:** Enter to send, show thinking, show usage footer, default persona, default effort.
-- **Models:** link to Providers, utility model, usage and prices (9d).
+- **Models:** link to Providers, utility model, usage and prices (9d), modes (9e).
 - **Memory:** Learning on/off, review mode, budget, profile, forget all.
 - **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), clear attachments cache.
 - **Data:** export all / import / delete all.
@@ -682,7 +682,7 @@ sealed class LlmError(msg: String, cause: Throwable? = null) : Exception(msg, ca
 
 ### 4.9 Connection test, model fetch, cost
 ```kotlin
-data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHABLE, LAN_PERMISSION_NEEDED, INSECURE_URL, ERROR */,
+data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHABLE, LAN_PERMISSION_NEEDED, INSECURE_URL, NO_MODEL_LIST (9e), ERROR */,
     val latencyMs: Long?, val modelsFound: Int?, val probeModel: String?, val ttftMs: Long?, val message: String, val at: Long)
 ```
 - **Fetch merge:** remote ids are matched against local rows. New ids start disabled. Missing ids are flagged "not listed by provider" and never auto-deleted. User edits are preserved.
@@ -710,7 +710,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Payload limit 64 KB decoded. Unknown `type`/`version` is rejected.
   - Secret header values are omitted.
   - Base URLs over `http://` on non-LAN hosts are flagged.
-- **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings and usage (from 1.8.0).
+- **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings, usage (from 1.8.0) and modes (from 1.9.0).
 - **Post-MVP:** QR encoding of the same link via zxing (fits when under about 2.5 KB), scanning with CameraX and ZXing, or from a picture (Phase 9f; no Play services, D2), and parsing pasted CC Switch links (**VERIFY** the `ccswitch://` schema first).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
@@ -750,7 +750,7 @@ Return ONLY JSON: {"operations":[{"op":"ADD","type":"FACT|PREFERENCE|PERSON|GOAL
 
 ## 5. Data model (Room 2.8.5, `AppDatabase` version 1, `exportSchema = true`)
 
-Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12. Versions 7 and 8 (Phases 9b and 9c) change data only; see §9.4.20 and §9.4.21. Version 9 (Phase 9d) adds `models.price_long_above/price_long_in/price_long_out/price_updated_at`; see §9.4.22.
+Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12. Versions 7 and 8 (Phases 9b and 9c) change data only; see §9.4.20 and §9.4.21. Version 9 (Phase 9d) adds `models.price_long_above/price_long_in/price_long_out/price_updated_at`; see §9.4.22. Version 10 (Phase 9e) adds the table `modes`; see §9.4.23.
 
 All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are stored as `TEXT` names.
 
@@ -1297,7 +1297,7 @@ PersonalAgent/
 **Post-MVP:**
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
-- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
+- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
@@ -3857,7 +3857,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 - saved Modes, a Quick Settings tile and "Test all" make switching quick;
 - QR codes and CC Switch links move providers between devices.
 
-**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20), 9c (§9.4.21) and 9d (§9.4.22) are specified in full. 9e and 9f are outlines, to be specified before their branches start.
+**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20), 9c (§9.4.21), 9d (§9.4.22) and 9e (§9.4.23) are specified in full. 9f is an outline, to be specified before its branch starts.
 
 #### 9.4.1 Sub-milestones and order
 
@@ -3867,7 +3867,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 | 9b | `phase/9b-openai-responses` | 1.6.0 | OpenAI Responses adapter, the OpenAI preset default; GPT-6 tool calling; encrypted reasoning; OpenAI `web_search`; OpenAI cache prices | L, 10 commits | 7 (data only) |
 | 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thoughts replayed; limits and prices for saved Gemini models; one-tap switch | L, 10 commits | 8 (data only) |
 | 9d | `phase/9d-usage` | 1.8.0 | Usage page with daily bars and CSV export; calls without a known cost shown as such; long-prompt prices; prices from models.dev after a preview | M, 9 commits | 9 |
-| 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M | a `modes` table |
+| 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M, 7 commits | 10 |
 | 9f | `phase/9f-sharing` | 1.10.0 | QR export and import (ZXing); CC Switch links | M | none |
 
 **Why this order**
@@ -6293,29 +6293,292 @@ The release commit follows separately.
 7. Put usage into backups? [Yes, without chat ids]
 8. Release as 1.8.0 (versionCode 13)? [Yes]
 
-#### 9.4.23 Phase 9e outline: Modes, Quick Settings tile, test all providers
+#### 9.4.23 Phase 9e: Modes, Quick Settings tile, test all providers
 
-Branch `phase/9e-modes`. Proposed release 1.9.0. Size M. Room: a `modes` table.
+**Goal.** Three things that take several steps today take one:
+- a **mode** sets persona, model and effort together, for the next chat or for an open one;
+- a **Quick Settings tile** shows the default model and moves it to the next favorite without opening Cupcake;
+- **Test all** checks every provider without sending a prompt, so no tokens are used.
 
 **Scope**
-- **Modes:** a named, saved persona + model + effort.
-  - Settings → Modes, with a list and an editor; a "Modes" section in the composer's **+** bubble.
-  - On Home, a mode sets the next chat's persona, model and effort. In a chat, it sets the thread's overrides.
-  - In backups: `Backup.modes`, appended.
-- **Quick Settings tile** (`TileService`): shows the default model's name.
-  - [Open question] A tap moves the default to the next favorite (no screen opens), or opens Cupcake on the model bubble (`startActivityAndCollapse(PendingIntent)` on API 34+).
-  - A long press opens Settings (`ACTION_QS_TILE_PREFERENCES`).
-- **"Test all"** on the providers page: `testConnection` for every enabled provider, at most three at once, with no probe prompt, so nothing is billed. Results go into the existing status rows.
+- Settings → Modes, with a list and an editor. A "Modes" section in the **+** bubble, on Home and in chats.
+- Table `modes` (schema 10) and `Backup.modes`.
+- `ModelTileService` with its manifest entry. A long press opens Settings.
+- A **Test all** button on the providers page; it turns into **Stop** while it runs.
+- Three fixes in code that modes and the tile build on, marked **Fix** below.
 
-**Key design choices**
-- A mode refers to its model by row id. A deleted model leaves the mode without a model, as with personas.
-- The tile makes no network calls of its own.
-- No Play services.
+**Not in scope**
+- Built-in modes; a mode as the default for new chats; saving a chat's current choice as a mode.
+- Terminal mode, incognito, tools or token limits in a mode.
+- Modes in provider exports, or as launcher shortcuts, widgets or tiles.
+- A prompt to add the tile (`requestAddTileService`); a dialog from the tile.
+- Testing every model, balances, regular tests; a switch that turns a provider off.
 
-**Main risks**
-- Tile behavior differs by Android version and vendor.
-- Deciding what a mode changes in a running chat.
-- One more schema change.
+Branch `phase/9e-modes`, stacked on `phase/9d-usage` (PR #27). One PR. No new commit scope, no new dependency. Size M, 7 commits. Room 10. Proposed release **1.9.0** (versionCode 14); the owner decides.
+
+##### Facts relied on (checked 2026-12-23)
+
+**Android's documentation** (tile guide, `TileService`, `Tile`, `TileServiceCompat`, Android 14 behavior changes)
+- The guide advises against tiles that only open the app.
+- The service is exported, requires `BIND_QUICK_SETTINGS_TILE` and answers `QS_TILE`. Its label has at most 18 characters; its icon is a white 24 dp vector.
+- An active tile is bound only when it is added, removed or tapped, or when the app calls `requestListeningState`, which may throw for apps that target 33 or higher. A standard tile may be bound each time the panel opens.
+- `startActivityAndCollapse(Intent)` throws for apps that target 34 or higher; the `PendingIntent` overload exists since API 34. `TileServiceCompat`, in the `androidx.core` we use, picks the right one.
+- `STATE_UNAVAILABLE` takes no taps. `unlockAndRun` runs its block only after the phone is unlocked.
+- A long press opens the app's system page, or the activity that answers `ACTION_QS_TILE_PREFERENCES`.
+- `TILE_CATEGORY` exists since 36.1. Nothing is listed for tiles in API 37.
+
+**AOSP's SystemUI source** (vendors may differ): a tap on an active tile calls `onStartListening`, then `onClick`. The first update ends the listening; the service is unbound 30 seconds later. The last look is kept over a restart.
+
+**Our code**
+- `TargetSelection` asks the chat, then the persona, then Settings. `pickEffort` also asks the model's own default and passes over levels the model does not accept.
+- `startConversation` saves the default persona's id in the chat. `Reply.prepare()` reads persona, model and level once per reply, for all its tool steps.
+- `TodayViewModel.setModel` changes the default and also keeps the model in `Choice`.
+- `testConnection(provider, null)` sends nothing billable: `preflight` makes no request; `listModels` only uses `HttpSupport.getJson`, a GET (one page for the OpenAI formats, at most ten for Anthropic, five for Gemini); then it returns, before the only `complete()`. It writes no `UsageEvent`. A 404 gives `ERROR` today.
+- The card's own **Test** does send a prompt (at most 64 output tokens).
+- No screen turns a provider off, but `Provider.enabled` exists and is respected.
+
+**Tried:** OpenRouter answers its model list without a key.
+
+**Assumed (VERIFY):** that no provider charges for its model list; that TalkBack does not read the tile as "Off".
+
+##### Decisions
+1. **A mode always sets all three.** An empty field means the default: the default persona; the persona's own model or the default one; the level that persona, Settings and model give. The result never depends on what was chosen before. A mode with nothing set means "back to my defaults".
+2. **A mode changes the chat, not the settings.** Unlike the model bubble on Home, it leaves the default model, the default level and the recent models alone.
+3. **In an open chat it is one write** of persona, model and level, also when the mode already has its check mark, so the chat keeps them when a default changes later. It counts from the next message, Retry, Edit or Continue on. A running reply keeps what it started with, through all its tool steps.
+4. **Terminal mode, incognito, title and allowed tools stay.** Only on Home does Terminal mode follow the new persona, unless it was switched there, as today.
+5. **The current mode is derived, never stored.** A mode has a check mark when choosing it would not change the next reply. Several can have one. No chip, no name in the chat.
+6. **A mode's name is never sent.** `PromptBuilder` does not change, and the system prompt still depends on the persona only. A switch in a chat costs at most one cache miss, like a change of persona or model today.
+7. **A tap on the tile moves the default to the next favorite** (open question 1). Android advises against tiles that only open the app, and the launcher shortcut "Switch model" already does that.
+8. **Whoever changed the default last wins.** A model picked on Home *is* the default, so Home drops the pick when the default changes elsewhere. A model that came with a mode stays.
+9. **An active tile, and a watcher in the app's process.** Every change of the default happens in that process. A standard tile could start it each time the panel opens.
+10. **The label is the model's name,** because a vendor may hide the subtitle. The state is always `STATE_INACTIVE`: the tile is no switch, and `STATE_UNAVAILABLE` would take no taps.
+11. **On a locked phone a tap first asks to unlock.** It decides who gets the next chat and what that costs.
+12. **Test all never sends a prompt.** The card's own **Test** still does and proves more: that the model answers and, at OpenRouter, that the key is right.
+13. **A server without a model list is not an error.** It gets the new status `NO_MODEL_LIST`. Otherwise Test all would turn a working relay from "Connected" to "Error".
+
+##### Modes
+
+```kotlin
+// domain/model. Null means the default.
+@Serializable
+data class ChatMode(val id: String, val name: String, val personaId: String? = null, val modelRef: String? = null,
+    val effort: ReasoningEffort? = null, val sortOrder: Int, val createdAt: Long, val updatedAt: Long)
+
+// domain/repository
+interface ModeRepository {
+    fun observeModes(): Flow<List<ChatMode>>      // by sort_order, then created_at
+    suspend fun getMode(id: String): ChatMode?
+    suspend fun saveModes(modes: List<ChatMode>)
+    suspend fun deleteMode(id: String)
+}
+
+// domain/chat: what the next reply would use, after every fallback
+data class NextTarget(val personaId: String?, val modelRef: String?, val effort: ReasoningEffort?)
+// TargetSelection
+fun next(personaId: String?, modelRef: String?, effort: ReasoningEffort?, settings: AppSettings,
+    personas: List<Persona>, models: List<ModelConfig>, providers: List<Provider>): NextTarget
+
+// domain/threads, ThreadActions: one updateConversation
+suspend fun setTarget(id: String, personaId: String?, modelRef: String?, effort: ReasoningEffort?)
+```
+- `ChatMode`, not `Mode`: `ThemeMode`, `PromptCacheMode` and Terminal mode exist.
+- `pickModel` and `pickEffort` take the chat's model ref and level instead of the `Conversation`, so a mode is asked the same way as a chat. A mode has its check mark when its `NextTarget` equals that of the chat, or of Home's choice. `defaultFor` moves from `feature/personas` to `domain/chat`.
+- **Fix:** `ModelSwitcherViewModel` falls back to the default persona, as the coordinator does. Today the model bubble of a chat whose persona was deleted can mark a model that will not answer.
+- **Fix:** `TodayViewModel.start` passes on only a persona and a model that still exist. `conversations` has foreign keys on both. With one that was deleted after it was chosen on Home, saving the chat would fail and close the app (read in the code, not tried).
+
+| Field | Home: `TodayViewModel.setMode`, only `Choice` | Open chat: `setTarget` |
+|---|---|---|
+| persona empty | the default persona | the id of today's default persona, as `startConversation` stores it, so that a later default does not change the system prompt |
+| model empty | the persona's or the default model | no override, same result |
+| effort empty | not chosen (`effortChosen = false`) | no override, same result |
+| lasts | until the chat starts, or **New chat** | until changed |
+
+| What happens | The mode |
+|---|---|
+| its persona or model is deleted | the field becomes empty (`SET NULL`) and means the default from then on |
+| its model or provider is turned off | keeps the reference; the next usable model answers; its line says "<name> (off)" |
+| the model does not take the level | `pickEffort` passes it over; the line leaves it out |
+
+**Page and editor** (`feature/modes`, built like `feature/personas`)
+- `ModesScreen`: `ic_add` in the top bar, an intro, a `RowGroup` with a row per mode. A tap edits; the row's menu has Move up, Move down and Delete (with a question). New modes go to the end. Moving re-indexes as in `ProvidersViewModel.move`. Without modes, an `EmptyState` with the button "New mode".
+- Editor: name (required, trimmed, at most 40 characters; equal names are allowed) and three `ChoiceRow`s, each with "Default" first. The levels are those of the chosen model (`offeredEfforts`), or `ReasoningEffort.COMMON` without one. Choosing a model that does not take the level sets it to Default.
+- A saved model that is off stays in the list as "<name> (off)"; `ChoiceRow` would otherwise show the first choice in its place.
+- Save is in the top bar. Leaving with changes asks first.
+
+**+ bubble**
+- Below the present rows: a divider, the header "Modes", one `BubbleChoice` per mode, then "Manage modes" (`ic_tune`). The line below a name is persona · model · level, only what is set, or "Your defaults".
+- All modes are listed, in the user's order. The bubble is at most 480 dp high and scrolls, like the model bubble. The present rows keep their place.
+- Without modes nothing is added. While a message is edited there is no bubble, as today.
+
+##### Quick Settings tile
+
+| Situation | Label / subtitle | Tap |
+|---|---|---|
+| default model, another usable favorite | model / provider | the next favorite becomes the default; nothing opens |
+| the default is no favorite | model / provider | the first favorite |
+| no other usable favorite | model / provider | Cupcake opens with the model bubble (`ACTION_SWITCH_MODEL`, as the launcher shortcut) |
+| no default, or it is turned off | "Cupcake model" / "Choose a model" | the first favorite, else the bubble, which offers "Add a provider" when there is no model |
+| locked with a PIN, pattern or password | the same | `unlockAndRun`, then as above |
+
+- **Order:** that of the favorites in the model bubble (display name, lower case), going round. `FavoriteModels` (pure, `domain/chat`) serves both: `of(models, providers)` and `next(favorites, currentRef)`, null without another one. The next one is worked out inside `settings.update { it.withActiveModel(…) }`, so two quick taps move twice.
+- **What it changes:** new chats without a model of their own. A persona's own model still comes first, the default persona's too. An open chat without its own model follows with its next message, as after a change in Settings. The tile makes no network call.
+- **`ModelTile`** (`data/tile`, singleton): `look: Flow<TileLook>`, `suspend fun next(): Boolean` (false: no other favorite), `suspend fun watch()`.
+  - `App.onCreate` starts `watch()` in `@ApplicationScope` through `dagger.Lazy`, like `BackgroundReplies`.
+  - It calls `requestListeningState` in `runCatching`, for the first look and each new one. The call sits behind a `fun interface`, so tests can count it.
+  - `RescheduleReceiver` starts the process after a reboot or an update, so the tile is right then too.
+- **`ModelTileService`** (`@AndroidEntryPoint`, like `ReplyService`):
+  - `onTileAdded` requests the listening state.
+  - `onStartListening` collects `look` until `onStopListening` and sets label, subtitle, content description and state.
+  - `onClick` goes through `unlockAndRun` when `isLocked && isSecure`. The change runs in `@ApplicationScope`, because Android may end the service at any time.
+- **Opening Cupcake:** `TileServiceCompat.startActivityAndCollapse` with an immutable `PendingIntentActivityWrapper`: the `Intent` overload on API 31–33, the `PendingIntent` one from 34 on. Explicit component and `FLAG_ACTIVITY_NEW_TASK`, as in `AndroidNotifier.openIntent`. `ACTION_SWITCH_MODEL` moves to `AppIntents`, because `data` cannot use `feature`; its value stays, both `shortcuts.xml` use it.
+- **Long press:** `LaunchRequest.OpenSettings` shows Home, then Settings.
+- **Fix:** `Choice` notes that its model came from the bubble; it then counts only while it is still `activeModelRef` (decision 8). `setModel` writes the setting first, so a new pick never looks outdated.
+
+```xml
+<service
+    android:name=".data.tile.ModelTileService"
+    android:exported="true"
+    android:icon="@drawable/ic_stat_cupcake"
+    android:label="@string/tile_label"
+    android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+    <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+    <meta-data android:name="android.service.quicksettings.TILE_CATEGORY"
+        android:value="android.service.quicksettings.CATEGORY_UTILITIES" />
+</service>
+<!-- MainActivity gets a filter with android.service.quicksettings.action.QS_TILE_PREFERENCES and category DEFAULT -->
+```
+
+##### Test all
+- `ProvidersViewModel.testAll()` and `stopTests()`: one `Job` in `viewModelScope`, a `Semaphore(3)`, and one private function shared with `test()`, here with `probeModelId = null`. `testing` becomes a small state with the ids and whether a run is on, because `combine` is at its five flows.
+- **Tested:** every provider that is on, has its key or needs none, and is not being tested when its turn comes. The others keep their row; "Needs a key" says why.
+- **Rows:** a card spins while its own request runs, at most three at once, in card order. Each result goes to `recordTestResult` as it comes.
+- **Stop,** or going back, cancels the requests. Finished results stay; the others keep their earlier one, because a cancelled call records nothing. Turning the phone does not stop the run.
+- **Local network (API 37):** `preflight` reports `LAN_PERMISSION_NEEDED` without a request. The run asks once, at its end. If allowed, it tests only those providers again, also without a prompt. After a refusal the status stays. `RequestLanPermission` carries the list of ids and whether to probe; the route saves both.
+- **404** without a probe gives `NO_MODEL_LIST`, a warning pill, also in the editor when no model is known. The status is stored by name, so it needs no migration.
+- The button is an `InlineButton` next to the "Default: …" line, shown for two or more testable providers. A snackbar sums up each run; none after **Stop**.
+
+##### UI and strings
+- Settings → Models: a `ListRow` "Modes" after the helper model, icon `ic_layers` (Material Symbols). `ModesKey`, `ModeEditorKey(modeId: String? = null)`, two entries in `CupcakeApp`; `onOpenModes` for Settings, Home and chat.
+- Reused: `persona_name`, `persona_model`, `persona_effort`, `persona_default`, `persona_options`, `persona_delete_title`, `persona_discard_title`, `persona_discard`, `plus_persona`, `model_chip_none`, `composer_stop`, `action_*`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `modes_title` / `settings_modes_summary` | Modes / Persona, model and effort in one choice | 模式 / 一次选好角色、模型和思考强度 |
+| `modes_body` | A mode sets persona, model and effort together. Choose one from the + next to the message field. On Home it applies to the next chat, in a chat from the next message on. | 模式会同时设置角色、模型和思考强度。点按输入框旁的“+”即可选择。在首页用于下一个对话，在对话中从下一条消息起生效。 |
+| `modes_empty_title` / `modes_empty_body` | No modes yet / Save a persona, a model and an effort that you often use together. | 还没有模式 / 把经常一起使用的角色、模型和思考强度存为一个模式。 |
+| `mode_new` / `mode_edit` / `modes_manage` | New mode / Edit mode / Manage modes | 新建模式 / 编辑模式 / 管理模式 |
+| `mode_model_about` | Default: the persona's own model, or the default model. | 默认：使用角色自己的模型，或默认模型。 |
+| `mode_model_off` / `mode_follows_defaults` | %1$s (off) / Your defaults | %1$s（已关闭） / 使用默认设置 |
+| `mode_delete_body` / `mode_discard_body` | Chats keep what they use now. / This mode has changes that are not saved. | 已有对话保持当前设置。 / 此模式有尚未保存的更改。 |
+| `tile_label` / `tile_cd` | Cupcake model / Cupcake, default model: %1$s | Cupcake 模型 / Cupcake，默认模型：%1$s |
+| `providers_test_all` | Test all | 全部测试 |
+| `providers_tested` | %1$d of %2$d providers connected. Only their model lists were read; no tokens were used. | %2$d 个服务商中有 %1$d 个已连接。仅读取了模型列表，未消耗 token。 |
+| `test_no_list` | No model list | 没有模型列表 |
+| `test_no_list_hint` | There is no model list at this address. Check the address, or add a model by hand and test again. | 此地址没有模型列表。请检查地址，或手动添加模型后再测试。 |
+| `settings_default_model_summary` (changed) | New chats start with it. Choosing a model in the composer changes it too, and so does Cupcake's Quick Settings tile. | 新对话从它开始。在输入框中选择模型，或点按 Cupcake 的快捷设置图块，也会更改它。 |
+| `persona_delete_body` (changed) | Chats and modes that use it continue with the default persona. | 使用它的对话和模式将改用默认角色。 |
+| `data_export_summary` (changed) | Chats, memories, personas, modes, providers, usage and settings in one file. API keys are not included. The file is not encrypted. | 将对话、记忆、角色、模式、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。 |
+
+##### Data model, migration, backups, layering
+
+```sql
+-- MIGRATION_9_10. The real statements are Room's own createSql from schemas/…/10.json.
+CREATE TABLE modes (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL,
+  persona_id TEXT REFERENCES personas(id) ON DELETE SET NULL, model_ref TEXT REFERENCES models(id) ON DELETE SET NULL,
+  effort TEXT, sort_order INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX index_modes_persona_id ON modes (persona_id);   -- and index_modes_model_ref
+```
+- `ModeEntity`, `ModeDao`, `modeDao` in `DatabaseModule` and `TestDatabaseModule`, `ModeRepositoryImpl` in `RepositoryModule`. No modes are seeded.
+- **Backups** stay at version 1. `Backup.modes` and `StoredData.modes` are appended last. Restore adds modes whose id is not on the device, after personas and models. `modelRef` goes through `refs`; an unknown persona or model becomes empty; blank names are left out. Modes on the device never change, a second restore adds nothing, and older versions ignore the field. The preview does not count modes.
+- **Layering:** selection and favorites in `domain/chat`, the tile in `data/tile`, the pages in `feature/modes`. `ArchitectureTest` stays as it is.
+
+##### Testing
+
+**Unit tests**
+- `ChatLogicTest`: `next` with every fallback; check marks. `FavoriteModelsTest`: order, going round, one, none, off, equal names.
+- `ThreadActionsTest`: one write, nothing else changes. `GenerationCoordinatorTest`: a mode chosen during a reply with tools; model and system prompt stay to its end, the next reply has the new ones.
+- `TodayViewModelTest`: only the next chat, settings unchanged, Default level, Terminal mode follows the persona, a picked model gives way, a mode's model stays, a deleted persona or model is not passed on.
+- `ChatViewModelTest`; `ModelSwitcherViewModelTest` (new): a chat without a persona.
+- `BackupTest`: `v1.json` unchanged, `everydaySample` with modes, unknown references, another model id, a blank name.
+- `LlmGatewayImplTest`: without a probe no request reaches the adapter's stream and no usage event is written; 404; cancellation.
+- `ModelTileTest`: look, `next`, one update per new look.
+
+**Data and UI tests**
+- `MigrationTest` 9 → 10 and 1 → 10. `DatabaseTest`: deleting a persona or model empties the field; order. `BackupManagerTest`.
+- `ModeViewModelsTest`: new, edit, move, delete, level reset, a model that is off.
+- `ProviderViewModelsTest`: six providers, never more than three at once, no probe; keyless and disabled ones skipped; Stop; the permission asked once for two. `FakeLlmGateway` gets a suspending hook and records the probes.
+- `LaunchRequestTest` and `CupcakeAppTest`: `OpenSettings`.
+- `ModelTileServiceTest` (Robolectric): look, an unlocked tap, manifest permission and meta-data. `ShadowTileService` lacks `isSecure` and the `PendingIntent` overload, so the locked tap and opening Cupcake are tested on the emulator.
+- New goldens: `modes`, `modes_zh`, `modes_empty`, `mode_editor`, `mode_editor_font2x`, `plus_bubble_modes`, `providers_testing_all`. Re-recorded: `settings_light`, `settings_zh`, `settings_font2x`, `providers_light`, `providers_dark`, `providers_zh`, `providers_font2x`, `data_light`. `plus_bubble` must not change.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20. The fake server needs no change: its request log shows every GET and POST. No step needs a real API key.
+1. Upgrade from the published version and from the 9d build: schema 10, every row kept, the + bubble as before.
+2. Three modes (all three set; only a model; only a persona) on Home: model, level and greeting follow; `prompt` shows the persona's text; the default model in Settings stays.
+3. In a chat send `slow` and choose a mode meanwhile: the running reply keeps its model, the next one uses the mode's. The same while a tool call waits for approval.
+4. Custom Anthropic provider (`fake-claude`): after a change of mode one request reads nothing from the cache, the next one does again.
+5. Delete a mode's persona, turn its model off, then delete that too: the lines change and the chats go on. Delete a persona chosen on Home, then send: the chat starts with the default one.
+6. Ten modes: the bubble scrolls. Both languages, dark theme, font scale 2, TalkBack, also on the tile.
+7. Back up, delete everything, restore: the modes point at the restored models. A second restore adds nothing; a backup from the last release restores.
+8. `adb shell cmd statusbar add-tile <component>`, then `click-tile <component>` or taps, with three favorites: they go round in the bubble's order, and Home shows the same model. Also after `am kill`. The server's log stays empty.
+9. No other favorite: Cupcake opens with the model bubble. Without a provider the bubble offers to add one.
+10. Change the default in Settings, with **Use** and on Home; restart the phone: the tile is right each time.
+11. With a PIN (`adb shell locksettings set-pin`), locked: a tap asks to unlock, and cancelling changes nothing. A long press opens Settings.
+12. **Test all** with all four formats, a Gemini provider with another key header (Key rejected), a wrong path (No model list), `https://10.255.255.1/v1` (Unreachable) and one without a key: the log has only GETs, and Usage has no new call. **Stop** during the unreachable one leaves its row as it was.
+13. The minified build (`-PlocalRelease`): tile, modes, Test all.
+
+`api36` is the only image, and CLAUDE.md allows no other. So two things are not tried there: opening Cupcake from the tile on API 31–33, and API 37's question about the local network. Unit tests cover the second. DEC-027 names both.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 9e, modes, tile and test all`
+2. `feat(db): store modes`: `ChatMode`, schema 10, repository, backups.
+3. `feat(chat): set persona, model and effort in one step`: `TargetSelection`, `setTarget`, both ViewModels, the first two fixes.
+4. `feat(ui): modes page, editor and + bubble`
+5. `feat(ui): Quick Settings tile for the default model`: `FavoriteModels`, `data/tile`, manifest, `OpenSettings`, the third fix.
+6. `feat(providers): test all providers at once`: `NO_MODEL_LIST`, ViewModel, button.
+7. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- A mode gives the same persona, model and level whatever was chosen before, and changes no setting.
+- It never touches a running reply. Every golden of a request body passes unchanged.
+- A check mark shows exactly when the next reply would be the same with that mode.
+- Deleting or turning off a persona or model breaks no mode and no chat. Backups from 0.1.0 and the last release restore.
+- The tile shows the default after every change and after a restart. A tap sends nothing to a provider. A locked phone changes nothing before it is unlocked.
+- Test all sends only GETs, at most three at once, and records no usage. Stop leaves unfinished rows as they were.
+- Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **Tiles differ by version and vendor.** Mitigation: only documented calls; the label alone is enough.
+2. **An accidental tap** picks a dearer model. Mitigation: only favorites, the name shows at once, a locked phone asks first.
+3. **The tile also moves open chats without a model of their own:** one cache miss, maybe another price. Settings does the same today.
+4. **A default persona with its own model** makes the tile look useless. The README says so.
+5. **"Connected" says less after Test all.** OpenRouter's list needs no key. The snackbar says what was read.
+6. **One more schema change.** Mitigation: only a new table.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-027 "Phase 9e modes, tile and test all choices":** the thirteen decisions, the VERIFY outcomes, what was not tried, anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: Modes, the tile, Test all, modes in backups (database version 10). Changed: "No model list" instead of "Error". Fixed: the check mark in chats whose persona was deleted; Home follows a default changed elsewhere; sending from Home after the chosen persona or model was deleted.
+- **`README.md`:** modes; how to add the tile and what it changes; what Test all proves.
+- **`CLAUDE.md`:** null in a mode means the default; `TargetSelection.next`; `FavoriteModels`; the active tile and its watcher; Test all never probes.
+
+##### Open questions (defaults in brackets)
+1. What does a tap on the tile do? [The next favorite; without another one it opens the model bubble]
+2. Does an empty field mean "default" or "leave as it is"? [Default]
+3. Should a mode on Home change the default model, as the model bubble does? [No]
+4. Terminal mode or incognito in a mode? [No]
+5. Show the current mode outside the bubble? [No]
+6. A hint in the bubble when there are no modes? [No]
+7. Offer to add the tile? [No; README and Settings mention it]
+8. Show the model's name on the lock screen? [Yes; a tap asks to unlock]
+9. A status of its own for a missing model list? [Yes]
+10. Check OpenRouter's key with a second request? [No]
+11. Release as 1.9.0 (versionCode 14)? [Yes]
 
 #### 9.4.24 Phase 9f outline: QR codes and CC Switch links
 
@@ -6358,6 +6621,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
   - Community (unofficial): the reasoning pairing-error threads (community.openai.com, the LangChain forum) and the summary-verification reports (LiteLLM issue BerriAI/litellm#16032, the LangChain forum).
 - Gemini, for 9c (checked 2026-12-21 on aistudio.google.com/docs): interactions-overview, the create-interaction and models references, streaming, function-calling, tool-combination, text-generation, thinking, caching, api-errors, troubleshooting, interactions-breaking-changes-may-2026, image-understanding, media-resolution, google-search, terms, usage-policies, pricing, rate-limits, models and the model pages, deprecations, whats-new-gemini-3.5, -3.6 and -helium, openai, api-key.
 - models.dev, for 9d (checked 2026-12-22): README, `schema-v2.ts`, license, `index.json`, the v2 files of anthropic, openai, google, deepseek, groq, mistral, xai and openrouter, and v1's `api.json`; [repository](https://github.com/anomalyco/models.dev) (MIT license).
+- Android, for 9e (checked 2026-12-23): the [tile guide](https://developer.android.com/develop/ui/views/quicksettings-tiles), the references of `TileService`, `Tile` and `TileServiceCompat`, the Android 14 behavior changes, and AOSP's SystemUI source for custom tiles.
 - CC Switch: [farion1231/cc-switch](https://github.com/farion1231/cc-switch). The README was not reachable and no public description of `ccswitch://` was found. Third-party mentions: [apiyi docs](https://docs.apiyi.com/en/scenarios/programming/cc-switch.md), [v3.7.1 release note](https://newreleases.io/project/github/farion1231/cc-switch/release/v3.7.1).
 
 ---
@@ -6417,6 +6681,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - Phase 9b questions, with defaults: see §9.4.20.
 - Phase 9c questions, with defaults: see §9.4.21.
 - Phase 9d questions, with defaults: see §9.4.22.
+- Phase 9e questions, with defaults: see §9.4.23.
 
 ---
 

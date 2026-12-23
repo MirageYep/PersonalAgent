@@ -9,8 +9,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
-import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.chat.defaultFor
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Persona
+import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -27,17 +30,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** The persona new threads use: the one from the settings, otherwise the built-in default. */
-fun List<Persona>.defaultFor(settings: AppSettings): Persona? =
-    firstOrNull { it.id == settings.defaultPersonaId } ?: firstOrNull { it.isDefault }
-
 /** A model that can be chosen somewhere, with its provider's name to tell equal names apart. */
 data class ModelChoice(
     val ref: String,
     val name: String,
     val providerName: String,
     /** Context window and price, as far as they are known. */
-    val meta: String = ""
+    val meta: String = "",
+    val capabilities: ModelCapabilities = ModelCapabilities(),
+    /** The model or its provider is turned off. */
+    val off: Boolean = false
 )
 
 /** An entry for a list that groups models by provider. */
@@ -45,14 +47,26 @@ fun ModelChoice.toChoice() = Choice<String?>(ref, name, supporting = meta.ifEmpt
 
 /** Every model that can be used, provider by provider, in the order the user gave them. */
 fun modelChoices(models: ModelRepository, providers: ProviderRepository): Flow<List<ModelChoice>> =
-    combine(models.observeModels(), providers.observeProviders()) { ms, ps ->
-        val byProvider = ms.filter { it.enabled }.groupBy { it.providerId }
-        ps.filter { it.enabled }.sortedBy { it.sortOrder }.flatMap { p ->
-            byProvider[p.id].orEmpty().sortedBy { it.sortOrder }.map { m ->
-                ModelChoice(m.id, m.displayName, p.name, modelMeta(m.contextWindow, m.pricing))
+    combine(models.observeModels(), providers.observeProviders()) { ms, ps -> modelChoices(ms, ps) }
+
+/** The same, from what is already loaded. [keep] stays in the list, marked, when it is turned off. */
+fun modelChoices(models: List<ModelConfig>, providers: List<Provider>, keep: String? = null): List<ModelChoice> {
+    val byProvider = models.groupBy { it.providerId }
+    return providers.sortedBy { it.sortOrder }.flatMap { p ->
+        byProvider[p.id].orEmpty().sortedBy { it.sortOrder }
+            .filter { m -> (p.enabled && m.enabled) || m.id == keep }
+            .map { m ->
+                ModelChoice(
+                    ref = m.id,
+                    name = m.displayName,
+                    providerName = p.name,
+                    meta = modelMeta(m.contextWindow, m.pricing),
+                    capabilities = m.capabilities,
+                    off = !(p.enabled && m.enabled)
+                )
             }
-        }
     }
+}
 
 data class PersonasData(val personas: List<Persona> = emptyList(), val defaultId: String? = null)
 

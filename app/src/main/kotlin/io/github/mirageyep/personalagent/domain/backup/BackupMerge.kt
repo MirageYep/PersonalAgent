@@ -4,6 +4,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.memory.SensitiveContentFilter
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -29,7 +30,8 @@ data class StoredData(
     val notes: List<Note> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
     /** Only the newest [Backup.MAX_USAGE] calls, oldest first. */
-    val usage: List<UsageEvent> = emptyList()
+    val usage: List<UsageEvent> = emptyList(),
+    val modes: List<ChatMode> = emptyList()
 )
 
 /** Rows to add, in an order that satisfies every reference. */
@@ -178,6 +180,13 @@ object BackupMerge {
                 .filter { it.isPlausible() }
                 .map { it.copy(conversationId = null) }
 
+        val modes =
+            backup.modes.distinctBy { it.id }.newTo(device.modes.ids { it.id }) { it.id }
+                .filter { it.name.isNotBlank() }
+                .map { m ->
+                    m.copy(personaId = m.personaId?.takeIf { it in personaIds }, modelRef = refs[m.modelRef])
+                }
+
         val s = backup.settings
         return RestorePlan(
             add =
@@ -190,7 +199,8 @@ object BackupMerge {
                     memories,
                     notes,
                     reminders,
-                    usage
+                    usage,
+                    modes
                 ),
             replacePersonas = replaced,
             settings =

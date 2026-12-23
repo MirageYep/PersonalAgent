@@ -146,6 +146,18 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   changes; a preset with `hidden` is kept for saved providers and not offered. Google's API uses `CachePriceRule.GEMINI`
   in either format. The fake server serves `/v1beta/interactions` and `/v1beta/models` (`--refuse-thoughts`). Optional
   live test: `PA_LIVE_GEMINI_KEY=... ./gradlew testDebugUnitTest --tests "*GeminiLiveTest"`.
+- Modes (`ChatMode`, PLAN §9.4.23) set persona, model and level in one step. Null means the default, never "leave as it
+  is". On Home a mode lives only in `TodayViewModel.Choice`, in a chat it is one `ThreadActions.setTarget`; it changes
+  no setting and its name is never sent. Its check mark is derived, not stored: `ModeCatalog` compares
+  `TargetSelection.next` (what answers next, after every fallback) of the mode with that of the chat or of Home.
+- Quick Settings tile (`data/tile`): an active tile, so Android asks for its look only when `ModelTile.watch`, which
+  runs with the app's process, says that it changed. `ModelTileService` only draws and takes taps. `FavoriteModels`
+  orders the favorites for the model bubble and the tile. A model picked on Home counts only while it is still the
+  default.
+- `ProvidersViewModel.testAll` never sends a prompt: `testConnection(provider, null)` only reads the model list, and a
+  404 is `NO_MODEL_LIST`. The card's own Test does send one.
+- A text field whose text lives in a view model uses `rememberLinkedTextFieldState`; with `value`/`onValueChange` the
+  text can come back late and undo fast typing. The persona, provider and model editors still do that.
 - Background replies: `BackgroundReplies` alone starts and ends `ReplyService`, while `GenerationCoordinator.working` is
   not empty and no screen shows. `GenerationCoordinator.finishedParts` decides what **Continue** goes on from; a step
   that broke off is dropped and written again.

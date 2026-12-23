@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -91,14 +94,17 @@ fun ProvidersRoute(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var pendingExport by remember { mutableStateOf<String?>(null) }
-    var lanProvider by rememberSaveable { mutableStateOf<String?>(null) }
+    val resources by rememberUpdatedState(LocalResources.current)
+    // What to test again once the local network is allowed, and whether with a prompt.
+    var lanProviders by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var lanProbe by rememberSaveable { mutableStateOf(false) }
     val copiedText = stringResource(R.string.providers_link_copied)
     val tooLargeText = stringResource(R.string.import_error_too_large)
 
     val lanLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            lanProvider?.let { viewModel.onLanPermissionResult(it, granted) }
-            lanProvider = null
+            viewModel.onLanPermissionResult(lanProviders, lanProbe, granted)
+            lanProviders = emptyList()
         }
     val saveLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -125,9 +131,16 @@ fun ProvidersRoute(
 
                 is ProvidersEvent.RequestLanPermission ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
-                        lanProvider = e.providerId
+                        lanProviders = e.providerIds
+                        lanProbe = e.probe
                         lanLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                     }
+
+                is ProvidersEvent.Tested -> {
+                    val text = resources.getString(R.string.providers_tested, e.connected, e.tested)
+                    snackbar.currentSnackbarData?.dismiss()
+                    scope.launch { snackbar.showSnackbar(text, duration = SnackbarDuration.Long) }
+                }
             }
         }
     }
@@ -138,6 +151,8 @@ fun ProvidersRoute(
         onAddFromPreset = onAddFromPreset,
         onAddCustom = onAddCustom,
         onTest = viewModel::test,
+        onTestAll = viewModel::testAll,
+        onStopTests = viewModel::stopTests,
         onModels = onModels,
         onUse = viewModel::use,
         onEdit = onEdit,
@@ -184,6 +199,8 @@ fun ProvidersScreen(
     onAddFromPreset: (String) -> Unit,
     onAddCustom: (ApiFormat) -> Unit,
     onTest: (String) -> Unit,
+    onTestAll: () -> Unit,
+    onStopTests: () -> Unit,
     onModels: (String) -> Unit,
     onUse: (String) -> Unit,
     onEdit: (String) -> Unit,
@@ -237,14 +254,28 @@ fun ProvidersScreen(
                 modifier = Modifier.padding(padding).fillMaxSize()
             ) {
                 item {
-                    Text(
-                        text =
-                            state.defaultModelName?.let { stringResource(R.string.providers_default_model, it) }
-                                ?: stringResource(R.string.providers_no_default),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
-                    )
+                    Row(
+                        Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text =
+                                state.defaultModelName?.let { stringResource(R.string.providers_default_model, it) }
+                                    ?: stringResource(R.string.providers_no_default),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (state.testingAll) {
+                            InlineButton(onClick = onStopTests, edge = Alignment.End) {
+                                Text(stringResource(R.string.composer_stop))
+                            }
+                        } else if (state.canTestAll) {
+                            InlineButton(onClick = onTestAll, edge = Alignment.End) {
+                                Text(stringResource(R.string.providers_test_all))
+                            }
+                        }
+                    }
                 }
                 items(state.cards, key = { it.id }) { card ->
                     val index = state.cards.indexOf(card)

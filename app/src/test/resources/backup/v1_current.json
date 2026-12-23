@@ -361,5 +361,24 @@
             "modelIdSnapshot": "x",
             "usage": {}
         }
+    ],
+    "modes": [
+        {
+            "id": "o1",
+            "name": "Deep work",
+            "personaId": "mine",
+            "modelRef": "m1",
+            "effort": "high",
+            "sortOrder": 0,
+            "createdAt": 3,
+            "updatedAt": 4
+        },
+        {
+            "id": "o2",
+            "name": "My defaults",
+            "sortOrder": 1,
+            "createdAt": 5,
+            "updatedAt": 5
+        }
     ]
 }

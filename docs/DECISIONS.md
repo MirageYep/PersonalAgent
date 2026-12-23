@@ -954,3 +954,87 @@ fallback to `api.json`, no prices for OpenRouter, usage in backups without chat 
 - Three small changes came after this run and were tried on the final debug build: a period without calls and its CSV
   file, which has only the header; an estimate of $0; the sentence on the welcome page.
 - No crash and no refused request. Not tried: a real phone and real providers.
+
+## DEC-027: Phase 9e modes, tile and test all choices (2026-12-23)
+
+9e adds modes, a Quick Settings tile for the default model and **Test all** on the providers page, as planned in PLAN
+§9.4.23. The owner asked for the plan to be followed as written, without a separate approval of each step. The eleven
+open questions therefore have their defaults, which the owner can change in review: a tap on the tile takes the next
+favorite, an empty field of a mode means the default, a mode on Home leaves the default model alone, no Terminal mode or
+incognito in a mode, no sign of the current mode outside the bubble, no hint without modes, no offer to add the tile,
+the model's name on the lock screen, a status of its own for a missing model list, no second request for OpenRouter's
+key, release 1.9.0. Nothing was cut.
+
+**Choices**
+- **A mode always sets persona, model and level.** An empty field means the default, so the result never depends on what
+  was chosen before. A mode with nothing set means "back to my defaults".
+- **A mode changes the chat, not the settings:** not the default model, the default level or the recent models.
+- **In an open chat it is one write,** also when the mode has its check mark already, so that the chat keeps the three
+  when a default changes later. A running reply keeps what it started with, through all its tool steps.
+- **Terminal mode, incognito, title and allowed tools stay.** Only on Home does Terminal mode follow the new persona,
+  unless it was switched there.
+- **The current mode is derived, never stored.** A mode has a check mark when choosing it would not change the next
+  reply, so several can have one.
+- **A mode's name is never sent.** A switch costs at most one cache miss, like a change of persona or model.
+- **A tap on the tile makes the next favorite the default.** Android advises against tiles that only open the app.
+- **Whoever changed the default last wins.** Home drops a picked model when the default changes elsewhere. A model that
+  came with a mode stays.
+- **An active tile, and a watcher in the app's process,** where every change of the default happens.
+- **The label is the model's name,** because a vendor may hide the subtitle. The state is always inactive: the tile is
+  no switch, and an unavailable tile takes no taps.
+- **On a locked phone a tap first asks to unlock.** It decides who gets the next chat and what that costs.
+- **Test all never sends a prompt.** The card's own Test does, and proves more.
+- **A server without a model list is not an error.** `NO_MODEL_LIST` keeps a working relay from turning from "Connected"
+  to "Error" with Test all.
+
+**Differences from the plan**
+- In English, the summary of Modes in Settings is "Persona, model and effort together". The planned "… in one choice"
+  was the only summary there that needed a second line.
+- The mode editor drops a level that the model no longer takes when it opens, and always lists the level that is set, so
+  that it shows what is sent. A second tap on Save does nothing; it would have closed the page below as well.
+- `ModeCatalog` works out rows and check marks for Home, chats and the modes page together. `TargetResolver` and
+  `TodayViewModel` share `defaultFor` for the default persona.
+- Sending from Home waits for a mode or model whose choice is still being saved.
+- Two things the emulator run found. The name field of a mode lost letters that were typed very fast, because the text
+  came back late from the view model; it now keeps its own text, like the search field (`rememberLinkedTextFieldState`).
+  And a bubble opened where it had been scrolled to the last time, so with many modes **Image** and **File** were out of
+  sight; `BubbleMenu` now always opens at the top, which also helps the model bubble.
+- The persona editor loses letters in the same way. By their code, the provider and model editors and About you can too.
+  That is older than this phase and was left as it is.
+- Some tests are elsewhere: check marks in `ModeCatalogTest`, a mode chosen during a reply in
+  `GenerationCoordinatorToolsTest`, Test all in `TestAllTest`. `ModelTileServiceTest` has its own shadow of
+  `TileService`, so the locked tap and opening Cupcake are unit tests too.
+
+**VERIFY outcomes** (2026-12-23)
+- None of the providers' pages we found says that reading the model list is free, and none names a price for it.
+  OpenRouter's list needs no key at all. The app therefore says only that no tokens were used.
+- TalkBack says "Cupcake, default model: aspen Chat, Button" and no "Off". After a double tap it says the new model.
+
+**Emulator acceptance** (`api36`, debug build unless noted, fake server)
+- Upgrade, with the debug app's own data and with a copy of the data of the published 1.7.1 by way of the 9d build (both
+  schema 8): every row was kept. Without modes the **+** bubble is as before.
+- Three modes on Home: persona, model, level and Terminal mode followed, and `prompt` returned the persona's text. The
+  default model, the default level and the recent models stayed.
+- A mode chosen during `slow`, and one chosen while a tool waited for approval: the running reply kept its model to the
+  end, the next one used the mode's.
+- Prompt cache: the first request after a change of persona read nothing from it, the next one read all 1,917 tokens.
+- Deleting a mode's persona, turning its model off and deleting that: its line changed each time and the chats went on.
+- Sending from Home after the persona chosen there was deleted: the chat starts with the default one. **The published
+  1.7.1 crashes there** (foreign key), and also when the model picked on Home is deleted after the default had been
+  changed in Settings. Both were tried on 1.7.1 and on this build.
+- Ten modes: the bubble scrolls, opens at the top again and marks the right one. Both languages, dark theme, font scale
+  2. TalkBack reads each row with "Selected" or "Not selected".
+- Backup, Delete everything, restore from the welcome page: all ten modes point at the restored personas and models. A
+  second restore added nothing, and a backup from the published 1.7.1 added its nine chats.
+- Tile: the favorites went round in the bubble's order, and Home showed the same model. It was right after a change on
+  Home, with **Use** and in Settings, without a running process, and after a restart of the phone. Without another
+  favorite the model bubble opened, without a provider it offered to add one. With a PIN a tap asked for it first, and
+  cancelling changed nothing. A long press opened Settings. The server's log stayed empty.
+- **Test all**: four formats connected, "Key rejected", "No model list" and "Unreachable" where expected, and the one
+  without a key was skipped. Only GETs, no new call in Usage. **Stop** left the last result of the provider that had not
+  answered yet.
+- The minified build: modes, tile, Test all, and the two paths that crash 1.7.1.
+- The two fixes from this run came after most of these steps. On the final builds, 36 letters sent at once arrived 8 of
+  8 times, and the bubble opened at the top.
+- No crash. Not tried: opening Cupcake from the tile on API 31–33, API 37's question about the local network, a real
+  phone, and real providers.

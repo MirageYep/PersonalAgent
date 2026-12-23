@@ -612,6 +612,8 @@ fun TestResultRow(result: ConnectionTestResult, now: Long, modifier: Modifier = 
 
                 ConnectionStatus.INSECURE_URL -> stringResource(R.string.test_insecure_hint)
 
+                ConnectionStatus.NO_MODEL_LIST -> stringResource(R.string.test_no_list_hint)
+
                 else -> result.message.takeIf { it.isNotBlank() }
             }
         detail?.let {

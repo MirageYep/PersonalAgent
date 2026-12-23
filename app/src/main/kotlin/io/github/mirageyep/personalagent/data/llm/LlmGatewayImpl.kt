@@ -210,7 +210,8 @@ class LlmGatewayImpl(
             latency = clock.now() - started
         } catch (e: LlmError) {
             // Some servers have no /models; a probe prompt can still prove the connection works.
-            if (e !is LlmError.NotFound || probeModelId == null) return result(statusFor(e), describe(e))
+            if (e !is LlmError.NotFound) return result(statusFor(e), describe(e))
+            if (probeModelId == null) return result(ConnectionStatus.NO_MODEL_LIST, describe(e))
         }
         if (probeModelId == null) return result(ConnectionStatus.OK, "Listed $modelsFound models", latency, modelsFound)
 

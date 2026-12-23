@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -13,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
@@ -75,15 +77,21 @@ fun BubbleMenu(
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset.Zero,
     content: @Composable ColumnScope.() -> Unit
-) = DropdownMenu(
-    expanded = expanded,
-    onDismissRequest = onDismiss,
-    offset = offset,
-    shape = MaterialTheme.shapes.large,
-    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    modifier = modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 480.dp),
-    content = content
-)
+) {
+    val scrollState = rememberScrollState()
+    // It would open where it was scrolled to the last time, with the first rows out of sight.
+    LaunchedEffect(expanded) { if (expanded) scrollState.scrollTo(0) }
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        offset = offset,
+        scrollState = scrollState,
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 480.dp),
+        content = content
+    )
+}
 
 /** A small heading inside a [BubbleMenu]. */
 @Composable

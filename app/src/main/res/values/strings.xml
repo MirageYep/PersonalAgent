@@ -78,6 +78,7 @@
     <string name="test_unreachable">Unreachable</string>
     <string name="test_lan_needed">Needs local network access</string>
     <string name="test_insecure">Insecure URL</string>
+    <string name="test_no_list">No model list</string>
     <string name="test_error">Error</string>
     <string name="test_just_now">Just now</string>
     <string name="test_latency">%1$d ms</string>
@@ -88,6 +89,7 @@
     <string name="test_lan_needed_hint">Allow \"local network\" access for Cupcake to reach servers on your network.</string>
     <string name="test_auth_failed_hint">Check the API key and that it has access to this endpoint.</string>
     <string name="test_insecure_hint">Use https://, or turn on \"Allow plain http\" under Advanced if you trust this network.</string>
+    <string name="test_no_list_hint">There is no model list at this address. Check the address, or add a model by hand and test again.</string>
 
     <!-- Capabilities -->
     <string name="cap_vision">Vision</string>
@@ -107,6 +109,8 @@
     <string name="providers_needs_key">Needs a key</string>
     <string name="providers_not_tested">Not tested</string>
     <string name="providers_test">Test</string>
+    <string name="providers_test_all">Test all</string>
+    <string name="providers_tested">%1$d of %2$d providers connected. Only their model lists were read; no tokens were used.</string>
     <string name="providers_models">Models</string>
     <string name="providers_use">Use</string>
     <string name="providers_more">More options for %1$s</string>
@@ -518,7 +522,7 @@
     <string name="persona_reset_title">Reset %1$s?</string>
     <string name="persona_reset_body">Your changes to this persona are lost.</string>
     <string name="persona_delete_title">Delete %1$s?</string>
-    <string name="persona_delete_body">Chats that use it continue with the default persona.</string>
+    <string name="persona_delete_body">Chats and modes that use it continue with the default persona.</string>
     <string name="persona_discard_title">Discard changes?</string>
     <string name="persona_discard_body">This persona has changes that are not saved.</string>
     <string name="persona_discard">Discard</string>
@@ -535,6 +539,25 @@
     <string name="persona_same_as_app">Same as the app</string>
     <string name="persona_memory">Uses memory</string>
     <string name="persona_memory_summary">When off, chats with this persona neither use nor add memories.</string>
+
+    <!-- Modes -->
+    <string name="modes_title">Modes</string>
+    <string name="settings_modes_summary">Persona, model and effort together</string>
+    <string name="modes_body">A mode sets persona, model and effort together. Choose one from the + next to the message field. On Home it applies to the next chat, in a chat from the next message on.</string>
+    <string name="modes_empty_title">No modes yet</string>
+    <string name="modes_empty_body">Save a persona, a model and an effort that you often use together.</string>
+    <string name="modes_manage">Manage modes</string>
+    <string name="mode_new">New mode</string>
+    <string name="mode_edit">Edit mode</string>
+    <string name="mode_model_about">Default: the persona\'s own model, or the default model.</string>
+    <string name="mode_model_off">%1$s (off)</string>
+    <string name="mode_follows_defaults">Your defaults</string>
+    <string name="mode_delete_body">Chats keep what they use now.</string>
+    <string name="mode_discard_body">This mode has changes that are not saved.</string>
+
+    <!-- Quick Settings tile; the label has at most 18 characters -->
+    <string name="tile_label">Cupcake model</string>
+    <string name="tile_cd">Cupcake, default model: %1$s</string>
 
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">You and your companion</string>
@@ -586,7 +609,7 @@
     <string name="data_working">Working…</string>
     <string name="data_backup">Backup</string>
     <string name="data_export">Export everything</string>
-    <string name="data_export_summary">Chats, memories, personas, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_export_summary">Chats, memories, personas, modes, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
     <string name="data_images">Include images</string>
     <string name="data_images_summary">Saves a ZIP file, which can get large</string>
     <string name="data_import">Import a backup</string>
@@ -1009,7 +1032,7 @@
     <string name="tasks_command_not_run">Not run</string>
     <string name="tasks_command_failed">Failed</string>
     <string name="settings_default_model">Default model</string>
-    <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too.</string>
+    <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too, and so does Cupcake\'s Quick Settings tile.</string>
     <string name="profile_language">Your language</string>
     <string name="profile_language_hint">Memories are written in it. Leave empty to use this device\'s: %1$s</string>
     <string name="chat_settings_cache">Prompt caching (Claude)</string>

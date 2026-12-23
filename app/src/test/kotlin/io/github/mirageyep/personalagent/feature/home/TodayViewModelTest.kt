@@ -3,10 +3,13 @@ package io.github.mirageyep.personalagent.feature.home
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.ChatMode
+import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.FakeTextFileReader
+import io.github.mirageyep.personalagent.testing.testMode
 import io.github.mirageyep.personalagent.testing.testModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,7 +26,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/** The thinking level on Home: always the one the next chat gets. */
+/** What Home shows is what the next chat gets: persona, model and thinking level. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -45,7 +48,7 @@ class TodayViewModelTest {
     )
 
     /** Two models: "claude" goes up to max, "gemini" stops at xhigh. */
-    private suspend fun TestScope.home(settings: AppSettings) {
+    private suspend fun TestScope.home(settings: AppSettings, vararg modes: ChatMode) {
         w = ChatWorld(this, settings) { currentTime }
         w.models.saveModels(
             listOf(
@@ -53,11 +56,13 @@ class TodayViewModelTest {
                 testModel("gemini", capabilities = levelsUpTo(ReasoningEffort.XHIGH))
             )
         )
+        w.modes.saveModes(modes.toList())
         vm =
             TodayViewModel(
                 w.providers,
                 w.models,
                 w.personas,
+                w.modes,
                 w.profile,
                 w.settings,
                 w.store,
@@ -79,6 +84,17 @@ class TodayViewModelTest {
         advanceUntilIdle()
         return w.gateway.streamed.last().second.reasoningEffort
     }
+
+    /** Starts a chat from Home and returns how it was saved. */
+    private fun TestScope.started(): Conversation {
+        vm.start("Hi")
+        advanceUntilIdle()
+        return w.conversations.conversations.value.values.last()
+    }
+
+    private fun Conversation.target() = Triple(personaId, modelOverrideRef, effortOverride)
+
+    private fun current() = vm.data.value.modes.filter { it.current }.map { it.id }
 
     @Test
     fun `a level chosen for one model is not shown for a model without it`() = runTest(dispatcher) {
@@ -125,5 +141,116 @@ class TodayViewModelTest {
         vm.setEffort(null)
         assertThat(shown()).isNull()
         assertThat(sent()).isEqualTo(ReasoningEffort.HIGH)
+    }
+
+    @Test
+    fun `a mode sets persona, model and level for the next chat only, and no setting`() = runTest(dispatcher) {
+        val settings = AppSettings(activeModelRef = "claude", defaultEffort = ReasoningEffort.HIGH)
+        val coach = BuiltinPersonas.COACH_ID
+        home(settings, testMode("deep", coach, "gemini", ReasoningEffort.XHIGH), testMode("mine", sortOrder = 1))
+        vm.setIncognito(true)
+        assertThat(shown()).isEqualTo(ReasoningEffort.HIGH)
+        assertThat(current()).containsExactly("mine")
+
+        vm.setMode("deep")
+        assertThat(shown()).isEqualTo(ReasoningEffort.XHIGH)
+        val data = vm.data.value
+        assertThat(
+            listOf(data.persona?.id, data.modelRef, data.incognito)
+        ).containsExactly(coach, "gemini", true).inOrder()
+        assertThat(current()).containsExactly("deep")
+        val first = started()
+        assertThat(first.target()).isEqualTo(Triple(coach, "gemini", ReasoningEffort.XHIGH))
+        assertThat(first.incognito).isTrue()
+        assertThat(w.settings.settings.value).isEqualTo(settings)
+
+        assertThat(shown()).isEqualTo(ReasoningEffort.HIGH)
+        assertThat(current()).containsExactly("mine")
+        assertThat(started().target()).isEqualTo(Triple(BuiltinPersonas.COMPANION_ID, null, null))
+    }
+
+    @Test
+    fun `what a mode leaves empty follows the defaults, whatever was chosen before`() = runTest(dispatcher) {
+        home(
+            AppSettings(activeModelRef = "claude", defaultEffort = ReasoningEffort.HIGH),
+            testMode("deep", BuiltinPersonas.COACH_ID, "gemini", ReasoningEffort.XHIGH),
+            testMode("mine")
+        )
+        vm.setMode("deep")
+        vm.setMode("mine")
+        assertThat(shown()).isEqualTo(ReasoningEffort.HIGH)
+        assertThat(vm.data.value.modelRef).isEqualTo("claude")
+        assertThat(started().target()).isEqualTo(Triple(BuiltinPersonas.COMPANION_ID, null, null))
+    }
+
+    @Test
+    fun `a message sent right after a mode was chosen uses it`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("deep", modelRef = "gemini"))
+        w.modes.lookupMs = 20
+        vm.setMode("deep")
+        assertThat(started().modelOverrideRef).isEqualTo("gemini")
+    }
+
+    @Test
+    fun `a model picked here gives way when the default is changed elsewhere`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("mine"))
+        // It wins over the persona's own model, and also became the default.
+        w.personas.savePersona(personas.first { it.isDefault }.copy(preferredModelRef = "claude"))
+        vm.setModel("gemini")
+        shown()
+        assertThat(vm.data.value.modelRef to current()).isEqualTo("gemini" to emptyList<String>())
+        assertThat(w.settings.settings.value.activeModelRef).isEqualTo("gemini")
+
+        // From the tile or Settings.
+        w.settings.update { it.withActiveModel("claude") }
+        shown()
+        assertThat(vm.data.value.modelRef to current()).isEqualTo("claude" to listOf("mine"))
+        assertThat(started().modelOverrideRef).isNull()
+
+        // The next pick counts again.
+        vm.setModel("gemini")
+        assertThat(started().modelOverrideRef).isEqualTo("gemini")
+    }
+
+    @Test
+    fun `a mode's model stays when the default changes`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("deep", modelRef = "gemini"))
+        vm.setModel("claude")
+        vm.setMode("deep")
+        w.settings.update { it.copy(activeModelRef = null) }
+        shown()
+        assertThat(vm.data.value.modelRef).isEqualTo("gemini")
+        assertThat(started().modelOverrideRef).isEqualTo("gemini")
+    }
+
+    @Test
+    fun `Terminal mode follows a mode's persona unless it was switched here`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("code", BuiltinPersonas.CODER_ID), testMode("mine"))
+        vm.setMode("code")
+        shown()
+        assertThat(vm.data.value.terminal).isTrue()
+        vm.setMode("mine")
+        shown()
+        assertThat(vm.data.value.terminal).isFalse()
+
+        vm.setTerminal(false)
+        vm.setMode("code")
+        shown()
+        assertThat(vm.data.value.terminal).isFalse()
+        assertThat(started().toolsEnabled).isFalse()
+    }
+
+    @Test
+    fun `a persona or model deleted after it was chosen here is not saved with the chat`() = runTest(dispatcher) {
+        home(AppSettings(activeModelRef = "claude"), testMode("fox", "fox", "gemini"))
+        w.personas.savePersona(personas.first { it.isDefault }.copy(id = "fox", isDefault = false))
+        vm.setMode("fox")
+        shown()
+        assertThat(vm.data.value.persona?.id).isEqualTo("fox")
+
+        w.personas.deletePersona("fox")
+        w.models.deleteModel("gemini")
+        assertThat(started().target()).isEqualTo(Triple(BuiltinPersonas.COMPANION_ID, null, null))
+        assertThat(w.gateway.streamed.single().first.model.id).isEqualTo("claude")
     }
 }

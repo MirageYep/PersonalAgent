@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.domain.repository
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.MemoryEvent
@@ -168,6 +169,17 @@ interface PersonaRepository {
 
     /** Restores a built-in persona to its original text. */
     suspend fun resetBuiltin(id: String)
+}
+
+interface ModeRepository {
+    /** In the user's order. */
+    fun observeModes(): Flow<List<ChatMode>>
+
+    suspend fun getMode(id: String): ChatMode?
+
+    suspend fun saveModes(modes: List<ChatMode>)
+
+    suspend fun deleteMode(id: String)
 }
 
 interface SettingsRepository {

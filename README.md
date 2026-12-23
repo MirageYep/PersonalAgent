@@ -38,6 +38,16 @@ Ollama or LM Studio and enter its address.
   pencil). Choose the model and how hard it
   thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode, a persona or incognito
   for the next chat.
+- **Modes:** a mode sets persona, model and effort together. Make them in Settings → Modes and choose one with **+**: on
+  Home it applies to the next chat, in a chat from the next message on. What a mode leaves open follows your defaults,
+  so a mode with nothing set takes you back to them.
+- **Quick Settings tile:** add Cupcake's tile where you edit Android's Quick Settings. It shows the default model, and a
+  tap makes your next favorite (the star on a provider's Models page) the default. That changes new chats, and open
+  chats without a model of their own from the next message on. A persona's own model still comes first, so if your
+  default persona has one, the tile seems to do nothing. A long press opens Settings.
+- **Test all:** Settings → Models & providers → Test all reads the model list of every provider that is set up. It sends
+  no prompt, so it uses no tokens. It shows that the address answers and, with most providers, that the key is accepted;
+  OpenRouter gives its list to anyone. **Test** on a provider goes further and sends the model a short prompt.
 - **Thinking levels:** each model offers its own levels: the values sent to its API, such as `low`, `high`, `max` or
   `auto`, or the provider's own. Set them on the model's page: Settings → Models & providers → Models, then tap the model. Thinking is at the top.
 - **Your language:** set it in Settings → About you. Memories are written in it (by default, your device's language).

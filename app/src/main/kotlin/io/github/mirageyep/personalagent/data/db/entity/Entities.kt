@@ -325,6 +325,26 @@ data class NoteEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long
 )
 
+/** Modes (schema 10, PLAN §9.4.23). Deleting the persona or the model leaves the default in its place. */
+@Entity(
+    tableName = "modes",
+    foreignKeys = [
+        ForeignKey(PersonaEntity::class, ["id"], ["persona_id"], onDelete = SET_NULL),
+        ForeignKey(ModelEntity::class, ["id"], ["model_ref"], onDelete = SET_NULL)
+    ],
+    indices = [Index("persona_id"), Index("model_ref")]
+)
+data class ModeEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "persona_id") val personaId: String?,
+    @ColumnInfo(name = "model_ref") val modelRef: String?,
+    val effort: ReasoningEffort?,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
+)
+
 /** One-time reminders (schema 5, PLAN §9.3.6). Deleting the chat that set one keeps it. */
 @Entity(
     tableName = "reminders",

@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.backup
 
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -42,7 +43,8 @@ data class Backup(
     val notes: List<Note> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
     /** The newest [MAX_USAGE] calls, without the ids of their chats. */
-    val usage: List<UsageEvent> = emptyList()
+    val usage: List<UsageEvent> = emptyList(),
+    val modes: List<ChatMode> = emptyList()
 ) {
     companion object {
         const val TYPE = "personalagent.backup"

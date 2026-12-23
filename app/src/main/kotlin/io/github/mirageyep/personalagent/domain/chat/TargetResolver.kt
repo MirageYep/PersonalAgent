@@ -18,14 +18,21 @@ import kotlinx.coroutines.flow.first
 /** Everything needed to call a model for one conversation. */
 data class ChatTarget(val target: ResolvedTarget, val persona: Persona?, val effort: ReasoningEffort?)
 
+/** Who answers next, after every fallback: equal values mean an equal next reply. */
+data class NextTarget(val personaId: String?, val modelRef: String?, val effort: ReasoningEffort?)
+
+/** The persona new threads use: the one from the settings, otherwise the built-in default. */
+fun List<Persona>.defaultFor(settings: AppSettings): Persona? =
+    firstOrNull { it.id == settings.defaultPersonaId } ?: firstOrNull { it.isDefault }
+
 /** Pure selection rules, shared by the coordinator and the screens so the chip shows the model that will answer. */
 object TargetSelection {
     /**
-     * First usable model in the order: thread override, persona preference, global default. A model is usable
-     * when its row still exists and both it and its provider are enabled.
+     * First usable model in the order: [modelRef] (the thread's own), persona preference, global default. A model is
+     * usable when its row still exists and both it and its provider are enabled.
      */
     fun pickModel(
-        conversation: Conversation?,
+        modelRef: String?,
         persona: Persona?,
         settings: AppSettings,
         models: List<ModelConfig>,
@@ -33,25 +40,41 @@ object TargetSelection {
     ): ModelConfig? {
         val enabledProviders = providers.filter { it.enabled }.map { it.id }.toSet()
         val usable = models.filter { it.enabled && it.providerId in enabledProviders }.associateBy { it.id }
-        return listOfNotNull(conversation?.modelOverrideRef, persona?.preferredModelRef, settings.activeModelRef)
+        return listOfNotNull(modelRef, persona?.preferredModelRef, settings.activeModelRef)
             .firstNotNullOfOrNull(usable::get)
     }
 
     /**
-     * The first level the model takes, in this order: thread, persona, settings, the model's own default. One it does
-     * not take was chosen for another model and is passed over. Null sends none: the provider decides.
+     * The first level the model takes, in this order: [effort] (the thread's own), persona, settings, the model's own
+     * default. One it does not take was chosen for another model and is passed over. Null sends none: the provider
+     * decides.
      */
     fun pickEffort(
-        conversation: Conversation?,
+        effort: ReasoningEffort?,
         persona: Persona?,
         settings: AppSettings,
         model: ModelConfig
     ): ReasoningEffort? = listOfNotNull(
-        conversation?.effortOverride,
+        effort,
         persona?.defaultEffort,
         settings.defaultEffort,
         model.defaults.reasoningEffort
     ).firstOrNull(model.capabilities::accepts)
+
+    /** What a thread, the next chat on Home or a mode uses with these choices. Null leaves a choice to the defaults. */
+    fun next(
+        personaId: String?,
+        modelRef: String?,
+        effort: ReasoningEffort?,
+        settings: AppSettings,
+        personas: List<Persona>,
+        models: List<ModelConfig>,
+        providers: List<Provider>
+    ): NextTarget {
+        val persona = personas.firstOrNull { it.id == personaId } ?: personas.defaultFor(settings)
+        val model = pickModel(modelRef, persona, settings, models, providers)
+        return NextTarget(persona?.id, model?.id, model?.let { pickEffort(effort, persona, settings, it) })
+    }
 }
 
 /** Resolves a conversation to a provider (with its secrets), model, persona and effort. */
@@ -69,7 +92,7 @@ constructor(
         val persona = conversation.personaId?.let { personas.getPersona(it) } ?: defaultPersona(s)
         val model =
             TargetSelection.pickModel(
-                conversation,
+                conversation.modelOverrideRef,
                 persona,
                 s,
                 models.observeModels().first(),
@@ -79,7 +102,7 @@ constructor(
         return ChatTarget(
             ResolvedTarget(provider, model),
             persona,
-            TargetSelection.pickEffort(conversation, persona, s, model)
+            TargetSelection.pickEffort(conversation.effortOverride, persona, s, model)
         )
     }
 
@@ -88,6 +111,5 @@ constructor(
         id?.let { personas.getPersona(it) } ?: defaultPersona(settings)
 
     suspend fun defaultPersona(settings: AppSettings): Persona? =
-        settings.defaultPersonaId?.let { personas.getPersona(it) }
-            ?: personas.observePersonas().first().firstOrNull { it.isDefault }
+        personas.observePersonas().first().defaultFor(settings)
 }

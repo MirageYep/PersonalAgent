@@ -86,6 +86,7 @@ class ProviderEditorScreenTest {
                 androidx.compose.foundation.layout.Column {
                     TestResultRow(result(ConnectionStatus.OK), now = 61_000)
                     TestResultRow(result(ConnectionStatus.LAN_PERMISSION_NEEDED), now = 61_000)
+                    TestResultRow(result(ConnectionStatus.NO_MODEL_LIST), now = 61_000)
                     TestResultRow(result(ConnectionStatus.ERROR), now = 61_000)
                 }
             }
@@ -94,6 +95,8 @@ class ProviderEditorScreenTest {
         rule.onNodeWithText("366 models available.").assertIsDisplayed()
         rule.onNodeWithText("Needs local network access", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Allow \"local network\" access", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("No model list", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Check the address, or add a model by hand", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Error", substring = true).assertIsDisplayed()
         rule.onNodeWithText("HTTP 500: upstream down").assertIsDisplayed()
     }

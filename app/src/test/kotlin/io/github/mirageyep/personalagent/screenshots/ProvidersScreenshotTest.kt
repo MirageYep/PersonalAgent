@@ -13,8 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,6 +51,7 @@ import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import io.github.mirageyep.personalagent.domain.provider.withFormat
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
+import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
 import io.github.mirageyep.personalagent.feature.providers.ImportUiState
@@ -142,11 +145,17 @@ class ProvidersScreenshotTest {
             ProviderCardUi("c", "OpenRouter", ApiFormat.OPENAI_CHAT, "openrouter.ai", false, 0, true, null, false)
         )
     private val providers =
-        ProvidersUiState(loading = false, cards = cards, defaultModelName = "Claude Sonnet 5.5", now = now)
+        ProvidersUiState(
+            loading = false,
+            cards = cards,
+            defaultModelName = "Claude Sonnet 5.5",
+            now = now,
+            canTestAll = true
+        )
 
     @Composable
     private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
-        state, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
+        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
     )
 
     @Test
@@ -162,6 +171,22 @@ class ProvidersScreenshotTest {
 
     @Test
     fun providers_font2x() = snap("providers_font2x", fontScale = 2f) { Providers() }
+
+    @Test
+    fun providers_testing_all() = snap("providers_testing_all") {
+        val relay = ConnectionTestResult(ConnectionStatus.NO_MODEL_LIST, null, null, null, null, "404", now)
+        Providers(
+            providers.copy(
+                cards =
+                    listOf(
+                        cards[0].copy(lastTest = cards[0].lastTest?.copy(at = now)),
+                        cards[1].copy(testing = true),
+                        cards[2].copy(name = "Relay", host = "relay.example", needsKey = false, lastTest = relay)
+                    ),
+                testingAll = true
+            )
+        )
+    }
 
     @Test
     fun providers_empty() = snap("providers_empty") { Providers(ProvidersUiState(loading = false, now = now)) }
@@ -521,6 +546,42 @@ class ProvidersScreenshotTest {
         composeRule.assertEverythingIsLabelled("plus_bubble")
         @OptIn(ExperimentalRoborazziApi::class)
         captureScreenRoboImage("src/test/screenshots/plus_bubble.png", roborazziOptions = Options)
+    }
+
+    /** Scrolled to its end, where the modes are. */
+    @Test
+    fun plus_bubble_modes() {
+        snapBubble("plus_bubble_closed") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
+                PlusMenu(
+                    onImage = {},
+                    onFile = {},
+                    terminal = false,
+                    onTerminal = {},
+                    personaName = "Coder",
+                    incognito = false,
+                    modes =
+                        listOf(
+                            ModeUi(
+                                "1",
+                                "Deep work",
+                                "Coder",
+                                "Claude Opus 5.5",
+                                effort = ReasoningEffort.HIGH,
+                                current = true
+                            ),
+                            ModeUi("2", "Quick answers", model = "Claude Haiku 5.5", modelOff = true),
+                            ModeUi("3", "Everyday")
+                        )
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Add to message").performClick()
+        composeRule.onNodeWithText("Manage modes").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.assertEverythingIsLabelled("plus_bubble_modes")
+        @OptIn(ExperimentalRoborazziApi::class)
+        captureScreenRoboImage("src/test/screenshots/plus_bubble_modes.png", roborazziOptions = Options)
     }
 
     @Test

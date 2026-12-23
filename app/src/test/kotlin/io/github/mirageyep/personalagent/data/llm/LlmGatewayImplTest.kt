@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.target
 import io.github.mirageyep.personalagent.domain.llm.CacheLifetime
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
+import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
@@ -28,10 +29,13 @@ import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.testing.MemUsage
 import java.net.ConnectException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -52,7 +56,7 @@ class LlmGatewayImplTest {
     private class FakeAdapter(
         override val format: ApiFormat = ApiFormat.ANTHROPIC_MESSAGES,
         scripts: List<Flow<StreamEvent>> = emptyList(),
-        private val models: () -> List<RemoteModel> = { emptyList() }
+        private val models: suspend () -> List<RemoteModel> = { emptyList() }
     ) : ChatAdapter {
         private val queue = ArrayDeque(scripts)
         val requests = ArrayList<ChatRequest>()
@@ -500,6 +504,36 @@ class LlmGatewayImplTest {
             )
         val blocked = gateway(FakeAdapter(ApiFormat.OPENAI_CHAT), lanBlocked = true).testConnection(lan, null)
         assertThat(blocked.status).isEqualTo(ConnectionStatus.LAN_PERMISSION_NEEDED)
+    }
+
+    @Test
+    fun `without a model to ask, only the model list is read, and a missing one is no error`() = runTest {
+        val p = ResolvedProvider(provider(), FAKE_KEY)
+        val adapter = FakeAdapter(models = { listOf(RemoteModel("m", null, null, null, null, null)) })
+        assertThat(gateway(adapter).testConnection(p, null).status).isEqualTo(ConnectionStatus.OK)
+
+        val without = FakeAdapter(models = { throw LlmError.NotFound(ErrorDetails(404, providerMessage = "no route")) })
+        val r = gateway(without).testConnection(p, null)
+        assertThat(r.status).isEqualTo(ConnectionStatus.NO_MODEL_LIST)
+        assertThat(r.message).isEqualTo("404 no route")
+        assertThat(r.latencyMs to r.modelsFound).isEqualTo(null to null)
+
+        assertThat(adapter.requests + without.requests).isEmpty()
+        assertThat(usageRepo.events).isEmpty()
+    }
+
+    @Test
+    fun `a cancelled test has no result`() = runTest {
+        var result: ConnectionTestResult? = null
+        val test =
+            launch {
+                result = gateway(FakeAdapter(models = { awaitCancellation() }))
+                    .testConnection(ResolvedProvider(provider(), FAKE_KEY), null)
+            }
+        testScheduler.runCurrent()
+        assertThat(test.isActive).isTrue()
+        test.cancelAndJoin()
+        assertThat(result).isNull()
     }
 
     @Test

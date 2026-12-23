@@ -140,6 +140,8 @@ class ChatActions(
     val onExport: () -> Unit = {},
     val onDeleteThread: () -> Unit = {},
     val onPersonaClick: () -> Unit = {},
+    val onMode: (String) -> Unit = {},
+    val onManageModes: () -> Unit = {},
     val onIncognito: (Boolean) -> Unit = {},
     val onRemember: (messageId: String, text: String, type: MemoryType) -> Unit = { _, _, _ -> },
     val remembered: RememberedActions = RememberedActions(),
@@ -165,6 +167,7 @@ fun ChatRoute(
     onOpenProviders: () -> Unit,
     onEditProvider: (String) -> Unit,
     onOpenPersonas: () -> Unit,
+    onOpenModes: () -> Unit,
     onOpenMemory: () -> Unit,
     focusMessageId: String? = null,
     onOpenToolSettings: () -> Unit = {},
@@ -281,6 +284,8 @@ fun ChatRoute(
                 onExport = { viewModel.export(export) },
                 onDeleteThread = viewModel::deleteThread,
                 onPersonaClick = { choosingPersona = true },
+                onMode = { viewModel.setMode(it) },
+                onManageModes = onOpenModes,
                 onIncognito = { viewModel.setIncognito(it) },
                 onRemember = { id, text, type -> viewModel.remember(id, text, type) },
                 remembered =
@@ -498,7 +503,10 @@ fun ChatScreen(
                                     onTerminal = ::setTools,
                                     terminalStatus = termuxStatusText(state.termux).takeIf { state.toolsOn },
                                     personaName = state.persona?.name,
-                                    onPersona = actions.onPersonaClick
+                                    onPersona = actions.onPersonaClick,
+                                    modes = state.modes,
+                                    onMode = actions.onMode,
+                                    onManageModes = actions.onManageModes
                                 )
                             }
                         },

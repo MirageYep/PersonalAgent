@@ -15,6 +15,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   selected for you. models.dev sees your IP address and which providers you ask about, but no keys, chats or model
   names.
 - Backups contain your usage: the newest 50,000 calls, without the chats they came from.
+- **Modes** (Settings → Modes): save a persona, a model and an effort that you often use together, and choose all three
+  with one tap under **+**. On Home a mode applies to the next chat, in a chat from the next message on. What it leaves
+  open follows your defaults, and a check mark shows the modes that match what answers next.
+- **Quick Settings tile:** shows the default model, and a tap makes your next favorite the default without opening
+  Cupcake. Add it where you edit Android's Quick Settings. On a locked phone it asks you to unlock first.
+- **Test all** (Settings → Models & providers): checks all your providers by reading their model lists. It sends no
+  prompt, so it uses no tokens.
+- Backups contain your modes (database version 10).
 
 ### Changed
 - Long prompts cost what the provider charges for them: 5 times as much on Claude Haiku 5.5 above 100,000 input tokens,
@@ -22,6 +30,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   before.** Costs that are already recorded stay as they are.
 - Calls that end without token counts, such as a stopped reply with some providers, are recorded too, with an unknown
   cost (database version 9). Those from before this version cannot be added.
+- A provider without a model list says "No model list" instead of "Error" when there is no model to test it with.
+
+### Fixed
+- After you change the default model in Settings, Home uses it for the next chat, also when another one had been picked
+  on Home before.
+- In a chat whose persona was deleted, the model list marks the model that really answers.
+- Cupcake no longer closes when you send from Home after the persona or the model chosen there was deleted.
+- The model list and the **+** bubble open at the top, not where they had been scrolled to the last time.
 
 ## [1.7.1] - 2026-12-22
 

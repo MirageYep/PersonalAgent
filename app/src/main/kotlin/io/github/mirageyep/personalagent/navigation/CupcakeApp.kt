@@ -31,6 +31,8 @@ import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.feature.memory.MemoryRoute
 import io.github.mirageyep.personalagent.feature.memory.MemorySettingsRoute
 import io.github.mirageyep.personalagent.feature.memory.ProfileRoute
+import io.github.mirageyep.personalagent.feature.modes.ModeEditorRoute
+import io.github.mirageyep.personalagent.feature.modes.ModesRoute
 import io.github.mirageyep.personalagent.feature.notes.NotesRoute
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingRoute
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorRoute
@@ -101,6 +103,11 @@ fun CupcakeApp(
                 navigator.navigate(ChatKey(request.conversationId))
             }
 
+            LaunchRequest.OpenSettings -> {
+                showHome()
+                navigator.navigate(SettingsKey)
+            }
+
             LaunchRequest.OpenTasks -> {
                 navigator.home()
                 drawer.close()
@@ -169,6 +176,7 @@ fun CupcakeApp(
                                 onOpenProviders = { navigator.navigate(ProvidersKey) },
                                 onOpenChat = { navigator.navigate(ChatKey(it)) },
                                 onOpenPersonas = { navigator.navigate(PersonasKey) },
+                                onOpenModes = { navigator.navigate(ModesKey) },
                                 onOpenSessions = { scope.launch { drawer.open() } },
                                 onOpenMemory = { navigator.navigate(MemoryKey) },
                                 onOpenNotes = { navigator.navigate(NotesKey()) },
@@ -206,6 +214,7 @@ fun CupcakeApp(
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
+                            onOpenModes = { navigator.navigate(ModesKey) },
                             onOpenMemory = { navigator.navigate(MemoryKey) },
                             onOpenToolSettings = { navigator.navigate(ToolsSettingsKey) },
                             onSetUpTermux = { navigator.navigate(TermuxSetupKey) },
@@ -229,10 +238,20 @@ fun CupcakeApp(
                     entry<PersonaEditorKey> { key ->
                         PersonaEditorRoute(personaId = key.personaId, onClose = { navigator.back() })
                     }
+                    entry<ModesKey> {
+                        ModesRoute(
+                            onBack = { navigator.back() },
+                            onEdit = { navigator.navigate(ModeEditorKey(it)) }
+                        )
+                    }
+                    entry<ModeEditorKey> { key ->
+                        ModeEditorRoute(modeId = key.modeId, onClose = { navigator.back() })
+                    }
                     entry<SettingsKey> {
                         SettingsRoute(
                             onBack = { navigator.back() },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
+                            onOpenModes = { navigator.navigate(ModesKey) },
                             onOpenUsage = { navigator.navigate(UsageKey) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
                             onOpenMemory = { navigator.navigate(MemorySettingsKey) },

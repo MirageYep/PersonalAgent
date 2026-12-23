@@ -76,6 +76,7 @@
     <string name="test_unreachable">无法连接</string>
     <string name="test_lan_needed">需要局域网权限</string>
     <string name="test_insecure">不安全的地址</string>
+    <string name="test_no_list">没有模型列表</string>
     <string name="test_error">出错</string>
     <string name="test_just_now">刚刚</string>
     <string name="test_latency">%1$d 毫秒</string>
@@ -85,6 +86,7 @@
     <string name="test_lan_needed_hint">允许 Cupcake 访问“本地网络”，才能连接你网络中的服务器。</string>
     <string name="test_auth_failed_hint">请检查 API 密钥，并确认它有权访问此端点。</string>
     <string name="test_insecure_hint">请使用 https://；如果信任此网络，也可以在“高级”中开启“允许明文 http”。</string>
+    <string name="test_no_list_hint">此地址没有模型列表。请检查地址，或手动添加模型后再测试。</string>
 
     <!-- Capabilities -->
     <string name="cap_vision">视觉</string>
@@ -103,6 +105,8 @@
     <string name="providers_needs_key">需要密钥</string>
     <string name="providers_not_tested">未测试</string>
     <string name="providers_test">测试</string>
+    <string name="providers_test_all">全部测试</string>
+    <string name="providers_tested">%2$d 个服务商中有 %1$d 个已连接。仅读取了模型列表，未消耗 token。</string>
     <string name="providers_models">模型</string>
     <string name="providers_use">使用</string>
     <string name="providers_more">%1$s 的更多选项</string>
@@ -508,7 +512,7 @@
     <string name="persona_reset_title">重置“%1$s”？</string>
     <string name="persona_reset_body">你对此角色的更改将会丢失。</string>
     <string name="persona_delete_title">删除“%1$s”？</string>
-    <string name="persona_delete_body">使用它的对话将改用默认角色。</string>
+    <string name="persona_delete_body">使用它的对话和模式将改用默认角色。</string>
     <string name="persona_discard_title">放弃更改？</string>
     <string name="persona_discard_body">此角色有尚未保存的更改。</string>
     <string name="persona_discard">放弃</string>
@@ -525,6 +529,25 @@
     <string name="persona_same_as_app">与应用相同</string>
     <string name="persona_memory">使用记忆</string>
     <string name="persona_memory_summary">关闭后，使用此角色的对话不会使用也不会添加记忆。</string>
+
+    <!-- Modes -->
+    <string name="modes_title">模式</string>
+    <string name="settings_modes_summary">一次选好角色、模型和思考强度</string>
+    <string name="modes_body">模式会同时设置角色、模型和思考强度。点按输入框旁的“+”即可选择。在首页用于下一个对话，在对话中从下一条消息起生效。</string>
+    <string name="modes_empty_title">还没有模式</string>
+    <string name="modes_empty_body">把经常一起使用的角色、模型和思考强度存为一个模式。</string>
+    <string name="modes_manage">管理模式</string>
+    <string name="mode_new">新建模式</string>
+    <string name="mode_edit">编辑模式</string>
+    <string name="mode_model_about">默认：使用角色自己的模型，或默认模型。</string>
+    <string name="mode_model_off">%1$s（已关闭）</string>
+    <string name="mode_follows_defaults">使用默认设置</string>
+    <string name="mode_delete_body">已有对话保持当前设置。</string>
+    <string name="mode_discard_body">此模式有尚未保存的更改。</string>
+
+    <!-- Quick Settings tile; the label has at most 18 characters -->
+    <string name="tile_label">Cupcake 模型</string>
+    <string name="tile_cd">Cupcake，默认模型：%1$s</string>
 
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">你和你的伙伴</string>
@@ -576,7 +599,7 @@
     <string name="data_working">正在处理…</string>
     <string name="data_backup">备份</string>
     <string name="data_export">导出所有内容</string>
-    <string name="data_export_summary">将对话、记忆、角色、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
+    <string name="data_export_summary">将对话、记忆、角色、模式、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
     <string name="data_images">包含图片</string>
     <string name="data_images_summary">会保存为 ZIP 文件，可能较大</string>
     <string name="data_import">导入备份</string>
@@ -981,7 +1004,7 @@
     <string name="tasks_command_not_run">未运行</string>
     <string name="tasks_command_failed">失败</string>
     <string name="settings_default_model">默认模型</string>
-    <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型也会更改它。</string>
+    <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型，或点按 Cupcake 的快捷设置图块，也会更改它。</string>
     <string name="profile_language">你的语言</string>
     <string name="profile_language_hint">记忆会用这种语言记录。留空则使用此设备的语言：%1$s</string>
     <string name="chat_settings_cache">提示缓存（Claude）</string>

@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.Memory
@@ -27,12 +28,14 @@ import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
+import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
@@ -41,6 +44,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -151,7 +155,9 @@ class MemProviders(vararg initial: Provider) : ProviderRepository {
 
     override suspend fun setSecretHeader(providerId: String, headerName: String, value: String?) = Unit
 
-    override suspend fun recordTestResult(providerId: String, result: ConnectionTestResult) = Unit
+    override suspend fun recordTestResult(providerId: String, result: ConnectionTestResult) = rows.update { l ->
+        l.map { if (it.id == providerId) it.copy(lastTest = result) else it }
+    }
 
     override suspend fun apiKeyLast4(providerId: String): String? = null
 
@@ -195,6 +201,26 @@ class MemPersonas(initial: List<Persona>) : PersonaRepository {
     override suspend fun ensureBuiltins() = Unit
 
     override suspend fun resetBuiltin(id: String) = Unit
+}
+
+class MemModes(vararg initial: ChatMode) : ModeRepository {
+    val rows = MutableStateFlow(initial.toList())
+
+    /** How long [getMode] takes. */
+    var lookupMs = 0L
+
+    override fun observeModes() = rows.map { l -> l.sortedWith(compareBy({ it.sortOrder }, { it.createdAt })) }
+
+    override suspend fun getMode(id: String): ChatMode? {
+        delay(lookupMs)
+        return rows.value.firstOrNull { it.id == id }
+    }
+
+    override suspend fun saveModes(modes: List<ChatMode>) = rows.update { l ->
+        l.filter { old -> modes.none { it.id == old.id } } + modes
+    }
+
+    override suspend fun deleteMode(id: String) = rows.update { l -> l.filter { it.id != id } }
 }
 
 class MemCatalog(private val presets: PresetCatalog = PresetCatalog(1, "test", emptyList())) : CatalogRepository {
@@ -251,6 +277,15 @@ fun testModel(
     createdAt = 0,
     updatedAt = 0
 )
+
+fun testMode(
+    id: String,
+    personaId: String? = null,
+    modelRef: String? = null,
+    effort: ReasoningEffort? = null,
+    name: String = id,
+    sortOrder: Int = 0
+) = ChatMode(id, name, personaId, modelRef, effort, sortOrder, createdAt = 0, updatedAt = 0)
 
 /** True once a reply reached a final state. */
 val Message.isFinal: Boolean get() = status != MessageStatus.STREAMING && status != MessageStatus.PENDING

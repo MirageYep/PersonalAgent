@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessagePartEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageWithParts
+import io.github.mirageyep.personalagent.data.db.entity.ModeEntity
 import io.github.mirageyep.personalagent.data.db.entity.ModelEntity
 import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
@@ -16,6 +17,7 @@ import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
@@ -204,6 +206,12 @@ fun PersonaEntity.toDomain() = Persona(
     id, name, glyph, accentArgb, systemPrompt, preferredModelRef, defaultEffort, usesMemory, greeting,
     isBuiltin, isDefault, sortOrder, createdAt, updatedAt, toolsEnabled
 )
+
+// ---- Mode ----
+
+fun ChatMode.toEntity() = ModeEntity(id, name, personaId, modelRef, effort, sortOrder, createdAt, updatedAt)
+
+fun ModeEntity.toDomain() = ChatMode(id, name, personaId, modelRef, effort, sortOrder, createdAt, updatedAt)
 
 // ---- Conversation ----
 
