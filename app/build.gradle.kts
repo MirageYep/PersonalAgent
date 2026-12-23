@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.mirageyep.personalagent"
         minSdk = 31
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.7.1"
+        versionCode = 14
+        versionName = "1.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
