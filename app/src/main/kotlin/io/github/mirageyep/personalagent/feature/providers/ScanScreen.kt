@@ -110,6 +110,7 @@ fun ScanRoute(onClose: () -> Unit, onFound: (String) -> Unit, viewModel: ScanVie
     var asksAgain by remember { mutableStateOf(wouldAskAgain()) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var answered by rememberSaveable { mutableStateOf(false) }
+    var inSettings by rememberSaveable { mutableStateOf(false) }
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             allowed = granted
@@ -125,7 +126,9 @@ fun ScanRoute(onClose: () -> Unit, onFound: (String) -> Unit, viewModel: ScanVie
     // The user may come back from the settings, or from the app that had the camera.
     LifecycleResumeEffect(camera) {
         allowed = isAllowed()
-        asksAgain = wouldAskAgain()
+        // With "Ask every time" Android asks again, but it does not tell. If it does not ask, the answer comes at once.
+        if (inSettings || wouldAskAgain()) asksAgain = true
+        inSettings = false
         camera.retry()
         onPauseOrDispose {}
     }
@@ -158,7 +161,11 @@ fun ScanRoute(onClose: () -> Unit, onFound: (String) -> Unit, viewModel: ScanVie
             ),
         onClose = onClose,
         onAllow = { permission.launch(Manifest.permission.CAMERA) },
-        onOpenSettings = { context.openAppSettings() },
+        onOpenSettings = {
+            inSettings = true
+            context.openAppSettings()
+        },
+        onRetry = camera::retry,
         onLight = camera::switchLight,
         onPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     ) { QrCameraPicture(camera, it) }
@@ -171,13 +178,14 @@ fun ScanScreen(
     onClose: () -> Unit,
     onAllow: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetry: () -> Unit,
     onLight: () -> Unit,
     onPicture: () -> Unit,
     modifier: Modifier = Modifier,
     camera: @Composable (Modifier) -> Unit
 ) {
     val viewfinder: @Composable (Modifier) -> Unit = {
-        Viewfinder(state.camera, onAllow = onAllow, onOpenSettings = onOpenSettings, modifier = it, camera = camera)
+        Viewfinder(state.camera, onAllow, onOpenSettings, onRetry, modifier = it, camera = camera)
     }
     Scaffold(
         modifier = modifier,
@@ -210,17 +218,22 @@ private fun Viewfinder(
     state: ScanCamera,
     onAllow: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     camera: @Composable (Modifier) -> Unit
 ) {
     val label = stringResource(R.string.scan_preview)
     Box(
-        modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer),
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            // Not on the camera's own view, which TalkBack would read after everything else.
+            .then(if (state == ScanCamera.ON) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.Center
     ) {
         // Also under the message of a failed camera, which may come back by itself and then needs its picture's place.
         if (state == ScanCamera.ON || state == ScanCamera.FAILED) {
-            camera(Modifier.fillMaxSize().semantics { contentDescription = label })
+            camera(Modifier.fillMaxSize())
         }
         when (state) {
             ScanCamera.NONE -> Message(R.string.scan_no_camera)
@@ -235,7 +248,10 @@ private fun Viewfinder(
                     Button(onClick = onOpenSettings) { Text(stringResource(R.string.termux_app_settings)) }
                 }
 
-            ScanCamera.FAILED -> Message(R.string.scan_failed)
+            ScanCamera.FAILED ->
+                Message(R.string.scan_failed) {
+                    Button(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+                }
 
             ScanCamera.ASKING, ScanCamera.ON -> Unit
         }

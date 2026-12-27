@@ -16,16 +16,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -73,9 +77,10 @@ class ScanScreenTest {
                     onClose = { taps += "close" },
                     onAllow = { taps += "allow" },
                     onOpenSettings = { taps += "settings" },
+                    onRetry = { taps += "retry" },
                     onLight = { taps += "light" },
                     onPicture = { taps += "picture" }
-                ) { Box(it.background(Color.Gray)) }
+                ) { Box(it.background(Color.Gray).testTag("camera")) }
             }
         }
         val says =
@@ -92,14 +97,10 @@ class ScanScreenTest {
             says.getValue(camera)?.let { text(it).assertIsDisplayed() }
             text("Choose a picture").assertIsEnabled().performClick()
             // A failed camera can come back by itself and then needs the place of its picture.
-            val picture = rule.onNodeWithContentDescription("Camera picture")
-            if (camera == ScanCamera.ON ||
-                camera == ScanCamera.FAILED
-            ) {
-                picture.assertExists()
-            } else {
-                picture.assertDoesNotExist()
-            }
+            rule.onAllNodesWithTag("camera")
+                .assertCountEquals(if (camera == ScanCamera.ON || camera == ScanCamera.FAILED) 1 else 0)
+            rule.onAllNodesWithContentDescription("Camera picture")
+                .assertCountEquals(if (camera == ScanCamera.ON) 1 else 0)
             val light = rule.onNodeWithContentDescription("Turn on the light")
             if (camera == ScanCamera.ON) light.performClick() else light.assertDoesNotExist()
             rule.assertEverythingIsLabelled("scan $camera")
@@ -111,12 +112,14 @@ class ScanScreenTest {
         text("Allow camera").performClick()
         state = ScanUiState(ScanCamera.BLOCKED)
         text("Open app settings").performClick()
+        state = ScanUiState(ScanCamera.FAILED)
+        text("Retry").performClick()
         state = ScanUiState(ScanCamera.ON, light = true)
         rule.onNodeWithContentDescription("Turn off the light").performClick()
         state = ScanUiState(ScanCamera.ON)
         rule.onNodeWithContentDescription("Turn on the light").assertDoesNotExist()
         rule.onNodeWithContentDescription("Back").performClick()
-        assertThat(taps).containsExactly("allow", "settings", "light", "close").inOrder()
+        assertThat(taps).containsExactly("allow", "settings", "retry", "light", "close").inOrder()
 
         state = ScanUiState(ScanCamera.ON, hint = ScanHint.NOT_IMPORT, reading = true)
         text("Point the camera").assertDoesNotExist()
@@ -185,12 +188,28 @@ class ScanScreenTest {
         val settings = shadowOf(rule.activity).nextStartedActivity
         assertThat(settings.action).isEqualTo(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
 
-        // "Ask every time" in the settings: the question can be asked again.
+        // The user may have chosen "Ask every time" there. Android asks again then, but does not say so.
+        repeat(2) {
+            rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+            rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            text("Allow camera").assertIsDisplayed()
+        }
+        assertThat(answers.asked).hasSize(2)
+        text("Allow camera").performClick()
+        assertThat(answers.asked).hasSize(3)
+        text("Open app settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun `when Android would ask again, the page notices on return`() {
+        setCamera(exists = true)
+        wouldAskAgain(false)
+        open(Answers { false })
+        text("Open app settings").assertIsDisplayed()
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         wouldAskAgain(true)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         text("Allow camera").assertIsDisplayed()
-        assertThat(answers.asked).hasSize(2)
     }
 
     @Test

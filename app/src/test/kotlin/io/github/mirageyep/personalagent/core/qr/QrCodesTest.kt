@@ -19,7 +19,7 @@ class QrCodesTest {
 
     private fun code(text: String) = checkNotNull(QrCodes.encode(text))
 
-    private fun read(shot: Shot) = QrCodes.read(shot.luma, shot.width, shot.height)
+    private fun read(shot: Shot, turn: Int = 0) = QrCodes.read(shot.luma, shot.width, shot.height, turn = turn)
 
     private fun readAll(shot: Shot) = QrCodes.readAll(shot.argb(), shot.width, shot.height)
 
@@ -34,8 +34,8 @@ class QrCodesTest {
     }
 
     /**
-     * From three pixels per module on. One of four frames is enough: a camera delivers several a second, and none lies
-     * on the pixels like the one before.
+     * From three pixels per module on. One of four pictures is enough: a camera delivers several a second, and in a hand
+     * none lies on the pixels like the one before.
      */
     @Test
     fun `a camera reads codes of every size, turned and tilted`() {
@@ -44,11 +44,31 @@ class QrCodesTest {
             val code = code(text)
             for (scale in listOf(3.0, 4.5, 8.0)) {
                 for (degrees in listOf(0.0, 90.0, 180.0, 270.0, 7.0)) {
-                    val seen = listOf(0.0, 0.2, 0.4, 0.6).any { read(shoot(code, scale, degrees, it)) == text }
+                    val seen = (0..3).any { read(shoot(code, scale, degrees, it * 0.2), turn = it) == text }
                     assertWithMessage("$length characters, $scale pixels, $degrees degrees").that(seen).isTrue()
                 }
             }
         }
+    }
+
+    /** A phone on a stand sees the same picture again and again. Read as it is, about one in eight would never work. */
+    @Test
+    fun `a still picture is read in one of three ways`() {
+        val plain = mutableListOf<Boolean>()
+        for (length in listOf(585, 1_004, 1_400, 1_732)) {
+            val text = link(length)
+            val code = code(text)
+            for (scale in listOf(3.6, 4.0, 5.0, 6.0)) {
+                for (degrees in listOf(0.0, 1.5, 4.0, 9.0)) {
+                    val shot = shoot(code, scale, degrees)
+                    val ways = (0..2).map { read(shot, turn = it) == text }
+                    assertWithMessage("$length characters, $scale pixels, $degrees degrees").that(ways).contains(true)
+                    plain += ways[0]
+                }
+            }
+        }
+        // As soon as ZXing reads them all by itself, the other two ways can go.
+        assertThat(plain).contains(false)
     }
 
     @Test
@@ -59,10 +79,12 @@ class QrCodesTest {
         assertThat(read(shot.blurred(2))).isEqualTo(text)
         assertThat(read(shot.inverted())).isEqualTo(text)
         val stride = shot.width + 37
-        assertThat(QrCodes.read(shot.padded(stride), shot.width, shot.height, stride)).isEqualTo(text)
         // Cameras may leave the padding out after the last row.
         val cut = shot.padded(stride).copyOf(stride * (shot.height - 1) + shot.width)
-        assertThat(QrCodes.read(cut, shot.width, shot.height, stride)).isEqualTo(text)
+        for (turn in 0..2) {
+            assertThat(QrCodes.read(shot.padded(stride), shot.width, shot.height, stride, turn)).isEqualTo(text)
+            assertThat(QrCodes.read(cut, shot.width, shot.height, stride, turn)).isEqualTo(text)
+        }
     }
 
     @Test
@@ -85,19 +107,19 @@ class QrCodesTest {
     @Test
     fun `pictures without a code, or with a broken one, give nothing`() {
         val white = Shot(200, 100, ByteArray(20_000) { -1 })
-        assertThat(read(white)).isNull()
+        for (turn in 0..2) assertThat(read(white, turn)).isNull()
         assertThat(readAll(white)).isEmpty()
         repeat(20) { seed ->
             val noise = Shot(160, 120, Random(seed).nextBytes(160 * 120))
-            assertThat(read(noise)).isNull()
+            for (turn in 0..2) assertThat(read(noise, turn)).isNull()
             assertThat(readAll(noise)).isEmpty()
             // A code with a third of its rows replaced by noise.
             val broken = shoot(code(link(300)), 4.0)
             Random(seed).nextBytes(broken.luma, broken.luma.size / 3, broken.luma.size * 2 / 3)
-            assertThat(read(broken)).isNull()
+            for (turn in 0..2) assertThat(read(broken, turn)).isNull()
             assertThat(readAll(broken)).isEmpty()
         }
-        assertThat(read(Shot(1, 1, byteArrayOf(0)))).isNull()
+        for (turn in 0..2) assertThat(read(Shot(1, 1, byteArrayOf(0)), turn)).isNull()
         assertThat(readAll(Shot(1, 1, byteArrayOf(0)))).isEmpty()
     }
 }

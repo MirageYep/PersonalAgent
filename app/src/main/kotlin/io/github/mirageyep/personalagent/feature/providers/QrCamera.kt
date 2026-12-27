@@ -144,6 +144,7 @@ class QrCamera(private val onCode: (String) -> Unit) {
 /** Looks for a QR code in the camera's pictures, a few times a second to spare the battery. */
 private class CodeAnalyzer(private val onCode: (String) -> Unit) : ImageAnalysis.Analyzer {
     private var next = 0L
+    private var turn = 0
     private var luma = ByteArray(0)
 
     override fun analyze(image: ImageProxy) {
@@ -162,7 +163,7 @@ private class CodeAnalyzer(private val onCode: (String) -> Unit) : ImageAnalysis
             plane.buffer.run { get(luma, 0, minOf(remaining(), luma.size)) }
         }
         // A code is found in any quarter turn, so it does not matter how the phone is held.
-        QrCodes.read(luma, width, height, rowStride)?.let(onCode)
+        QrCodes.read(luma, width, height, rowStride, turn++)?.let(onCode)
     }
 
     private companion object {

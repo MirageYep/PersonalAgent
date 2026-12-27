@@ -48,9 +48,21 @@ object QrCodes {
         return QrCode(size, BooleanArray(size * size) { matrix.get(it % size, it / size) })
     }
 
-    /** The code in one camera picture: [height] rows of [rowStride] brightness bytes, [width] of them in use. */
-    fun read(luma: ByteArray, width: Int, height: Int, rowStride: Int = width): String? =
-        single(HybridBinarizer(PlanarYUVLuminanceSource(luma, rowStride, height, 0, 0, width, height, false)))
+    /**
+     * The code in one camera picture: [height] rows of [rowStride] brightness bytes, [width] of them in use.
+     *
+     * ZXing misses some large codes, and in a picture that stays the same it misses them every time. So a camera counts
+     * its pictures in [turn], and each is read in another way: as it is, smoothed, and at three quarters of its size.
+     */
+    fun read(luma: ByteArray, width: Int, height: Int, rowStride: Int = width, turn: Int = 0): String? {
+        val source =
+            when (turn % 3) {
+                0 -> PlanarYUVLuminanceSource(luma, rowStride, height, 0, 0, width, height, false)
+                1 -> averaged(luma, rowStride, Pairs(width - 1, { it }, { 2 }), Pairs(height - 1, { it }, { 2 }))
+                else -> averaged(luma, rowStride, threeOfFour(width), threeOfFour(height))
+            }
+        return single(HybridBinarizer(source))
+    }
 
     /** What the codes in an ARGB picture say, each once. */
     fun readAll(pixels: IntArray, width: Int, height: Int): List<String> {
@@ -60,6 +72,35 @@ object QrCodes {
         if (found.isEmpty()) binarizers(source).firstNotNullOfOrNull { single(it) }?.let(found::add)
         return found.toList()
     }
+
+    /** Along one side of a picture, a new pixel is made of two old ones: [first] and the next, [share] quarters of the first. */
+    private class Pairs(size: Int, first: (Int) -> Int, share: (Int) -> Int) {
+        val first = IntArray(size, first)
+        val share = IntArray(size, share)
+    }
+
+    /** Four old pixels become three, and each covers what lies under it: one old pixel and a third, or twice two thirds. */
+    private fun threeOfFour(size: Int) = Pairs(size / 4 * 3, { it + it / 3 }, { 3 - it % 3 })
+
+    private fun averaged(luma: ByteArray, rowStride: Int, across: Pairs, down: Pairs): LuminanceSource {
+        val width = across.first.size
+        val height = down.first.size
+        val pixels = ByteArray(width * height)
+        for (y in 0 until height) {
+            val row = down.first[y] * rowStride
+            val upper = down.share[y]
+            for (x in 0 until width) {
+                val i = row + across.first[x]
+                val left = across.share[x]
+                val top = left * luma.at(i) + (4 - left) * luma.at(i + 1)
+                val bottom = left * luma.at(i + rowStride) + (4 - left) * luma.at(i + rowStride + 1)
+                pixels[y * width + x] = ((upper * top + (4 - upper) * bottom + 8) shr 4).toByte()
+            }
+        }
+        return PlanarYUVLuminanceSource(pixels, width, height, 0, 0, width, height, false)
+    }
+
+    private fun ByteArray.at(i: Int) = this[i].toInt() and 0xFF
 
     private fun binarizers(source: LuminanceSource): Sequence<Binarizer> =
         sequenceOf(HybridBinarizer(source), GlobalHistogramBinarizer(source))

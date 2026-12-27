@@ -659,7 +659,7 @@ class ProvidersScreenshotTest {
     )
 
     @Composable
-    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
+    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
 
     @Test
     fun scan_light() = snap("scan_light") { Scan(ScanUiState(ScanCamera.ON, light = false)) }

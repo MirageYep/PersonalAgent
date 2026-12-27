@@ -73,8 +73,9 @@ fun shoot(
     light: Int = 215
 ): Shot {
     val modules = code.size + 2 * QrCodes.MARGIN
-    val rad = Math.toRadians(degrees)
-    val side = ceil(modules * scale * (abs(cos(rad)) + abs(sin(rad)))).toInt() + 1
+    val cos = cos(Math.toRadians(degrees))
+    val sin = sin(Math.toRadians(degrees))
+    val side = ceil(modules * scale * (abs(cos) + abs(sin))).toInt() + 1
     val samples = 4
     return Shot(
         side,
@@ -84,8 +85,8 @@ fun shoot(
             for (s in 0 until samples * samples) {
                 val px = i % side + (s % samples + 0.5) / samples - side / 2.0 + shift
                 val py = i / side + (s / samples + 0.5) / samples - side / 2.0 + shift
-                val x = floor((px * cos(rad) + py * sin(rad)) / scale + code.size / 2.0).toInt()
-                val y = floor((py * cos(rad) - px * sin(rad)) / scale + code.size / 2.0).toInt()
+                val x = floor((px * cos + py * sin) / scale + code.size / 2.0).toInt()
+                val y = floor((py * cos - px * sin) / scale + code.size / 2.0).toInt()
                 if (x in 0 until code.size && y in 0 until code.size && code.isDark(x, y)) hits++
             }
             (light - (light - dark) * hits / (samples * samples)).toByte()
