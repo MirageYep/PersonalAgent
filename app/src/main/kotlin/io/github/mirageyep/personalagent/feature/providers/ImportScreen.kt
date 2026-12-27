@@ -36,8 +36,8 @@ import io.github.mirageyep.personalagent.domain.provider.ImportResult
 import io.github.mirageyep.personalagent.domain.provider.ImportWarning
 
 @Composable
-fun ImportRoute(payload: String, onClose: () -> Unit, onImported: () -> Unit) {
-    val viewModel = hiltViewModel<ImportViewModel, ImportViewModel.Factory> { it.create(payload) }
+fun ImportRoute(id: String, onClose: () -> Unit, onImported: () -> Unit) {
+    val viewModel = hiltViewModel<ImportViewModel, ImportViewModel.Factory> { it.create(id) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.doneFlow.collect { onImported() } }
     ImportScreen(state, onClose = onClose, onConfirm = viewModel::confirm)
@@ -141,4 +141,5 @@ fun ImportError.messageRes(): Int = when (this) {
     ImportError.TOO_LARGE -> R.string.import_error_too_large
     ImportError.BAD_LINK -> R.string.import_error_bad_link
     ImportError.NO_PROVIDERS -> R.string.import_error_no_providers
+    ImportError.GONE -> R.string.import_error_gone
 }

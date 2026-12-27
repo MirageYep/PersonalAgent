@@ -77,9 +77,12 @@ data class ModelsKey(val providerId: String) : NavKey
 @Serializable
 data class ModelEditorKey(val modelRef: String) : NavKey
 
-/** Import confirmation for pasted JSON, a file's contents or a `personalagent://import` link (at most 64 KB). */
+/**
+ * Import confirmation for pasted text, a file's contents or a link. Android writes the back stack to disk and the text
+ * can contain an API key, so this holds only its id in the `ImportInbox`; `AppViewModel.receive` makes these.
+ */
 @Serializable
-data class ImportKey(val payload: String) : NavKey
+data class ImportKey(val id: String) : NavKey
 
 @Serializable
 data object ProfileKey : NavKey

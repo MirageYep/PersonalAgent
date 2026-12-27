@@ -1,6 +1,8 @@
 package io.github.mirageyep.personalagent.navigation
 
 import android.net.Uri
+import android.os.Bundle
+import android.os.Parcel
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -30,6 +33,9 @@ import dagger.hilt.android.testing.HiltTestApplication
 import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
+import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
+import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
+import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
@@ -145,6 +151,44 @@ class CupcakeAppTest {
         request = LaunchRequest.SwitchModel
         composeRule.waitForIdle()
         await("No models to switch to")
+    }
+
+    @Test
+    fun `an import link opens its page, and the saved state does not contain it`() {
+        hilt.inject()
+        val provider =
+            ProviderValidator.toProvider(
+                ProviderDraft(name = "Relay", baseUrl = "https://relay.example/v1"),
+                "p",
+                sortOrder = 0,
+                createdAt = 0,
+                now = 0
+            )
+        val link = TransferCodec.toDeepLink(TransferCodec.export(listOf(provider to emptyList()), "2026-12-27"))
+        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.ImportProviders(link))
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+        await("Relay")
+
+        val saved = savedState()
+        // The page is on the saved back stack.
+        assertThat(saved).contains("ImportKey")
+        assertThat(saved).doesNotContain(link.substringAfter("data=").take(20))
+        assertThat(saved).doesNotContain("relay.example")
+    }
+
+    /** What Android keeps of the activity, on disk too, as text in both encodings that a [Parcel] uses. */
+    private fun savedState(): String {
+        val state = Bundle()
+        composeRule.runOnUiThread {
+            InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(composeRule.activity, state)
+        }
+        val parcel = Parcel.obtain()
+        parcel.writeBundle(state)
+        val bytes = parcel.marshall()
+        parcel.recycle()
+        return String(bytes, Charsets.UTF_16LE) + String(bytes, Charsets.ISO_8859_1)
     }
 
     @Test

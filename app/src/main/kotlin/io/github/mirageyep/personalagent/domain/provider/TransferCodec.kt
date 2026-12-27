@@ -59,7 +59,18 @@ data class ExportedModel(
     val maxOutputTokens: Int? = null
 )
 
-enum class ImportError { EMPTY, NOT_JSON, WRONG_TYPE, UNSUPPORTED_VERSION, TOO_LARGE, BAD_LINK, NO_PROVIDERS }
+enum class ImportError {
+    EMPTY,
+    NOT_JSON,
+    WRONG_TYPE,
+    UNSUPPORTED_VERSION,
+    TOO_LARGE,
+    BAD_LINK,
+    NO_PROVIDERS,
+
+    /** The text was in memory only, and the app's process has ended since. */
+    GONE
+}
 
 enum class ImportWarning { INSECURE_HTTP, INVALID_URL, LAN_HOST, SECRET_HEADER_NEEDS_VALUE, NEEDS_KEY }
 
@@ -120,13 +131,6 @@ object TransferCodec {
                 )
             }
     )
-
-    /** Parses a pasted or opened payload: either export JSON or a `personalagent://import` link. */
-    fun parseAny(text: String): ImportResult {
-        val t = text.trim()
-        if (t.isEmpty()) return ImportResult.Failed(ImportError.EMPTY)
-        return if (t.startsWith("$SCHEME:", ignoreCase = true)) fromDeepLink(t) else parse(t)
-    }
 
     fun parse(text: String): ImportResult {
         if (text.isBlank()) return ImportResult.Failed(ImportError.EMPTY)

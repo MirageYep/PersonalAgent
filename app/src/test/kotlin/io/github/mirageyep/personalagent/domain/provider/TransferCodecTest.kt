@@ -57,7 +57,7 @@ class TransferCodecTest {
         for (result in listOf(
             TransferCodec.parse(json),
             TransferCodec.fromDeepLink(TransferCodec.toDeepLink(json)),
-            TransferCodec.parseAny(TransferCodec.toDeepLink(json))
+            ImportReader.read(TransferCodec.toDeepLink(json))
         )) {
             val ok = result as ImportResult.Ok
             val p = ok.export.providers.single()
@@ -99,7 +99,7 @@ class TransferCodecTest {
         )
             .isEqualTo(ImportResult.Failed(ImportError.NO_PROVIDERS))
         assertThat(TransferCodec.parse("not json")).isEqualTo(ImportResult.Failed(ImportError.NOT_JSON))
-        assertThat(TransferCodec.parseAny("  ")).isEqualTo(ImportResult.Failed(ImportError.EMPTY))
+        assertThat(ImportReader.read("  ")).isEqualTo(ImportResult.Failed(ImportError.EMPTY))
         assertThat(
             TransferCodec.fromDeepLink("personalagent://import?v=2&data=abc")
         ).isEqualTo(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION))

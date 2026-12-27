@@ -291,6 +291,7 @@
     <string name="import_error_too_large">导入内容不能超过 64 KB。</string>
     <string name="import_error_bad_link">此导入链接已损坏或不完整。</string>
     <string name="import_error_no_providers">导出中没有服务商。</string>
+    <string name="import_error_gone">没有可导入的内容了。请重新粘贴链接或扫描二维码。</string>
 
     <!-- Chat -->
     <string name="composer_stop">停止</string>

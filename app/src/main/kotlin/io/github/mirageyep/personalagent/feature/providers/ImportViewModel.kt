@@ -12,8 +12,9 @@ import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.provider.ImportError
+import io.github.mirageyep.personalagent.domain.provider.ImportReader
 import io.github.mirageyep.personalagent.domain.provider.ImportResult
-import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import kotlinx.coroutines.channels.Channel
@@ -31,7 +32,8 @@ data class ImportUiState(val result: ImportResult, val importing: Boolean = fals
 class ImportViewModel
 @AssistedInject
 constructor(
-    @Assisted payload: String,
+    @Assisted id: String,
+    inbox: ImportInbox,
     private val providers: ProviderRepository,
     private val models: ModelRepository,
     private val clock: Clock,
@@ -39,10 +41,14 @@ constructor(
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(payload: String): ImportViewModel
+        fun create(id: String): ImportViewModel
     }
 
-    private val _state = MutableStateFlow(ImportUiState(TransferCodec.parseAny(payload)))
+    /** The text is taken once and only what was read from it is kept: enough for a rotation, nothing for the disk. */
+    private val _state =
+        MutableStateFlow(
+            ImportUiState(inbox.take(id)?.let(ImportReader::read) ?: ImportResult.Failed(ImportError.GONE))
+        )
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
     private val done = Channel<Int>(Channel.BUFFERED)
 

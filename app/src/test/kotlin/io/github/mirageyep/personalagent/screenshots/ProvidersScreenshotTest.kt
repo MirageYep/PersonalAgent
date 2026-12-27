@@ -621,6 +621,11 @@ class ProvidersScreenshotTest {
     fun import_failed() = snap("import_failed") {
         ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {})
     }
+
+    @Test
+    fun import_gone() = snap("import_gone") {
+        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.GONE)), {}, {})
+    }
 }
 
 private val Options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))

@@ -20,6 +20,8 @@ import io.github.mirageyep.personalagent.domain.model.HeaderSpec
 import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
+import io.github.mirageyep.personalagent.domain.provider.ImportError
+import io.github.mirageyep.personalagent.domain.provider.ImportResult
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -92,6 +94,11 @@ class ProviderViewModelsTest {
 
     private fun editor(target: EditorTarget) =
         ProviderEditorViewModel(target, providers, models, settings, catalog, gateway, clock, ids).tracked()
+
+    private val inbox = ImportInbox(ids)
+
+    private fun importing(text: String) =
+        ImportViewModel(inbox.put(text), inbox, providers, models, clock, ids).tracked()
 
     private fun ProviderEditorViewModel.saveAndWait(): EditorEvent.Saved {
         state.await { !it.loading }
@@ -313,7 +320,7 @@ class ProviderViewModelsTest {
         val json = (runBlocking { withTimeout(5_000) { list.eventFlow.first() } } as ProvidersEvent.Export).json
         assertThat(json).doesNotContain("sk-test")
 
-        val imp = ImportViewModel(json, providers, models, clock, ids).tracked()
+        val imp = importing(json)
         imp.confirm()
         runBlocking { withTimeout(5_000) { imp.doneFlow.first() } }
         val all = runBlocking { providers.observeProviders().first() }
@@ -338,6 +345,15 @@ class ProviderViewModelsTest {
             it.copy(id = "", providerId = "", source = srcModels.first().source, createdAt = 0, updatedAt = 0)
         }
         assertThat(normalized(copiedModels)).isEqualTo(normalized(srcModels))
+    }
+
+    @Test
+    fun `nothing is left to import once the text was taken`() {
+        val id = inbox.put("{}")
+        fun page() = ImportViewModel(id, inbox, providers, models, clock, ids).tracked().state.value.result
+        assertThat(page()).isEqualTo(ImportResult.Failed(ImportError.WRONG_TYPE))
+        // As after Android ended the app: the back stack still has the id.
+        assertThat(page()).isEqualTo(ImportResult.Failed(ImportError.GONE))
     }
 
     @Test

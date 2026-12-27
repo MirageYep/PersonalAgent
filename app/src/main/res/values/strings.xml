@@ -298,6 +298,7 @@
     <string name="import_error_too_large">Imports are limited to 64 KB.</string>
     <string name="import_error_bad_link">This import link is damaged or incomplete.</string>
     <string name="import_error_no_providers">The export contains no providers.</string>
+    <string name="import_error_gone">There is nothing left to import. Paste the link or scan the code again.</string>
 
     <!-- Chat -->
     <string name="composer_stop">Stop</string>
