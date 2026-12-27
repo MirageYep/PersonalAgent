@@ -229,7 +229,7 @@ The user can also add models by hand.
   - Global "Learning" switch (pause).
   - Per-thread **Incognito**: no memory read or write; the thread is still saved locally.
   - "Forget everything" with typed confirmation; export memories.
-- **Post-MVP:** a weekly consolidation worker (merge duplicates, resolve contradictions); embeddings retrieval; "Life map" topic pages (our own take on a living history).
+- **Phase 11c** (§9.5.4): a weekly consolidation worker (merge duplicates, resolve contradictions); embeddings retrieval; "Life map" topic pages (our own take on a living history).
 
 ### 2.5 Personas and system prompt
 - Persona fields: name, glyph (monogram or emoji), accent, system prompt, optional preferred model, optional default effort, "uses memory" flag, greeting.
@@ -284,38 +284,40 @@ On in every chat whose model has the Tools capability, with or without Terminal 
 | `web_fetch` | READ | ASK | Download a public web page through a guarded client and return its readable text (2 MB, 20,000 characters per call, `offset` to read on) |
 | `search_notes` | READ | AUTO | Search the user's notes, or read one in full |
 | `save_note` | WRITE | AUTO | Create a note, or replace or append to one |
-| `create_reminder` | WRITE | AUTO | A one-time reminder: an exact alarm, then a notification that opens the chat |
+| `create_reminder` | WRITE | AUTO | A reminder, once or repeating (repeating from Phase 11a): an exact alarm, then a notification that opens the chat |
 | `remember` | WRITE | AUTO | Save one memory through `MemoryManager`, following the review mode |
 
 - The WRITE tools change only Cupcake's own data and show in the chat at once with Undo, so they run without asking (a change from the framework default; DEC-020). They still ask after web content is in the chat, and when the text looks like a secret (§9.3.11).
 - **Claude web search:** Anthropic's server tool (`web_search_20250305`) for Claude models on Anthropic's API, on by default, at most 5 searches per reply ($10 per 1,000 searches). Other providers get it with their Phase 9 adapters (§9.3.9).
 - Notifications for approvals that wait while Cupcake is in the background; they offer only Deny (§9.3.8).
 
-### 2.7 Proactive companion (post-MVP, Phase 11)
+### 2.7 Proactive companion (Phase 11, §9.5)
 All opt-in:
-- daily check-in notification at a user-chosen time, respecting quiet hours;
-- a "Today" brief card generated from goals, reminders and recent memories;
-- a journal thread with rolling summaries;
-- weekly reflection;
-- "On this day".
+- daily check-in notification at a user-chosen time, respecting quiet hours (11a; fixed questions, no model call);
+- a "Today" brief card generated from goals, reminders and recent memories (11b);
+- a journal thread with rolling summaries (11b);
+- weekly reflection (11a);
+- "On this day" (11b);
+- scheduled tasks: a prompt that runs by itself at set times and only reads; repeating reminders and snooze (11a).
 
 ### 2.8 Settings
 - **Appearance:** theme System/Light/Dark, wallpaper colors toggle, chat text size 85–130%, density.
 - **Chat:** Enter to send, show thinking, show usage footer, default persona, default effort.
 - **Models:** link to Providers, utility model, usage and prices (9d), modes (9e).
 - **Memory:** Learning on/off, review mode, budget, profile, forget all.
+- **Check-ins and quiet hours** (11a): daily check-in, weekly reflection, quiet hours.
 - **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), clear attachments cache.
 - **Data:** export all / import / delete all.
 - **About:** version, open-source licenses, privacy statement.
 
 ### 2.9 Privacy and security
-- Only these requests leave the device: calls to providers the user configured, plus, only when the user taps **Get prices**, one GET to models.dev for each provider it knows (Phase 9d, §9.4.22). From Phase 10b, also a GET to each web page a chat reads (`web_fetch`), made from the phone without cookies or accounts; by default each one is approved first (§9.3.4). Onboarding states this plainly.
+- Only these requests leave the device: calls to providers the user configured, plus, only when the user taps **Get prices**, one GET to models.dev for each provider it knows (Phase 9d, §9.4.22). From Phase 10b, also a GET to each web page a chat reads (`web_fetch`), made from the phone without cookies or accounts; by default each one is approved first (§9.3.4). From Phase 11a, scheduled tasks call their provider at times the user set. They only read; daily check-ins send nothing (§9.5.2). Onboarding states this plainly.
 - No analytics or crash SDKs. Log redaction always runs: `sk-…`, `Bearer …`, `x-api-key`, `x-goog-api-key`.
 - `android:allowBackup="false"`, and `dataExtractionRules` exclude everything. In-app export replaces cloud backup.
 - Keys live in the SecretStore only, never in Room or exports. The UI shows only the last 4 characters.
 - Image attachments are re-encoded, which strips EXIF data including GPS.
 - With coding tools on (Phase 10a), file contents the agent reads and command output are sent to the chat's provider. Commands run locally in Termux; a command may itself use the network (for example `pkg install`) only after the user approves it.
-- With everyday tools (Phase 10b), the text of web pages and notes a chat reads goes to the chat's provider. Claude's web search runs at Anthropic, so searches and their results go through Anthropic. Notes and reminders stay on the device and in backups; lock screens show only "Reminder".
+- With everyday tools (Phase 10b), the text of web pages and notes a chat reads goes to the chat's provider. Claude's web search runs at Anthropic, so searches and their results go through Anthropic. Notes and reminders stay on the device and in backups; lock screens show only "Reminder". From Phase 11a, a task with "Add my week" also sends the week's reminders and note titles to its provider. Lock screens show nothing of a task or a check-in.
 - With prompt caching (Phase 9a), Anthropic keeps a processed copy of the start of a chat in memory for up to an hour.
 - The camera is used only while the page for scanning a QR code is open (Phase 9f). Its picture is read on the device and neither stored nor sent.
 - A key that comes with a CC Switch link stays in memory until the user imports it, then goes to the SecretStore only.
@@ -712,7 +714,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Payload limit 64 KB decoded. Unknown `type`/`version` is rejected.
   - Secret header values are omitted.
   - Base URLs over `http://` on non-LAN hosts are flagged.
-- **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings, usage (from 1.8.0) and modes (from 1.9.0).
+- **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings, usage (from 1.8.0), modes (from 1.9.0) and scheduled tasks (from 1.11.0; restored as paused).
 - **Phase 9f** (§9.4.24): the same link as a QR code (at most 1,732 characters), read with the camera (CameraX, ZXing) or from a picture, and provider links of CC Switch. No Play services (D2).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
@@ -730,6 +732,8 @@ Now: {EEE, d MMM yyyy HH:mm} ({zoneId}). Locale: {locale}.
 Style: concise, warm, plain language. Reply in the language the user writes in.
 Format: the app renders Markdown, so use it to make replies easy to scan (headings, lists, bold, tables, fenced code with a language tag); keep short conversational replies short.
 ```
+The first message of a scheduled task's chat also carries a fixed `<scheduled_task>` block after `<sent_at>` (§9.5.2).
+
 Built-in Companion persona prompt: "Warm, curious and grounded. Ask at most one gentle follow-up question, and only when it truly helps. Notice progress. Avoid filler and therapy-speak."
 
 Title prompt: "Write a 2–6 word title for this conversation. No quotes or trailing punctuation. Reply with the title only."
@@ -752,7 +756,7 @@ Return ONLY JSON: {"operations":[{"op":"ADD","type":"FACT|PREFERENCE|PERSON|GOAL
 
 ## 5. Data model (Room 2.8.5, `AppDatabase` version 1, `exportSchema = true`)
 
-Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12. Versions 7 and 8 (Phases 9b and 9c) change data only; see §9.4.20 and §9.4.21. Version 9 (Phase 9d) adds `models.price_long_above/price_long_in/price_long_out/price_updated_at`; see §9.4.22. Version 10 (Phase 9e) adds the table `modes`; see §9.4.23.
+Version 2 (0.1.x) corrected data only. Version 3 (Phase 10a) adds `conversations.tools_enabled/workspace_dir/tool_grants`, `personas.tools_enabled` and `message_parts.tool_status`, plus DataStore keys `toolPolicies`, `toolMaxSteps`, `toolTimeoutSec`, `termuxWorkspace`; see §9.2.9. Version 4 (1.1.0) adds `message_parts.file_name` for text files (DEC-016). Version 5 (Phase 10b) adds the tables `notes` and `reminders`, the columns `messages.web_search_requests`, `usage_events.web_search_requests` and `message_parts.citations_json`, and DataStore keys `everydayTools`, `webFetchLocalNetwork`, `webSearch`, `webSearchMaxUses`, `approvalNotifications`; see §9.3.13. Version 6 (Phase 9a) adds `messages.cache_write_1h_tokens` and `usage_events.cache_write_1h_tokens`, and the DataStore key `promptCache`; see §9.4.12. Versions 7 and 8 (Phases 9b and 9c) change data only; see §9.4.20 and §9.4.21. Version 9 (Phase 9d) adds `models.price_long_above/price_long_in/price_long_out/price_updated_at`; see §9.4.22. Version 10 (Phase 9e) adds the table `modes`; see §9.4.23. Version 11 (Phase 11a) adds the table `scheduled_tasks`, `reminders.repeat` and `conversations.task_id`, and the DataStore keys `checkIn`, `checkInAt`, `checkInShownAt`, `checkInUnanswered`, `quietFrom`, `quietTo`; see §9.5.2.
 
 All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are stored as `TEXT` names.
 
@@ -761,14 +765,14 @@ All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are st
 | `providers` | id PK, name, preset_id, api_format, base_url, auth_scheme, auth_header_name, headers_json (non-secret values; secret ones only flagged), options_json, extra_body_json, enabled, sort_order, created_at, updated_at, last_test_status, last_test_latency_ms, last_test_at, last_test_message | idx(sort_order) |
 | `models` | id PK, provider_id, model_id, display_name, context_window, max_output_tokens, cap_vision, cap_pdf, cap_tools, cap_reasoning, reasoning_efforts (CSV), cap_disable_reasoning, cap_temperature, cap_structured, price_in, price_out, price_cache_read, price_cache_write, price_long_above, price_long_in, price_long_out, price_updated_at, def_max_tokens, def_temperature, def_effort, def_show_thinking, favorite, enabled, source, sort_order, created_at, updated_at | FK provider_id → providers CASCADE; UNIQUE(provider_id, model_id) |
 | `personas` | id PK, name, glyph, accent_argb, system_prompt, preferred_model_ref, default_effort, uses_memory, greeting, is_builtin, is_default, sort_order, created_at, updated_at | FK preferred_model_ref → models SET NULL |
-| `conversations` | id PK, title, title_source (AUTO/USER), persona_id, model_override_ref, effort_override, active_leaf_id, pinned, archived, incognito, memory_cursor_message_id, created_at, updated_at, last_message_at, total_in_tokens, total_out_tokens, total_cost_usd, summary (post-MVP), summary_through_id | FK persona_id → personas SET NULL; model_override_ref → models SET NULL; idx(archived, pinned, last_message_at) |
+| `conversations` | id PK, title, title_source (AUTO/USER), persona_id, model_override_ref, effort_override, active_leaf_id, pinned, archived, incognito, memory_cursor_message_id, created_at, updated_at, last_message_at, total_in_tokens, total_out_tokens, total_cost_usd, summary (Phase 11b), summary_through_id, task_id (11a) | FK persona_id → personas SET NULL; model_override_ref → models SET NULL; idx(archived, pinned, last_message_at) |
 | `messages` | id PK, conversation_id, parent_id, seq, role, status (PENDING/STREAMING/COMPLETE/CANCELLED/ERROR/INTERRUPTED), provider_id, model_ref, model_id_snapshot, provider_name_snapshot, persona_id_snapshot, created_at, completed_at, ttft_ms, duration_ms, in_tokens, out_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, stop_reason, error_code, error_message, memory_ids_used (CSV) | FK conversation_id CASCADE; parent_id → messages CASCADE; provider_id/model_ref SET NULL; idx(conversation_id, seq), idx(parent_id) |
 | `message_parts` | id PK, message_id, idx, type (TEXT/THINKING/IMAGE/TOOL_CALL/TOOL_RESULT), text, mime_type, local_path, width, height, tool_call_id, tool_name, tool_args_json, tool_result_json, is_error, signature, replay_format, replay_model_id, replay_json | FK message_id CASCADE; UNIQUE(message_id, idx) |
 | `memories` | id PK, content, type, importance, status, pinned, sensitive, source (EXTRACTED/USER/IMPORTED), source_conversation_id, source_message_id, superseded_by_id, created_at, updated_at, last_used_at, use_count | FKs SET NULL; idx(status, type), idx(updated_at) |
 | `memory_events` | id PK, memory_id, action (CREATED/UPDATED/DELETED/APPROVED/REJECTED/RESTORED), old_content, new_content, conversation_id, at | FK memory_id CASCADE |
 | `usage_events` | id PK, at, purpose, provider_id, model_id_snapshot, conversation_id, in/out/cache_read/cache_write/reasoning tokens, cost_usd | idx(at) |
 
-Post-MVP tables: `memory_embeddings(memory_id, model, dims, vector BLOB)`, and FTS4 `message_fts` over part text. (`notes` and `reminders` arrive in version 5, Phase 10b.)
+Later tables: `memory_embeddings(memory_id, model, dims, vector BLOB)` (Phase 11c), and FTS4 `message_fts` over part text. (`notes` and `reminders` arrive in version 5, Phase 10b.)
 
 **Active path:** `ThreadPath.compute(allMessages, activeLeafId)` is a pure Kotlin function that walks parent pointers from the leaf. Siblings are messages with the same parent.
 - To switch variant to sibling S: descend from S by picking the most recently created child at each level until reaching a leaf, then set `active_leaf_id`.
@@ -1305,7 +1309,7 @@ PersonalAgent/
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
 - **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
-- **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
+- **Phase 11, companion and proactivity**, in three releases (§9.5): 11a scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders and snooze (1.11.0, schema 11); 11b Today brief, On this day, journal thread with rolling summaries (1.12.0, schema 12); 11c weekly memory consolidation, embeddings retrieval through providers, Life map (1.13.0, schema 13).
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
 
@@ -2274,7 +2278,7 @@ When a reply waits for an approval while Cupcake is in the background, a notific
 - Schema 5. The backup format stays `personalagent.backup` version 1.
 
 **Not in scope** (and where it goes)
-- Repeating reminders, snooze and **scheduled tasks** (a prompt that runs by itself at set times): a later phase. 10b builds the parts it reuses (§9.3.14).
+- Repeating reminders, snooze and **scheduled tasks** (a prompt that runs by itself at set times): Phase 11a (§9.5.2). 10b builds the parts it reuses (§9.3.14).
 - PDFs in `web_fetch`: later. It needs a PDF text library or the text APIs of newer `PdfRenderer` versions.
 - Web search on other providers:
   - OpenAI's `web_search` arrives with the Responses adapter (Phase 9);
@@ -2763,7 +2767,7 @@ interface NoteRepository {
   - Reason: Cupcake is sideloaded (D2), so no permission step is needed, and a reminder that comes an hour late is useless.
   - It would block a Google Play listing (open question 3).
   - The code still checks `canScheduleExactAlarms()` and falls back to `setAndAllowWhileIdle()`, because a user on Android 12 can revoke the access.
-- **One-time reminders only.** Repeats and snooze come with scheduled tasks.
+- **One-time reminders only.** Repeats and snooze come with Phase 11a (§9.5.2).
 - **An instant plus a zone.**
   - `due_at` is stored as epoch milliseconds (the UTC instant), with `zone_id`, the zone the user meant.
   - RTC alarms keep the instant when the phone's zone changes: "18:00 Shanghai time" stays that instant.
@@ -3479,7 +3483,9 @@ Policies keep the "name=POLICY,…" format; entries equal to `ToolCatalog.defaul
 - `feature/notes/*`, `di/NotifyModule.kt`
 - icons and strings
 
-#### 9.3.14 Reuse for scheduled tasks (later phase)
+#### 9.3.14 Reuse for scheduled tasks (Phase 11a)
+
+Settled in §9.5.2: an exact alarm starts the foreground service, not WorkManager; times follow the user's zone, not one per task; a task never saves anything, whether it searched or not.
 
 10b is not building scheduled tasks; this is what that phase can reuse.
 - **Storage and alarms:** a `scheduled_tasks` table (prompt, days, time, zone, model, last run) gets an `AlarmHandler` of kind `task`. It runs on the same `AlarmScheduler`, `AlarmReceiver` and `RescheduleReceiver`: exact alarms through `USE_EXACT_ALARM`, rescheduled at boot, on time and zone changes, after updates and at app start. The next run is computed from the days and time in the task's zone.
@@ -6911,6 +6917,437 @@ The release commit follows separately.
 - CC Switch, for 9f (checked 2026-12-27): [farion1231/cc-switch](https://github.com/farion1231/cc-switch), branch main (tree ac35fda): the deep link integration guide (docs/guides), the parameter reference (user manual, 5.3) and the importer source (src-tauri/src/deeplink).
 - CameraX and ZXing, for 9f (checked 2026-12-27): CameraX 1.7.0 sources, POMs, release notes and the preview and analysis guides; ZXing 3.6.0 release notes and sources; Android's ImageFormat reference; Claude Code's docs on environment variables and model configuration.
 
+### 9.5 Phase 11: companion and proactivity
+
+**Goal.** Cupcake does things at a time the user chose, and keeps what it knows in order:
+- tasks run by themselves at set times, and reminders can repeat;
+- one quiet question a day and a look back once a week, for those who want them;
+- a card for today, and a journal that does not get slower or dearer as it grows;
+- memories without duplicates and contradictions, found by meaning and shown by topic.
+
+**Rules for all three steps** (§1.2, §2.7, §2.9)
+- Everything is off until the user turns it on. No streaks, counters, badges or second reminders.
+- Every model call without the user there writes a `UsageEvent` with a purpose the usage page names, and the setting says roughly what it costs.
+- A model nobody watches gets no tool that writes. What changes data by itself (11c) is logged and can be undone.
+- Lock screens show no content. No Google Play services. English and Simplified Chinese.
+
+**Why it is split.** §2.4, §2.7 and §9.3 left eleven items to this phase, with three kinds of risk: Android's background limits, generated text on Home, and changes to what Cupcake knows. Each step has its own branch, PR and release and meets the Definition of Done (§9). 11a (§9.5.2) is specified in full. 11b (§9.5.3) and 11c (§9.5.4) are outlines, to be specified before their branches start.
+
+#### 9.5.1 Sub-milestones and order
+
+| Step | Branch | Proposed release | Scope | Size | Room |
+|---|---|---|---|---|---|
+| 11a | `phase/11a-schedules` | 1.11.0 | Scheduled tasks; weekly reflection; daily check-in; quiet hours; repeating reminders, snooze, editing | L, 10 commits | 11 |
+| 11b | `phase/11b-today-journal` | 1.12.0 | Today brief; On this day; journal thread with rolling summaries | M–L | 12 |
+| 11c | `phase/11c-memory-order` | 1.13.0 | Weekly memory consolidation; embeddings retrieval; Life map | L | 13 |
+
+**Why this order**
+1. **11a first: time and the background.** 11b's journal takes the check-in answers and the weekly reflections, and 11c's consolidation runs on 11a's alarms and background work. Android's limits are the largest risk of the phase, so they come first.
+2. **11b next: pages.** It mostly shows what is already there. Its rolling summaries are needed before a journal gets long.
+3. **11c last: memory.** It changes what Cupcake knows, so a mistake costs most there. Nothing else waits for it.
+
+**Cut or deferred**
+- Hourly and one-time tasks, conditions ("when it rains"), calendar access: out. Reminders and **Run now** cover one-time wishes.
+- Tasks that save, change or run something, and a tool with which a model creates tasks: out (§9.5.2, decisions 5 and 11).
+- Embeddings computed on the phone: out. They need a model file and a native runtime in the APK. A local server (Ollama, LM Studio) does the same.
+- Home screen widgets for Today: Phase 12.
+
+#### 9.5.2 Phase 11a: things that happen at a time
+
+**Goal.** Cupcake acts when the user asked for it, also with the phone locked in a pocket:
+- a **scheduled task** sends its prompt at set times and reports with a notification;
+- a **weekly reflection** looks back on the week, and a **daily check-in** asks one short question;
+- **reminders** repeat, can be put off, and can be made and changed without a chat;
+- **quiet hours** keep the phone silent.
+
+**Scope**
+- Tasks page: tasks and reminders, with an editor for each. Table `scheduled_tasks` (schema 11), `Backup.tasks`.
+- Unattended replies in `GenerationCoordinator`, and a foreground service for their network.
+- A settings page "Check-ins and quiet hours", channels `tasks` and `checkins`, usage purpose "Scheduled tasks".
+- `repeat` in `create_reminder`; snooze buttons on reminders. A sent file opens with a tap.
+
+**Not in scope**
+- The journal thread and the Today card (11b); memory consolidation (11c).
+- Images or files in a task; a choice of tools or a spending limit per task; chains of tasks.
+- Answering inside a notification; a "Not today" button; check-in questions written by a model.
+
+Branch `phase/11a-schedules`, from `main` with 9f merged. One PR. No new commit scope, no new dependency. Size L, 10 commits. Room 11. Proposed release **1.11.0** (versionCode 16); the owner decides.
+
+##### Facts relied on (checked 2026-12-27)
+
+**Android's documentation** (§9.5.5)
+- An app in the background may not start a foreground service. One exception is an exact alarm for something the user asked for. A `BOOT_COMPLETED` receiver may not start a `dataSync` service.
+- All `dataSync` services of an app share 6 hours in 24 in the background. Then comes `onTimeout`, and another start throws `ForegroundServiceStartNotAllowedException`. Opening the app renews the time.
+- `setExactAndAllowWhileIdle` is nearly exact, also in Doze; `setAndAllowWhileIdle` may come an hour late. `USE_EXACT_ALARM` cannot be revoked; `SCHEDULE_EXACT_ALARM`, our way on Android 12, can.
+- Expedited work has a quota and can be put off, and WorkManager's retries are inexact.
+- Android 17 lists nothing new for alarms, `dataSync` services or notifications. The local network needs a permission that a run cannot ask for.
+
+**Our code**
+- `AlarmReceiver` calls `onAlarm` of the multibound `AlarmHandler` with the alarm's kind. `RescheduleReceiver` calls every `rescheduleAll()` after boot, an update, and a change of time, zone or the exact-alarm permission; `StartupTasks` does so at every start. New kinds need no new receiver.
+- `BackgroundReplies` runs `ReplyService` only while a reply is at work and no screen shows. It swallows a refusal by Android, so nobody learns of it.
+- `Reply.prepare()` picks persona, model, level and tools once per reply. `awaitApproval` waits without a limit. `loop()` and `recordStep()` always use `UsagePurpose.CHAT`.
+- `ChatMemory.afterReply` would learn from a task's prompt after every run. Only `continueReply` waits for `StartupGate`.
+- `web_fetch` asks with `NEW_ADDRESS` for any address `KnownUrls` does not find in the chat.
+- Goals are memories of type `GOAL`; `UserProfile` has no field for them. `SentFiles` shows only a file's name.
+- `BackupCodec` ignores unknown fields, but not unknown enum names. 1.8.0 to 1.10.0 call a file damaged when it has a `UsagePurpose` they do not know.
+- Only `EverydaySchemasTest` holds `create_reminder`'s definition. Material3 1.5.0 contains `TimePickerDialog` and `DatePickerDialog`.
+
+**Seen on `api36` before** (DEC-020, DEC-023): exact alarms came on time in forced Doze and after a restart. Without the service Android cut a reply 7.5 s after Home; with it the reply finished, also locked and in forced Doze. The 6-hour limit was never tried, and nothing was tried for this plan.
+
+**Assumed (VERIFY)**
+- The alarm's exemption lasts about 10 s, enough for a cold start. If not, `AlarmReceiver` starts the service itself before anything else is built.
+- An alarm 30 s after a boot no longer counts as `BOOT_COMPLETED`. If it does, the 10-minute attempt covers it; then make it 2 minutes.
+- The alarm's wake lock lasts until `goAsync()` ends. If not, `AlarmReceiver` takes its own for 10 s.
+- `setSilent(true)` also stops the heads-up. If not, silent results go to a second channel with low importance.
+- Some makers (Xiaomi, Oppo, Vivo, Huawei) stop background apps unless the user allows autostart. No code helps; the README says so.
+- `cmd alarm set-time` works for the shell. If not, `adb root` and `adb shell date`, or leave those steps to the unit tests and say so in DEC-029.
+
+##### Decisions
+1. **A task is a prompt and a schedule,** with an optional persona, model and level; empty means the default, as in modes. The schedule is days of the week or a day of the month, at one time, so a task runs at most once a day. At most 20 tasks; 60 characters for a name, 4,000 for a prompt.
+2. **Times are the user's wall clock.** 07:30 stays 07:30 after a flight or when the clocks change. There is no zone per task, unlike §9.3.14 said: the zone is the one in About you, else the phone's (`PromptBuilder.zone`).
+3. **Late is fine, much later is not.** Only the newest missed run is made up for, up to 6 hours late for daily tasks and 24 for rare ones. After that it is skipped, and only the Tasks page says so.
+4. **Every run is a new chat.** One growing chat would cost more each time, and a web page read once would stay in it for good. After a good run, the task's older chats that the user never answered go to the archive. Nothing is deleted.
+5. **A run reads and reports.** It gets no tool that writes, whatever Settings allow, and never waits for an approval. So a web page cannot make Cupcake save, change or run anything.
+6. **An exact alarm starts the foreground service, and nothing is sent before it runs.** Not WorkManager: expedited jobs have a quota and can be put off.
+7. **The weekly reflection is a task** with the user's week attached, not a second mechanism. Its prompt, model and time can be changed.
+8. **Check-ins are ten fixed questions.** A generated one would cost a call a day, send memories out unasked, fail offline and put private matters into a notification.
+9. **Quiet hours hold back what Cupcake says by itself.** What the user set for a time still rings. They are on from 22:00 to 07:00, which has no effect until something proactive is on.
+10. **A repeating reminder is one row that moves on.** Snooze lives in the notification.
+11. **The model cannot create tasks.** They cost money for months, and a web page could plant one. `create_reminder` sends the user to the Tasks page.
+12. **Restored tasks are paused, and check-ins off.** A second phone must not start spending by itself.
+13. **Three failed runs in a row pause a task,** and its last notification says so.
+14. **Costs are shown, not capped:** a rough range in the editor, the real cost after the first run, an own line in Usage.
+
+##### Schedules and alarms
+
+```kotlin
+// domain/schedule, pure Kotlin. Stored as text: a form from a later version reads as null, and the task shows as paused.
+sealed interface Recurrence {
+    data class Weekly(val days: Set<DayOfWeek>, val time: LocalTime) : Recurrence   // "weekly 12345 07:30"; all seven = every day
+    data class Monthly(val day: Int, val time: LocalTime) : Recurrence              // "monthly 31 07:30"; shorter months: their last day
+    data class Yearly(val date: MonthDay, val time: LocalTime) : Recurrence         // "yearly 02-29 08:00"; reminders only
+    fun next(after: Instant, zone: ZoneId, notOn: LocalDate? = null): Instant
+    fun slot(since: Instant, lastDay: LocalDate?, now: Instant, zone: ZoneId): Slot // Wait(at), Due(day, at) or Missed(next)
+}
+
+class TaskManager : AlarmHandler {          // kind "task"; one Mutex and NonCancellable, as in RemindersManager
+    val running: StateFlow<Set<String>>
+    suspend fun save(task: ScheduledTask)
+    suspend fun setEnabled(id: String, on: Boolean)
+    suspend fun delete(id: String)          // stops its run; its chats stay
+    suspend fun runNow(id: String): String? // the new chat, which the app opens
+}
+```
+
+- **One occurrence per date,** through `ZonedDateTime.ofLocal(local, zone, null)`: a time that the clocks skip moves forward, one that comes twice counts the first time.
+- **`slot`** takes the newest occurrence after `since`, but none on `lastDay`. It is `Due` while it is late by at most a quarter of the gap to the next one, and never more than 24 hours: 6 hours for a daily task. `since` is the last moment dealt with: creation, a new schedule, Resume, the start of a run, a skip.
+- **`onAlarm`:** `Wait` sets the next alarm, `Missed` saves SKIPPED, `Due` claims the run: `since`, `lastDay`, attempt 1, and `retryAt` in 30 minutes with an alarm. That alarm is a lease. If Android kills the process, it brings the next attempt; a run still going on renews it, so a task never runs twice at once.
+- The run starts in `@ApplicationScope`. `onAlarm` returns when the service is up or refused, after 8 s at the latest, so `goAsync()` stays short.
+- **`rescheduleAll()` never starts a run.** For one that is due it sets an exact alarm 30 s ahead: the right to start the service must come from an alarm, not from `BOOT_COMPLETED`. A `since` in the future (the clock was set back) becomes now.
+- `AlarmHandler` gets `cancelAll()`; `RemindersManager.cancelAllAlarms()` becomes it, and `BackupManager` takes the set of handlers. `TaskManager` holds a `Provider<TaskRunner>`, so a reminder's alarm does not build the chat core.
+
+| What happens | What the task does |
+|---|---|
+| New zone, by flight or in About you (`ProfileViewModel.change` then calls every `rescheduleAll()`) | Its time in the new zone. No second run on a date that had one; a time already past today counts as late |
+| Clock set back / forward | No second run that day / the newest missed run, if not too late |
+| Phone off, restart, app update | The newest missed run, if not too late |
+| Force stop | Nothing until Cupcake is opened, then as after a restart (Android cancels the alarms) |
+| Task edited / resumed | Counts from now; a new schedule clears `lastDay` and may run again today |
+| No exact alarms (Android 12) | The alarm may be an hour late and may not start the service: REFUSED, and the editor says why |
+
+##### Running a task
+
+```kotlin
+// domain/schedule; BackgroundReplies implements it
+interface BackgroundWork {
+    /** Runs [block] while Android leaves Cupcake its network. False, without running it, when Android refuses. */
+    suspend fun keep(id: String, block: suspend () -> Unit): Boolean
+}
+// GenerationCoordinator. With limits, nobody watches the reply; web = false: neither web search nor web_fetch.
+data class RunLimits(val web: Boolean)
+suspend fun startConversation(…, title: String? = null, taskId: String? = null, limits: RunLimits? = null): String
+suspend fun retry(conversationId: String, messageId: String, limits: RunLimits? = null): Boolean
+suspend fun awaitReply(conversationId: String): Message?   // joins the reply's job; null when the chat is gone
+```
+
+- **`keep`** adds its id to what `BackgroundReplies.watch()` combines, and waits up to 8 s for a visible screen or `onStarted`. `ServiceStartNotAllowedException`, `show()` = false and a timeout mean refused. `ReplyService` and its wake lock stay as they are; its notification says "Cupcake is running a task" and opens Tasks while a task needs it.
+- **`TaskRunner.run`,** all inside `keep`:
+  1. Wait for `StartupGate`, so the reply of a dead process is marked first, then for its turn: scheduled runs go one after another, **Run now** does not wait.
+  2. With the week attached, build the file. If the user wrote nothing in 7 days, the run is SKIPPED without a call.
+  3. `startConversation` with the task's name as title (`TitleSource.USER`, so no title call), `toolsEnabled = false`, and incognito as in Settings. A persona or model that is gone or off falls back to the default, as in modes.
+  4. `awaitReply` for at most 20 minutes, then `stop`. `toolMaxSteps` applies as in every chat.
+
+| Outcome | Result | Then |
+|---|---|---|
+| Complete, with text | DONE | Notification. `archiveUnanswered(taskId, keep)` archives its older chats that are not pinned and have no answer from the user |
+| `network`, `connection_lost`, `timeout`, `rate_limited`, `overloaded`, `server_error`; the service refused; the process died | Up to three more attempts, 10, 30 and 60 minutes later, by `retry` in the same chat, within the late limit | At the end FAILED, or REFUSED if it never started |
+| Another error, no text, 20 minutes over | FAILED at once | Notification; the third in a row pauses the task |
+| Stopped, chat deleted, or the user went on in it | STOPPED | Nothing |
+
+- **An unattended reply** differs in four points: its tools (next part); `UsagePurpose.TASK`; `ChatMemory.skip` moves the memory cursor past it instead of `afterReply`; and this block after `<sent_at>` in the first message (`seq` 0) of a chat with a `taskId`, also in later requests:
+
+```
+<scheduled_task>
+Cupcake sent this message by itself at a time the user chose. The user is not here and will read your reply later. Do the whole task in this one reply instead of asking back; if something is missing, say what you assumed. You can only read: nothing can be saved, changed or approved now. If a page or a tool fails, say so in one sentence and go on.
+</scheduled_task>
+```
+
+- When the user answers, the chat is like any other: all tools, approvals, the web-content rule, learning. The tool list changes once then; the provider's cache has expired anyway.
+- **Run now** keeps the same limits, opens the chat and leaves the schedule alone. It is not retried, and posts nothing while Cupcake is on screen.
+- **Notification** (channel `tasks`): the task's name and the first lines of the reply (`Snippets.plain`); for incognito chats "Tap to read the answer." It opens the chat, and a newer one of the same task replaces it. Silent in quiet hours and while Cupcake is on screen. Tasks also run without the notification permission.
+
+##### Tools in a run
+
+`domain/tools/Unattended` (pure) filters `tools.specs(…)` in `prepare()` and decides in `runCalls()` in place of `awaitApproval`.
+
+| Tool | In a run |
+|---|---|
+| `get_time`, `search_notes` | When set to Allow; no notes in incognito |
+| Web search | As in Settings and for the provider |
+| `web_fetch` on Ask (the default) | Only addresses in the task's own prompt; writing them there is the approval. Not offered when there are none |
+| `web_fetch` on Allow | Also other addresses `KnownUrls` knows; never a new one |
+| `save_note`, `create_reminder`, `remember`, all coding tools | Never, also on Allow |
+| A task with the week attached | Neither web search nor `web_fetch` |
+
+- A call that would ask gets `NOT_RUN`, "Not run: this is a scheduled task and nobody is here to allow it. Go on without it and say what you could not do.", and the reply goes on. A call to a tool that was not offered gets `ToolBox`'s error, as today.
+- **Why so strict:** a page can contain instructions. Without a tool that writes and without new addresses, all it can change is the text of the reply. Private text (the week) and strangers' pages never meet in a run that nobody watches.
+
+##### Weekly reflection, daily check-in, quiet hours
+
+**Weekly reflection:** its row in Settings opens the task editor, filled in: Sunday 18:00, persona Journal, "Add my week", a prompt the user can change. Nothing exists until Save. Then it is an ordinary task, and the row shows its schedule.
+- `WeekDigest` (pure) writes `week.md`, at most 24,000 characters, through `SensitiveContentFilter.redact`: goals, the user's own messages of the last 7 days by chat (10 per chat, 300 characters each), new memories, reminders that fired, titles of changed notes.
+- Left out: incognito chats, chats whose persona uses no memory, task prompts, every reply, sensitive memories.
+- It goes along as a `TextFile`. A tap on a sent file now opens its text in a `CupcakeSheet`, so the user can read what was sent.
+- The result is a chat; nothing becomes a memory by itself. From 11b on it can go to the journal thread.
+
+**Daily check-in:** `CheckIns` is an `AlarmHandler` of kind `checkin`; off by default, 20:00. It shows question `epochDay % 10` on the channel `checkins`.
+- It stays silent in quiet hours, when the user has already written that day (`lastWrittenAt()`, which ignores task prompts), while Cupcake is on screen, when it is more than 2 hours late, and after three questions with no message since, until the user writes again. A missed one is not made up for.
+- A tap sends `ACTION_CHECK_IN` with the question's number, never its text, because other apps can send intents too. `LaunchRequest.CheckIn` opens Home with the question quoted in the composer. Nothing is sent. The answer starts an ordinary chat with the default persona.
+
+**Quiet hours:** one setting, also across midnight; the same time twice means none. Check-ins are not shown, and task results come without a sound. Reminders, also repeating and snoozed ones, and approvals ring as always.
+
+##### Reminders
+- `Reminder.repeat: String?` holds a `Recurrence`. A repeating reminder stays PENDING; `fire` shows it and moves `dueAt` to the next date in the current zone. Several missed ones show once. While notifications are off it moves on and is not MISSED. One-time reminders keep their instant, as today.
+- **`create_reminder`** gets one optional `repeat`: `daily`, `weekdays`, `weekly`, `monthly`, `yearly`. Day and time come from `due_at` or `in_minutes`; the first date is the first match from then on. The result, the approval card and the tool card say how it repeats. New description: "Set a reminder. At that time the phone shows a notification with the text; tapping it opens this chat. Give exactly one of due_at or in_minutes, and repeat if it should come back. A reminder only shows its text: if the user wants you to do something by yourself at set times, tell them to add a task on the Tasks page. The user can see, change and cancel reminders in the app."
+- **Snooze:** "In 10 min" and "In 1 hour" go through `ReminderActionReceiver` (not exported, like `ApprovalActionReceiver`) to `RemindersManager.snooze(id, minutes)`. A one-time reminder becomes PENDING again; a repeating one gets a one-time copy and keeps its series.
+- **By hand:** `RemindersManager.update(…)` and a sheet with text, date, time and repeat, for new, pending and missed reminders. One made there has no chat, so its notification must not say "Set in a chat". The limit of 100 stays.
+
+##### UI and strings
+- **Tasks page:** Scheduled tasks, Reminders, Chats. `ic_add` offers New task and New reminder. A task's row shows name, schedule, next run or Paused or Running, and a pill after a failed, skipped or refused run. A tap edits; the menu has Run now, Pause or Resume, Open last chat, Delete. A tap on a reminder now edits it too; the sheet has Open chat.
+- **Editor** (`TaskEditorKey(taskId: String? = null, reflection: Boolean = false)`, built like the mode editor): name, what to do, repeats, days, time, persona, model, effort, "Add my week", what a run may do, cost. Saving the first task or turning check-ins on asks for the notification permission.
+- **Cost:** `TaskCost` prices assumed sizes with `CostCalculator`: at least 3,000 tokens in and 500 out; at most 8,000 in and 2,000 out, 14,000 in with the week, 30,000 in and three searches with web search. The sizes are guesses: **VERIFY** them on the usage page after some real runs, and correct them.
+- **Settings → You and your companion → Check-ins and quiet hours** (`CheckInsKey`): check-in and its time, weekly reflection, quiet hours. The privacy page gets a section.
+- Reused: `action_*`, `persona_name`, `persona_model`, `persona_effort`, `persona_default`, `persona_delete_title`, `persona_discard_title`, `persona_discard`, `plus_persona`, `mode_model_about`, `mode_model_off`, `note_open_chat`, `tasks_reminders`, `tasks_chats`, `tasks_state_running`, `reminder_*`, `notifications_*`. Names of days come from Java.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `tasks_scheduled` / `channel_tasks` / `usage_purpose_task` / `privacy_tasks_title` | Scheduled tasks (all four) | 定时任务（四处相同） |
+| `task_new` / `task_edit` / `reminder_new` / `reminder_edit` | New task / Edit task / New reminder / Edit reminder | 新建任务 / 编辑任务 / 新建提醒 / 编辑提醒 |
+| `task_next` / `task_paused` / `task_run_now` / `task_pause` / `task_resume` / `task_open_last` | Next: %1$s / Paused / Run now / Pause / Resume / Open last chat | 下次：%1$s / 已暂停 / 立即运行 / 暂停 / 继续 / 打开上次的对话 |
+| `task_result_failed` / `task_result_skipped` / `task_result_refused` | Last run failed / Last run skipped / Android did not let it start | 上次运行失败 / 上次已跳过 / Android 未允许启动 |
+| `task_delete_body` / `task_discard_body` | Its chats stay. A run that is going on stops. / This task has changes that are not saved. | 它产生的对话会保留，正在进行的运行会停止。 / 此任务有尚未保存的更改。 |
+| `task_limit` | You can have 20 tasks. Delete one to add another. | 最多可以有 20 个任务。删除一个后才能再添加。 |
+| `repeat_title` / `repeat_never` / `repeat_daily` / `repeat_weekdays` / `repeat_weekly` / `repeat_monthly` / `repeat_yearly` / `repeat_days` | Repeats / Never / Every day / Monday to Friday / Every week / Every month / Every year / Chosen days | 重复 / 不重复 / 每天 / 周一至周五 / 每周 / 每月 / 每年 / 选定的日子 |
+| `schedule_at` / `schedule_month_day` / `schedule_month_short` | %1$s at %2$s / On day %1$d of the month / In shorter months on the last day. | %1$s %2$s / 每月 %1$d 日 / 天数较少的月份在最后一天。 |
+| `task_prompt` / `task_time` / `reminder_text` / `reminder_date` | What to do / Time / Remind me of / Date | 要做什么 / 时间 / 提醒内容 / 日期 |
+| `task_prompt_hint` | For example: Find three good pieces of news and sum each up in two sentences. | 例如：找三条好消息，每条用两句话概括。 |
+| `task_tools_about` | Runs while you are away, so it only reads. It can search the web and your notes as set under Settings → Tools, and open web addresses that you write above. It never saves, changes or runs anything. | 它在你不在时运行，因此只会读取。它可以按“设置 → 工具”中的选择联网搜索、查找笔记，并打开你在上面写下的网址。它不会保存、更改或运行任何内容。 |
+| `task_no_search` | With this model a task cannot search the web. Web addresses that you write above still work. | 使用此模型时，任务无法联网搜索。你在上面写下的网址仍可打开。 |
+| `task_week` / `task_week_about` | Add my week / Sends a file with what you wrote in the last 7 days, your goals, new memories, reminders and note titles. You can open it in the chat. Incognito chats are left out, and the task then does not use the web. | 附上我的一周 / 会附上一个文件，包含你最近 7 天写下的内容、目标、新的记忆、提醒和笔记标题，可在对话中打开查看。不包含无痕对话，并且此任务不会联网搜索或打开网页。 |
+| `task_cost` / `task_cost_last` | Roughly %1$s to %2$s a run with this model, at most about %3$s a month. / The last run cost %1$s. | 使用此模型每次运行约 %1$s 至 %2$s，每月最多约 %3$s。 / 上次运行花费 %1$s。 |
+| `task_cost_unknown` | The price of this model is not known, so Cupcake cannot say what a run costs. | 此模型的价格未知，因此无法估算每次运行的费用。 |
+| `task_exact_off` | Android does not let Cupcake set exact alarms, so this task cannot start by itself. Tap to allow. | Android 未允许 Cupcake 设置精确闹钟，此任务无法自动开始。点按即可允许。 |
+| `channel_tasks_desc` / `channel_checkins` / `channel_checkins_desc` | Results of tasks that ran by themselves / Check-ins / One question a day, if you turned it on | 自动运行的任务的结果 / 每日问候 / 开启后每天一个问题 |
+| `notify_task_failed` / `notify_task_failed_text` / `notify_task_paused_text` | “%1$s” could not run / Tap to see why. / It failed three times in a row and is now paused. | “%1$s”未能运行 / 点按查看原因。 / 已连续失败三次，现已暂停。 |
+| `notify_task_public` / `notify_task_done_text` / `notify_checkin_public` | A scheduled task has finished / Tap to read the answer. / Cupcake is checking in | 一个定时任务已结束 / 点按查看回答。 / Cupcake 来问候你 |
+| `notify_task_working_title` / `notify_task_working_text` | Cupcake is running a task / Tap to open Tasks. | Cupcake 正在运行定时任务 / 点按以打开“任务”。 |
+| `reminder_snooze_10` / `reminder_snooze_60` | In 10 min / In 1 hour | 10 分钟后 / 1 小时后 |
+| `checkins_title` / `settings_checkins_summary` | Check-ins and quiet hours / Daily question, weekly reflection, quiet time | 问候与免打扰 / 每日问候、每周回顾、免打扰时段 |
+| `checkin_title` / `checkin_quiet` | Daily check-in / This time is within your quiet hours, so no question will come. | 每日问候 / 此时间在免打扰时段内，不会收到问候。 |
+| `checkin_about` | One short question a day, from a fixed list: nothing is sent, and it costs nothing. It stays silent when you have already written that day, and after three days without an answer until you write again. | 每天一个简短的问题，来自固定列表：不会发送任何内容，也没有费用。当天你已经写过消息时不会出现；连续三天没有回应后会保持安静，直到你再次发消息。 |
+| `reflection_title` / `reflection_about` | Weekly reflection / A scheduled task that looks back on your week with you. It asks the model once a week. | 每周回顾 / 一个和你一起回顾这一周的定时任务，每周调用一次模型。 |
+| `reflection_prompt` | Look back on my week with me. Say in a few sentences what it was about, what went well and what was hard, and how it fits my goals. Then ask me one question to think about. Use only what is in the file, and say so when there is little in it. | 和我一起回顾这一周。用几句话说说这周的重点、哪些顺利、哪些不容易，以及与我的目标有什么关系。最后问我一个值得想一想的问题。只依据文件中的内容；如果内容很少，请直说。 |
+| `quiet_title` / `quiet_from` / `quiet_to` / `quiet_about` | Quiet hours / From / To / No check-ins, and task results come without a sound. Reminders you set still ring. | 免打扰时段 / 开始 / 结束 / 期间没有问候，任务结果不发出声音。你设置的提醒仍会响铃。 |
+| `privacy_tasks_body` | At the times you set, a scheduled task sends its prompt to the provider of its model, like a message from you, with “About you” and memories that fit. “Add my week” also sends what you wrote in the last 7 days. Daily check-ins send nothing. | 定时任务会在你设定的时间把提示发送给其模型的服务商，就像你自己发送的消息一样，并附带“关于你”和相关的记忆。“附上我的一周”还会发送你最近 7 天写下的内容。每日问候不会发送任何内容。 |
+| `check_in_questions` (array of ten) | How are you today? · What is on your mind? · What went well lately? · What has been harder than expected? · What are you looking forward to? · What would you like to remember about today? · What gives you energy at the moment? · Who have you enjoyed talking to lately? · Is there something you would like to let go of? · What is one small thing you could do for yourself? | 今天感觉怎么样？ · 最近在想些什么？ · 最近有什么顺利的事？ · 最近有什么事比预想的难？ · 最近在期待什么？ · 今天有什么想记下来的？ · 最近什么事让你有精神？ · 最近和谁聊得开心？ · 有什么想放下的事吗？ · 可以为自己做件什么小事？ |
+| `tasks_empty_body` (changed) | Tasks that run by themselves, reminders, chats in Terminal mode and chats that wait for you show up here. | 自动运行的任务、提醒、开启终端模式的对话，以及正在等你处理的对话都会显示在这里。 |
+| `tasks_notifications_off` / `channel_reminders_desc` (changed) | Notifications are off, so reminders and results cannot pop up. / Reminders you set | 通知已关闭，提醒和任务结果无法弹出。 / 你设置的提醒 |
+| `tools_about_create_reminder` (changed) | Shows a notification at the time, once or repeatedly. Change or cancel it under Tasks. | 到时会显示一条通知，可以重复。可在“任务”中更改或取消。 |
+| `tools_exact_alarms` / `tools_exact_alarms_off` (changed) | Exact times / Off: reminders may come up to an hour late, and scheduled tasks cannot start. Tap to allow. | 准时提醒与任务 / 已关闭：提醒最多可能晚一个小时，定时任务无法开始。点按即可允许。 |
+| `persona_delete_body` (changed) | Chats, modes and tasks that use it continue with the default persona. | 使用它的对话、模式和任务将改用默认角色。 |
+| `data_export_summary` (changed) | Chats, memories, personas, modes, tasks, providers, usage and settings in one file. API keys are not included. The file is not encrypted. | 将对话、记忆、角色、模式、任务、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。 |
+
+##### Data model, migration, backups, layering
+
+```sql
+-- MIGRATION_10_11. The real statements are Room's own createSql from schemas/…/11.json.
+CREATE TABLE scheduled_tasks (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, prompt TEXT NOT NULL, schedule TEXT NOT NULL,
+  persona_id TEXT REFERENCES personas(id) ON DELETE SET NULL, model_ref TEXT REFERENCES models(id) ON DELETE SET NULL,
+  effort TEXT, with_week INTEGER NOT NULL, enabled INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  since INTEGER NOT NULL, attempt INTEGER NOT NULL, retry_at INTEGER, last_day TEXT, failures INTEGER NOT NULL,
+  last_at INTEGER, last_result TEXT, last_chat_id TEXT, last_cost_usd REAL);
+CREATE INDEX index_scheduled_tasks_persona_id ON scheduled_tasks (persona_id);   -- and index_scheduled_tasks_model_ref
+ALTER TABLE reminders ADD COLUMN repeat TEXT;
+ALTER TABLE conversations ADD COLUMN task_id TEXT;   -- no foreign key: a deleted task leaves its chats
+```
+
+- `ScheduledTask` is `@Serializable`. Its `run: TaskRun` holds the columns from `since` on and is `@Transient`. `Conversation.taskId` and `Reminder.repeat` are appended last, because the mappers are positional.
+- New fields of `AppSettings`: `checkIn`, `checkInAt`, `checkInShownAt`, `checkInUnanswered`, `quietFrom`, `quietTo` (minutes of the day).
+- **Backups** stay at version 1. `Backup.tasks` and `StoredData.tasks` are appended last. Restored tasks are paused and have no run state; an unknown persona or model becomes empty; a blank prompt or an unreadable schedule is left out. Check-in goes off with an import. A repeating reminder that came due gets its next date instead of MISSED. Older versions ignore tasks and show a repeating reminder once.
+- **`UsagePurpose.TASK`** must not break older versions. A `JsonTransformingSerializer` on `Backup.usage` writes `"purpose":"CHAT","kind":"TASK"`, and reads `kind`, then `purpose`, else CHAT. Rows with the old purposes are written as before, and later purposes are safe too.
+- **"Delete everything"** first calls `cancelAll()` of every handler, which also stops a run, then goes on as today.
+- **Layering:** `domain/schedule` (`Recurrence`, `TaskManager`, `TaskRunner`, `WeekDigest`, `TaskCost`, `CheckIns`, `QuietHours`, `BackgroundWork`), `domain/tools/Unattended`, `feature/tasks`, `feature/checkins`. `ArchitectureTest` stays as it is. Whether a screen shows is known only to `AndroidNotifier` and `BackgroundReplies`, not to `domain`.
+
+##### Testing
+
+**Unit tests.** A `Clock { now }`, `FakeAlarmScheduler`, virtual time and a fake `BackgroundWork` replace waiting.
+- `RecurrenceTest`: skipped and doubled hours in Berlin and on Lord Howe (30 minutes), the 31st, 29 February, unknown text. `SlotTest`: each row of the first table, the date line, the late limits.
+- `TaskManagerTest`: claim, lease, attempts, two tasks at one time, refusal, pause after three, Run now, edit and delete during a run; `rescheduleAll` starts nothing.
+- `GenerationCoordinatorUnattendedTest`: a page asks for a note, a reminder, a memory and a new address, with every policy on Allow. Nothing is saved, nothing waits, the reply ends. Also purpose, no title call, no learning, and the usual tools once the user answers. `UnattendedTest`: the tools table.
+- A prompt golden for the block; every request golden stays unchanged. `EverydaySchemasTest` changes in one line. `EverydayToolsTest`: `repeat`, a first date that moves.
+- `RemindersManagerTest`, `CheckInsTest` (each reason for silence), `QuietHoursTest`, `WeekDigestTest` (no incognito, secrets redacted, length), `TaskCostTest`.
+
+**Data and UI tests**
+- `MigrationTest` 10 → 11 and 1 → 11; `DatabaseTest`; `BackupTest` (`v1.json` unchanged; a copy of 1.10.0's enum reads the new file); `BackupManagerTest`.
+- `BackgroundRepliesTest`: `keep` granted, refused, with a visible screen. `AndroidNotifierTest`: public versions, silence, snooze buttons. `LaunchRequestTest` and `CupcakeAppTest`: `CheckIn`, also with a number out of range.
+- Tests for the Tasks page, the editor, the sheet and the settings page. The parity test also compares the number of items in string arrays.
+- New goldens: `tasks_scheduled`, `task_editor`, `checkins` (each also `_zh`), `tasks_scheduled_dark`, `task_editor_font2x`, `reminder_sheet`. Re-recorded: `tasks_*`, `settings_*`, `privacy`, `data_light`.
+- **Fake server:** the four places that cut off the app's own text learn `</scheduled_task>` and `</file>`. A new page `orders.html` asks for a note, a reminder and another address.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. Most steps need no change of the clock: set the time two minutes ahead. `P` is the app's id.
+1. Upgrade from the published version: schema 11, every row kept, a pending reminder still comes.
+2. A task with `slow`, then Home, lock, `adb shell dumpsys deviceidle force-idle`: it starts on time and finishes. `adb shell dumpsys activity services P` shows `ReplyService` only during the run. The lock screen says only "A scheduled task has finished".
+3. The same after `adb shell am kill P` (cold start), with no `ForegroundServiceStartNotAllowedException` in the log.
+4. `adb shell cmd alarm set-timezone Europe/Berlin`: "Next" moves, no second run that day. `adb shell settings put global auto_time 0` and `adb shell cmd alarm set-time <ms>`: forward past a run (late, then beyond 6 hours skipped), back (no second run), and to 2027-03-28 with a task at 02:30: one run at 03:30.
+5. `adb reboot` with a task due meanwhile: it runs about a minute after the start. `adb shell am force-stop P`: nothing until Cupcake is opened.
+6. Server off: attempts after 10, 30 and 60 minutes (`adb shell dumpsys alarm | grep -A3 personalagent`; move the clock). Server on: the reply lands in the same chat, with one notification.
+7. `error 401` fails at once; on three days in a row (clock) the task pauses and says so.
+8. `adb shell device_config put activity_manager data_sync_fgs_timeout_duration 60000`: a `slow` run is cut after a minute in the background, and the next start is refused. After opening Cupcake an attempt works. Then `adb shell device_config delete activity_manager data_sync_fgs_timeout_duration`.
+9. With every tool on Allow, tasks with `tools`, `tool save_note {…}`, `tool create_reminder {…}` and `remember X`: nothing is saved, each reply ends. `read` with an address in the prompt opens it without asking.
+10. Answer in a task's chat: tools and approvals are back. After the next run, an older unanswered chat is in the archive.
+11. The reflection with `prompt` as its prompt: the reply shows the file, without incognito chats and without web tools. A tap on the file shows the same text.
+12. Check-in: neutral lock screen; a tap opens Home with the question quoted, and the server's log stays empty. Silent after a message that day and in quiet hours.
+13. Reminders made by `create_reminder` with `repeat` and by hand, changed, snoozed both ways, over a restart. One in quiet hours rings.
+14. Notifications off: tasks run, the banner shows. Delete a chat, a task, its persona and its model during and after runs.
+15. Back up, delete everything (`dumpsys alarm` has none of ours left), restore: tasks paused, check-in off. The file also opens in 1.10.0.
+16. Both languages, dark theme, font scale 2, TalkBack; the minified build.
+
+`api36` cannot show Android 12 without exact alarms, other makers' battery savers, or a whole night. Unit tests cover the first; DEC-029 names all three.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 11a, things that happen at a time`
+2. `feat(db): store tasks, repeats and a purpose for tasks`: schema 11, repositories, backups, the usage page's label.
+3. `feat(tools): repeating reminders and snooze`: `Recurrence`, `RemindersManager`, `create_reminder`, buttons.
+4. `feat(chat): unattended replies`: `RunLimits`, `Unattended`, the prompt block, `awaitReply`, `ChatMemory.skip`.
+5. `feat(chat): keep the network for work without a screen`: `BackgroundWork`, `BackgroundReplies`.
+6. `feat(tools): run tasks at their times`: `slot`, `TaskManager`, `TaskRunner`, channel `tasks`, fake server.
+7. `feat(ui): tasks page, task editor and reminder sheet`: also `TaskCost`.
+8. `feat(ui): weekly reflection`: `WeekDigest`, sent files that open, the settings page.
+9. `feat(ui): daily check-in and quiet hours`
+10. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- On `api36` a task starts within a minute of its time, locked, in Doze and after a cold start. It leaves one chat and at most one notification.
+- No date has two scheduled runs of a task, whatever happens to zone and clock.
+- With every tool on Allow, a run saves, changes and runs nothing, and never waits for an approval.
+- Nothing is sent before the service runs or a screen shows. Every call of a run is in Usage under "Scheduled tasks".
+- Requests of ordinary chats stay byte-identical, except for `create_reminder`'s definition.
+- After the update nothing proactive happens until the user sets it up. Check-ins send nothing.
+- Lock screens show no task's name, no question and no reply.
+- 1.8.0 to 1.10.0 open a backup from 1.11.0. Backups from 0.1.0 on restore.
+- Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **Android refuses or ends the service.** Mitigation: attempts, REFUSED on the Tasks page, nothing sent before it runs.
+2. **Makers' battery savers.** Mitigation: the README; a skipped run is visible; opening Cupcake catches up.
+3. **Costs nobody watches.** Mitigation: once a day at most, 20 tasks, 20 minutes, the step limit, the cost line, Usage, the pause.
+4. **Instructions in web pages.** Mitigation: decision 5, no new addresses, never the week and the web together. A misleading text stays possible; links open only when the user taps them.
+5. **Nagging.** Mitigation: all off by default, one notification per run, silence after three days.
+6. **Changes in the coordinator** touch every reply. Mitigation: without `limits` nothing changes, and the goldens prove it.
+7. **A new tool description** costs open chats one cache miss after the update.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-029 "Phase 11a schedules choices":** the fourteen decisions, the VERIFY outcomes, what was not tried, anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders, snooze, tasks in backups (database version 11). Changed: a tap on a reminder edits it; sent files open.
+- **`README.md`:** tasks, what they may do and cost; autostart on some phones; force stop.
+- **`CLAUDE.md`:** `AlarmHandler` kinds; `rescheduleAll` never starts a run; `BackgroundWork.keep`; `RunLimits` and `Unattended`; `kind` in the usage backup; the clock commands.
+
+##### Open questions (defaults in brackets)
+1. One-time or hourly tasks? [No]
+2. May a task save notes or reminders when the tool is on Allow? [No]
+3. A new chat per run, or one per task? [New; older unanswered ones are archived]
+4. How late may a run start? [6 hours for daily tasks, at most 24 for others]
+5. Check-in questions from the model? [No, ten fixed ones]
+6. Quiet hours on from the start? [Yes, 22:00 to 07:00]
+7. Reminders silent in quiet hours? [No]
+8. A tool for the model to create tasks? [No]
+9. Restore tasks as running? [No, paused]
+10. A monthly spending limit? [No]
+11. Learn from a task's prompt or reply? [No, only from what the user answers]
+12. Release as 1.11.0 (versionCode 16)? [Yes]
+
+#### 9.5.3 Phase 11b outline: Today and the journal
+
+Branch `phase/11b-today-journal`. Proposed release 1.12.0 (versionCode 17). Size M–L. Room 12.
+
+**Scope**
+- **Today brief:** a card on Home, off by default: reminders of today, results of tasks, goals. A second switch adds two or three sentences by the helper model.
+- **On this day:** up to three of the user's own messages or notes from this date in earlier months and years. A local query, no model, no notification.
+- **Journal thread:** one chat with the Journal persona, opened from Home and the drawer. Check-in answers go there, and a task can write there instead of into a new chat; the reflection does so by default.
+- **Rolling summaries** for the journal: the helper model folds old messages into `conversations.summary` up to `summary_through_id`. Both columns and `UsagePurpose.SUMMARY` exist and are unused.
+
+**Key design choices**
+- Home stays "Today + threads" (D3). The journal is an offer, not a new start page.
+- The brief's text is written at most once a day, when Home is opened, never in the background. It is stored by day; only a tap refreshes it. Without network or model the local list shows.
+- The card has no badge and can be closed for the day. It leaves out sensitive memories and incognito chats.
+- Summaries come in large steps (for example 24,000 tokens at a time), so the start of the chat, and with it the provider's cache, changes rarely. The messages stay, readable and searchable. The user can read and correct the summary.
+- A run in the journal waits while a reply is going on there, and keeps 11a's `RunLimits`. A chat that then holds a run's block and the user's own turns needs a rule for which message gets `<scheduled_task>`; `seq` 0 is no longer enough.
+- Each part shows its cost line. The brief gets its own usage purpose; 11a's `kind` keeps backups readable.
+- Room 12: a table `briefs(day, text, model, created_at)`. The journal's id is a DataStore key.
+
+**Main risks**
+- A summary that drops or invents something. Mitigation: originals stay, the summary is visible.
+- Home gets busy, or repeats sad days unasked. Mitigation: off by default, an entry can be hidden for good.
+- Learning twice from the same text. Mitigation: summaries are never a source for memories.
+
+**To settle there, with defaults:** summaries for other long chats [no]; the brief before a first message of the day [yes]; pictures in On this day [no].
+
+#### 9.5.4 Phase 11c outline: memory that keeps itself in order
+
+Branch `phase/11c-memory-order`. Proposed release 1.13.0 (versionCode 18). Size L. Room 13.
+
+**Scope**
+- **Weekly consolidation:** off by default, a switch in Memory. The helper model gets groups of similar memories and proposes merges, replacements and archiving. "Tidy up now" does the same at once.
+- **Embeddings retrieval:** off by default. The user picks an embedding model of a provider they have; memories are then found by meaning, not only by words.
+- **Life map:** pages by topic (people, work, health, places, plans), written from memories.
+
+**Key design choices**
+- Consolidation is a third `AlarmHandler` on 11a's `BackgroundWork.keep`, with the same attempts. It sends memories only, never chats, through `SensitiveContentFilter`, and leaves sensitive ones out.
+- The model returns operations, as in `MemoryExtractor`; `MemoryManager` applies and logs them. One run can be undone as a whole. In review mode everything waits in the inbox.
+- Pinned memories and those the user wrote or changed are never touched without a review. Nothing is deleted: a replaced memory is archived with `superseded_by_id`, which exists.
+- Embeddings go to `/embeddings` of OpenAI-compatible providers and to Gemini. Ollama and LM Studio keep them at home. Anthropic has no embedding model of its own (its docs, 2026-12-27).
+- Vectors of different models cannot be compared, so a new model means computing all again. `memory_embeddings(memory_id, model, dims, vector BLOB)`, cosine in Kotlin; a few thousand rows need no index.
+- `MemoryRanker` stays and is the fallback when the call fails or takes longer than about a second. The privacy page says that memories and each first question go to that provider.
+- Life map sentences cite memory ids; a sentence without one is not shown. A tap opens the memory. Pages change only by a tap, or after consolidation when the user wants it.
+
+**Main risks**
+- A wrong merge loses a nuance. Mitigation: undo, review mode, archived originals.
+- Provider lists leave embedding models out (OpenRouter has its own list for them). Mitigation: the model can be typed by hand.
+- Private topics on one page. Mitigation: `secureScreen`, no sensitive memories, off by default.
+
+**To settle there, with defaults:** consolidation without a review [only when review mode is off]; an own usage purpose for embeddings [yes]; notes in retrieval too [no].
+
+#### 9.5.5 Sources (checked 2026-12-27)
+
+- Android: [background starts of foreground services](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), [service types](https://developer.android.com/develop/background-work/services/fgs/service-types), [service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout), [alarms](https://developer.android.com/develop/background-work/services/alarms), [work requests](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work), Android 17 changes for [all apps](https://developer.android.com/about/versions/17/behavior-changes-all) and for [apps that target it](https://developer.android.com/about/versions/17/behavior-changes-17).
+- Embeddings, for 11c: the providers' own pages on embeddings and prices (OpenAI, Gemini, OpenRouter, Ollama, LM Studio, Anthropic). Read them again when 11c is specified.
+
 ---
 
 ## 10. Git workflow
@@ -6970,6 +7407,7 @@ The release commit follows separately.
 - Phase 9d questions, with defaults: see §9.4.22.
 - Phase 9e questions, with defaults: see §9.4.23.
 - Phase 9f questions, with defaults: see §9.4.24.
+- Phase 11a questions, with defaults: see §9.5.2.
 
 ---
 
@@ -7005,6 +7443,7 @@ The release commit follows separately.
 - Releases: tink-java, dagger, ksp, kotlinx.serialization, robolectric, ktor; GitHub API for the latest action versions.
 - Not fetchable during research, so treated as assumptions to verify: OpenRouter usage-accounting documentation; Fast Company's Dot coverage; ai.google.dev pages (used through their `.md.txt` versions instead).
 - Added for Phase 9 (2026-12-20): see §9.4.25.
+- Added for Phase 11 (2026-12-27): see §9.5.5.
 
 ### Critical files for implementation
 - gradle/libs.versions.toml
