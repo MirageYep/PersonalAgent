@@ -1,5 +1,8 @@
 package io.github.mirageyep.personalagent.feature.providers
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -22,19 +25,25 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.core.qr.QrCodes
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.navigation.CupcakeApp
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeSecretStore
+import io.github.mirageyep.personalagent.testing.save
+import io.github.mirageyep.personalagent.testing.shoot
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Acceptance (PLAN §9, Phase 4): add a provider, test it, fetch models, set the default and switch, with a fake gateway. */
 @HiltAndroidTest
@@ -46,6 +55,9 @@ class ProvidersFlowTest {
 
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<HiltTestActivity>()
+
+    @get:Rule(order = 2)
+    val tmp = TemporaryFolder()
 
     @Inject lateinit var gateway: FakeLlmGateway
 
@@ -75,6 +87,34 @@ class ProvidersFlowTest {
         rule.waitUntil(10_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isEmpty() }
 
     private fun back() = rule.onNodeWithContentDescription("Back").performClick()
+
+    /** The photo picker returns a picture of an import code. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a code in a picture leads to the import page, and Back does not return to the scanner`() {
+        awaitText("Add a provider")
+        text("Add a provider").performScrollTo().performClick()
+        awaitText("No providers yet")
+        text("Add a provider").performClick()
+        awaitText("Scan a QR code")
+        text("Scan a QR code").performScrollTo().performClick()
+        // Robolectric's phone has none.
+        awaitText("This device has no camera.")
+        awaitGone("Paste a link or JSON")
+        text("Choose a picture").performClick()
+
+        val link = "ccswitch://v1/import?resource=provider&app=codex&name=Relay&endpoint=https://relay.example/v1"
+        val picture = shoot(checkNotNull(QrCodes.encode(link)), 5.0).save(tmp.newFile())
+        val picker = shadowOf(rule.activity).nextStartedActivityForResult.intent
+        rule.runOnUiThread {
+            shadowOf(rule.activity).receiveResult(picker, Activity.RESULT_OK, Intent().setData(Uri.parse(picture)))
+        }
+        awaitText("Import 1 provider")
+        awaitText("relay.example · ", substring = true)
+        back()
+        awaitText("No providers yet")
+        awaitGone("Scan a QR code")
+    }
 
     @Test
     fun `add, test, fetch, set default and switch`() {

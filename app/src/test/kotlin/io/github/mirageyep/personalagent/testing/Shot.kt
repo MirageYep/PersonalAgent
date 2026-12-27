@@ -1,7 +1,10 @@
 package io.github.mirageyep.personalagent.testing
 
+import android.graphics.Bitmap
+import android.net.Uri
 import io.github.mirageyep.personalagent.core.qr.QrCode
 import io.github.mirageyep.personalagent.core.qr.QrCodes
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -88,4 +91,11 @@ fun shoot(
             (light - (light - dark) * hits / (samples * samples)).toByte()
         }
     )
+}
+
+/** Writes the picture to [file] and returns its address, like a picture that the user picked. Needs Robolectric. */
+fun Shot.save(file: File): String {
+    val bitmap = Bitmap.createBitmap(argb(), width, height, Bitmap.Config.ARGB_8888)
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    return Uri.fromFile(file).toString()
 }

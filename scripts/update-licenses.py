@@ -46,12 +46,21 @@ APACHE = {
     "Apache 2.0",
 }
 # Licenses that the library's own POM only inherits.
-INHERITED = {"org.slf4j": "MIT", "com.google.guava": "Apache-2.0", "com.google.zxing": "Apache-2.0"}
+INHERITED = {
+    "org.slf4j": "MIT",
+    "com.google.guava": "Apache-2.0",
+    "com.google.zxing": "Apache-2.0",
+    "com.google.auto.value": "Apache-2.0",
+}
+# Libraries whose POM names a second license, for code inside them that EXTRA lists.
+CONTAINS = {"androidx.camera:camera-core": "BSD-3-Clause"}
 FILES = {"Apache-2.0": "Apache-2.0.txt", "MIT": "MIT-slf4j.txt"}
 
-# Shipped, but not (or not separately) a Gradle dependency.
+# Shipped with a license text of its own, or not (separately) a Gradle dependency.
 EXTRA = [
     ("Protocol Buffers", "BSD-3-Clause", "BSD-3-Clause-protobuf.txt", ["inside DataStore and Tink"]),
+    ("Checker Framework", "MIT", "MIT-checkerframework.txt", ["org.checkerframework:checker-qual"]),
+    ("libyuv", "BSD-3-Clause", "BSD-3-Clause-libyuv.txt", ["inside CameraX"]),
     ("Material Symbols", "Apache-2.0", "Apache-2.0.txt", ["icons"]),
     ("Inter", "OFL-1.1", "OFL-inter.txt", ["font"]),
     ("Newsreader", "OFL-1.1", "OFL-newsreader.txt", ["font"]),
@@ -76,13 +85,15 @@ def shipped():
 def license_of(group, artifact, version):
     if group in INHERITED:
         return INHERITED[group]
-    if artifact == "datastore-preferences-external-protobuf":
-        return None  # Protocol Buffers, see EXTRA
+    if artifact in ("datastore-preferences-external-protobuf", "checker-qual"):
+        return None  # Protocol Buffers and Checker Framework, see EXTRA
     poms = list((CACHE / group / artifact / version).glob("*/*.pom"))
     if not poms:
         sys.exit(f"No POM in the Gradle cache: {group}:{artifact}:{version}")
-    names = re.findall(r"<license>.*?<name>(.*?)</name>", poms[0].read_text(), re.S)
-    if len(names) != 1 or names[0].strip() not in APACHE:
+    names = [n.strip() for n in re.findall(r"<license>.*?<name>(.*?)</name>", poms[0].read_text(), re.S)]
+    if CONTAINS.get(f"{group}:{artifact}") in names:
+        names.remove(CONTAINS[f"{group}:{artifact}"])
+    if len(names) != 1 or names[0] not in APACHE:
         sys.exit(f"Check the license of {group}:{artifact}:{version}: {names}")
     return "Apache-2.0"
 

@@ -29,6 +29,7 @@ fun AddProviderContent(
     presets: List<ProviderPreset>,
     onPreset: (String) -> Unit,
     onCustom: (ApiFormat) -> Unit,
+    onScan: () -> Unit,
     onImportFile: () -> Unit,
     onImportPaste: () -> Unit,
     modifier: Modifier = Modifier
@@ -91,6 +92,12 @@ fun AddProviderContent(
             onClick = { customAnthropic?.let { onPreset(it.id) } ?: onCustom(ApiFormat.ANTHROPIC_MESSAGES) }
         )
         SectionHeader(stringResource(R.string.add_provider_import), Modifier.padding(horizontal = Spacing.l))
+        ListRow(
+            title = stringResource(R.string.scan_title),
+            supporting = stringResource(R.string.scan_summary),
+            leadingIcon = R.drawable.ic_qr_code_scanner,
+            onClick = onScan
+        )
         ListRow(
             title = stringResource(R.string.add_provider_import_file),
             leadingIcon = R.drawable.ic_download,

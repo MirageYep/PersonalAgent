@@ -10,6 +10,7 @@ import org.junit.Test
  * - feature/ never reaches into data/ directly (it goes through domain/).
  * - core/ never depends on feature/.
  * - Tools and the Termux bridge never reach secrets (PLAN §9.2.7).
+ * - Only one place knows the QR code library, and only one the camera library (PLAN §9.4.24).
  */
 class ArchitectureTest {
     private val root = File("src/main/kotlin/io/github/mirageyep/personalagent")
@@ -73,5 +74,18 @@ class ArchitectureTest {
     @Test
     fun `price lists are read without providers and secrets`() {
         assertNoImports("data/catalog", listOf("$base.data.llm.", "$base.core.security."))
+    }
+
+    @Test
+    fun `QR codes and the camera stay in their places`() {
+        assertOnlyIn("core/qr", "com.google.zxing.")
+        assertOnlyIn("feature/providers", "androidx.camera.")
+    }
+
+    private fun assertOnlyIn(layer: String, prefix: String) {
+        val users =
+            importsIn("").filterValues { imports -> imports.any { it.startsWith(prefix) } }.keys
+                .map { it.relativeTo(root).parent }
+        assertWithMessage("Packages that import $prefix").that(users.toSet()).containsExactly(layer)
     }
 }

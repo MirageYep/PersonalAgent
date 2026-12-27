@@ -86,6 +86,7 @@ fun ProvidersRoute(
     onAddCustom: (ApiFormat) -> Unit,
     onEdit: (providerId: String) -> Unit,
     onModels: (providerId: String) -> Unit,
+    onScan: () -> Unit,
     onImport: (payload: String) -> Unit,
     viewModel: ProvidersViewModel = hiltViewModel()
 ) {
@@ -163,6 +164,7 @@ fun ProvidersRoute(
         onExport = viewModel::export,
         onMove = viewModel::move,
         onDelete = viewModel::delete,
+        onScan = onScan,
         onImportFile = { openLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         onImportPaste = {
             scope.launch {
@@ -221,6 +223,7 @@ fun ProvidersScreen(
     onExport: (String?) -> Unit,
     onMove: (id: String, up: Boolean) -> Unit,
     onDelete: (String) -> Unit,
+    onScan: () -> Unit,
     onImportFile: () -> Unit,
     onImportPaste: () -> Unit,
     modifier: Modifier = Modifier,
@@ -345,6 +348,10 @@ fun ProvidersScreen(
                 onCustom = {
                     adding = false
                     onAddCustom(it)
+                },
+                onScan = {
+                    adding = false
+                    onScan()
                 },
                 onImportFile = {
                     adding = false

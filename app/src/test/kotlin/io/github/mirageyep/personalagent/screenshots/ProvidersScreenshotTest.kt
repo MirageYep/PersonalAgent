@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -73,6 +75,10 @@ import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
 import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
+import io.github.mirageyep.personalagent.feature.providers.ScanCamera
+import io.github.mirageyep.personalagent.feature.providers.ScanHint
+import io.github.mirageyep.personalagent.feature.providers.ScanScreen
+import io.github.mirageyep.personalagent.feature.providers.ScanUiState
 import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
@@ -160,7 +166,7 @@ class ProvidersScreenshotTest {
 
     @Composable
     private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
-        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
+        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}, {}
     )
 
     @Test
@@ -200,7 +206,7 @@ class ProvidersScreenshotTest {
     @Config(qualifiers = "w411dp-h1400dp-xhdpi")
     fun add_provider_light() = snap("add_provider_light", sheet = true) {
         val presets = CatalogParser.presets(File("src/main/assets/presets/providers.json").readText()).presets
-        AddProviderContent(presets.filterNot { it.hidden }, {}, {}, {}, {})
+        AddProviderContent(presets.filterNot { it.hidden }, {}, {}, {}, {}, {})
     }
 
     private val editor =
@@ -651,6 +657,26 @@ class ProvidersScreenshotTest {
         presets = emptyList(),
         catalog = emptyList()
     )
+
+    @Composable
+    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
+
+    @Test
+    fun scan_light() = snap("scan_light") { Scan(ScanUiState(ScanCamera.ON, light = false)) }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun scan_landscape() =
+        snap("scan_landscape") { Scan(ScanUiState(ScanCamera.ON, light = true, hint = ScanHint.NOT_IMPORT)) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun scan_denied_zh() = snap("scan_denied_zh") { Scan(ScanUiState(ScanCamera.DENIED)) }
+
+    @Test
+    fun scan_no_camera() = snap("scan_no_camera", fontScale = 2f) {
+        Scan(ScanUiState(ScanCamera.NONE, hint = ScanHint.SEVERAL))
+    }
 
     @Test
     fun import_key_light() = snap("import_key_light") {

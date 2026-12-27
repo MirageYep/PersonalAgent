@@ -312,6 +312,20 @@
     <string name="import_error_gone">There is nothing left to import. Paste the link or scan the code again.</string>
     <string name="import_error_not_provider">This CC Switch link holds an MCP server, a prompt or a skill. Cupcake imports only providers.</string>
     <string name="import_error_ccswitch">Cupcake can\'t read this CC Switch link. Add the address and key as a custom endpoint instead.</string>
+    <string name="scan_title">Scan a QR code</string>
+    <string name="scan_summary">With the camera or from a picture</string>
+    <string name="scan_body">Point the camera at an import code from Cupcake or CC Switch. It is read by itself.</string>
+    <string name="scan_preview">Camera picture</string>
+    <string name="scan_picture">Choose a picture</string>
+    <string name="scan_light_on">Turn on the light</string>
+    <string name="scan_light_off">Turn off the light</string>
+    <string name="scan_permission_body">Cupcake needs the camera to scan. The picture is read on this device and is neither stored nor sent.</string>
+    <string name="scan_allow">Allow camera</string>
+    <string name="scan_no_camera">This device has no camera.</string>
+    <string name="scan_failed">The camera can\'t be used right now. Close other apps that use it and try again.</string>
+    <string name="scan_not_import">This QR code is not a provider import.</string>
+    <string name="scan_none">No QR code found in this picture.</string>
+    <string name="scan_several">This picture has several import codes. Choose one that shows only one.</string>
 
     <!-- Chat -->
     <string name="composer_stop">Stop</string>
@@ -666,6 +680,8 @@
     <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them.</string>
     <string name="privacy_images_title">Images</string>
     <string name="privacy_images_body">Pictures you attach are made smaller and lose their location and camera details before they are stored or sent.</string>
+    <string name="privacy_camera_title">Camera</string>
+    <string name="privacy_camera_body">Cupcake uses the camera only while the page for scanning a QR code is open. What it sees is read on this device and is neither stored nor sent.</string>
     <string name="privacy_control_title">Your control</string>
     <string name="privacy_control_body">Under “Your data” you can export everything or delete everything. Content that was already sent to a provider can only be deleted there.</string>
 

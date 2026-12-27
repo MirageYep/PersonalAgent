@@ -44,6 +44,7 @@ import io.github.mirageyep.personalagent.feature.providers.ModelEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ModelsRoute
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ProvidersRoute
+import io.github.mirageyep.personalagent.feature.providers.ScanRoute
 import io.github.mirageyep.personalagent.feature.settings.AppearanceRoute
 import io.github.mirageyep.personalagent.feature.settings.ChatSettingsRoute
 import io.github.mirageyep.personalagent.feature.settings.LicensesRoute
@@ -286,6 +287,7 @@ fun CupcakeApp(
                             onAddCustom = { navigator.navigate(ProviderEditorKey(customFormat = it)) },
                             onEdit = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onModels = { navigator.navigate(ModelsKey(it)) },
+                            onScan = { navigator.navigate(ScanKey) },
                             onImport = { navigator.navigate(viewModel.receive(it)) }
                         )
                     }
@@ -305,6 +307,16 @@ fun CupcakeApp(
                     }
                     entry<ModelEditorKey> { key ->
                         ModelEditorRoute(modelRef = key.modelRef, onClose = { navigator.back() })
+                    }
+                    entry<ScanKey> {
+                        ScanRoute(
+                            onClose = { navigator.back() },
+                            // Back from the import page does not lead to the camera. A code that comes into view while
+                            // the page is already closing is ignored.
+                            onFound = {
+                                if (navigator.screens.last() == ScanKey) navigator.replace(viewModel.receive(it))
+                            }
+                        )
                     }
                     entry<ImportKey> { key ->
                         ImportRoute(
