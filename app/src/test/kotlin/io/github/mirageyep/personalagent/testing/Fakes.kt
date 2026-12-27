@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import java.security.GeneralSecurityException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -31,9 +32,15 @@ class FakeSecretStore : SecretStore {
     /** Names whose value "cannot be decrypted". */
     val unavailable = mutableSetOf<String>()
 
+    /** As on a device whose keystore is damaged. */
+    var broken = false
+
     val snapshot: Map<String, String> get() = values.value
 
-    override suspend fun put(name: String, value: String) = values.update { it + (name to value) }
+    override suspend fun put(name: String, value: String) {
+        if (broken) throw GeneralSecurityException("Secret storage is unavailable on this device")
+        values.update { it + (name to value) }
+    }
 
     override suspend fun get(name: String): SecretValue = when {
         name in unavailable -> SecretValue.Unavailable

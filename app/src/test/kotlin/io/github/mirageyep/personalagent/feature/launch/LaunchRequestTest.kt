@@ -56,6 +56,32 @@ class LaunchRequestTest {
     }
 
     @Test
+    fun `a shared import link opens the import page, not the composer`() {
+        for (link in listOf(
+            "personalagent://import?v=1&data=abc",
+            "ccswitch://v1/import?resource=provider&app=claude&apiKey=sk-test-shared"
+        )) {
+            assertThat(LaunchRequest.of(send("text/plain", " $link\n", "A page")))
+                .isEqualTo(LaunchRequest.ImportProviders(link))
+            // Text around it makes it a message.
+            assertThat(share(send("text/plain", "What is $link?"))!!.text).isEqualTo("What is $link?")
+            assertThat(share(send("text/plain", "$link and more"))!!.text).isEqualTo("$link and more")
+        }
+    }
+
+    @Test
+    fun `other apps cannot open a CC Switch link with this one`() {
+        val link = Uri.parse("ccswitch://v1/import?resource=provider&app=claude&apiKey=sk-test-opened")
+        assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, link))).isNull()
+    }
+
+    @Test
+    fun `a link is never part of a log line`() {
+        assertThat(LaunchRequest.ImportProviders("personalagent://import?v=1&data=abc").toString())
+            .isEqualTo("ImportProviders(…)")
+    }
+
+    @Test
     fun `the old intent from the recents list is ignored`() {
         val intent = send("text/plain", "Hello").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
         assertThat(LaunchRequest.of(intent)).isNull()

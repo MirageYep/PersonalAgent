@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,6 +27,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.core.qr.QrCodes
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
@@ -33,9 +36,11 @@ import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -44,6 +49,7 @@ import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
 import io.github.mirageyep.personalagent.domain.provider.ImportError
+import io.github.mirageyep.personalagent.domain.provider.ImportReader
 import io.github.mirageyep.personalagent.domain.provider.ImportResult
 import io.github.mirageyep.personalagent.domain.provider.ModelMerge
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
@@ -53,6 +59,7 @@ import io.github.mirageyep.personalagent.domain.provider.withFormat
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
+import io.github.mirageyep.personalagent.feature.providers.ExportQrContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
 import io.github.mirageyep.personalagent.feature.providers.ImportUiState
 import io.github.mirageyep.personalagent.feature.providers.ModelDraft
@@ -68,6 +75,10 @@ import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.feature.providers.ProvidersScreen
 import io.github.mirageyep.personalagent.feature.providers.ProvidersUiState
+import io.github.mirageyep.personalagent.feature.providers.ScanCamera
+import io.github.mirageyep.personalagent.feature.providers.ScanHint
+import io.github.mirageyep.personalagent.feature.providers.ScanScreen
+import io.github.mirageyep.personalagent.feature.providers.ScanUiState
 import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
@@ -155,7 +166,7 @@ class ProvidersScreenshotTest {
 
     @Composable
     private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
-        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}
+        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}, {}
     )
 
     @Test
@@ -195,7 +206,7 @@ class ProvidersScreenshotTest {
     @Config(qualifiers = "w411dp-h1400dp-xhdpi")
     fun add_provider_light() = snap("add_provider_light", sheet = true) {
         val presets = CatalogParser.presets(File("src/main/assets/presets/providers.json").readText()).presets
-        AddProviderContent(presets.filterNot { it.hidden }, {}, {}, {}, {})
+        AddProviderContent(presets.filterNot { it.hidden }, {}, {}, {}, {}, {})
     }
 
     private val editor =
@@ -584,25 +595,29 @@ class ProvidersScreenshotTest {
         captureScreenRoboImage("src/test/screenshots/plus_bubble_modes.png", roborazziOptions = Options)
     }
 
+    private val openRouter =
+        ProviderValidator.toProvider(
+            ProviderDraft.fromPreset(
+                ProviderPreset(
+                    "openrouter",
+                    "OpenRouter",
+                    "aggregator",
+                    ApiFormat.OPENAI_CHAT,
+                    "https://openrouter.ai/api/v1",
+                    PresetAuth(AuthScheme.BEARER)
+                )
+            ),
+            "p",
+            0,
+            0,
+            0
+        )
+
+    private fun export(vararg providers: Pair<Provider, List<ModelConfig>>) =
+        TransferCodec.export(providers.toList(), "2026-12-13T10:00:00Z")
+
     @Test
     fun import_light() = snap("import_light") {
-        val openRouter =
-            ProviderValidator.toProvider(
-                ProviderDraft.fromPreset(
-                    ProviderPreset(
-                        "openrouter",
-                        "OpenRouter",
-                        "aggregator",
-                        ApiFormat.OPENAI_CHAT,
-                        "https://openrouter.ai/api/v1",
-                        PresetAuth(AuthScheme.BEARER)
-                    )
-                ),
-                "p",
-                0,
-                0,
-                0
-            )
         val ollama =
             openRouter.copy(
                 name = "Home Ollama",
@@ -610,16 +625,77 @@ class ProvidersScreenshotTest {
                 authScheme = AuthScheme.NONE,
                 options = ProviderOptions()
             )
-        val json = TransferCodec.export(
-            listOf(openRouter to savedModels.take(2), ollama to emptyList()),
-            "2026-12-13T10:00:00Z"
-        )
-        ImportScreen(ImportUiState(TransferCodec.parse(json)), {}, {})
+        val json = export(openRouter to savedModels.take(2), ollama to emptyList())
+        ImportScreen(ImportUiState(TransferCodec.parse(json)), {}, {}, {})
     }
 
     @Test
     fun import_failed() = snap("import_failed") {
-        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {})
+        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {}, {})
+    }
+
+    @Composable
+    private fun ExportQr() =
+        ExportQrContent(checkNotNull(QrCodes.encode(TransferCodec.toDeepLink(export(openRouter to savedModels)))))
+
+    @Test
+    fun export_qr_light() = snap("export_qr_light", sheet = true) { ExportQr() }
+
+    @Test
+    fun export_qr_dark() = snap("export_qr_dark", darkTheme = true, sheet = true) { ExportQr() }
+
+    @Test
+    fun export_qr_font2x() = snap("export_qr_font2x", fontScale = 2f, sheet = true) { ExportQr() }
+
+    @Test
+    fun import_gone() = snap("import_gone") {
+        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.GONE)), {}, {}, {})
+    }
+
+    private fun link(params: String) = ImportReader.read(
+        "ccswitch://v1/import?resource=provider&apiKey=sk-test-relay-4321&$params",
+        presets = emptyList(),
+        catalog = emptyList()
+    )
+
+    @Composable
+    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
+
+    @Test
+    fun scan_light() = snap("scan_light") { Scan(ScanUiState(ScanCamera.ON, light = false)) }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun scan_landscape() =
+        snap("scan_landscape") { Scan(ScanUiState(ScanCamera.ON, light = true, hint = ScanHint.NOT_IMPORT)) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun scan_denied_zh() = snap("scan_denied_zh") { Scan(ScanUiState(ScanCamera.DENIED)) }
+
+    @Test
+    fun scan_no_camera() = snap("scan_no_camera", fontScale = 2f) {
+        Scan(ScanUiState(ScanCamera.NONE, hint = ScanHint.SEVERAL))
+    }
+
+    @Test
+    fun import_key_light() = snap("import_key_light") {
+        val link = link("app=claude&name=Example+AI&endpoint=https://api.example.com,https://eu.example.com&model=m")
+        ImportScreen(ImportUiState(link), {}, {}, {})
+    }
+
+    /** Everything that can be said about a link at once, after the key could not be stored. */
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun import_key_zh() = snap("import_key_zh") {
+        val link = link("app=gemini&name=示例中转&endpoint=http://relay.example")
+        ImportScreen(ImportUiState(link, keyFailed = true), {}, {}, {})
+    }
+
+    @Test
+    fun import_key_off() = snap("import_key_off", fontScale = 2f) {
+        ImportScreen(ImportUiState(link("app=codex&name=Relay&endpoint=https://relay.example"), saveKey = false), {
+        }, {}, {})
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -43,6 +44,7 @@ import io.github.mirageyep.personalagent.feature.providers.ModelEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ModelsRoute
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorRoute
 import io.github.mirageyep.personalagent.feature.providers.ProvidersRoute
+import io.github.mirageyep.personalagent.feature.providers.ScanRoute
 import io.github.mirageyep.personalagent.feature.settings.AppearanceRoute
 import io.github.mirageyep.personalagent.feature.settings.ChatSettingsRoute
 import io.github.mirageyep.personalagent.feature.settings.LicensesRoute
@@ -66,7 +68,8 @@ fun CupcakeApp(
     request: LaunchRequest? = null,
     onRequestConsumed: () -> Unit = {},
     /** Nothing is set up yet, so the first-run steps are shown. */
-    onboarding: Boolean = false
+    onboarding: Boolean = false,
+    viewModel: AppViewModel = hiltViewModel()
 ) {
     // Only the first value counts: the stack stays as it is when the first-run steps end.
     val backStack =
@@ -96,7 +99,7 @@ fun CupcakeApp(
     LaunchedEffect(request) {
         if (request == null) return@LaunchedEffect
         when (request) {
-            is LaunchRequest.ImportProviders -> navigator.navigate(ImportKey(request.link))
+            is LaunchRequest.ImportProviders -> navigator.navigate(viewModel.receive(request.link))
 
             is LaunchRequest.OpenChat -> {
                 showHome()
@@ -284,7 +287,8 @@ fun CupcakeApp(
                             onAddCustom = { navigator.navigate(ProviderEditorKey(customFormat = it)) },
                             onEdit = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onModels = { navigator.navigate(ModelsKey(it)) },
-                            onImport = { navigator.navigate(ImportKey(it)) }
+                            onScan = { navigator.navigate(ScanKey) },
+                            onImport = { navigator.navigate(viewModel.receive(it)) }
                         )
                     }
                     entry<ProviderEditorKey> { key ->
@@ -304,11 +308,27 @@ fun CupcakeApp(
                     entry<ModelEditorKey> { key ->
                         ModelEditorRoute(modelRef = key.modelRef, onClose = { navigator.back() })
                     }
+                    entry<ScanKey> {
+                        ScanRoute(
+                            onClose = { navigator.back() },
+                            // Back from the import page does not lead to the camera. A code that comes into view while
+                            // the page is already closing is ignored.
+                            onFound = {
+                                if (navigator.screens.last() == ScanKey) navigator.replace(viewModel.receive(it))
+                            }
+                        )
+                    }
                     entry<ImportKey> { key ->
                         ImportRoute(
-                            payload = key.payload,
+                            id = key.id,
                             onClose = { navigator.back() },
-                            onImported = { navigator.popToOrReplace(ProvidersKey) }
+                            onImported = { fetchModelsOf ->
+                                if (fetchModelsOf != null) {
+                                    navigator.replace(ModelsKey(fetchModelsOf))
+                                } else {
+                                    navigator.popToOrReplace(ProvidersKey)
+                                }
+                            }
                         )
                     }
                     entry<GalleryKey> { GalleryScreen(onBack = { navigator.back() }) }

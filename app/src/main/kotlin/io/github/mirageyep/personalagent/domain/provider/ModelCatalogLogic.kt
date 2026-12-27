@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.PresetModel
+import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 
 /** What is known about a model id after combining every source. */
 data class ModelInfo(
@@ -47,6 +48,17 @@ object CapabilityResolver {
             maxOutputTokens = remote?.maxOutput ?: catalog?.maxOutputTokens ?: preset?.maxOutputTokens,
             pricing = remote?.pricing ?: catalog?.pricing ?: preset?.pricing,
             deprecated = remote?.deprecated ?: catalog?.deprecated ?: false
+        )
+    }
+
+    /** What is known about [modelId] before anyone asked its provider, which was made from [preset] if that is given. */
+    fun known(modelId: String, preset: ProviderPreset?, catalog: List<CatalogModel>): ModelInfo {
+        val entries = catalog.filter { it.modelId == modelId }
+        return resolve(
+            modelId,
+            preset?.suggestedModels?.firstOrNull { it.modelId == modelId },
+            // Several vendors can list the same id; the provider's own one counts.
+            entries.lastOrNull { it.presetId == preset?.id } ?: entries.lastOrNull()
         )
     }
 

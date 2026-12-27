@@ -142,6 +142,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.markdown.renderer.m3)
     implementation(libs.markdown.renderer.code)
+    implementation(libs.zxing.core)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.compose)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)

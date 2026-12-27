@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.feature.providers.ImportInbox
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,14 +22,18 @@ data class AppUiState(
     val fresh: Boolean = false
 )
 
-/** What the whole window needs: appearance, the secure screen setting and whether to show the first-run steps. */
+/**
+ * What the whole window needs: appearance, the secure screen setting, whether to show the first-run steps, and the way
+ * for imported text to its page.
+ */
 @HiltViewModel
 class AppViewModel
 @Inject
 constructor(
     settings: SettingsRepository,
     providers: ProviderRepository,
-    conversations: ConversationRepository
+    conversations: ConversationRepository,
+    private val inbox: ImportInbox
 ) : ViewModel() {
     /** Null until read; the splash screen stays up until then. */
     val state: StateFlow<AppUiState?> =
@@ -45,4 +50,7 @@ constructor(
                 fresh = !s.onboardingDone && ps.isEmpty() && active.isEmpty() && archived.isEmpty()
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Takes in [text] for the import page: a link, a file's contents or a paste. */
+    fun receive(text: String): ImportKey = ImportKey(inbox.put(text))
 }

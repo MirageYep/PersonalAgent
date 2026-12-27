@@ -1051,3 +1051,89 @@ key, release 1.9.0. Nothing was cut.
 
 **Released in 1.9.0** (versionCode 14, 2026-12-23) together with Phase 9d (DEC-026), signed with the DEC-015 key. The
 planned 1.8.0 was skipped, because the owner released both phases at once.
+
+## DEC-028: Phase 9f QR codes and CC Switch links (2026-12-27)
+
+9f shows a provider export as a QR code, reads such codes with the camera or from a picture, and takes in the provider
+links of CC Switch together with their key, as planned in PLAN §9.4.24. The owner asked for the rest of the plan to be
+completed without a separate approval of each step. The nine open questions therefore have their defaults, which the
+owner can change in review: no intent filter for `ccswitch://`, a key from a link is saved unless the user turns that
+off, codes up to version 30, no shorter link, Gemini links of relays become OpenAI-compatible providers, one import code
+per picture, the screen keeps its brightness, an import sets no default model, release 1.10.0. Nothing was cut.
+
+**Choices**
+- **The code holds exactly the link of "Copy import link".** One format, and it never contains a key.
+- **Error correction L and at most version 30** (1,732 characters). A screen has no dirt, so larger modules help more
+  than redundancy. A longer export has no code, and the dialog says why. It does not leave anything out silently.
+- **Scanning adds nothing by itself.** Camera and picture lead to the import page. What another code contains is neither
+  shown nor opened.
+- **CameraX and ZXing, no Google Play services** (D2). ZXing was eight days old, but our tests cover what we use of it.
+- **Imported text stays in memory.** The back stack holds a random id (`ImportInbox`). Before, a password that happened
+  to be on the clipboard could end up in the saved state. When the process ended meanwhile, the page says that nothing
+  is left to import.
+- **Only a CC Switch link can bring a key, and the key travels apart from the provider.** The user decides with a
+  switch, and it goes to `SecretStore` only after Import. If it cannot be stored, nothing is added. In our own format
+  secrets are still dropped.
+- **An import changes no default model and sends no request.**
+- **A small TOML reader** for the links of Codex and Grok Build instead of a library: tables, names and texts.
+- **Unknown settings in a link are ignored.** Cupcake reads address, key, models and format, and fetches or runs nothing
+  from a link.
+- **No intent filter for `ccswitch://`.** The scheme belongs to another product, and Android would keep the address with
+  its key in its own records. The price: the import button of a relay site does nothing on the phone. Users paste, share
+  or scan the link.
+- **Shared text that is nothing but an import link opens the import page.** A text around it stays a message.
+
+**Differences from the plan**
+- **The camera reads its pictures in three ways in turn:** as they are, smoothed, and at three quarters of their size.
+  ZXing misses some large codes, and in a picture that stays the same it misses them every time. The emulator run found
+  this with our own Anthropic preset. In `QrCodesTest` about one in eight still pictures is read only by the other two.
+- Pictures are tried with a longest edge of 2,048, 1,600 and 1,024 pixels. With the planned two sizes, one of 144 clean
+  screenshots stayed unread.
+- The code is up to 400 dp wide instead of 360, so that it lines up with the text and its modules are larger.
+- `/v1` is added to an address of CC Switch only if it has no path and nothing was cut from it. The rule in the plan
+  would have made `/v1/chat/completions` out of `/chat/completions`.
+- A link with `configUrl` is refused also when it has a `config`, and so is an address with a user name or password.
+- The import runs to its end when the user leaves the page meanwhile.
+- Android does not tell an app that the user chose "Ask every time" in the settings. After a visit there the page
+  therefore offers **Allow camera** again instead of the settings. If Android does not ask, its answer comes at once.
+- A camera that failed gets a **Retry** button, and is tried again when the user returns. The last choice, after the
+  back and the front camera, is one that is plugged in.
+- The line about another code goes away 4 seconds after that code was last seen. A code that is found while the page is
+  closing is ignored.
+- Names: `ScanCamera` is the state, the camera itself is `QrCamera`. `ImportedKey` has the last four characters; the
+  page writes the dots. One golden more: `scan_landscape`, with the picture beside the text.
+- `camera-core` contains libyuv (BSD-3-Clause), and Guava brings the Checker Framework's annotations (MIT). Both are on
+  the page Open-source licenses.
+
+**VERIFY outcomes** (2026-12-27)
+- Three pixels per module are enough, upright or tilted by up to about 10 degrees, in any quarter turn. "At any angle"
+  does not hold: at 45 degrees most codes fail below six pixels.
+- Share of single frames read, drawn with noise, versions 6 to 30, up to 9 degrees of tilt, at 3.1 / 3.7 / 4.4 / 5.3
+  pixels per module: as they are 58 / 75 / 78 / 92 %, one of three ways 95 / 98 / 100 / 99 %. With poor contrast it is
+  0 / 2 / 27 / 59 % and 20 / 83 / 96 / 100 %.
+- CameraX needs `-dontwarn com.google.j2objc.annotations.**` for R8. It can go with CameraX 1.8.
+- The minified APK has 8.9 MB; 1.9.0 had 7.6 MB.
+- The emulator shows `-camera-back imagefile:<png>` also with `-no-window`. It shows only the left 56 % of a landscape
+  picture, and reads the file again only after the camera was closed.
+- Not checked: whether relays that offer Gemini CLI also serve Chat Completions under `/v1`.
+
+**Emulator acceptance** (`api36`, signed minified build, fake server, pictures as the back camera)
+- Updates from the published 1.6.1 by way of 1.9.0, and from 1.6.1 directly: schema 10, every row kept.
+- An export of the Anthropic preset with four models as a code in light, dark and font scale 2. The camera read a
+  screenshot of each within two seconds; as pictures they were read in full and in half size.
+- A web address and a Wi-Fi code gave the hint, an inverted import code opened the import page, and Back led to the
+  providers. A page without a code, a damaged file, two codes in one picture and a tilted one behaved as planned.
+- Camera refused once and twice, "Ask every time", allowed, revoked meanwhile, switched off for all apps in Android, and
+  taken away while the page was open: no crash, and pictures worked each time.
+- Home, locking and the import page close the camera, returning opens it. The picture is upright both ways round.
+- Scanned links for `claude`, `codex` with TOML, `grokbuild`, `opencode` and `gemini`: **Test** connected, a chat worked,
+  and the server saw the right paths. The default model stayed. A shared and a pasted link were added the same way.
+- A link without models: **Fetch** used the stored key. Without a key, or with the switch off: "Needs a key".
+- The page with a key is black in screenshots. After `am kill` nothing was left to import. No test key was in the app's
+  files, the log or `dumpsys activity`.
+- Chinese, dark theme and font scale 2. TalkBack reads the page from top to bottom and says a hint by itself.
+- Found there and fixed: large codes in a picture that stays the same, the dead end after "Ask every time", the missing
+  **Retry**, and TalkBack reading the camera picture last. The steps these fixes touch were run again on the final
+  build.
+- Not tried: a real camera with glare or a flickering screen, the light, zoom, a video as the camera, real relays, a
+  real phone.

@@ -22,6 +22,15 @@
    "androidx.arch.core:core-common",
    "androidx.arch.core:core-runtime",
    "androidx.autofill:autofill",
+   "androidx.camera.featurecombinationquery:featurecombinationquery",
+   "androidx.camera.viewfinder:viewfinder-compose",
+   "androidx.camera.viewfinder:viewfinder-core",
+   "androidx.camera:camera-camera2",
+   "androidx.camera:camera-camera2-pipe",
+   "androidx.camera:camera-common",
+   "androidx.camera:camera-compose",
+   "androidx.camera:camera-core",
+   "androidx.camera:camera-lifecycle",
    "androidx.collection:collection",
    "androidx.collection:collection-jvm",
    "androidx.collection:collection-ktx",
@@ -65,6 +74,7 @@
    "androidx.concurrent:concurrent-futures",
    "androidx.concurrent:concurrent-futures-ktx",
    "androidx.core:core",
+   "androidx.core:core-backported-fixes",
    "androidx.core:core-ktx",
    "androidx.core:core-splashscreen",
    "androidx.core:core-viewtree",
@@ -155,6 +165,14 @@
   ]
  },
  {
+  "name": "Checker Framework",
+  "license": "MIT",
+  "file": "MIT-checkerframework.txt",
+  "components": [
+   "org.checkerframework:checker-qual"
+  ]
+ },
+ {
   "name": "Coil",
   "license": "Apache-2.0",
   "file": "Apache-2.0.txt",
@@ -229,8 +247,11 @@
   "license": "Apache-2.0",
   "file": "Apache-2.0.txt",
   "components": [
+   "com.google.auto.value:auto-value-annotations",
    "com.google.code.findbugs:jsr305",
    "com.google.errorprone:error_prone_annotations",
+   "com.google.guava:failureaccess",
+   "com.google.guava:guava",
    "com.google.guava:listenablefuture"
   ]
  },
@@ -300,6 +321,7 @@
    "org.jetbrains.kotlinx:kotlinx-coroutines-bom",
    "org.jetbrains.kotlinx:kotlinx-coroutines-core",
    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+   "org.jetbrains.kotlinx:kotlinx-coroutines-guava",
    "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j",
    "org.jetbrains.kotlinx:kotlinx-io-bytestring",
    "org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm",
@@ -341,6 +363,14 @@
    "io.ktor:ktor-websocket-serialization-jvm",
    "io.ktor:ktor-websockets",
    "io.ktor:ktor-websockets-jvm"
+  ]
+ },
+ {
+  "name": "libyuv",
+  "license": "BSD-3-Clause",
+  "file": "BSD-3-Clause-libyuv.txt",
+  "components": [
+   "inside CameraX"
   ]
  },
  {
@@ -413,6 +443,14 @@
   "file": "Apache-2.0.txt",
   "components": [
    "com.google.crypto.tink:tink-android"
+  ]
+ },
+ {
+  "name": "ZXing",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.zxing:core"
   ]
  }
 ]

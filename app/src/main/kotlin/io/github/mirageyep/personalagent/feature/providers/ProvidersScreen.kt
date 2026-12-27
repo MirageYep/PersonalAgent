@@ -71,6 +71,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.qr.QrCodes
 import io.github.mirageyep.personalagent.core.ui.writeText
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
@@ -85,6 +86,7 @@ fun ProvidersRoute(
     onAddCustom: (ApiFormat) -> Unit,
     onEdit: (providerId: String) -> Unit,
     onModels: (providerId: String) -> Unit,
+    onScan: () -> Unit,
     onImport: (payload: String) -> Unit,
     viewModel: ProvidersViewModel = hiltViewModel()
 ) {
@@ -94,6 +96,8 @@ fun ProvidersRoute(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var pendingExport by remember { mutableStateOf<String?>(null) }
+    // Shown as a QR code. There are no secrets in it.
+    var qrLink by rememberSaveable { mutableStateOf<String?>(null) }
     val resources by rememberUpdatedState(LocalResources.current)
     // What to test again once the local network is allowed, and whether with a prompt.
     var lanProviders by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -160,6 +164,7 @@ fun ProvidersRoute(
         onExport = viewModel::export,
         onMove = viewModel::move,
         onDelete = viewModel::delete,
+        onScan = onScan,
         onImportFile = { openLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         onImportPaste = {
             scope.launch {
@@ -173,7 +178,9 @@ fun ProvidersRoute(
     )
 
     pendingExport?.let { json ->
+        val link = remember(json) { TransferCodec.toDeepLink(json) }
         ExportOptionsDialog(
+            fitsQrCode = QrCodes.fits(link),
             onSave = { saveLauncher.launch("cupcake-providers.json") },
             onShare = {
                 pendingExport = null
@@ -183,12 +190,20 @@ fun ProvidersRoute(
             onCopyLink = {
                 pendingExport = null
                 scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Cupcake", TransferCodec.toDeepLink(json))))
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Cupcake", link)))
                     snackbar.showSnackbar(copiedText)
                 }
             },
+            onShowQrCode = {
+                pendingExport = null
+                qrLink = link
+            },
             onDismiss = { pendingExport = null }
         )
+    }
+    qrLink?.let { link ->
+        val code = remember(link) { QrCodes.encode(link) } ?: return@let
+        CupcakeSheet(onDismiss = { qrLink = null }) { ExportQrContent(code) }
     }
 }
 
@@ -208,6 +223,7 @@ fun ProvidersScreen(
     onExport: (String?) -> Unit,
     onMove: (id: String, up: Boolean) -> Unit,
     onDelete: (String) -> Unit,
+    onScan: () -> Unit,
     onImportFile: () -> Unit,
     onImportPaste: () -> Unit,
     modifier: Modifier = Modifier,
@@ -332,6 +348,10 @@ fun ProvidersScreen(
                 onCustom = {
                     adding = false
                     onAddCustom(it)
+                },
+                onScan = {
+                    adding = false
+                    onScan()
                 },
                 onImportFile = {
                     adding = false
@@ -461,30 +481,6 @@ fun ProviderCard(
             }
         }
     }
-}
-
-@Composable
-private fun ExportOptionsDialog(
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onCopyLink: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.export_title), style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            Column {
-                Text(stringResource(R.string.export_body), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.size(Spacing.m))
-                TextButton(onClick = onSave) { Text(stringResource(R.string.export_save_file)) }
-                TextButton(onClick = onShare) { Text(stringResource(R.string.export_share)) }
-                TextButton(onClick = onCopyLink) { Text(stringResource(R.string.export_copy_link)) }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
-    )
 }
 
 /** Reads at most 64 KB (the import cap); null when the file is larger or unreadable. */

@@ -6,12 +6,16 @@ import android.net.Uri
 import android.service.quicksettings.TileService
 import androidx.core.content.IntentCompat
 import io.github.mirageyep.personalagent.core.common.AppIntents
+import io.github.mirageyep.personalagent.domain.provider.ImportReader
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 
 /** What another app, a shortcut, the tile or a link asked for. Nothing here is carried out without the user. */
 sealed interface LaunchRequest {
-    /** A `personalagent://import` link, shown on the import confirmation screen. */
-    data class ImportProviders(val link: String) : LaunchRequest
+    /** An import link, shown on the import confirmation screen. */
+    data class ImportProviders(val link: String) : LaunchRequest {
+        /** The link can contain an API key. */
+        override fun toString() = "ImportProviders(…)"
+    }
 
     /** Today, ready to type. */
     data object NewThread : LaunchRequest
@@ -77,8 +81,10 @@ sealed interface LaunchRequest {
             }
         }
 
-        private fun share(intent: Intent, streams: List<Uri>): Share? {
+        private fun share(intent: Intent, streams: List<Uri>): LaunchRequest? {
             val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            // In the composer it would go to a model, with the key it may contain.
+            if (ImportReader.isLink(text)) return ImportProviders(text.take(MAX_LINK_CHARS))
             // Browsers put the page title into the subject and only the link into the text.
             val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
             val full = if (subject.isEmpty() || subject in text) text else "$subject\n$text".trim()

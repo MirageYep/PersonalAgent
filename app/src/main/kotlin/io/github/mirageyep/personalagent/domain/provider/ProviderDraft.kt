@@ -215,6 +215,9 @@ object ProviderValidator {
     /** Header values must be visible ASCII (OkHttp rejects anything else, and CR/LF would allow injection). */
     fun isHeaderValue(s: String) = s.all { it == ' ' || it == '\t' || it.code in 0x21..0x7E }
 
+    /** [key], already trimmed, can go into a header as a key: visible ASCII without spaces. */
+    fun isUsableKey(key: String) = key.isNotEmpty() && key.all { it.code in 0x21..0x7E }
+
     fun validate(d: ProviderDraft): Map<DraftField, DraftError> {
         val e = LinkedHashMap<DraftField, DraftError>()
         if (d.name.isBlank()) e[DraftField.NAME] = DraftError.REQUIRED
@@ -233,7 +236,7 @@ object ProviderValidator {
         }
         if (d.authScheme != AuthScheme.NONE) {
             val typed = d.apiKeyInput.trim()
-            if (typed.isNotEmpty() && (!isHeaderValue(typed) || typed.any { it == ' ' || it == '\t' })) {
+            if (typed.isNotEmpty() && !isUsableKey(typed)) {
                 e[DraftField.API_KEY] = DraftError.INVALID_KEY
             } else if (!d.willHaveKey) {
                 e[DraftField.API_KEY] = DraftError.REQUIRED
