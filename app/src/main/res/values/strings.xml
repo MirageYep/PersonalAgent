@@ -139,7 +139,7 @@
     <string name="add_provider_import">Import</string>
     <string name="add_provider_import_file">From a file</string>
     <string name="add_provider_import_paste">Paste a link or JSON</string>
-    <string name="add_provider_import_paste_summary">Reads the clipboard once, when you tap</string>
+    <string name="add_provider_import_paste_summary">From Cupcake or CC Switch. Reads the clipboard once, when you tap</string>
 
     <!-- Provider editor -->
     <string name="editor_title_new">Add provider</string>
@@ -286,6 +286,10 @@
     <string name="export_qr_body">On the other device: Settings → Models &amp; providers → Add a provider → Scan a QR code. The code contains no API keys.</string>
     <string name="import_title">Import providers</string>
     <string name="import_body">Review what will be added. Keys are never included, so add them afterwards.</string>
+    <string name="import_body_key">This link contains an API key. Check the address: your chats and the key go there.</string>
+    <string name="import_key">Save the key from the link</string>
+    <string name="import_key_failed">The key could not be stored, so nothing was added. Try again, or leave the key out.</string>
+    <string name="import_addresses">First of %1$d addresses</string>
     <plurals name="import_confirm">
         <item quantity="one">Import %1$d provider</item>
         <item quantity="other">Import %1$d providers</item>
@@ -296,6 +300,8 @@
     <string name="import_warn_lan">Local network</string>
     <string name="import_warn_secret_header">Secret header needs a value</string>
     <string name="import_warn_key">Add a key after importing</string>
+    <string name="import_warn_bad_key">The key in the link can\'t be used</string>
+    <string name="import_warn_gemini">Gemini relay, added as OpenAI-compatible</string>
     <string name="import_error_empty">There was nothing to import.</string>
     <string name="import_error_not_json">This is not a Cupcake provider export.</string>
     <string name="import_error_wrong_type">This JSON is not a provider export.</string>
@@ -304,6 +310,8 @@
     <string name="import_error_bad_link">This import link is damaged or incomplete.</string>
     <string name="import_error_no_providers">The export contains no providers.</string>
     <string name="import_error_gone">There is nothing left to import. Paste the link or scan the code again.</string>
+    <string name="import_error_not_provider">This CC Switch link holds an MCP server, a prompt or a skill. Cupcake imports only providers.</string>
+    <string name="import_error_ccswitch">Cupcake can\'t read this CC Switch link. Add the address and key as a custom endpoint instead.</string>
 
     <!-- Chat -->
     <string name="composer_stop">Stop</string>

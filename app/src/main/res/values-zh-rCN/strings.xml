@@ -135,7 +135,7 @@
     <string name="add_provider_import">导入</string>
     <string name="add_provider_import_file">从文件导入</string>
     <string name="add_provider_import_paste">粘贴链接或 JSON</string>
-    <string name="add_provider_import_paste_summary">仅在你点按时读取一次剪贴板</string>
+    <string name="add_provider_import_paste_summary">来自 Cupcake 或 CC Switch。仅在你点按时读取一次剪贴板</string>
 
     <!-- Provider editor -->
     <string name="editor_title_new">添加服务商</string>
@@ -280,6 +280,10 @@
     <string name="export_qr_body">在另一台设备上：设置 → 模型与服务商 → 添加服务商 → 扫描二维码。二维码不含 API 密钥。</string>
     <string name="import_title">导入服务商</string>
     <string name="import_body">请检查将要添加的内容。导出中不含密钥，导入后请再添加。</string>
+    <string name="import_body_key">此链接包含 API 密钥。请核对地址：你的对话和密钥会发送到那里。</string>
+    <string name="import_key">保存链接中的密钥</string>
+    <string name="import_key_failed">密钥无法保存，因此未添加任何内容。请重试，或不保存密钥。</string>
+    <string name="import_addresses">使用 %1$d 个地址中的第一个</string>
     <plurals name="import_confirm">
         <item quantity="other">导入 %1$d 个服务商</item>
     </plurals>
@@ -289,6 +293,8 @@
     <string name="import_warn_lan">本地网络</string>
     <string name="import_warn_secret_header">机密请求头需要填写值</string>
     <string name="import_warn_key">导入后请添加密钥</string>
+    <string name="import_warn_bad_key">链接中的密钥无法使用</string>
+    <string name="import_warn_gemini">Gemini 中转，按 OpenAI 兼容方式添加</string>
     <string name="import_error_empty">没有可导入的内容。</string>
     <string name="import_error_not_json">这不是 Cupcake 的服务商导出文件。</string>
     <string name="import_error_wrong_type">此 JSON 不是服务商导出。</string>
@@ -297,6 +303,8 @@
     <string name="import_error_bad_link">此导入链接已损坏或不完整。</string>
     <string name="import_error_no_providers">导出中没有服务商。</string>
     <string name="import_error_gone">没有可导入的内容了。请重新粘贴链接或扫描二维码。</string>
+    <string name="import_error_not_provider">此 CC Switch 链接包含的是 MCP 服务器、提示词或技能。Cupcake 只能导入服务商。</string>
+    <string name="import_error_ccswitch">Cupcake 无法读取此 CC Switch 链接。请改用自定义端点添加地址和密钥。</string>
 
     <!-- Chat -->
     <string name="composer_stop">停止</string>

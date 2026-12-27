@@ -5,6 +5,7 @@ import io.github.mirageyep.personalagent.domain.llm.UrlCheck
 import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
@@ -69,15 +70,40 @@ enum class ImportError {
     NO_PROVIDERS,
 
     /** The text was in memory only, and the app's process has ended since. */
-    GONE
+    GONE,
+
+    /** A CC Switch link for something else: an MCP server, a prompt or a skill. */
+    NOT_PROVIDER,
+
+    /** A CC Switch link that Cupcake cannot read, or whose settings are somewhere else. */
+    UNSUPPORTED_LINK
 }
 
-enum class ImportWarning { INSECURE_HTTP, INVALID_URL, LAN_HOST, SECRET_HEADER_NEEDS_VALUE, NEEDS_KEY }
+enum class ImportWarning {
+    INSECURE_HTTP,
+    INVALID_URL,
+    LAN_HOST,
+    SECRET_HEADER_NEEDS_VALUE,
+    NEEDS_KEY,
+
+    /** The key in the link cannot be one, so it is left out. */
+    BAD_KEY,
+
+    /** A relay for Google's own API, which is used through its OpenAI-compatible side. */
+    GEMINI_RELAY
+}
 
 data class ImportPreview(val provider: ExportedProvider, val host: String?, val warnings: Set<ImportWarning>)
 
 sealed interface ImportResult {
-    data class Ok(val export: ProviderExport, val previews: List<ImportPreview>) : ImportResult
+    data class Ok(
+        val export: ProviderExport,
+        val previews: List<ImportPreview>,
+        /** The key of the only provider. Our own exports never contain one. */
+        val key: ImportedKey? = null,
+        /** How many addresses the link gave; the first one is used. */
+        val addresses: Int = 1
+    ) : ImportResult
 
     data class Failed(val error: ImportError) : ImportResult
 }
@@ -163,7 +189,8 @@ object TransferCodec {
         return ImportResult.Ok(clean, clean.providers.map(::preview))
     }
 
-    private fun preview(p: ExportedProvider): ImportPreview {
+    /** [p] with its host and what the user should know before adding it. */
+    fun preview(p: ExportedProvider): ImportPreview {
         val warnings = LinkedHashSet<ImportWarning>()
         var host: String? = null
         when (val check = UrlPolicy.check(p.baseUrl, allowInsecureHttp = false)) {
@@ -181,11 +208,7 @@ object TransferCodec {
                 }
         }
         if (p.headers.any { it.secret }) warnings += ImportWarning.SECRET_HEADER_NEEDS_VALUE
-        if (p.auth.scheme !=
-            io.github.mirageyep.personalagent.domain.model.AuthScheme.NONE
-        ) {
-            warnings += ImportWarning.NEEDS_KEY
-        }
+        if (p.auth.scheme != AuthScheme.NONE) warnings += ImportWarning.NEEDS_KEY
         return ImportPreview(p, host, warnings)
     }
 

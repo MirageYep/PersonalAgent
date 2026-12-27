@@ -47,6 +47,7 @@ import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
 import io.github.mirageyep.personalagent.domain.provider.ImportError
+import io.github.mirageyep.personalagent.domain.provider.ImportReader
 import io.github.mirageyep.personalagent.domain.provider.ImportResult
 import io.github.mirageyep.personalagent.domain.provider.ModelMerge
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
@@ -619,12 +620,12 @@ class ProvidersScreenshotTest {
                 options = ProviderOptions()
             )
         val json = export(openRouter to savedModels.take(2), ollama to emptyList())
-        ImportScreen(ImportUiState(TransferCodec.parse(json)), {}, {})
+        ImportScreen(ImportUiState(TransferCodec.parse(json)), {}, {}, {})
     }
 
     @Test
     fun import_failed() = snap("import_failed") {
-        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {})
+        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {}, {})
     }
 
     @Composable
@@ -642,7 +643,33 @@ class ProvidersScreenshotTest {
 
     @Test
     fun import_gone() = snap("import_gone") {
-        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.GONE)), {}, {})
+        ImportScreen(ImportUiState(ImportResult.Failed(ImportError.GONE)), {}, {}, {})
+    }
+
+    private fun link(params: String) = ImportReader.read(
+        "ccswitch://v1/import?resource=provider&apiKey=sk-test-relay-4321&$params",
+        presets = emptyList(),
+        catalog = emptyList()
+    )
+
+    @Test
+    fun import_key_light() = snap("import_key_light") {
+        val link = link("app=claude&name=Example+AI&endpoint=https://api.example.com,https://eu.example.com&model=m")
+        ImportScreen(ImportUiState(link), {}, {}, {})
+    }
+
+    /** Everything that can be said about a link at once, after the key could not be stored. */
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun import_key_zh() = snap("import_key_zh") {
+        val link = link("app=gemini&name=示例中转&endpoint=http://relay.example")
+        ImportScreen(ImportUiState(link, keyFailed = true), {}, {}, {})
+    }
+
+    @Test
+    fun import_key_off() = snap("import_key_off", fontScale = 2f) {
+        ImportScreen(ImportUiState(link("app=codex&name=Relay&endpoint=https://relay.example"), saveKey = false), {
+        }, {}, {})
     }
 }
 

@@ -13,7 +13,7 @@ import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.model.CatalogModel
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelSource
-import io.github.mirageyep.personalagent.domain.model.PresetModel
+import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.provider.CapabilityResolver
 import io.github.mirageyep.personalagent.domain.provider.ModelMerge
 import io.github.mirageyep.personalagent.domain.provider.PickerItem
@@ -96,19 +96,20 @@ constructor(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ModelsUiState())
 
-    private suspend fun hints(): Pair<List<PresetModel>, List<CatalogModel>> {
+    /** The preset this provider was made from, and the bundled catalog. */
+    private suspend fun hints(): Pair<ProviderPreset?, List<CatalogModel>> {
         val presetId = providers.getProvider(providerId)?.presetId
         val preset = runCatching { catalog.presets().presets.firstOrNull { it.id == presetId } }.getOrNull()
         // Same-preset catalog entries go last so they win when ids collide.
         val cat = runCatching { catalog.models().models }.getOrDefault(emptyList()).sortedBy { it.presetId == presetId }
-        return preset?.suggestedModels.orEmpty() to cat
+        return preset to cat
     }
 
     /** Fetches the provider's model list and opens the picker. On failure the picker still opens with known models. */
     fun fetch() = viewModelScope.launch {
         picker.value = PickerUi(loading = true)
         val existing = models.observeModels(providerId).first()
-        val (presetModels, cat) = hints()
+        val (preset, cat) = hints()
         val resolved = providers.resolve(providerId)
         var error: String? = null
         val remote =
@@ -128,7 +129,7 @@ constructor(
         ) {
             missing.value = existing.map { it.modelId }.filter { id -> remote.none { it.id == id } }.toSet()
         }
-        val items = ModelMerge.buildPicker(existing, remote, presetModels, cat)
+        val items = ModelMerge.buildPicker(existing, remote, preset?.suggestedModels.orEmpty(), cat)
         picker.value =
             PickerUi(
                 loading = false,
@@ -167,15 +168,8 @@ constructor(
             add(listOf(it.copy(enabled = true, updatedAt = clock.now())))
             return@launch
         }
-        val (presetModels, cat) = hints()
-        val info = CapabilityResolver.resolve(
-            id,
-            presetModels.firstOrNull { it.modelId == id },
-            cat.lastOrNull {
-                it.modelId ==
-                    id
-            }
-        )
+        val (preset, cat) = hints()
+        val info = CapabilityResolver.known(id, preset, cat)
         val order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
         add(
             listOf(CapabilityResolver.newModel(info, ids.newId(), providerId, ModelSource.MANUAL, order, clock.now()))

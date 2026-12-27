@@ -97,8 +97,18 @@ class ProviderViewModelsTest {
 
     private val inbox = ImportInbox(ids)
 
-    private fun importing(text: String) =
-        ImportViewModel(inbox.put(text), inbox, providers, models, clock, ids).tracked()
+    private fun importing(text: String) = importPage(inbox.put(text))
+
+    private fun importPage(id: String) =
+        ImportViewModel(id, inbox, providers, models, catalog, clock, ids).tracked().also { vm ->
+            vm.state.await { it.result != null }
+        }
+
+    /** What the page does next: opens the models of this provider, or the providers when null. */
+    private fun ImportViewModel.confirmed(): String? {
+        confirm()
+        return runBlocking { withTimeout(5_000) { doneFlow.first() } }
+    }
 
     private fun ProviderEditorViewModel.saveAndWait(): EditorEvent.Saved {
         state.await { !it.loading }
@@ -320,9 +330,7 @@ class ProviderViewModelsTest {
         val json = (runBlocking { withTimeout(5_000) { list.eventFlow.first() } } as ProvidersEvent.Export).json
         assertThat(json).doesNotContain("sk-test")
 
-        val imp = importing(json)
-        imp.confirm()
-        runBlocking { withTimeout(5_000) { imp.doneFlow.first() } }
+        assertThat(importing(json).confirmed()).isNull()
         val all = runBlocking { providers.observeProviders().first() }
         val src = all.single { it.id == id }
         val copy = all.single { it.id != id }
@@ -350,10 +358,84 @@ class ProviderViewModelsTest {
     @Test
     fun `nothing is left to import once the text was taken`() {
         val id = inbox.put("{}")
-        fun page() = ImportViewModel(id, inbox, providers, models, clock, ids).tracked().state.value.result
+        fun page() = importPage(id).state.value.result
         assertThat(page()).isEqualTo(ImportResult.Failed(ImportError.WRONG_TYPE))
         // As after Android ended the app: the back stack still has the id.
         assertThat(page()).isEqualTo(ImportResult.Failed(ImportError.GONE))
+    }
+
+    private val relayLink =
+        "ccswitch://v1/import?resource=provider&app=claude&name=Relay&endpoint=https%3A%2F%2Frelay.example" +
+            "&apiKey=sk-test-relay-4321"
+
+    private fun stored() = runBlocking { providers.observeProviders().first() }
+
+    @Test
+    fun `a CC Switch link adds a provider with its key`() {
+        val vm = importing(relayLink)
+        // Nothing happens before Import.
+        assertThat(stored()).isEmpty()
+        assertThat(secrets.snapshot).isEmpty()
+        assertThat(vm.state.value.saveKey).isTrue()
+        assertThat(vm.state.value.toString()).doesNotContain("sk-test")
+
+        // Its models can be fetched right away.
+        val id = vm.confirmed()
+        val p = stored().single()
+        assertThat(p.id).isEqualTo(id)
+        assertThat(p.name).isEqualTo("Relay")
+        assertThat(p.baseUrl).isEqualTo("https://relay.example")
+        assertThat(p.authScheme).isEqualTo(AuthScheme.BEARER)
+        assertThat(p.hasApiKey).isTrue()
+        assertThat(secrets.snapshot).containsExactly(SecretNames.providerKey(p.id), "sk-test-relay-4321")
+        assertThat(gateway.tested).isEmpty()
+        assertThat(gateway.listed).isEmpty()
+    }
+
+    @Test
+    fun `an import does not change the default model`() {
+        val vm = importing("$relayLink&model=claude-opus-5-5&haikuModel=claude-haiku-5-5")
+        // It has models, so the page of providers is next.
+        assertThat(vm.confirmed()).isNull()
+        val rows = runBlocking { models.observeModels(stored().single().id).first() }
+        assertThat(rows.sortedBy { it.sortOrder }.map { it.displayName })
+            .containsExactly("Claude Opus 5.5", "Claude Haiku 5.5").inOrder()
+        assertThat(runBlocking { settings.settings.first() }.activeModelRef).isNull()
+    }
+
+    @Test
+    fun `the key of a link can be left out`() {
+        val vm = importing(relayLink)
+        vm.setSaveKey(false)
+        assertThat(vm.confirmed()).isNull()
+        assertThat(stored().single().hasApiKey).isFalse()
+        assertThat(secrets.snapshot).isEmpty()
+    }
+
+    @Test
+    fun `without its key a provider is not added either`() {
+        secrets.broken = true
+        val vm = importing("$relayLink&model=m")
+        vm.confirm()
+        val state = vm.state.await { it.keyFailed }
+        assertThat(state.importing).isFalse()
+        assertThat(stored()).isEmpty()
+        assertThat(runBlocking { models.observeModels().first() }).isEmpty()
+
+        // Trying again works once the store does, and so does going on without the key.
+        vm.setSaveKey(false)
+        assertThat(vm.state.value.keyFailed).isFalse()
+        vm.confirmed()
+        assertThat(stored().single().hasApiKey).isFalse()
+    }
+
+    @Test
+    fun `a provider without a key and without models can fetch them too`() {
+        val ollama =
+            """{"type":"personalagent.providers","version":1,"exportedAt":"x","providers":[
+              {"name":"Home","apiFormat":"OPENAI_CHAT","baseUrl":"http://192.168.1.20:11434/v1","auth":{"scheme":"NONE"}}]}"""
+        val id = importing(ollama).confirmed()
+        assertThat(id).isEqualTo(stored().single().id)
     }
 
     @Test

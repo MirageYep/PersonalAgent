@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.navigation
 import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
+import android.view.WindowManager.LayoutParams
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
+import io.github.mirageyep.personalagent.testing.FakeSecretStore
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -66,6 +68,8 @@ class CupcakeAppTest {
     @Inject lateinit var backups: BackupManager
 
     @Inject lateinit var gateway: FakeLlmGateway
+
+    @Inject lateinit var secrets: FakeSecretStore
 
     private fun launch() {
         hilt.inject()
@@ -153,9 +157,18 @@ class CupcakeAppTest {
         await("No models to switch to")
     }
 
+    private fun openLink(link: String) {
+        hilt.inject()
+        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.ImportProviders(link))
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+    }
+
+    private fun isSecure() = composeRule.activity.window.attributes.flags and LayoutParams.FLAG_SECURE != 0
+
     @Test
     fun `an import link opens its page, and the saved state does not contain it`() {
-        hilt.inject()
         val provider =
             ProviderValidator.toProvider(
                 ProviderDraft(name = "Relay", baseUrl = "https://relay.example/v1"),
@@ -165,11 +178,9 @@ class CupcakeAppTest {
                 now = 0
             )
         val link = TransferCodec.toDeepLink(TransferCodec.export(listOf(provider to emptyList()), "2026-12-27"))
-        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.ImportProviders(link))
-        composeRule.setContent {
-            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
-        }
+        openLink(link)
         await("Relay")
+        assertThat(isSecure()).isFalse()
 
         val saved = savedState()
         // The page is on the saved back stack.
@@ -178,7 +189,38 @@ class CupcakeAppTest {
         assertThat(saved).doesNotContain("relay.example")
     }
 
-    /** What Android keeps of the activity, on disk too, as text in both encodings that a [Parcel] uses. */
+    private val linkWithKey =
+        "ccswitch://v1/import?resource=provider&app=claude&name=Relay&endpoint=https://relay.example" +
+            "&apiKey=sk-test-from-a-link"
+
+    @Test
+    fun `the key of a CC Switch link is in no screenshot and no saved state`() {
+        openLink(linkWithKey)
+        await("Save the key from the link")
+        assertThat(isSecure()).isTrue()
+        val saved = savedState()
+        assertThat(saved).contains("ImportKey")
+        assertThat(saved).doesNotContain("sk-test")
+    }
+
+    @Test
+    fun `a CC Switch link leads to the models of its provider`() {
+        openLink(linkWithKey)
+        await("Import 1 provider")
+        composeRule.onNodeWithText("Import 1 provider").performClick()
+        await("No models yet")
+        assertThat(secrets.snapshot.values).containsExactly("sk-test-from-a-link")
+        // The import is done, so Back does not return to it.
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitHome()
+        assertThat(isSecure()).isFalse()
+        assertThat(savedState()).doesNotContain("sk-test")
+    }
+
+    /**
+     * What Android keeps of the activity, on disk too, as text in both encodings that a [Parcel] uses. The activity is
+     * stopped afterwards, so this comes last.
+     */
     private fun savedState(): String {
         val state = Bundle()
         composeRule.runOnUiThread {

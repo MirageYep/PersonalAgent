@@ -310,7 +310,13 @@ fun CupcakeApp(
                         ImportRoute(
                             id = key.id,
                             onClose = { navigator.back() },
-                            onImported = { navigator.popToOrReplace(ProvidersKey) }
+                            onImported = { fetchModelsOf ->
+                                if (fetchModelsOf != null) {
+                                    navigator.replace(ModelsKey(fetchModelsOf))
+                                } else {
+                                    navigator.popToOrReplace(ProvidersKey)
+                                }
+                            }
                         )
                     }
                     entry<GalleryKey> { GalleryScreen(onBack = { navigator.back() }) }

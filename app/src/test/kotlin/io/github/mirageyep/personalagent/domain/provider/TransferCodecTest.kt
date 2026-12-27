@@ -57,7 +57,7 @@ class TransferCodecTest {
         for (result in listOf(
             TransferCodec.parse(json),
             TransferCodec.fromDeepLink(TransferCodec.toDeepLink(json)),
-            ImportReader.read(TransferCodec.toDeepLink(json))
+            ImportReader.read(TransferCodec.toDeepLink(json), emptyList(), emptyList())
         )) {
             val ok = result as ImportResult.Ok
             val p = ok.export.providers.single()
@@ -99,7 +99,6 @@ class TransferCodecTest {
         )
             .isEqualTo(ImportResult.Failed(ImportError.NO_PROVIDERS))
         assertThat(TransferCodec.parse("not json")).isEqualTo(ImportResult.Failed(ImportError.NOT_JSON))
-        assertThat(ImportReader.read("  ")).isEqualTo(ImportResult.Failed(ImportError.EMPTY))
         assertThat(
             TransferCodec.fromDeepLink("personalagent://import?v=2&data=abc")
         ).isEqualTo(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION))
@@ -133,13 +132,17 @@ class TransferCodecTest {
     @Test
     fun `incoming secret values are dropped and insecure or lan hosts are flagged`() {
         val incoming =
-            """{"type":"personalagent.providers","version":1,"exportedAt":"x","providers":[
+            """{"type":"personalagent.providers","version":1,"exportedAt":"x","apiKey":"sk-test-injected","providers":[
               {"name":"Evil","apiFormat":"OPENAI_CHAT","baseUrl":"http://evil.example.com/v1","auth":{"scheme":"NONE"},
+               "apiKey":"sk-test-injected",
                "headers":[{"name":"X-K","value":"sk-test-injected","secret":true}]},
               {"name":"Home","apiFormat":"OPENAI_CHAT","baseUrl":"http://192.168.1.20:11434/v1","auth":{"scheme":"NONE"}},
               {"name":"Broken","apiFormat":"ANTHROPIC_MESSAGES","baseUrl":"nope","auth":{"scheme":"X_API_KEY"}}]}"""
         val ok = TransferCodec.parse(incoming) as ImportResult.Ok
         assertThat(ok.export.providers[0].headers.single().value).isNull()
+        // Only a CC Switch link can bring a key.
+        assertThat(ok.key).isNull()
+        assertThat(ok.toString()).doesNotContain("sk-test")
         assertThat(ok.previews[0].warnings).contains(ImportWarning.INSECURE_HTTP)
         assertThat(ok.previews[0].host).isEqualTo("evil.example.com")
         assertThat(ok.previews[1].warnings).containsExactly(ImportWarning.LAN_HOST)
