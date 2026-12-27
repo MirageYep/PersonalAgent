@@ -214,16 +214,24 @@ constructor(
      * What the foreground service for [chats] shows (DEC-023): nothing about their content, so lock screens show it
      * too. Android usually holds it back for 10 seconds, so a reply that ends sooner shows nothing.
      */
-    fun replying(chats: Set<String>): Notification = NotificationCompat.Builder(context, CHANNEL_REPLIES)
+    fun replying(chats: Set<String>): Notification =
+        working(R.string.notify_replying_title, R.string.notify_replying_text, chats.firstOrNull())
+
+    /** The same while a scheduled task runs; it opens the Tasks page. */
+    fun runningTask(): Notification =
+        working(R.string.notify_task_working_title, R.string.notify_task_working_text, conversationId = null)
+
+    private fun working(title: Int, text: Int, conversationId: String?) = NotificationCompat
+        .Builder(context, CHANNEL_REPLIES)
         .setSmallIcon(R.drawable.ic_stat_cupcake)
-        .setContentTitle(context.getString(R.string.notify_replying_title))
-        .setContentText(context.getString(R.string.notify_replying_text))
+        .setContentTitle(context.getString(title))
+        .setContentText(context.getString(text))
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setOngoing(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
-        .setContentIntent(openIntent(chats.firstOrNull(), REPLYING_TAG))
+        .setContentIntent(openIntent(conversationId, REPLYING_TAG))
         .build()
 
     override fun cancelAll() = manager.cancelAll()

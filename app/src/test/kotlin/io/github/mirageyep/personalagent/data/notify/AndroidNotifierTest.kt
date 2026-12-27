@@ -160,6 +160,15 @@ class AndroidNotifierTest {
     }
 
     @Test
+    fun `a running task shows as quietly, without its name, and opens the tasks page`() {
+        val n = notifier.runningTask()
+        assertThat(n.channelId).isEqualTo(AndroidNotifier.CHANNEL_REPLIES)
+        assertThat(n.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is running a task")
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PUBLIC)
+        assertThat(shadowOf(n.contentIntent).savedIntent.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+    }
+
+    @Test
     fun `nothing is posted while notifications are off`() {
         shadowOf(system).setNotificationsEnabled(false)
         assertThat(notifier.canNotify()).isFalse()

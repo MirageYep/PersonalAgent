@@ -778,6 +778,8 @@
     <string name="channel_replies_desc">Cupcake 在后台完成回复时</string>
     <string name="notify_replying_title">Cupcake 仍在回复</string>
     <string name="notify_replying_text">点按以打开对话。</string>
+    <string name="notify_task_working_title">Cupcake 正在运行定时任务</string>
+    <string name="notify_task_working_text">点按以打开“任务”。</string>
     <string name="web_search_done">已联网搜索</string>
     <string name="web_search_running">正在联网搜索…</string>
     <string name="web_search_failed">搜索失败</string>

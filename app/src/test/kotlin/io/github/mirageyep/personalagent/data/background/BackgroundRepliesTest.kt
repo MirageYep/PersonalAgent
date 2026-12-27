@@ -32,9 +32,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -171,7 +173,7 @@ class BackgroundRepliesTest {
         leave()
         val request = startRequest()
         rest.complete(Unit)
-        waitFor("the reply to end") { replies.chats.isEmpty() }
+        waitFor("the reply to end") { replies.needed.isEmpty }
         val service = run(request)
         assertThat(shadowOf(service.get()).lastForegroundNotification).isNotNull()
         assertThat(service.ended()).isTrue()
@@ -206,5 +208,93 @@ class BackgroundRepliesTest {
 
         rest.complete(Unit)
         waitFor("the reply to end") { coordinator.live.value[chat]!!.status == MessageStatus.COMPLETE }
+    }
+
+    /** Work of a scheduled task: whether it began, when it may end, and what [BackgroundReplies.keep] said. */
+    private inner class Work {
+        var began = false
+        val end = CompletableDeferred<Unit>()
+        val kept =
+            scope.async {
+                replies.keep("t1") {
+                    began = true
+                    end.await()
+                }
+            }
+    }
+
+    private fun endReply() {
+        rest.complete(Unit)
+        waitFor("the reply to end") { coordinator.live.value[chat]!!.status == MessageStatus.COMPLETE }
+    }
+
+    @Test
+    fun `a task begins only once the service runs, and the service ends with it`() {
+        endReply()
+        leave()
+        val work = Work()
+        val request = startRequest()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertThat(work.began).isFalse()
+
+        val service = run(request)
+        waitFor("the task to begin") { work.began }
+        val shown = shadowOf(service.get()).lastForegroundNotification
+        assertThat(shown.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is running a task")
+        assertThat(service.ended()).isFalse()
+
+        work.end.complete(Unit)
+        waitFor("the service to end") { service.ended() }
+        assertThat(runBlocking { work.kept.await() }).isTrue()
+        assertThat(replies.needed.isEmpty).isTrue()
+    }
+
+    @Test
+    fun `on screen, or with the service up for a reply, a task begins at once`() {
+        val onScreen = Work()
+        waitFor("the task to begin") { onScreen.began }
+        assertThat(shadowOf(app).peekNextStartedService()).isNull()
+        onScreen.end.complete(Unit)
+
+        leave()
+        val service = run(startRequest())
+        val besides = Work()
+        waitFor("the second task to begin") { besides.began }
+        // The reply still needs the service when the task has ended.
+        besides.end.complete(Unit)
+        waitFor("the task to end") { replies.needed == Needed(chats = setOf(chat)) }
+        assertThat(service.ended()).isFalse()
+        rest.complete(Unit)
+        waitFor("the service to end") { service.ended() }
+    }
+
+    @Test
+    fun `a task does not begin when Android refuses the service, and the next one tries again`() {
+        endReply()
+        leave()
+        val refused = Work()
+        startRequest()
+        val service = Robolectric.buildService(ReplyService::class.java).create()
+        shadowOf(service.get()).setThrowInStartForeground(ForegroundServiceStartNotAllowedException("used up"))
+        service.startCommand(0, 1)
+        waitFor("the refusal") { refused.kept.isCompleted }
+        assertThat(runBlocking { refused.kept.await() }).isFalse()
+        assertThat(refused.began).isFalse()
+        service.destroy()
+
+        val next = Work()
+        run(startRequest())
+        waitFor("the next task to begin") { next.began }
+        next.end.complete(Unit)
+    }
+
+    @Test
+    fun `a task does not begin when Android never starts the service`() = runTest {
+        endReply()
+        leave()
+        var began = false
+        // Virtual time: the wait is over at once.
+        assertThat(replies.keep("t1") { began = true }).isFalse()
+        assertThat(began).isFalse()
     }
 }
