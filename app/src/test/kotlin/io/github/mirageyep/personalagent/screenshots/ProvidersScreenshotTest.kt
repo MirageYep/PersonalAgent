@@ -25,6 +25,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.core.qr.QrCodes
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
@@ -33,9 +34,11 @@ import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.PresetAuth
+import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -53,6 +56,7 @@ import io.github.mirageyep.personalagent.domain.provider.withFormat
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
+import io.github.mirageyep.personalagent.feature.providers.ExportQrContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
 import io.github.mirageyep.personalagent.feature.providers.ImportUiState
 import io.github.mirageyep.personalagent.feature.providers.ModelDraft
@@ -584,25 +588,29 @@ class ProvidersScreenshotTest {
         captureScreenRoboImage("src/test/screenshots/plus_bubble_modes.png", roborazziOptions = Options)
     }
 
+    private val openRouter =
+        ProviderValidator.toProvider(
+            ProviderDraft.fromPreset(
+                ProviderPreset(
+                    "openrouter",
+                    "OpenRouter",
+                    "aggregator",
+                    ApiFormat.OPENAI_CHAT,
+                    "https://openrouter.ai/api/v1",
+                    PresetAuth(AuthScheme.BEARER)
+                )
+            ),
+            "p",
+            0,
+            0,
+            0
+        )
+
+    private fun export(vararg providers: Pair<Provider, List<ModelConfig>>) =
+        TransferCodec.export(providers.toList(), "2026-12-13T10:00:00Z")
+
     @Test
     fun import_light() = snap("import_light") {
-        val openRouter =
-            ProviderValidator.toProvider(
-                ProviderDraft.fromPreset(
-                    ProviderPreset(
-                        "openrouter",
-                        "OpenRouter",
-                        "aggregator",
-                        ApiFormat.OPENAI_CHAT,
-                        "https://openrouter.ai/api/v1",
-                        PresetAuth(AuthScheme.BEARER)
-                    )
-                ),
-                "p",
-                0,
-                0,
-                0
-            )
         val ollama =
             openRouter.copy(
                 name = "Home Ollama",
@@ -610,10 +618,7 @@ class ProvidersScreenshotTest {
                 authScheme = AuthScheme.NONE,
                 options = ProviderOptions()
             )
-        val json = TransferCodec.export(
-            listOf(openRouter to savedModels.take(2), ollama to emptyList()),
-            "2026-12-13T10:00:00Z"
-        )
+        val json = export(openRouter to savedModels.take(2), ollama to emptyList())
         ImportScreen(ImportUiState(TransferCodec.parse(json)), {}, {})
     }
 
@@ -621,6 +626,19 @@ class ProvidersScreenshotTest {
     fun import_failed() = snap("import_failed") {
         ImportScreen(ImportUiState(ImportResult.Failed(ImportError.UNSUPPORTED_VERSION)), {}, {})
     }
+
+    @Composable
+    private fun ExportQr() =
+        ExportQrContent(checkNotNull(QrCodes.encode(TransferCodec.toDeepLink(export(openRouter to savedModels)))))
+
+    @Test
+    fun export_qr_light() = snap("export_qr_light", sheet = true) { ExportQr() }
+
+    @Test
+    fun export_qr_dark() = snap("export_qr_dark", darkTheme = true, sheet = true) { ExportQr() }
+
+    @Test
+    fun export_qr_font2x() = snap("export_qr_font2x", fontScale = 2f, sheet = true) { ExportQr() }
 
     @Test
     fun import_gone() = snap("import_gone") {

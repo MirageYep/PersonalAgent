@@ -414,5 +414,13 @@
   "components": [
    "com.google.crypto.tink:tink-android"
   ]
+ },
+ {
+  "name": "ZXing",
+  "license": "Apache-2.0",
+  "file": "Apache-2.0.txt",
+  "components": [
+   "com.google.zxing:core"
+  ]
  }
 ]

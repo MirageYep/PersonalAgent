@@ -31,6 +31,7 @@ PROJECTS = [
     ("com.google.crypto.tink", "Tink"),
     ("com.google.code.gson", "Gson"),
     ("com.google.accompanist", "Accompanist"),
+    ("com.google.zxing", "ZXing"),
     ("com.google.", "Guava and Java annotations"),
     ("jakarta.inject", "Jakarta and javax Inject"),
     ("javax.inject", "Jakarta and javax Inject"),
@@ -45,7 +46,7 @@ APACHE = {
     "Apache 2.0",
 }
 # Licenses that the library's own POM only inherits.
-INHERITED = {"org.slf4j": "MIT", "com.google.guava": "Apache-2.0"}
+INHERITED = {"org.slf4j": "MIT", "com.google.guava": "Apache-2.0", "com.google.zxing": "Apache-2.0"}
 FILES = {"Apache-2.0": "Apache-2.0.txt", "MIT": "MIT-slf4j.txt"}
 
 # Shipped, but not (or not separately) a Gradle dependency.

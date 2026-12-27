@@ -2,15 +2,19 @@ package io.github.mirageyep.personalagent.feature.providers
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -110,6 +114,17 @@ class ProvidersFlowTest {
         text("Test").performClick()
         awaitText("Connected", substring = true)
         assertThat(gateway.tested.single().provider.id).isEqualTo(provider.id)
+
+        // Its export as a QR code.
+        rule.onNodeWithContentDescription("More options for Anthropic").performClick()
+        awaitText("Duplicate")
+        rule.onNode(hasText("Export") and hasAnyAncestor(isPopup())).performClick()
+        awaitText("Show QR code")
+        text("Show QR code").performScrollTo().performClick()
+        await(hasContentDescription("QR code with the import link"))
+        awaitText("The code contains no API keys.", substring = true)
+        text("Scan to import").performTouchInput { swipeDown(endY = bottom + 3_000f) }
+        awaitGone("Scan to import")
 
         // Today shows the preset default; switch to Opus from the bubble.
         back()

@@ -279,6 +279,11 @@
     <string name="export_save_file">Save to a file</string>
     <string name="export_share">Share</string>
     <string name="export_copy_link">Copy import link</string>
+    <string name="export_qr">Show QR code</string>
+    <string name="export_qr_too_long">Too much for a QR code. Export one provider, or use a file or the link.</string>
+    <string name="export_qr_title">Scan to import</string>
+    <string name="export_qr_cd">QR code with the import link</string>
+    <string name="export_qr_body">On the other device: Settings → Models &amp; providers → Add a provider → Scan a QR code. The code contains no API keys.</string>
     <string name="import_title">Import providers</string>
     <string name="import_body">Review what will be added. Keys are never included, so add them afterwards.</string>
     <plurals name="import_confirm">

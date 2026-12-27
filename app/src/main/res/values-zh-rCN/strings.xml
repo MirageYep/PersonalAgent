@@ -273,6 +273,11 @@
     <string name="export_save_file">保存到文件</string>
     <string name="export_share">分享</string>
     <string name="export_copy_link">复制导入链接</string>
+    <string name="export_qr">显示二维码</string>
+    <string name="export_qr_too_long">内容太多，无法生成二维码。请只导出一个服务商，或使用文件或链接。</string>
+    <string name="export_qr_title">扫码导入</string>
+    <string name="export_qr_cd">包含导入链接的二维码</string>
+    <string name="export_qr_body">在另一台设备上：设置 → 模型与服务商 → 添加服务商 → 扫描二维码。二维码不含 API 密钥。</string>
     <string name="import_title">导入服务商</string>
     <string name="import_body">请检查将要添加的内容。导出中不含密钥，导入后请再添加。</string>
     <plurals name="import_confirm">
