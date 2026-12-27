@@ -156,6 +156,15 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   default.
 - `ProvidersViewModel.testAll` never sends a prompt: `testConnection(provider, null)` only reads the model list, and a
   404 is `NO_MODEL_LIST`. The card's own Test does send one.
+- Importing providers (PLAN §9.4.24): every imported text goes through `AppViewModel.receive`, which puts it into
+  `ImportInbox` (memory only, read once); the page's `ImportKey` holds just a random id. A link can contain an API key,
+  and a `NavKey` ends up in the saved state, so keys never go into one. `ImportReader` takes our own JSON and links and
+  `ccswitch://` links (`CcSwitchLink`, `TomlStrings`). A key travels as `ImportedKey`, apart from the provider, and goes
+  to `SecretStore` only after Import. No intent filter for `ccswitch`.
+- QR codes: ZXing only in `core/qr`, CameraX only in `feature/providers` (`ArchitectureTest`). `QrCodes.read` reads
+  camera pictures in three ways in turn, because ZXing misses some large codes in every identical picture. Emulator:
+  `-camera-back imagefile:<png>` puts a picture before the camera; it shows only the left 56 % of a landscape picture
+  and reads the file again only after the camera was closed.
 - A text field whose text lives in a view model uses `rememberLinkedTextFieldState`; with `value`/`onValueChange` the
   text can come back late and undo fast typing. The persona, provider and model editors still do that.
 - Background replies: `BackgroundReplies` alone starts and ends `ReplyService`, while `GenerationCoordinator.working` is

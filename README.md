@@ -33,6 +33,15 @@ Ollama or LM Studio and enter its address.
 
 - **Move or back up your data:** Settings → Your data. The file holds everything except API keys, and it is not
   encrypted, so keep it somewhere safe.
+- **Another phone, or a relay's link:** Settings → Models & providers → Export (one provider: ⋮ → Export) shows your
+  providers as a QR code, a link or a file, always without API keys. On the other phone, tap Add a provider → Scan a QR
+  code, or choose a screenshot of the code there. Cupcake also takes the import links that API relays offer for
+  [CC Switch](https://github.com/farion1231/cc-switch) (`ccswitch://…`): paste, share or scan them. Such a link brings
+  the key along, so treat it like a password, and check the address on the import page: your chats and the key go there.
+  Tapping a relay's import button in the browser does nothing; copy the link instead, or add the address and key as a
+  custom endpoint.
+- **Camera:** only for scanning QR codes, and only while that page is open. The picture is read on your phone and
+  neither stored nor sent.
 - **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for Tasks
   (reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat (the
   pencil). Choose the model and how hard it

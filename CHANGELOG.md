@@ -4,6 +4,25 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **QR codes for your providers:** an export (Settings → Models & providers → Export) can be shown as a QR code, so a
+  provider with its models moves to another phone without typing. The code never contains API keys.
+- **Scan a QR code** (Add a provider → Import): with the camera or from a picture, also a screenshot. You see what would
+  be added before anything is saved. The camera is used only while that page is open, its picture is read on your phone,
+  and without the permission pictures still work.
+- **Import links of CC Switch:** paste, share or scan the import link (`ccswitch://`) of an API relay, and Cupcake adds
+  the provider with its address, models and key. The page shows where your chats and the key would go, and a switch
+  decides whether the key is saved. Links for MCP servers, prompts and skills are not imported. The import button on a
+  relay's site does nothing on the phone: copy, share or scan the link instead.
+
+### Changed
+- An import link that you share with Cupcake opens the import page. Before, it went to the message field.
+- Cupcake asks for the camera permission the first time you scan.
+
+### Fixed
+- Text that you import is kept in memory only. Before, it was also part of the state that Android saves for the app,
+  including whatever was on the clipboard when you tapped **Paste a link or JSON**.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added
