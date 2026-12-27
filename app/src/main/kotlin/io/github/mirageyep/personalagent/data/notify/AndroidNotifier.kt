@@ -18,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.notify.ApprovalKind
 import io.github.mirageyep.personalagent.domain.notify.ApprovalSummary
 import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import java.time.Instant
 import java.time.ZoneId
@@ -85,15 +86,18 @@ constructor(
     override fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
         if (!canNotify()) return
         val setIn =
-            threadTitle?.let { context.getString(R.string.notify_reminder_set_in, it) }
-                ?: context.getString(R.string.notify_reminder_set_in_chat)
-        val text =
-            if (late) {
-                context.getString(R.string.notify_reminder_late, time(reminder.dueAt)) + " · " +
-                    setIn.replaceFirstChar { it.lowercaseChar() }
-            } else {
-                setIn
+            when {
+                threadTitle != null -> context.getString(R.string.notify_reminder_set_in, threadTitle)
+
+                reminder.sourceConversationId != null -> context.getString(R.string.notify_reminder_set_in_chat)
+
+                // Made by hand, or its chat is gone.
+                else -> null
             }
+        val wasDue = if (late) context.getString(R.string.notify_reminder_late, time(reminder.dueAt)) else null
+        val text =
+            listOfNotNull(wasDue, if (late) setIn?.replaceFirstChar { it.lowercaseChar() } else setIn)
+                .joinToString(" · ").ifEmpty { null }
         val public =
             NotificationCompat.Builder(context, CHANNEL_REMINDERS)
                 .setSmallIcon(R.drawable.ic_stat_cupcake)
@@ -113,8 +117,22 @@ constructor(
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(public)
                 .setContentIntent(openIntent(reminder.sourceConversationId, tag))
+                .apply { RemindersManager.SNOOZE_MINUTES.forEach { addAction(snooze(reminder.id, it)) } }
                 .build()
         post(tag, notification)
+    }
+
+    private fun snooze(id: String, minutes: Int): NotificationCompat.Action {
+        val label = if (minutes < 60) R.string.reminder_snooze_10 else R.string.reminder_snooze_60
+        val intent =
+            Intent(context, ReminderActionReceiver::class.java)
+                .setAction(ReminderActionReceiver.ACTION_SNOOZE)
+                .setIdentifier("snooze/$id/$minutes")
+                .putExtra(ReminderActionReceiver.EXTRA_ID, id)
+                .putExtra(ReminderActionReceiver.EXTRA_MINUTES, minutes)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val pending = PendingIntent.getBroadcast(context, 0, intent, flags)
+        return NotificationCompat.Action.Builder(0, context.getString(label), pending).build()
     }
 
     override fun cancelReminder(id: String) = manager.cancel(REMINDER_TAG + id, 0)

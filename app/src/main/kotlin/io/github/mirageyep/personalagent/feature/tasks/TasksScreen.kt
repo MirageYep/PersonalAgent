@@ -194,7 +194,8 @@ private fun ReminderRow(
                 Text(
                     listOfNotNull(
                         reminderTime(reminder.dueAt, reminder.zoneId),
-                        relativeSoon(reminder.dueAt).takeIf { !reminder.missed }
+                        relativeSoon(reminder.dueAt).takeIf { !reminder.missed },
+                        reminder.repeat?.let { repeatText(it) }
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

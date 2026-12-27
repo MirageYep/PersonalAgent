@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
+import io.github.mirageyep.personalagent.domain.schedule.Repeat
 import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.BadArgs
 import io.github.mirageyep.personalagent.domain.tools.CommandRisk
@@ -44,6 +45,7 @@ import io.github.mirageyep.personalagent.domain.tools.web.WebUrlRules
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** The everyday tools (PLAN §9.3.3): no Termux, only Cupcake's own data, the clock and the web. */
@@ -357,29 +359,41 @@ class EverydayToolExecutor(
         val minutes = args.int("in_minutes")
         if ((dueText == null) == (minutes == null)) throw BadArgs(EverydayResults.REMINDER_ONE_OF)
         val now = clock.now()
-        val due =
+        val given =
             if (minutes != null) {
                 if (minutes !in 1..MAX_REMINDER_MINUTES) throw BadArgs(EverydayResults.REMINDER_MINUTES)
                 Instant.ofEpochMilli(now + minutes * 60_000L)
             } else {
                 TimeText.parseDue(dueText!!, context.zone) ?: throw BadArgs(EverydayResults.REMINDER_FORMAT)
             }
-        val dueAt = due.toEpochMilli()
-        if (dueAt - now < MIN_AHEAD_MS) {
+        val repeat =
+            args.string("repeat")?.trim()?.takeIf { it.isNotEmpty() }?.let { name ->
+                Repeat.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?: throw BadArgs(EverydayResults.REMINDER_REPEAT)
+            }
+        val ahead = given.toEpochMilli() - now
+        if (ahead < MIN_AHEAD_MS) {
             throw BadArgs(EverydayResults.reminderPassed(TimeText.weekdayTime(now, context.zone), context.zone.id))
         }
-        if (dueAt - now > MAX_AHEAD_MS) throw BadArgs(EverydayResults.REMINDER_TOO_FAR)
+        if (ahead > MAX_AHEAD_MS) throw BadArgs(EverydayResults.REMINDER_TOO_FAR)
         if (reminders.pendingCount() >= Reminder.MAX_PENDING) throw BadArgs(EverydayResults.REMINDER_FULL)
+        val recurrence = repeat?.from(given.atZone(context.zone).toLocalDateTime())
+        // The first match from then on: a Saturday is none for "weekdays". A recurrence has no seconds.
+        val from = maxOf(given.truncatedTo(ChronoUnit.MINUTES).minusMillis(1), Instant.ofEpochMilli(now))
+        val due = recurrence?.next(from, context.zone) ?: given
+        val dueAt = due.toEpochMilli()
         val secret = SensitiveContentFilter.isSensitive(text)
         val preview =
             ToolPreview.ReminderChange(
                 text,
                 dueAt,
                 context.zone.id,
-                if (secret) setOf(CommandRisk.SECRET) else emptySet()
+                if (secret) setOf(CommandRisk.SECRET) else emptySet(),
+                recurrence
             )
         return ready(call, preview, if (secret) AskReason.LOOKS_SECRET else null) {
-            val created = reminders.create(text, due, context.zone, context.conversationId, context.replyMessageId)
+            val created =
+                reminders.create(text, due, context.zone, context.conversationId, context.replyMessageId, recurrence)
             val r = created.reminder
             val message =
                 EverydayResults.reminderSet(
@@ -387,7 +401,8 @@ class EverydayToolExecutor(
                     context.zone.id,
                     TimeText.relative(clock.now(), r.dueAt),
                     r.text
-                ) + (if (created.exact) "" else EverydayResults.REMINDER_INEXACT) +
+                ) + recurrence?.let(EverydayResults::reminderRepeats).orEmpty() +
+                    (if (created.exact) "" else EverydayResults.REMINDER_INEXACT) +
                     (if (created.notificationsOn) "" else EverydayResults.REMINDER_BLOCKED)
             ToolOutcome(ToolRunStatus.OK, message, ToolDetails(outcome = SET, itemId = r.id, dueAt = r.dueAt))
         }

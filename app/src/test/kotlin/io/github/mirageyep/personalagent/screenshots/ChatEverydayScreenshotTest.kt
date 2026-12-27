@@ -15,7 +15,6 @@ import io.github.mirageyep.personalagent.domain.llm.WebSource
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
-import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.AskReason
@@ -29,6 +28,7 @@ import io.github.mirageyep.personalagent.feature.chat.ReplyBlock
 import io.github.mirageyep.personalagent.feature.chat.ToolState
 import io.github.mirageyep.personalagent.feature.chat.ToolUi
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
+import io.github.mirageyep.personalagent.testing.testReminder
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,7 +97,7 @@ class ChatEverydayScreenshotTest {
         modelName = "Claude Sonnet 5.5",
         persona = BuiltinPersonas.all(0).first(),
         generating = generating,
-        reminders = mapOf("r1" to ReminderStatus.PENDING),
+        reminders = mapOf("r1" to testReminder()),
         notificationsOn = notificationsOn,
         messages =
             listOf(

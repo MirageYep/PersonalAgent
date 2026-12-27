@@ -102,7 +102,7 @@ class BackupManagerTest {
         val reminderRows = ReminderRepositoryImpl(db.reminderDao())
 
         // Over this device's database, as in the app, so a restore reaches the alarms.
-        val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, clock) { "unused" }
+        val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock) { "unused" }
         val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
         val manager =
             BackupManager(

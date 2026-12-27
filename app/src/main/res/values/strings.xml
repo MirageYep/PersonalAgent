@@ -824,6 +824,13 @@
     <string name="reminder_dismiss">Dismiss</string>
     <string name="reminder_status_cancelled">Cancelled</string>
     <string name="reminder_missed">Missed</string>
+    <string name="reminder_snooze_10">In 10 min</string>
+    <string name="reminder_snooze_60">In 1 hour</string>
+    <string name="repeat_daily">Every day</string>
+    <string name="repeat_weekdays">Monday to Friday</string>
+    <string name="repeat_weekly">Every week</string>
+    <string name="repeat_monthly">Every month</string>
+    <string name="repeat_yearly">Every year</string>
     <string name="notifications_off">Notifications are off for Cupcake</string>
     <string name="notifications_allow">Allow notifications</string>
     <string name="note_open">Open note</string>

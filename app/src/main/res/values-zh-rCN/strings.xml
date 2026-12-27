@@ -807,6 +807,13 @@
     <string name="reminder_dismiss">忽略</string>
     <string name="reminder_status_cancelled">已取消</string>
     <string name="reminder_missed">已错过</string>
+    <string name="reminder_snooze_10">10 分钟后</string>
+    <string name="reminder_snooze_60">1 小时后</string>
+    <string name="repeat_daily">每天</string>
+    <string name="repeat_weekdays">周一至周五</string>
+    <string name="repeat_weekly">每周</string>
+    <string name="repeat_monthly">每月</string>
+    <string name="repeat_yearly">每年</string>
     <string name="notifications_off">Cupcake 的通知已关闭</string>
     <string name="notifications_allow">允许通知</string>
     <string name="note_open">打开笔记</string>

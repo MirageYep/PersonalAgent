@@ -168,6 +168,7 @@ object BackupMerge {
                 val next = if (missed) r.recurrence?.next(Instant.ofEpochMilli(now), zone) else null
                 r.copy(
                     dueAt = next?.toEpochMilli() ?: r.dueAt,
+                    zoneId = if (next != null) zone.id else r.zoneId,
                     status = if (missed && next == null) ReminderStatus.MISSED else r.status,
                     sourceConversationId = r.sourceConversationId?.takeIf { it in threadIds },
                     sourceMessageId = r.sourceMessageId?.takeIf { it in messageIds }

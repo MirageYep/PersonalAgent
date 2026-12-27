@@ -59,7 +59,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     private val resolver = TargetResolver(providers, models, personas, this.settings)
     private val utility = UtilityModel(providers, models, this.settings, MemCatalog())
     val manager = MemoryManager(memories, conversations, scheduler, clock, ids)
-    val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, clock, ids)
+    val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock, ids)
     val extractor =
         MemoryExtractor(
             conversations,

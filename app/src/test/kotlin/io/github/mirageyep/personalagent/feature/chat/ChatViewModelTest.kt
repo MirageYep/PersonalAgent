@@ -130,7 +130,15 @@ class ChatViewModelTest {
         MemoryManager(memories, conversations, scheduler, { currentTime }, { "e${memories.events.value.size}" }),
         testToolBox(FakeShellRunner(), { "t" }, { currentTime }),
         MemReminders(),
-        RemindersManager(MemReminders(), FakeAlarmScheduler(), FakeNotifier(), conversations, { currentTime }, { "r" }),
+        RemindersManager(
+            MemReminders(),
+            FakeAlarmScheduler(),
+            FakeNotifier(),
+            conversations,
+            MemProfile(),
+            { currentTime },
+            { "r" }
+        ),
         FakeNotifier(),
         dispatcher
     )

@@ -70,13 +70,34 @@ class AndroidNotifierTest {
         assertThat(shadowOf(system).getNotification("reminder:r1", 0)).isNull()
     }
 
+    private fun textOf(tag: String) = shadowOf(system).getNotification(tag, 0).extras.getString(Notification.EXTRA_TEXT)
+
     @Test
-    fun `a late reminder without a chat says when it was due and opens the tasks page`() {
-        notifier.showReminder(reminder.copy(sourceConversationId = null), null, late = true)
-        val n = shadowOf(system).getNotification("reminder:r1", 0)
-        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).startsWith("Was due at ")
-        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).endsWith(" · set in a chat")
-        assertThat(shadowOf(n.contentIntent).savedIntent.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+    fun `a reminder without a chat opens the tasks page and names no chat`() {
+        val byHand = reminder.copy(sourceConversationId = null)
+        notifier.showReminder(byHand, null, late = false)
+        assertThat(textOf("reminder:r1")).isNull()
+        notifier.showReminder(byHand, null, late = true)
+        assertThat(textOf("reminder:r1")).matches("Was due at [^·]+")
+        val open = shadowOf(shadowOf(system).getNotification("reminder:r1", 0).contentIntent).savedIntent
+        assertThat(open.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+
+        // Its chat has no title yet.
+        notifier.showReminder(reminder, null, late = true)
+        assertThat(textOf("reminder:r1")).endsWith(" · set in a chat")
+    }
+
+    @Test
+    fun `a reminder can be put off from its notification`() {
+        notifier.showReminder(reminder, "Family", late = false)
+        val actions = shadowOf(system).getNotification("reminder:r1", 0).actions
+        assertThat(actions.map { it.title.toString() }).containsExactly("In 10 min", "In 1 hour").inOrder()
+        val intents = actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertThat(intents.map { it.component?.className }.toSet())
+            .containsExactly(ReminderActionReceiver::class.java.name)
+        assertThat(intents.map { it.getStringExtra(ReminderActionReceiver.EXTRA_ID) }).containsExactly("r1", "r1")
+        assertThat(intents.map { it.getIntExtra(ReminderActionReceiver.EXTRA_MINUTES, 0) })
+            .containsExactly(10, 60).inOrder()
     }
 
     private val command = ToolPreview.Command("rm -rf build\necho done", "~/cupcake", 60, emptySet())

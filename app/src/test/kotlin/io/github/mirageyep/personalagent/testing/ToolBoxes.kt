@@ -21,7 +21,15 @@ fun testToolBox(
     memory: MemoryManager = MemoryManager(MemMemories(), MemConversations(), FakeMemoryScheduler(), clock, ids),
     web: WebPageFetcher = FakeWebPageFetcher(),
     reminders: RemindersManager =
-        RemindersManager(MemReminders(), FakeAlarmScheduler(), FakeNotifier(), MemConversations(), clock, ids)
+        RemindersManager(
+            MemReminders(),
+            FakeAlarmScheduler(),
+            FakeNotifier(),
+            MemConversations(),
+            MemProfile(),
+            clock,
+            ids
+        )
 ): ToolBox = ToolBox(
     CodingToolExecutor(shell, ids, clock),
     EverydayToolExecutor(notes, memory, reminders, web, WebPageCache(clock), clock, ids)

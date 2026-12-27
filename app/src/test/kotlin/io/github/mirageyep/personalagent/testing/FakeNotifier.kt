@@ -73,6 +73,18 @@ class FakeAlarmScheduler : AlarmScheduler {
     }
 }
 
+/** Set in chat c1. */
+fun testReminder(id: String = "r1", dueAt: Long = 1_766_131_200_000, repeat: String? = null) = Reminder(
+    id = id,
+    text = "Stretch",
+    dueAt = dueAt,
+    zoneId = "UTC",
+    sourceConversationId = "c1",
+    createdAt = 1,
+    updatedAt = 1,
+    repeat = repeat
+)
+
 class MemReminders(vararg initial: Reminder) : ReminderRepository {
     val rows = MutableStateFlow(initial.associateBy { it.id })
 

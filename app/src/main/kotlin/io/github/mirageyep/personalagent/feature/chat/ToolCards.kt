@@ -65,6 +65,7 @@ import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.AskReason
@@ -74,13 +75,14 @@ import io.github.mirageyep.personalagent.domain.tools.DiffResult
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.UrlRisk
+import io.github.mirageyep.personalagent.feature.tasks.repeatText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What tool cards need besides the reply: live reminder states and the actions on cards. */
 data class ToolCardState(
-    /** Reminder id → its current state. */
-    val reminders: Map<String, ReminderStatus> = emptyMap(),
+    /** The chat's reminders by id, as they are now. */
+    val reminders: Map<String, Reminder> = emptyMap(),
     val notificationsOn: Boolean = true,
     val onCancelReminder: (String) -> Unit = {},
     val onAllowNotifications: () -> Unit = {},
@@ -359,8 +361,9 @@ private fun ToolCard(tool: ToolUi, now: () -> Long, cards: ToolCardState = ToolC
                     modifier = Modifier.size(18.dp)
                 )
                 Column(Modifier.weight(1f)) {
+                    val repeat = cards.reminders[tool.itemId]?.recurrence
                     Text(
-                        label,
+                        if (repeat == null) label else "$label · ${repeatText(repeat)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -387,7 +390,7 @@ private fun ToolCard(tool: ToolUi, now: () -> Long, cards: ToolCardState = ToolC
 private fun CardActions(tool: ToolUi, cards: ToolCardState) {
     if (tool.state != ToolState.DONE || tool.status != ToolRunStatus.OK) return
     val id = tool.itemId ?: return
-    val reminder = if (tool.name == EverydayTools.CREATE_REMINDER) cards.reminders[id] else null
+    val reminder = if (tool.name == EverydayTools.CREATE_REMINDER) cards.reminders[id]?.status else null
     val showCancel = reminder == ReminderStatus.PENDING
     val showAllow = reminder != null && !cards.notificationsOn &&
         (reminder == ReminderStatus.PENDING || reminder == ReminderStatus.MISSED)
@@ -473,11 +476,19 @@ private fun outcomeStatus(tool: ToolUi, cards: ToolCardState): Pair<Status, Stri
         "declined", "forgotten", "sensitive" -> Status.Neutral to stringResource(R.string.tool_outcome_not_saved)
 
         "set" ->
-            when (cards.reminders[tool.itemId]) {
+            when (cards.reminders[tool.itemId]?.status) {
                 ReminderStatus.CANCELLED -> Status.Neutral to stringResource(R.string.reminder_status_cancelled)
+
                 ReminderStatus.MISSED -> Status.Warning to stringResource(R.string.reminder_missed)
+
                 ReminderStatus.FIRED -> Status.Ok to stringResource(R.string.tool_done)
-                else -> Status.Ok to (tool.dueAt?.let { shortTime(it) } ?: stringResource(R.string.tool_done))
+
+                else ->
+                    Status.Ok to
+                        (
+                            (cards.reminders[tool.itemId]?.dueAt ?: tool.dueAt)?.let { shortTime(it) }
+                                ?: stringResource(R.string.tool_done)
+                            )
             }
 
         else -> null
@@ -631,7 +642,8 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                 is ToolPreview.ReminderChange -> {
                     Text(preview.text, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        reminderTime(preview.dueAt, preview.zone),
+                        listOfNotNull(reminderTime(preview.dueAt, preview.zone), preview.repeat?.let { repeatText(it) })
+                            .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

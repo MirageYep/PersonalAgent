@@ -32,6 +32,7 @@ import io.github.mirageyep.personalagent.testing.FakeWebPageFetcher
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemNotes
+import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemReminders
 import io.github.mirageyep.personalagent.testing.testMemory
 import java.time.ZoneId
@@ -51,7 +52,8 @@ class EverydayToolsTest {
     private val reminderRows = MemReminders()
     private val alarms = FakeAlarmScheduler()
     private val notifier = FakeNotifier()
-    private val reminders = RemindersManager(reminderRows, alarms, notifier, MemConversations(), clock, ids)
+    private val reminders =
+        RemindersManager(reminderRows, alarms, notifier, MemConversations(), MemProfile(), clock, ids)
     private val tools = EverydayToolExecutor(notes, manager, reminders, web, WebPageCache(clock), clock, ids)
     private val context =
         ToolContext(
@@ -272,6 +274,63 @@ class EverydayToolsTest {
         assertThat(outcome.details.dueAt).isEqualTo(r.dueAt)
         assertThat(r.sourceConversationId to r.sourceMessageId).isEqualTo("c1" to "reply")
         assertThat(alarms.alarms.values.single()).isEqualTo(r.dueAt)
+    }
+
+    @Test
+    fun `create_reminder repeats from the first match on, and says how`() = runTest {
+        // now is Saturday 2026-12-19 14:05:12 in Shanghai.
+        suspend fun set(args: String) = run(EverydayTools.CREATE_REMINDER, """{"text":"x",$args}""")
+        val cases =
+            listOf(
+                Triple(
+                    """"in_minutes":1,"repeat":"daily"""",
+                    "weekly 1234567 14:06",
+                    "Saturday, 19 December 2026 at 14:06 (Asia/Shanghai), in 1 minute: \"x\". It repeats every day."
+                ),
+                // Neither a Saturday nor a Sunday is a weekday.
+                Triple(
+                    """"due_at":"2026-12-20T08:00","repeat":"weekdays"""",
+                    "weekly 12345 08:00",
+                    "Monday, 21 December 2026 at 08:00 (Asia/Shanghai), in 1 day 17 hours: \"x\". " +
+                        "It repeats every day from Monday to Friday."
+                ),
+                // Midnight in Berlin is seven in the morning in Shanghai.
+                Triple(
+                    """"due_at":"2026-12-22T00:00+01:00","repeat":"Weekly"""",
+                    "weekly 2 07:00",
+                    "Tuesday, 22 December 2026 at 07:00 (Asia/Shanghai), in 2 days 16 hours: \"x\". " +
+                        "It repeats every Tuesday."
+                ),
+                Triple(
+                    """"due_at":"2026-12-31T09:30:20","repeat":"monthly"""",
+                    "monthly 31 09:30",
+                    "Thursday, 31 December 2026 at 09:30 (Asia/Shanghai), in 11 days 19 hours: \"x\". " +
+                        "It repeats every month on day 31, in shorter months on the last day."
+                ),
+                Triple(
+                    """"due_at":"2027-02-28 08:00","repeat":"yearly"""",
+                    "yearly 02-28 08:00",
+                    "Sunday, 28 February 2027 at 08:00 (Asia/Shanghai), in 70 days 17 hours: \"x\". " +
+                        "It repeats every year on 28 February."
+                )
+            )
+        for ((args, stored, text) in cases) {
+            reminderRows.rows.value = emptyMap()
+            val outcome = set(args)
+            assertThat(outcome.content).isEqualTo("Reminder set for $text")
+            val r = reminderRows.rows.value.values.single()
+            assertThat(r.repeat).isEqualTo(stored)
+            assertThat(outcome.details.dueAt).isEqualTo(r.dueAt)
+        }
+        val ready = prepare(EverydayTools.CREATE_REMINDER, """{"text":"x",${cases[1].first}}""") as Prepared.Ready
+        assertThat((ready.preview as ToolPreview.ReminderChange).repeat?.encode()).isEqualTo("weekly 12345 08:00")
+
+        assertThat(error(EverydayTools.CREATE_REMINDER, """{"text":"x","in_minutes":5,"repeat":"hourly"}"""))
+            .isEqualTo("Error: repeat must be one of daily, weekdays, weekly, monthly, yearly.")
+        assertThat(
+            error(EverydayTools.CREATE_REMINDER, """{"text":"x","due_at":"2026-12-19T14:00","repeat":"daily"}""")
+        ).startsWith("Error: that time has passed")
+        assertThat(set(""""in_minutes":5,"repeat":" """").content).doesNotContain("repeats")
     }
 
     @Test

@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.threads.activeAt
 import io.github.mirageyep.personalagent.domain.tools.Workspace
 import io.github.mirageyep.personalagent.feature.chat.ReplyBlock
@@ -77,7 +78,8 @@ data class ReminderRowUi(
     val dueAt: Long,
     val zoneId: String,
     val missed: Boolean,
-    val conversationId: String?
+    val conversationId: String?,
+    val repeat: Recurrence? = null
 )
 
 data class TasksUiState(
@@ -128,7 +130,8 @@ constructor(
                     it.dueAt,
                     it.zoneId,
                     it.status == ReminderStatus.MISSED,
-                    it.sourceConversationId
+                    it.sourceConversationId,
+                    it.recurrence
                 )
             }
         }
