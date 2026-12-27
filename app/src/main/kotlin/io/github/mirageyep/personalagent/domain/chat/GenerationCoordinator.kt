@@ -57,6 +57,7 @@ import io.github.mirageyep.personalagent.domain.tools.ToolOutcome
 import io.github.mirageyep.personalagent.domain.tools.ToolPolicies
 import io.github.mirageyep.personalagent.domain.tools.ToolScope
 import io.github.mirageyep.personalagent.domain.tools.ToolTranscript
+import io.github.mirageyep.personalagent.domain.tools.Unattended
 import io.github.mirageyep.personalagent.domain.tools.WebContent
 import io.github.mirageyep.personalagent.domain.tools.Workspace
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
@@ -86,6 +87,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
+/** Set for a reply nobody watches, a scheduled task's. [web]: it may search the web and open pages (PLAN §9.5.2). */
+data class RunLimits(val web: Boolean)
+
 /**
  * Runs replies (PLAN §3.4). Work happens in the application scope, so leaving the chat screen does not stop it.
  *
@@ -112,8 +116,11 @@ constructor(
     private val ids: IdGenerator,
     @param:ApplicationScope private val scope: CoroutineScope
 ) {
+    /** The newest reply of a conversation in this process. */
+    private class Running(val messageId: String, val job: Job)
+
     private val lock = Mutex()
-    private val jobs = HashMap<String, Job>()
+    private val jobs = HashMap<String, Running>()
 
     private val _live = MutableStateFlow<Map<String, Message>>(emptyMap())
 
@@ -158,7 +165,12 @@ constructor(
         modelRef: String? = null,
         effort: ReasoningEffort? = null,
         /** Coding tools; null follows the persona. */
-        toolsEnabled: Boolean? = null
+        toolsEnabled: Boolean? = null,
+        /** A name chosen by the user; null names the chat after its first exchange. */
+        title: String? = null,
+        /** The scheduled task that sends [text]. */
+        taskId: String? = null,
+        limits: RunLimits? = null
     ): String = withContext(NonCancellable) {
         val s = settings.settings.first()
         val now = clock.now()
@@ -166,8 +178,8 @@ constructor(
         val conversation =
             Conversation(
                 id = ids.newId(),
-                title = TitleGenerator.fallback(text).ifEmpty { files.firstOrNull()?.name },
-                titleSource = TitleSource.AUTO,
+                title = title ?: TitleGenerator.fallback(text).ifEmpty { files.firstOrNull()?.name },
+                titleSource = if (title != null) TitleSource.USER else TitleSource.AUTO,
                 personaId = chosenPersona,
                 modelOverrideRef = modelRef,
                 effortOverride = effort,
@@ -180,10 +192,11 @@ constructor(
                 updatedAt = now,
                 lastMessageAt = now,
                 // A persona such as Coder starts its threads with coding tools on.
-                toolsEnabled = toolsEnabled ?: (resolver.persona(chosenPersona, s)?.toolsEnabled == true)
+                toolsEnabled = toolsEnabled ?: (resolver.persona(chosenPersona, s)?.toolsEnabled == true),
+                taskId = taskId
             )
         conversations.saveConversation(conversation)
-        send(conversation.id, text, images, files)
+        ask(conversation.id, text, images, files, limits)
         conversation.id
     }
 
@@ -193,9 +206,17 @@ constructor(
         text: String,
         images: List<Attachment> = emptyList(),
         files: List<TextFile> = emptyList()
+    ): Boolean = ask(conversationId, text, images, files, null)
+
+    private suspend fun ask(
+        conversationId: String,
+        text: String,
+        images: List<Attachment>,
+        files: List<TextFile>,
+        limits: RunLimits?
     ): Boolean {
         if (text.isBlank() && images.isEmpty() && files.isEmpty()) return false
-        return begin(conversationId) { conversation, all ->
+        return begin(conversationId, limits) { conversation, all ->
             val id = ids.newId()
             conversations.saveMessage(
                 Message(
@@ -274,13 +295,14 @@ constructor(
      * Answers the same user message again, for any reply in the thread. The old reply stays as a sibling variant,
      * except a failed one without any text or tool work, which is replaced.
      */
-    suspend fun retry(conversationId: String, messageId: String): Boolean = begin(conversationId) { _, all ->
-        val message = all.firstOrNull { it.id == messageId && it.role == MessageRole.ASSISTANT }
-        message?.parentId?.let { parent ->
-            val empty = message.text().isBlank() && !ToolTranscript.hasToolParts(message)
-            Turn(parent, discardId = messageId.takeIf { empty })
+    suspend fun retry(conversationId: String, messageId: String, limits: RunLimits? = null): Boolean =
+        begin(conversationId, limits) { _, all ->
+            val message = all.firstOrNull { it.id == messageId && it.role == MessageRole.ASSISTANT }
+            message?.parentId?.let { parent ->
+                val empty = message.text().isBlank() && !ToolTranscript.hasToolParts(message)
+                Turn(parent, discardId = messageId.takeIf { empty })
+            }
         }
-    }
 
     /**
      * Goes on with a paused, stopped, interrupted or failed reply that used tools ([canContinue]): a step that broke
@@ -306,7 +328,7 @@ constructor(
                     )
                 conversations.saveMessage(resumed)
                 _live.update { it + (conversationId to resumed) }
-                jobs[conversationId] = scope.launch { Reply(resumed, resumed = true).run() }
+                jobs[conversationId] = Running(messageId, scope.launch { Reply(resumed, resumed = true).run() })
                 true
             }
         }
@@ -317,11 +339,22 @@ constructor(
         approvals[approvalKey(conversationId, callId)]?.complete(decision) == true
 
     /** Stops the running reply, keeping what has arrived. */
-    suspend fun stop(conversationId: String) = lock.withLock { jobs[conversationId] }?.cancel() ?: Unit
+    suspend fun stop(conversationId: String) = lock.withLock { jobs[conversationId] }?.job?.cancel() ?: Unit
+
+    /**
+     * Waits until the newest reply of this process has ended, and returns it as it was saved. Null when there is none,
+     * or it or its chat is gone.
+     */
+    suspend fun awaitReply(conversationId: String): Message? {
+        val running = lock.withLock { jobs[conversationId] } ?: return null
+        running.job.join()
+        if (conversations.getConversation(conversationId) == null) return null
+        return conversations.observeMessages(conversationId).first().firstOrNull { it.id == running.messageId }
+    }
 
     /** Stops every running reply and waits until the last of them has been saved. */
     suspend fun stopAll() {
-        val running = lock.withLock { jobs.values.toList() }
+        val running = lock.withLock { jobs.values.map { it.job } }
         running.forEach { it.cancel() }
         running.forEach { it.join() }
         _live.value = emptyMap()
@@ -379,47 +412,56 @@ constructor(
 
     /** False when a reply is streaming. A stopped or finished one may still be saving, which is waited for. */
     private suspend fun awaitIdle(conversationId: String): Boolean {
-        val job = jobs[conversationId] ?: return true
+        val job = jobs[conversationId]?.job ?: return true
         if (job.isActive && _live.value[conversationId]?.status == MessageStatus.STREAMING) return false
         job.join()
         return true
     }
 
-    private suspend fun begin(conversationId: String, prepare: suspend (Conversation, List<Message>) -> Turn?) =
-        withContext(NonCancellable) {
-            lock.withLock {
-                if (!awaitIdle(conversationId)) return@withLock false
-                val conversation = conversations.getConversation(conversationId) ?: return@withLock false
-                val all = conversations.observeMessages(conversationId).first()
-                val turn = prepare(conversation, all) ?: return@withLock false
-                val now = clock.now()
-                val placeholder =
-                    Message(
-                        id = ids.newId(),
-                        conversationId = conversationId,
-                        parentId = turn.parentId,
-                        seq = conversations.nextSeq(conversationId),
-                        role = MessageRole.ASSISTANT,
-                        status = MessageStatus.STREAMING,
-                        personaIdSnapshot = conversation.personaId,
-                        createdAt = now
-                    )
-                conversations.saveMessage(placeholder)
-                _live.update { it + (conversationId to placeholder) }
-                conversations.updateConversation(conversationId) {
-                    it.copy(activeLeafId = placeholder.id, lastMessageAt = now, updatedAt = now, archived = false)
-                }
-                turn.discardId?.let { conversations.deleteMessage(it) }
-                jobs[conversationId] = scope.launch { Reply(placeholder).run() }
-                true
+    private suspend fun begin(
+        conversationId: String,
+        limits: RunLimits? = null,
+        prepare: suspend (Conversation, List<Message>) -> Turn?
+    ) = withContext(NonCancellable) {
+        lock.withLock {
+            if (!awaitIdle(conversationId)) return@withLock false
+            val conversation = conversations.getConversation(conversationId) ?: return@withLock false
+            val all = conversations.observeMessages(conversationId).first()
+            val turn = prepare(conversation, all) ?: return@withLock false
+            val now = clock.now()
+            val placeholder =
+                Message(
+                    id = ids.newId(),
+                    conversationId = conversationId,
+                    parentId = turn.parentId,
+                    seq = conversations.nextSeq(conversationId),
+                    role = MessageRole.ASSISTANT,
+                    status = MessageStatus.STREAMING,
+                    personaIdSnapshot = conversation.personaId,
+                    createdAt = now
+                )
+            conversations.saveMessage(placeholder)
+            _live.update { it + (conversationId to placeholder) }
+            conversations.updateConversation(conversationId) {
+                it.copy(activeLeafId = placeholder.id, lastMessageAt = now, updatedAt = now, archived = false)
             }
+            turn.discardId?.let { conversations.deleteMessage(it) }
+            jobs[conversationId] = Running(placeholder.id, scope.launch { Reply(placeholder, limits = limits).run() })
+            true
         }
+    }
 
     /**
      * One running reply. It takes one or more steps (model calls); between steps the tool calls the model asked for are
      * run, after approval when their policy asks (PLAN §9.2.5). Every call gets exactly one result.
+     *
+     * With [limits] nobody watches: it only reads, never waits for an approval and is not learned from (PLAN §9.5.2).
      */
-    private inner class Reply(private val placeholder: Message, private val resumed: Boolean = false) {
+    private inner class Reply(
+        private val placeholder: Message,
+        private val resumed: Boolean = false,
+        private val limits: RunLimits? = null
+    ) {
         private val conversationId = placeholder.conversationId
         private val startedAt = clock.now()
         private val received = ResponseAccumulator(placeholder.id, ids)
@@ -440,6 +482,10 @@ constructor(
         /** The window to plan with (smaller while OpenAI's web search is offered). */
         private var contextWindow: Int? = null
         private var toolContext: ToolContext? = null
+
+        /** Decides about tools in place of the user; null while the user is there. */
+        private var unattended: Unattended? = null
+        private val purpose = if (limits != null) UsagePurpose.TASK else UsagePurpose.CHAT
 
         /** Tools or web search are offered, or it is Gemini: thinking and provider blocks go back (PLAN §9.3.10). */
         private var replay = false
@@ -478,7 +524,7 @@ constructor(
             if (received.unansweredCalls().isNotEmpty() && !runCalls()) return
             while (true) {
                 steps++
-                gateway.stream(target, request(), UsagePurpose.CHAT).collect { received.add(it, clock.now()) }
+                gateway.stream(target, request(), purpose).collect { received.add(it, clock.now()) }
                 recordStep()
                 // A long turn paused by the provider resumes with nothing added (PLAN §9.3.10).
                 if (received.stopReason == StopReason.PAUSED && pauses < MAX_PAUSES && steps < maxSteps) {
@@ -508,9 +554,17 @@ constructor(
                     put(call, ToolOutcome(ToolRunStatus.SKIPPED, SKIPPED))
                     continue
                 }
-                // Addresses found so far, also in this reply's results (PLAN §9.3.4).
+                val policy = ToolCatalog.policy(current, call.name)
+                val alone = unattended
                 val known =
-                    if (call.name == EverydayTools.WEB_FETCH) KnownUrls.of(path, received.parts()) else emptySet()
+                    when {
+                        call.name != EverydayTools.WEB_FETCH -> emptySet()
+
+                        alone != null && policy != ToolPolicy.AUTO -> alone.asked
+
+                        // Addresses found so far, also in this reply's results (PLAN §9.3.4).
+                        else -> KnownUrls.of(path, received.parts())
+                    }
                 val prepared = tools.prepare(call, context.copy(knownUrls = known))
                 if (prepared is Prepared.Invalid) {
                     val cutOff =
@@ -523,8 +577,8 @@ constructor(
                 }
                 val ready = prepared as Prepared.Ready
                 val gate =
-                    ToolPolicies.gate(
-                        ToolCatalog.policy(current, call.name),
+                    alone?.gate(call.name, policy, ready.askReason) ?: ToolPolicies.gate(
+                        policy,
                         call.name in grants,
                         ToolCatalog.kind(call.name) ?: ToolKind.RUN,
                         webInContext = WebContent.inMessages(path) || WebContent.inParts(received.parts()),
@@ -536,18 +590,25 @@ constructor(
                         continue
                     }
 
-                    ToolDecision.ASK -> when (awaitApproval(call, ready, gate.reason, current.approvalNotifications)) {
-                        ApprovalDecision.DENY -> {
-                            put(call, ToolOutcome(ToolRunStatus.DENIED, DENIED))
-                            declined = true
+                    ToolDecision.ASK -> {
+                        if (alone != null) {
+                            put(call, ToolOutcome(ToolRunStatus.NOT_RUN, Unattended.NOBODY_HERE))
                             persist(snapshot())
                             continue
                         }
+                        when (awaitApproval(call, ready, gate.reason, current.approvalNotifications)) {
+                            ApprovalDecision.DENY -> {
+                                put(call, ToolOutcome(ToolRunStatus.DENIED, DENIED))
+                                declined = true
+                                persist(snapshot())
+                                continue
+                            }
 
-                        // A call that asks for a reason is allowed once: the reason may come up again.
-                        ApprovalDecision.ALLOW_IN_THREAD -> if (gate.reason == null) grant(call.name)
+                            // A call that asks for a reason is allowed once: the reason may come up again.
+                            ApprovalDecision.ALLOW_IN_THREAD -> if (gate.reason == null) grant(call.name)
 
-                        ApprovalDecision.ALLOW_ONCE -> Unit
+                            ApprovalDecision.ALLOW_ONCE -> Unit
+                        }
                     }
 
                     ToolDecision.RUN -> Unit
@@ -647,10 +708,13 @@ constructor(
             val about = profile.profile.first()
             val zone = PromptBuilder.zone(about)
 
+            val alone = limits?.let { Unattended(it.web, KnownUrls.inText(path.lastOrNull()?.text().orEmpty())) }
+            unattended = alone
+
             // PLAN §9.3.1. Termux is asked only when coding tools could be offered.
             val canUseTools = ToolSupport.canUseTools(resolved.target.provider.provider, model)
             val wantsCoding =
-                conversation.toolsEnabled && canUseTools &&
+                conversation.toolsEnabled && canUseTools && alone == null &&
                     CodingTools.names.any { ToolCatalog.policy(s, it) != ToolPolicy.OFF }
             val scope =
                 ToolScope(
@@ -659,7 +723,8 @@ constructor(
                     notes = !conversation.incognito,
                     memory = known.learning
                 )
-            val offered = tools.specs(s, scope)
+            val offered =
+                tools.specs(s, scope).filter { alone == null || alone.offers(it.name, ToolCatalog.policy(s, it.name)) }
             val coding = offered.any { it.name in CodingTools.kinds }
             toolContext =
                 if (offered.isEmpty()) {
@@ -678,7 +743,8 @@ constructor(
                     )
                 }
             val active = toolContext != null
-            val webSearch = WebSearchSupport.spec(resolved.target.provider.provider, model, s, zone)
+            val webSearch =
+                WebSearchSupport.spec(resolved.target.provider.provider, model, s, zone).takeIf { limits?.web != false }
             // Gemini 3 and 4 think on every reply, and Google asks for every thought back (PLAN §9.4.21).
             val gemini = resolved.target.provider.provider.apiFormat == ApiFormat.GEMINI_INTERACTIONS
             replay = active || webSearch != null || gemini
@@ -731,7 +797,9 @@ constructor(
                                         PromptBuilder.withFiles(m.text(), m.files()),
                                         m.createdAt,
                                         zone,
-                                        known.turns[m.id].orEmpty()
+                                        known.turns[m.id].orEmpty(),
+                                        // A question the user edits there is one of their own.
+                                        scheduled = conversation.taskId != null && m.seq == 0
                                     ),
                                     model
                                 )
@@ -878,7 +946,7 @@ constructor(
                 UsageEvent(
                     id = ids.newId(),
                     at = clock.now(),
-                    purpose = UsagePurpose.CHAT,
+                    purpose = purpose,
                     providerId = target.provider.provider.id,
                     modelIdSnapshot = target.model.modelId,
                     conversationId = conversationId,
@@ -916,7 +984,12 @@ constructor(
             _live.update { it + (conversationId to message) }
             _toolActivity.update { it - conversationId }
             conversations.updateConversation(conversationId) { it.copy(lastMessageAt = now, updatedAt = now) }
-            memory.afterReply(conversationId, message.id)
+            // What a task asked for and found is not something the user said.
+            if (limits != null) {
+                memory.skip(conversationId, message.id)
+            } else {
+                memory.afterReply(conversationId, message.id)
+            }
             val reply = message.text()
             if (status == MessageStatus.COMPLETE && firstExchange && target != null && reply.isNotBlank()) {
                 scope.launch { titles.generate(conversationId, target, userText, reply) }

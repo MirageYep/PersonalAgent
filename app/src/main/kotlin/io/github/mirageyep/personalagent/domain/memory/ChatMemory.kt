@@ -95,8 +95,13 @@ constructor(
         if (isAllowed(conversation, persona) && settings.settings.first().memoryEnabled) {
             scheduler.schedule(conversationId)
         } else {
-            conversations.updateConversation(conversationId) { it.copy(memoryCursorMessageId = replyId) }
+            skip(conversationId, replyId)
         }
+    }
+
+    /** Marks everything up to this reply as not to be learned from. */
+    suspend fun skip(conversationId: String, replyId: String) {
+        conversations.updateConversation(conversationId) { it.copy(memoryCursorMessageId = replyId) }
     }
 
     companion object {

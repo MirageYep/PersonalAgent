@@ -125,15 +125,33 @@ object PromptBuilder {
         """.trimIndent()
     }
 
-    /** [memories] became relevant with this message and were not in the conversation before. */
-    fun userTurn(text: String, sentAt: Long, zone: ZoneId, memories: List<Memory> = emptyList()): String {
+    /** Before a message that Cupcake sent by itself (PLAN §9.5.2). Fixed text. */
+    val SCHEDULED_BLOCK =
+        """
+        <scheduled_task>
+        Cupcake sent this message by itself at a time the user chose. The user is not here and will read your reply later. Do the whole task in this one reply instead of asking back; if something is missing, say what you assumed. You can only read: nothing can be saved, changed or approved now. If a page or a tool fails, say so in one sentence and go on.
+        </scheduled_task>
+        """.trimIndent()
+
+    /**
+     * [memories] became relevant with this message and were not in the conversation before. [scheduled]: a task sent
+     * it, not the user.
+     */
+    fun userTurn(
+        text: String,
+        sentAt: Long,
+        zone: ZoneId,
+        memories: List<Memory> = emptyList(),
+        scheduled: Boolean = false
+    ): String {
         val known =
             if (memories.isEmpty()) {
                 ""
             } else {
                 memories.joinToString("\n", "<memories>\n", "\n</memories>\n") { memoryLine(it, zone) }
             }
-        return "<sent_at>${sentAtFormat.format(Instant.ofEpochMilli(sentAt).atZone(zone))}</sent_at>\n$known$text"
+        val task = if (scheduled) SCHEDULED_BLOCK + "\n" else ""
+        return "<sent_at>${sentAtFormat.format(Instant.ofEpochMilli(sentAt).atZone(zone))}</sent_at>\n$task$known$text"
     }
 
     private fun memoryLine(m: Memory, zone: ZoneId): String {

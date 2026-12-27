@@ -95,6 +95,21 @@ class ChatLogicTest {
         assertThat(PromptBuilder.zone(UserProfile(timeZoneId = "Asia/Shanghai"), berlin).id).isEqualTo("Asia/Shanghai")
     }
 
+    @Test
+    fun `a message sent by a task says so after its time`() {
+        val turn =
+            PromptBuilder.userTurn("News, please", 1_797_200_000_000, ZoneId.of("UTC"), scheduled = true)
+        assertThat(turn).isEqualTo(
+            """
+            <sent_at>Sun, 13 Dec 2026 22:13</sent_at>
+            <scheduled_task>
+            Cupcake sent this message by itself at a time the user chose. The user is not here and will read your reply later. Do the whole task in this one reply instead of asking back; if something is missing, say what you assumed. You can only read: nothing can be saved, changed or approved now. If a page or a tool fails, say so in one sentence and go on.
+            </scheduled_task>
+            News, please
+            """.trimIndent()
+        )
+    }
+
     // --- Context window ---
 
     private fun turns(n: Int, chars: Int) = (0 until n).map {
