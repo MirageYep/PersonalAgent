@@ -637,7 +637,7 @@
     <string name="data_working">Working…</string>
     <string name="data_backup">Backup</string>
     <string name="data_export">Export everything</string>
-    <string name="data_export_summary">Chats, memories, personas, modes, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_export_summary">Chats, memories, personas, modes, tasks, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
     <string name="data_images">Include images</string>
     <string name="data_images_summary">Saves a ZIP file, which can get large</string>
     <string name="data_import">Import a backup</string>
@@ -1128,6 +1128,7 @@
     <string name="usage_purpose_title">Chat titles</string>
     <string name="usage_purpose_memory">Memory</string>
     <string name="usage_purpose_summary">Summaries</string>
+    <string name="usage_purpose_task">Scheduled tasks</string>
     <string name="usage_purpose_test">Connection tests</string>
     <string name="usage_provider_deleted">Deleted provider</string>
     <string name="usage_tokens">Tokens and searches</string>

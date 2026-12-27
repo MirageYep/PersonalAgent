@@ -19,6 +19,7 @@ import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
 import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
+import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
@@ -373,6 +374,21 @@ interface ReminderDao {
     suspend fun count(status: ReminderStatus): Int
 }
 
+@Dao
+interface TaskDao {
+    @Query("SELECT * FROM scheduled_tasks ORDER BY created_at, rowid")
+    fun observeAll(): Flow<List<ScheduledTaskEntity>>
+
+    @Query("SELECT * FROM scheduled_tasks WHERE id = :id")
+    suspend fun get(id: String): ScheduledTaskEntity?
+
+    @Upsert
+    suspend fun upsert(task: ScheduledTaskEntity)
+
+    @Query("DELETE FROM scheduled_tasks WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
 /** Whole tables, for backups. Inserting skips rows that exist, so restoring can never overwrite anything. */
 @Dao
 interface BackupDao {
@@ -408,6 +424,9 @@ interface BackupDao {
     @Query("SELECT * FROM modes ORDER BY sort_order, created_at")
     suspend fun modes(): List<ModeEntity>
 
+    @Query("SELECT * FROM scheduled_tasks ORDER BY created_at, rowid")
+    suspend fun tasks(): List<ScheduledTaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addProviders(rows: List<ProviderEntity>)
 
@@ -440,6 +459,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addModes(rows: List<ModeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTasks(rows: List<ScheduledTaskEntity>)
 
     @Upsert
     suspend fun replacePersonas(rows: List<PersonaEntity>)

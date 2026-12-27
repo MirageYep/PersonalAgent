@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
@@ -49,16 +50,22 @@ import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.TaskResult
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.usage.UsageDays
 import io.github.mirageyep.personalagent.domain.usage.UsageRange
 import io.github.mirageyep.personalagent.domain.usage.UsageSum
 import io.github.mirageyep.personalagent.testing.countUsage
+import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
+import io.github.mirageyep.personalagent.testing.testTask
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
 import kotlinx.coroutines.flow.first
@@ -340,6 +347,55 @@ class DatabaseTest {
 
         repo.resetBuiltin(BuiltinPersonas.COMPANION_ID)
         assertThat(repo.getPersona(BuiltinPersonas.COMPANION_ID)!!.systemPrompt).isEqualTo(companion.systemPrompt)
+    }
+
+    @Test
+    fun `tasks are kept in the order they were made, with where they stand`() = runTest {
+        val repo = TaskRepositoryImpl(db.taskDao())
+        val news = testTask("news")
+        val ran =
+            testTask("week").copy(
+                schedule = "monthly 31 18:00",
+                effort = ReasoningEffort.LOW,
+                withWeek = true,
+                enabled = false,
+                createdAt = 2,
+                run =
+                    TaskRun(
+                        since = 5,
+                        attempt = 2,
+                        retryAt = 9,
+                        lastDay = LocalDate.of(2026, 12, 31),
+                        failures = 1,
+                        lastAt = 5,
+                        lastResult = TaskResult.REFUSED,
+                        lastChatId = "c1",
+                        lastCostUsd = 0.25
+                    )
+            )
+        repo.saveTask(ran)
+        repo.saveTask(news)
+        assertThat(repo.observeTasks().first()).containsExactly(news, ran).inOrder()
+        assertThat(repo.getTask("week")!!.recurrence).isEqualTo(Recurrence.Monthly(31, LocalTime.of(18, 0)))
+
+        repo.saveTask(ran.copy(run = TaskRun()))
+        assertThat(repo.getTask("week")!!.run).isEqualTo(TaskRun())
+        repo.deleteTask("week")
+        assertThat(repo.observeTasks().first()).containsExactly(news)
+    }
+
+    @Test
+    fun `a chat remembers the task that started it, and a reminder when it comes back`() = runTest {
+        val chats = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        // There is no such task: a deleted one leaves its chats.
+        chats.saveConversation(testConversation("c1", 5).copy(taskId = "news"))
+        assertThat(chats.getConversation("c1")!!.taskId).isEqualTo("news")
+
+        val reminders = ReminderRepositoryImpl(db.reminderDao())
+        val reminder =
+            Reminder("r1", "Water the plants", 5, "UTC", createdAt = 1, updatedAt = 1, repeat = "weekly 6 09:00")
+        reminders.save(reminder)
+        assertThat(reminders.get("r1")).isEqualTo(reminder)
     }
 
     @Test

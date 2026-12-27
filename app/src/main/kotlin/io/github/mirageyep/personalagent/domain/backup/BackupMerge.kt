@@ -15,9 +15,12 @@ import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
+import java.time.Instant
+import java.time.ZoneId
 
 /** What the database holds. */
 data class StoredData(
@@ -31,7 +34,8 @@ data class StoredData(
     val reminders: List<Reminder> = emptyList(),
     /** Only the newest [Backup.MAX_USAGE] calls, oldest first. */
     val usage: List<UsageEvent> = emptyList(),
-    val modes: List<ChatMode> = emptyList()
+    val modes: List<ChatMode> = emptyList(),
+    val tasks: List<ScheduledTask> = emptyList()
 )
 
 /** Rows to add, in an order that satisfies every reference. */
@@ -51,8 +55,8 @@ data class RestorePlan(
  * damaged, so every reference is checked: unknown ones are cleared, and messages without their parent are left out.
  */
 object BackupMerge {
-    /** [now] decides which reminders in the file were missed. */
-    fun plan(backup: Backup, device: StoredData, now: Long): RestorePlan {
+    /** [now] decides which reminders in the file were missed, [zone] when the next date of a repeating one is. */
+    fun plan(backup: Backup, device: StoredData, now: Long, zone: ZoneId = ZoneId.systemDefault()): RestorePlan {
         val providers = backup.providers.distinctBy { it.id }.newTo(device.providers.ids { it.id }) { it.id }
         val providerIds = device.providers.ids { it.id } + providers.map { it.id }
 
@@ -159,15 +163,12 @@ object BackupMerge {
             }
         val reminders =
             backup.reminders.distinctBy { it.id }.newTo(device.reminders.ids { it.id }) { it.id }.map { r ->
+                // One that came due while it was only in the file was missed, unless it comes again.
+                val missed = r.status == ReminderStatus.PENDING && r.dueAt <= now
+                val next = if (missed) r.recurrence?.next(Instant.ofEpochMilli(now), zone) else null
                 r.copy(
-                    // A reminder that came due while it was only in the file was missed.
-                    status = if (r.status == ReminderStatus.PENDING &&
-                        r.dueAt <= now
-                    ) {
-                        ReminderStatus.MISSED
-                    } else {
-                        r.status
-                    },
+                    dueAt = next?.toEpochMilli() ?: r.dueAt,
+                    status = if (missed && next == null) ReminderStatus.MISSED else r.status,
                     sourceConversationId = r.sourceConversationId?.takeIf { it in threadIds },
                     sourceMessageId = r.sourceMessageId?.takeIf { it in messageIds }
                 )
@@ -187,6 +188,20 @@ object BackupMerge {
                     m.copy(personaId = m.personaId?.takeIf { it in personaIds }, modelRef = refs[m.modelRef])
                 }
 
+        val tasks =
+            backup.tasks.distinctBy { it.id }.newTo(device.tasks.ids { it.id }) { it.id }
+                .filter { it.name.isNotBlank() && it.prompt.isNotBlank() && it.recurrence != null }
+                .map { t ->
+                    t.copy(
+                        name = t.name.take(ScheduledTask.MAX_NAME_CHARS),
+                        prompt = t.prompt.take(ScheduledTask.MAX_PROMPT_CHARS),
+                        personaId = t.personaId?.takeIf { it in personaIds },
+                        modelRef = refs[t.modelRef],
+                        // Nothing starts to cost money by itself because a file was opened.
+                        enabled = false
+                    )
+                }
+
         val s = backup.settings
         return RestorePlan(
             add =
@@ -200,7 +215,8 @@ object BackupMerge {
                     notes,
                     reminders,
                     usage,
-                    modes
+                    modes,
+                    tasks
                 ),
             replacePersonas = replaced,
             settings =

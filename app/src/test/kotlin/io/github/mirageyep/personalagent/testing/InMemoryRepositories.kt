@@ -29,6 +29,7 @@ import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
@@ -42,6 +43,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.delay
@@ -315,6 +317,28 @@ class FakeAttachmentStore : AttachmentStore {
     override suspend fun addFile(path: String, input: InputStream, maxBytes: Long) = true
 
     override suspend fun deleteUnused(used: Set<String>, olderThan: Long) = 0
+}
+
+/** Every day at 07:30. */
+fun testTask(id: String = "task") = ScheduledTask(
+    id = id,
+    name = "Morning news",
+    prompt = "Find three good pieces of news.",
+    schedule = "weekly 1234567 07:30",
+    createdAt = 1,
+    updatedAt = 1
+)
+
+class MemTasks(vararg initial: ScheduledTask) : TaskRepository {
+    val rows = MutableStateFlow(initial.toList())
+
+    override fun observeTasks() = rows.map { l -> l.sortedBy { it.createdAt } }
+
+    override suspend fun getTask(id: String) = rows.value.firstOrNull { it.id == id }
+
+    override suspend fun saveTask(task: ScheduledTask) = rows.update { l -> l.filter { it.id != task.id } + task }
+
+    override suspend fun deleteTask(id: String) = rows.update { l -> l.filter { it.id != id } }
 }
 
 fun testConversation(id: String, at: Long, title: String? = id) = Conversation(

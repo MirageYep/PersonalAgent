@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.domain.backup
 
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -80,7 +81,8 @@ constructor(
                 notes = data.notes,
                 reminders = data.reminders,
                 usage = data.usage.map { it.copy(conversationId = null) },
-                modes = data.modes
+                modes = data.modes,
+                tasks = data.tasks
             )
         val json = BackupCodec.encode(backup).toByteArray()
         if (!withImages) {
@@ -140,7 +142,12 @@ constructor(
      *   filled in: the default model, and the profile.
      */
     suspend fun restore(opened: OpenedBackup, replaceSettings: Boolean, reopen: () -> InputStream?): RestorePlan {
-        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now()) }
+        val theirs = opened.backup.profile
+
+        fun about(current: UserProfile) =
+            if ((replaceSettings && !theirs.isEmpty) || current.isEmpty) theirs else current
+        val zone = PromptBuilder.zone(about(profile.profile.first()))
+        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now(), zone) }
         settings.update { current ->
             if (replaceSettings) {
                 plan.settings.copy(
@@ -154,15 +161,7 @@ constructor(
                 )
             }
         }
-        profile.update { current ->
-            if ((replaceSettings && !opened.backup.profile.isEmpty) ||
-                current.isEmpty
-            ) {
-                opened.backup.profile
-            } else {
-                current
-            }
-        }
+        profile.update(::about)
         if (opened.images > 0 && plan.images.isNotEmpty()) restoreImages(plan.images, reopen)
         reminders.rescheduleAll()
         return plan

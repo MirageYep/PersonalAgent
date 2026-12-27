@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
 import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
+import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
@@ -35,6 +36,8 @@ import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.usage.UsageSum
 import java.time.LocalDate
@@ -218,13 +221,14 @@ fun ModeEntity.toDomain() = ChatMode(id, name, personaId, modelRef, effort, sort
 fun Conversation.toEntity(summary: String? = null, summaryThroughId: String? = null) = ConversationEntity(
     id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
     memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
-    summary, summaryThroughId, toolsEnabled, workspaceDir, toolGrants.takeIf { it.isNotEmpty() }?.joinToString(",")
+    summary, summaryThroughId, toolsEnabled, workspaceDir, toolGrants.takeIf { it.isNotEmpty() }?.joinToString(","),
+    taskId
 )
 
 fun ConversationEntity.toDomain() = Conversation(
     id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
     memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
-    toolsEnabled, workspaceDir, toolGrants?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+    toolsEnabled, workspaceDir, toolGrants?.split(",")?.filter { it.isNotBlank() }.orEmpty(), taskId
 )
 
 // ---- Message ----
@@ -389,9 +393,22 @@ fun Note.toEntity() = NoteEntity(id, title, body, sourceConversationId, sourceMe
 fun NoteEntity.toDomain() = Note(id, title, body, sourceConversationId, sourceMessageId, createdAt, updatedAt)
 
 fun Reminder.toEntity() = ReminderEntity(
-    id, text, dueAt, zoneId, status, sourceConversationId, sourceMessageId, createdAt, updatedAt, firedAt
+    id, text, dueAt, zoneId, status, sourceConversationId, sourceMessageId, createdAt, updatedAt, firedAt, repeat
 )
 
 fun ReminderEntity.toDomain() = Reminder(
-    id, text, dueAt, zoneId, status, sourceConversationId, sourceMessageId, createdAt, updatedAt, firedAt
+    id, text, dueAt, zoneId, status, sourceConversationId, sourceMessageId, createdAt, updatedAt, firedAt, repeat
+)
+
+fun ScheduledTask.toEntity() = ScheduledTaskEntity(
+    id, name, prompt, schedule, personaId, modelRef, effort, withWeek, enabled, createdAt, updatedAt, run.since,
+    run.attempt, run.retryAt, run.lastDay?.toString(), run.failures, run.lastAt, run.lastResult, run.lastChatId,
+    run.lastCostUsd
+)
+
+fun ScheduledTaskEntity.toDomain() = ScheduledTask(
+    id, name, prompt, schedule, personaId, modelRef, effort, withWeek, enabled, createdAt, updatedAt,
+    TaskRun(
+        since, attempt, retryAt, lastDay?.let(LocalDate::parse), failures, lastAt, lastResult, lastChatId, lastCostUsd
+    )
 )

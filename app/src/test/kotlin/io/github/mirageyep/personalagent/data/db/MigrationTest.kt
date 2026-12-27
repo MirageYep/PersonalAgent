@@ -15,6 +15,7 @@ import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
@@ -23,6 +24,7 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.testing.testTask
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -214,7 +216,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 10 runs every migration`() = runTest {
+    fun `1 to 11 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -565,7 +567,7 @@ class MigrationTest {
             addProvider("p", null, "https://llm.example/v1")
             addTextModel("p", "big")
         }
-        val db = open(MIGRATION_9_10)
+        val db = open(*ALL_MIGRATIONS.drop(8).toTypedArray())
         assertThreadKept(db)
         val modes = ModeRepositoryImpl(db.modeDao())
         assertThat(modes.observeModes().first()).isEmpty()
@@ -577,6 +579,53 @@ class MigrationTest {
         db.personaDao().delete("mine")
         db.modelDao().delete("p/big")
         assertThat(modes.getMode("x")).isEqualTo(mode.copy(personaId = null, modelRef = null))
+        db.close()
+    }
+
+    @Test
+    fun `10 to 11 adds tasks and repeats, and keeps every thread and reminder`() = runTest {
+        create(version = 10) {
+            addThread()
+            addProvider("p", null, "https://llm.example/v1")
+            addTextModel("p", "big")
+            add(
+                "reminders",
+                "id" to "r1",
+                "text" to "Call Mom",
+                "due_at" to 5_000,
+                "zone_id" to "Asia/Shanghai",
+                "status" to "PENDING",
+                "source_conversation_id" to "c1",
+                "created_at" to 1,
+                "updated_at" to 2
+            )
+        }
+        val db = open(MIGRATION_10_11)
+        assertThreadKept(db)
+        assertThat(db.conversationDao().get("c1")!!.toDomain().taskId).isNull()
+        val reminders = ReminderRepositoryImpl(db.reminderDao())
+        val old =
+            Reminder(
+                "r1",
+                "Call Mom",
+                5_000,
+                "Asia/Shanghai",
+                sourceConversationId = "c1",
+                createdAt = 1,
+                updatedAt = 2
+            )
+        assertThat(reminders.get("r1")).isEqualTo(old)
+        reminders.save(old.copy(repeat = "yearly 02-29 08:00"))
+        assertThat(reminders.get("r1")!!.repeat).isEqualTo("yearly 02-29 08:00")
+
+        val tasks = TaskRepositoryImpl(db.taskDao())
+        assertThat(tasks.observeTasks().first()).isEmpty()
+        val task = testTask().copy(personaId = "mine", modelRef = "p/big")
+        tasks.saveTask(task)
+        assertThat(tasks.getTask(task.id)).isEqualTo(task)
+        db.personaDao().delete("mine")
+        db.modelDao().delete("p/big")
+        assertThat(tasks.getTask(task.id)).isEqualTo(task.copy(personaId = null, modelRef = null))
         db.close()
     }
 }

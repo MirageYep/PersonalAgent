@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupError
@@ -37,6 +38,7 @@ import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
@@ -53,6 +55,7 @@ import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testTask
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -90,6 +93,7 @@ class BackupManagerTest {
         val memories = MemoryRepositoryImpl(db.memoryDao())
         val usage = UsageRepositoryImpl(db.usageDao())
         val modes = ModeRepositoryImpl(db.modeDao())
+        val tasks = TaskRepositoryImpl(db.taskDao())
         val settings = MemSettings(AppSettings())
         val profile = MemProfile(UserProfile())
         private val world = ChatWorld(scope) { 5_000 }
@@ -135,6 +139,7 @@ class BackupManagerTest {
             modes.saveModes(
                 listOf(ChatMode("o1", "Deep", BuiltinPersonas.COACH_ID, "m1", ReasoningEffort.LOW, 0, 3, 3))
             )
+            tasks.saveTask(testTask().copy(modelRef = "m1", run = TaskRun(since = 5, lastChatId = "c1")))
             settings.update { it.copy(activeModelRef = "m1", themeMode = ThemeMode.DARK) }
             profile.update { UserProfile(preferredName = "Alex") }
             folder.mkdirs()
@@ -161,8 +166,11 @@ class BackupManagerTest {
         costUsd = 0.0175
     )
 
-    /** What a backup of [this] holds: calls lose their chat. */
-    private fun StoredData.exported() = copy(usage = usage.map { it.copy(conversationId = null) })
+    /** What comes back from a backup of [this]: calls lose their chat, and tasks are paused. */
+    private fun StoredData.exported() = copy(
+        usage = usage.map { it.copy(conversationId = null) },
+        tasks = tasks.map { it.copy(enabled = false, run = TaskRun()) }
+    )
 
     private fun message(id: String, parent: String?, seq: Int, part: MessagePart) = Message(
         id,
@@ -316,6 +324,30 @@ class BackupManagerTest {
             assertThat(new.notifier.cancelledAll).isEqualTo(1)
             assertThat(new.reminderRows.get("later")).isNull()
         }
+
+    @Test
+    fun `a repeating reminder that came due gets its next date in the zone of the restored profile`() = runTest {
+        val old = Device(this).apply { fill() }
+        // The clock of both devices stands at 1970-01-01T00:00:05Z.
+        old.profile.update { it.copy(timeZoneId = "Asia/Shanghai") }
+        old.reminderRows.save(
+            Reminder(
+                "plants",
+                "Water the plants",
+                1_000,
+                "UTC",
+                createdAt = 1,
+                updatedAt = 1,
+                repeat = "weekly 4 08:30"
+            )
+        )
+        val file = old.export(images = false)
+        val new = Device(this)
+        new.restore(file)
+        val halfPastEightInShanghai = 30 * 60_000L
+        assertThat(new.reminderRows.get("plants")!!.dueAt).isEqualTo(halfPastEightInShanghai)
+        assertThat(new.alarms.alarms.values).containsExactly(halfPastEightInShanghai)
+    }
 
     @Test
     fun `delete everything leaves a fresh app`() = runTest {

@@ -22,6 +22,8 @@ import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.TaskResult
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
@@ -31,11 +33,18 @@ import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testTask
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -173,8 +182,8 @@ class BackupTest {
         )
 
     /**
-     * Adds every field added for everyday tools (schema 5), prompt caching (schema 6), prices (schema 9) and modes
-     * (schema 10) to [toolSample].
+     * Adds every field added for everyday tools (schema 5), prompt caching (schema 6), prices (schema 9), modes
+     * (schema 10) and tasks (schema 11) to [toolSample].
      */
     private val everydaySample =
         toolSample.copy(
@@ -255,9 +264,11 @@ class BackupTest {
                         sourceConversationId = "c1",
                         sourceMessageId = "b",
                         createdAt = 7,
-                        updatedAt = 7
+                        updatedAt = 7,
+                        repeat = "weekly 7 18:00"
                     )
                 ),
+            threads = toolSample.threads.map { it.copy(taskId = "t1") },
             models =
                 toolSample.models.map {
                     it.copy(
@@ -278,12 +289,23 @@ class BackupTest {
                         costUsd = 0.0175
                     ),
                     // A stopped call of a provider that was deleted since.
-                    UsageEvent("u2", 9, UsagePurpose.TITLE, "gone", "x", conversationId = null, TokenUsage(), null)
+                    UsageEvent("u2", 9, UsagePurpose.TITLE, "gone", "x", conversationId = null, TokenUsage(), null),
+                    UsageEvent("u3", 10, UsagePurpose.TASK, "p1", "x", conversationId = null, TokenUsage(7, 3), 0.5)
                 ),
             modes =
                 listOf(
                     ChatMode("o1", "Deep work", "mine", "m1", ReasoningEffort.HIGH, 0, createdAt = 3, updatedAt = 4),
                     ChatMode("o2", "My defaults", sortOrder = 1, createdAt = 5, updatedAt = 5)
+                ),
+            tasks =
+                listOf(
+                    testTask("t1").copy(
+                        personaId = "mine",
+                        modelRef = "m1",
+                        effort = ReasoningEffort.HIGH,
+                        withWeek = true,
+                        run = TaskRun()
+                    )
                 )
         )
 
@@ -483,13 +505,14 @@ class BackupTest {
 
     @Test
     fun `notes and reminders are restored, missed reminders say so, and local addresses stay off`() {
+        val once = everydaySample.reminders[0].copy(repeat = null)
         val backup =
             everydaySample.copy(
                 reminders =
                     everydaySample.reminders +
-                        everydaySample.reminders[0].copy(id = "r2", dueAt = NOW - 1) +
-                        everydaySample.reminders[0].copy(id = "r3", dueAt = 10, status = ReminderStatus.FIRED) +
-                        everydaySample.reminders[0].copy(
+                        once.copy(id = "r2", dueAt = NOW - 1) +
+                        once.copy(id = "r3", dueAt = 10, status = ReminderStatus.FIRED) +
+                        once.copy(
                             id = "r4",
                             sourceConversationId = "gone",
                             sourceMessageId = "gone"
@@ -538,6 +561,99 @@ class BackupTest {
 
         val changedHere = plan.add.modes.map { it.copy(name = "Mine", modelRef = null) }
         assertThat(BackupMerge.plan(backup, device.copy(modes = changedHere), NOW).add.modes).isEmpty()
+    }
+
+    @Test
+    fun `tasks are restored paused, with what they will find here`() {
+        val task = everydaySample.tasks.single()
+        val long = task.copy(id = "long", name = "n".repeat(70), prompt = "p".repeat(5_000), modelRef = "gone")
+        val backup =
+            everydaySample.copy(
+                tasks =
+                    listOf(
+                        task,
+                        task.copy(name = "The same id again"),
+                        long.copy(personaId = "gone"),
+                        task.copy(id = "blank", prompt = " "),
+                        task.copy(id = "nameless", name = ""),
+                        task.copy(id = "later", schedule = "hourly 1 00:30"),
+                        task.copy(id = "yearly", schedule = "yearly 02-29 08:00")
+                    )
+            )
+        val device = StoredData(providers = listOf(provider), models = listOf(testModel(id = "here")))
+        val tasks = BackupMerge.plan(backup, device, NOW).add.tasks
+        assertThat(tasks)
+            .containsExactly(
+                task.copy(modelRef = "here", enabled = false),
+                long.copy(
+                    name = "n".repeat(60),
+                    prompt = "p".repeat(4_000),
+                    personaId = null,
+                    modelRef = null,
+                    enabled = false
+                )
+            ).inOrder()
+
+        val runningHere = tasks.map { it.copy(enabled = true, run = TaskRun(since = 5)) }
+        assertThat(BackupMerge.plan(backup, device.copy(tasks = runningHere), NOW).add.tasks).isEmpty()
+    }
+
+    @Test
+    fun `where a task stands stays on this phone`() {
+        val run = TaskRun(since = 5, lastChatId = "c1", lastResult = TaskResult.DONE)
+        val ran = everydaySample.tasks.single().copy(run = run)
+        val text = BackupCodec.encode(everydaySample.copy(tasks = listOf(ran)))
+        assertThat(decode(text)).isEqualTo(everydaySample)
+        assertThat(text).doesNotContain("lastChatId")
+    }
+
+    @Test
+    fun `a repeating reminder that came due moves on to its next date in the user's zone`() {
+        // 1970-01-01, a Thursday, 00:16:40 in UTC.
+        val zone = ZoneId.of("Asia/Shanghai")
+        val due = everydaySample.reminders[0].copy(dueAt = NOW - 1, repeat = "weekly 4 08:30")
+        val unknown = due.copy(id = "r2", repeat = "hourly 1 00:30")
+        val fired = due.copy(id = "r3", status = ReminderStatus.CANCELLED)
+        val backup = everydaySample.copy(reminders = listOf(due, unknown, fired))
+        val reminders = BackupMerge.plan(backup, StoredData(), NOW, zone).add.reminders
+        assertThat(reminders.map { it.status })
+            .containsExactly(ReminderStatus.PENDING, ReminderStatus.MISSED, ReminderStatus.CANCELLED).inOrder()
+        assertThat(Instant.ofEpochMilli(reminders[0].dueAt).toString()).isEqualTo("1970-01-01T00:30:00Z")
+        assertThat(reminders.drop(1).map { it.dueAt }).containsExactly(NOW - 1, NOW - 1)
+    }
+
+    /** What 1.8.0 to 1.10.0 read of a call. Anything else in `purpose` makes them call the file damaged. */
+    @Serializable
+    private data class OldCall(val id: String, val purpose: OldPurpose)
+
+    private enum class OldPurpose { CHAT, TITLE, MEMORY, TEST, SUMMARY }
+
+    @Test
+    fun `older versions read calls with a purpose they do not know`() {
+        val usage = UsagePurpose.entries.map { everydaySample.usage[0].copy(id = it.name, purpose = it) }
+        val text = BackupCodec.encode(everydaySample.copy(usage = usage))
+        val old = Json { ignoreUnknownKeys = true }
+        val calls = old.parseToJsonElement(text).jsonObject.getValue("usage")
+        val read = old.decodeFromJsonElement(ListSerializer(OldCall.serializer()), calls)
+        assertThat(read.filter { it.id != it.purpose.name }).containsExactly(OldCall("TASK", OldPurpose.CHAT))
+        assertThat(read).hasSize(UsagePurpose.entries.size)
+        assertThat(decode(text).usage).isEqualTo(usage)
+        // Files of those versions have no "kind"; calls they know are still written without one.
+        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(1)
+    }
+
+    @Test
+    fun `a purpose of a later version is read as a chat, and a damaged list is reported`() {
+        fun file(calls: String) =
+            """{"type":"personalagent.backup","version":1,"exportedAt":"","appVersion":"","usage":$calls}"""
+        fun call(purpose: String) = """[{"id":"u","at":1,$purpose"usage":{}}]"""
+        fun purpose(text: String) = decode(file(call(text))).usage.single().purpose
+        assertThat(purpose(""""purpose":"CHAT","kind":"DREAM",""")).isEqualTo(UsagePurpose.CHAT)
+        assertThat(purpose(""""purpose":"DREAM",""")).isEqualTo(UsagePurpose.CHAT)
+        assertThat(purpose("")).isEqualTo(UsagePurpose.CHAT)
+        assertThat(purpose(""""purpose":"MEMORY",""")).isEqualTo(UsagePurpose.MEMORY)
+        assertThat(error(file("{}"))).isEqualTo(BackupError.DAMAGED)
+        assertThat(error(file("[1]"))).isEqualTo(BackupError.DAMAGED)
     }
 
     @Test

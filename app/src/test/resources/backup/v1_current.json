@@ -124,7 +124,8 @@
             "workspaceDir": "demo",
             "toolGrants": [
                 "run_shell"
-            ]
+            ],
+            "taskId": "t1"
         }
     ],
     "messages": [
@@ -332,7 +333,8 @@
             "sourceConversationId": "c1",
             "sourceMessageId": "b",
             "createdAt": 7,
-            "updatedAt": 7
+            "updatedAt": 7,
+            "repeat": "weekly 7 18:00"
         }
     ],
     "usage": [
@@ -360,6 +362,19 @@
             "providerId": "gone",
             "modelIdSnapshot": "x",
             "usage": {}
+        },
+        {
+            "id": "u3",
+            "at": 10,
+            "purpose": "CHAT",
+            "providerId": "p1",
+            "modelIdSnapshot": "x",
+            "usage": {
+                "inputTokens": 7,
+                "outputTokens": 3
+            },
+            "costUsd": 0.5,
+            "kind": "TASK"
         }
     ],
     "modes": [
@@ -379,6 +394,21 @@
             "sortOrder": 1,
             "createdAt": 5,
             "updatedAt": 5
+        }
+    ],
+    "tasks": [
+        {
+            "id": "t1",
+            "name": "Morning news",
+            "prompt": "Find three good pieces of news.",
+            "schedule": "weekly 1234567 07:30",
+            "personaId": "mine",
+            "modelRef": "m1",
+            "effort": "high",
+            "withWeek": true,
+            "enabled": true,
+            "createdAt": 1,
+            "updatedAt": 1
         }
     ]
 }

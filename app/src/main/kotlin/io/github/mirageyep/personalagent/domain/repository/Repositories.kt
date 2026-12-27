@@ -18,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.usage.UsageStretch
@@ -228,6 +229,17 @@ interface NoteRepository {
     suspend fun search(term: String, limit: Int): List<Note>
 
     suspend fun newest(limit: Int): List<Note>
+}
+
+interface TaskRepository {
+    /** In the order they were made. */
+    fun observeTasks(): Flow<List<ScheduledTask>>
+
+    suspend fun getTask(id: String): ScheduledTask?
+
+    suspend fun saveTask(task: ScheduledTask)
+
+    suspend fun deleteTask(id: String)
 }
 
 interface ReminderRepository {

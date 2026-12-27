@@ -31,5 +31,7 @@ data class Conversation(
     /** Project folder inside the workspace root, for example "demo"; null is the root itself. */
     val workspaceDir: String? = null,
     /** Tools the user allowed without asking in this thread. Never restored from a backup. */
-    val toolGrants: List<String> = emptyList()
+    val toolGrants: List<String> = emptyList(),
+    /** The scheduled task that started it. The task may be gone. */
+    val taskId: String? = null
 )

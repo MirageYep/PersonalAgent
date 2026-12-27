@@ -243,6 +243,35 @@ val MIGRATION_9_10 =
         }
     }
 
+/**
+ * Scheduled tasks and repeating reminders (Phase 11a, PLAN §9.5.2): one new table, whose statements are Room's own from
+ * `schemas/…/11.json`, and two columns.
+ */
+val MIGRATION_10_11 =
+    object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `scheduled_tasks` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`prompt` TEXT NOT NULL, `schedule` TEXT NOT NULL, `persona_id` TEXT, `model_ref` TEXT, " +
+                    "`effort` TEXT, `with_week` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `since` INTEGER NOT NULL, " +
+                    "`attempt` INTEGER NOT NULL, `retry_at` INTEGER, `last_day` TEXT, `failures` INTEGER NOT NULL, " +
+                    "`last_at` INTEGER, `last_result` TEXT, `last_chat_id` TEXT, `last_cost_usd` REAL, " +
+                    "PRIMARY KEY(`id`), FOREIGN KEY(`persona_id`) REFERENCES `personas`(`id`) ON UPDATE NO ACTION " +
+                    "ON DELETE SET NULL , FOREIGN KEY(`model_ref`) REFERENCES `models`(`id`) ON UPDATE NO ACTION " +
+                    "ON DELETE SET NULL )"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_scheduled_tasks_persona_id` ON `scheduled_tasks` (`persona_id`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_scheduled_tasks_model_ref` ON `scheduled_tasks` (`model_ref`)"
+            )
+            db.execSQL("ALTER TABLE reminders ADD COLUMN repeat TEXT")
+            db.execSQL("ALTER TABLE conversations ADD COLUMN task_id TEXT")
+        }
+    }
+
 /** Every migration, oldest first. */
 val ALL_MIGRATIONS =
     arrayOf(
@@ -254,5 +283,6 @@ val ALL_MIGRATIONS =
         MIGRATION_6_7,
         MIGRATION_7_8,
         MIGRATION_8_9,
-        MIGRATION_9_10
+        MIGRATION_9_10,
+        MIGRATION_10_11
     )
