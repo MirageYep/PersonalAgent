@@ -193,7 +193,7 @@ The user can also add models by hand.
 **Import/export:**
 - Export: JSON file through the Storage Access Framework (SAF) or the share sheet.
 - Deep link: `personalagent://import?v=1&data=<base64url(gzip(json))>`.
-- QR is post-MVP.
+- QR codes, and links from CC Switch with their key: Phase 9f (§9.4.24).
 - **Keys are never exported in the MVP.**
 - Imports always show a confirmation screen: hosts, headers and models. They never auto-activate.
 
@@ -317,6 +317,8 @@ All opt-in:
 - With coding tools on (Phase 10a), file contents the agent reads and command output are sent to the chat's provider. Commands run locally in Termux; a command may itself use the network (for example `pkg install`) only after the user approves it.
 - With everyday tools (Phase 10b), the text of web pages and notes a chat reads goes to the chat's provider. Claude's web search runs at Anthropic, so searches and their results go through Anthropic. Notes and reminders stay on the device and in backups; lock screens show only "Reminder".
 - With prompt caching (Phase 9a), Anthropic keeps a processed copy of the start of a chat in memory for up to an hour.
+- The camera is used only while the page for scanning a QR code is open (Phase 9f). Its picture is read on the device and neither stored nor sent.
+- A key that comes with a CC Switch link stays in memory until the user imports it, then goes to the SecretStore only.
 
 ---
 
@@ -376,7 +378,7 @@ Planned extraction once build times grow: `:core:llm` as a pure JVM module, then
   - `NavDisplay(backStack, onBack = {…}, entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()), entryProvider = entryProvider { entry<ChatKey> { key -> … } })`.
   - ViewModels per entry: `hiltViewModel<ChatViewModel, ChatViewModel.Factory>(creationCallback = { it.create(key) })`.
   - Top-level tabs (Today, Threads, Memory) use `NavigationSuiteScaffold`. Switching tab resets the stack to `[TodayKey]` or `[TodayKey, tabKey]`, so Back always returns to Today and then exits. Settings is pushed from the Today avatar.
-  - Deep links are parsed in `MainActivity` and push `ImportProvidersKey`.
+  - Deep links are parsed in `MainActivity` and push `ImportKey`, which holds only an id (§9.4.24).
 - **Images:** Coil 3 for local files. `ImageProcessor` uses `ImageDecoder` (API 28+), downscales to a 1568 px long edge, and writes JPEG q85 to `filesDir/attachments/`.
 - **Markdown:** `com.mikepenz:multiplatform-markdown-renderer-m3` plus `-code` for syntax highlighting (**VERIFY** composable names in 0.46.0).
 
@@ -711,7 +713,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Secret header values are omitted.
   - Base URLs over `http://` on non-LAN hosts are flagged.
 - **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings, usage (from 1.8.0) and modes (from 1.9.0).
-- **Post-MVP:** QR encoding of the same link via zxing (fits when under about 2.5 KB), scanning with CameraX and ZXing, or from a picture (Phase 9f; no Play services, D2), and parsing pasted CC Switch links (**VERIFY** the `ccswitch://` schema first).
+- **Phase 9f** (§9.4.24): the same link as a QR code (at most 1,732 characters), read with the camera (CameraX, ZXing) or from a picture, and provider links of CC Switch. No Play services (D2).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
 System prompt order: base + persona, then time context, then `<about_user>`, then `<memories>`, then style.
@@ -968,7 +970,8 @@ kotlinxCoroutines = "1.11.0"
 tink = "1.24.0"
 coil = "3.6.3"
 markdownRenderer = "0.46.0"
-zxing = "3.5.4"                    # Phase 9f (QR; no Play services, see D2)
+zxing = "3.6.0"                    # Phase 9f (QR; no Play services, see D2)
+camerax = "1.7.0"                  # Phase 9f
 biometric = "1.4.0"                # Phase 12
 junit4 = "4.13.2"
 robolectric = "4.18.1"
@@ -1026,6 +1029,10 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" 
 markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 junit = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
@@ -1297,7 +1304,7 @@ PersonalAgent/
 **Post-MVP:**
 - **Phase 10a, coding tools through Termux:** tool framework, approvals, agent loop, six coding tools over Termux, schema 3 (§2.6, §9.2). Release 0.2.0.
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
-- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR export/import (ZXing) and CC Switch links (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
+- **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity:** see Section 2.7, plus memory consolidation, embeddings retrieval (provider embeddings or on-device) and Life map.
 - **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
@@ -3857,7 +3864,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 - saved Modes, a Quick Settings tile and "Test all" make switching quick;
 - QR codes and CC Switch links move providers between devices.
 
-**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20), 9c (§9.4.21), 9d (§9.4.22) and 9e (§9.4.23) are specified in full. 9f is an outline, to be specified before its branch starts.
+**Why it is split.** The §9 bullet holds eleven items: three API changes, a dashboard, two platform surfaces and two import paths. In one PR it would be larger than 10b. Each sub-milestone below has its own branch, PR and release, and meets the Definition of Done (§9) on its own. 9a (§9.4.2–§9.4.19), 9b (§9.4.20), 9c (§9.4.21), 9d (§9.4.22), 9e (§9.4.23) and 9f (§9.4.24) are specified in full.
 
 #### 9.4.1 Sub-milestones and order
 
@@ -3868,7 +3875,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 | 9c | `phase/9c-gemini-interactions` | 1.7.0 | Gemini Interactions adapter and native preset; thoughts replayed; limits and prices for saved Gemini models; one-tap switch | L, 10 commits | 8 (data only) |
 | 9d | `phase/9d-usage` | 1.8.0 | Usage page with daily bars and CSV export; calls without a known cost shown as such; long-prompt prices; prices from models.dev after a preview | M, 9 commits | 9 |
 | 9e | `phase/9e-modes` | 1.9.0 | Modes; Quick Settings tile; test all providers | M, 7 commits | 10 |
-| 9f | `phase/9f-sharing` | 1.10.0 | QR export and import (ZXing); CC Switch links | M | none |
+| 9f | `phase/9f-sharing` | 1.10.0 | QR codes: show an export, scan with the camera or from a picture; CC Switch provider links | M | none |
 
 **Why this order**
 1. **9a first: prompt caching.**
@@ -6580,26 +6587,305 @@ The release commit follows separately.
 10. Check OpenRouter's key with a second request? [No]
 11. Release as 1.9.0 (versionCode 14)? [Yes]
 
-#### 9.4.24 Phase 9f outline: QR codes and CC Switch links
+#### 9.4.24 Phase 9f: QR codes and CC Switch links
 
-Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
+**Goal.** Providers move to another phone without typing:
+- an export can be shown as a **QR code**, which Cupcake reads with the **camera** or from a **picture**;
+- a **CC Switch link**, the "one-click import" of API relay sites, adds a provider together with its key.
 
 **Scope**
-- **QR export:** the existing `personalagent://import` link drawn as a QR code in the export dialog, with `com.google.zxing:core` (Apache-2.0; no Play services, D2). Above about 2,900 bytes (version 40, low error correction; VERIFY), the dialog says "Too large for a QR code; share the file instead."
-- **QR import:** two paths, both into `TransferCodec.parseAny` and the existing confirmation screen:
-  - scan with CameraX (`androidx.camera`, asking for CAMERA in context) and decode with ZXing;
-  - or decode a picture chosen with the photo picker, which needs no permission.
-- **CC Switch links:** parse `ccswitch://` provider links into a `ProviderExport`, with the same confirmation screen. Read the format from farion1231/cc-switch's deep link code first: it is not documented publicly (VERIFY).
+- "Show QR code" in the export dialog.
+- A page "Scan a QR code" with camera, light and picture, opened from the Import section of the add sheet.
+- `ccswitch://` provider links: pasted, shared to Cupcake, or scanned. The import page shows their key masked and stores it if the user wants.
+- **Fix:** imported text is kept in memory only. Today it is part of the saved state.
 
-**Key design choices**
-- CC Switch links can carry an API key. It goes only into the masked key field of the confirmation screen, and into `SecretStore` on confirm [open question].
-- No intent filter for the `ccswitch` scheme; paste or open only [open question].
-- App types map to formats: Claude → Anthropic Messages, Codex → OpenAI Responses, Gemini → Gemini Interactions or OpenAI-compatible.
+**Not in scope**
+- Keys in our own exports, links or codes; writing `ccswitch://` links; an intent filter for them.
+- MCP servers, prompts and skills from CC Switch; its usage scripts, icons and remote configuration.
+- Other barcodes; opening what a code contains; one export over several codes; a shorter link.
+- Gemini's native API at relays; request headers from a link.
 
-**Main risks**
-- CameraX's size, and testing it under Robolectric.
-- Changes to the CC Switch format.
-- Keys inside links.
+Branch `phase/9f-sharing`. One PR. No new commit scope. New libraries: ZXing and CameraX. Size M, 6 commits. No Room change (schema 10). Proposed release **1.10.0** (versionCode 15); the owner decides.
+
+##### Facts relied on (checked 2026-12-27)
+
+**CC Switch** (integration guide, parameter reference and importer source, branch `main`). The format is documented publicly; the outline was wrong about that.
+- A link is `ccswitch://v1/import?resource=provider&app=…&name=…&endpoint=…&apiKey=…`. Parameter names are case-sensitive, values are form-encoded (`+` is a space). Some links leave `:`, `/` and `,` unescaped.
+- `config` is Base64, standard or URL-safe, padding optional. URL parameters win over it. `configUrl` and links without a key are refused.
+- Claude addresses leave out `/v1`, OpenAI ones usually have it, WorkBuddy's is the full `…/v1/chat/completions`, Antigravity's may have `/v1`, `/v1beta` or neither.
+- Sites with genuine Claude models send no model names. The guide's Codex example in Python has the address only in the embedded TOML.
+- The guide has sites start the link by script from a button. Such a button shows no link to copy.
+
+**Claude Code's docs:** `ANTHROPIC_AUTH_TOKEN`, which CC Switch sets for Claude, goes out as `Authorization: Bearer`. A `[1m]` at the end of a model name is cut before sending.
+
+**CameraX 1.7.0** (sources, POMs, package contents, release notes)
+- `CameraXViewfinder` (`camera-compose`) shows the preview in Compose, with tap to focus and pinch to zoom built in.
+- `ImageAnalysis` delivers YUV frames, only the latest one, by default in 640×480. The brightness plane always has a pixel stride of 1 (Android's `ImageFormat` reference).
+- The manifests of `camera-core` and `camera-camera2` add one disabled service and no permission. `camera-core` has about 170 KB of native code for all four ABIs.
+- `camera-compose` 1.7.0 brings Guava. The notes of 1.8.0-alpha01 report R8 errors about missing j2objc classes because of that, and a preview that is turned wrongly while the display rotates.
+
+**ZXing 3.6.0** (sources, release notes): `ALSO_INVERTED` also tries the inverted picture; `PlanarYUVLuminanceSource` takes the row length apart from the width. New since 3.5.4: fixes for small pictures, inverted bit matrices and finding the third corner.
+
+**Our code**
+- `ImportKey(payload)` is on the saved back stack. Navigation 3 also builds an entry's content key from the key's `toString()`.
+- `LaunchRequest` puts shared text into the composer. A shared CC Switch link would go to a model, with its key.
+- `TransferCodec.parse` drops secret header values. `ImportViewModel` stores no key and sets no default model.
+- `AnthropicAdapter.endpoint` adds `/v1/…` and does not double it. The OpenAI and Gemini adapters join their path to the address as it is.
+
+**Assumed (VERIFY)**
+- ZXing reads a code from about 3 camera pixels per module on. `QrCodesTest` measures it; if more are needed, `MAX_CHARS` goes down.
+- A relay that offers Gemini CLI also serves Chat Completions under `/v1`. If not, Test shows the error and the user corrects the provider.
+- The emulator shows `-camera-back imagefile:<png>` with `-no-window` too. If not, try it with a window, otherwise only the picture path, and say so in DEC-028.
+- CameraX adds 1 to 2 MB to the APK (7.6 MB today). Above 10 MB in total, look at what R8 kept before the release.
+
+##### Decisions
+1. **The code holds exactly the link that "Copy import link" copies.** One format, and a scanner that opens links can hand it to Cupcake.
+2. **Error correction L, at most version 30: 1,732 characters.** A screen has no dirt, so larger modules help more than redundancy. Level M would need 8 to 16 more modules per side for our exports.
+3. **Too large means no code, with the reason.** Leaving out prices saves at most 19 %, and the other phone would not know the costs. Leaving out default values saves 14 to 39 %, but a later version may have other defaults.
+4. **Scanning adds nothing by itself.** Camera and picture lead to the import page. What another code contains is neither shown nor opened.
+5. **CameraX with `camera-compose`.** It is stable and needs no Android view. Its two known flaws are handled below.
+6. **ZXing 3.6.0,** although it is eight days old. Our tests cover what we use; 3.5.4 has the same calls and is the fallback.
+7. **Imported text stays in memory.** The back stack holds a random id. After process death the page says that nothing is left.
+8. **Only a CC Switch link can bring a key, and the key travels apart from the provider.** In our own format secrets are still dropped.
+9. **The user decides about the key.** A switch, on by default; it goes to `SecretStore` only after Import.
+10. **An import still changes no default model and sends no request** (§2.3).
+11. **A small TOML reader** for Codex and Grok Build: tables, names and string values, no library. With URL parameters alone, the guide's own example would fail.
+12. **Unknown settings are ignored, not refused.** CC Switch refuses some because Codex would run commands or read variables. Cupcake reads only address, key, models and format; it fetches and runs nothing from a link.
+13. **No intent filter for `ccswitch`, no such links from Cupcake** (open question 1). The scheme is another product's, and Android would keep the opening address, with its key, in its own task records (from memory, not checked). CC Switch refuses links without a key, and Cupcake never exports keys.
+14. **Shared text that is nothing but an import link opens the import page,** not the composer.
+
+##### QR code of an export
+
+```kotlin
+// core/qr: ZXing, but no Android and no CameraX types
+class QrCode(val size: Int, private val dark: BooleanArray) { fun isDark(x: Int, y: Int): Boolean }
+
+object QrCodes {
+    const val MAX_CHARS = 1_732                       // version 30, level L
+    fun encode(text: String): QrCode?                 // null: too long
+    /** One frame: [height] rows of [rowStride] brightness bytes. */
+    fun read(luma: ByteArray, width: Int, height: Int, rowStride: Int = width): String?
+    /** Every QR code in an ARGB picture. */
+    fun readAll(pixels: IntArray, width: Int, height: Int): List<String>
+}
+```
+
+Calculated from our presets and catalog (gzip level 6, then base64url); the OpenRouter models are made up:
+
+| Export | Characters | Version, modules per side |
+|---|---|---|
+| DeepSeek, 2 models | 727 | 19, 93 |
+| Anthropic, 4 models | 1,004 | 23, 109 |
+| Anthropic, all 12 of the catalog | 1,214 | 25, 117 |
+| Anthropic, OpenAI, Gemini and DeepSeek with 13 models | 1,660 | 30, 137 |
+| OpenRouter, 16 / 20 / 50 models | 1,724 / 1,894 / 3,035 | 30 / too large (32) / more than any QR code holds (2,953) |
+
+- On a phone 360 dp wide, a module of version 30 is 0.36 mm, of version 23 0.45 mm. A camera that sees 12 cm across at a distance of 12 cm gives them 4.3 and 5.3 pixels when its short side has 1,440 pixels, but less than 2 at CameraX's default size.
+- `QrCodeWriter` with margin 0, byte mode (the link is ASCII).
+- `QrCodeImage` (`core/designsystem/component`): always black on a white square, also in the dark theme, with a white margin of four modules. As wide as the sheet allows, at most 360 dp; the font scale does not change it. Module edges are rounded to whole pixels, so no grey seams appear. For TalkBack it is one image with a description.
+- `ExportOptionsDialog` gets a fourth button after "Copy import link". If the link is too long, the button is disabled and a line says why. It opens a `CupcakeSheet`: title, code, what to do on the other phone, and that no keys are in it. `rememberSaveable` keeps the link when the phone turns; it holds no secret.
+
+##### Scan page
+
+```kotlin
+enum class ScanCamera { NONE, ASKING, DENIED, BLOCKED, ON, FAILED }
+enum class ScanHint { NOT_IMPORT, NO_CODE, SEVERAL, UNREADABLE }
+data class ScanUiState(val camera: ScanCamera, val light: Boolean? = null /* no flash */, val hint: ScanHint? = null, val reading: Boolean = false)
+// ScanKey → ScanRoute(onClose, onFound: (String) -> Unit), ScanViewModel, ScanScreen(state, …, camera: @Composable (Modifier) -> Unit)
+```
+
+| State | The page shows, always with "Choose a picture" |
+|---|---|
+| `NONE`: no `FEATURE_CAMERA_ANY` | a sentence; no permission is asked for |
+| `ASKING` | Android's question, once, right after the tap on "Scan a QR code" |
+| `DENIED` | why the camera is needed, "Allow camera" |
+| `BLOCKED`: refused, and no rationale any more | the same with "Open app settings" |
+| `ON` | the camera picture, a line of help, the light if there is one |
+| `FAILED`: `CameraState.error`, or binding throws | a sentence; an error of type `RECOVERABLE` goes away by itself |
+
+- **Binding** (`ScanCamera.kt`, a `LaunchedEffect`): `ProcessCameraProvider.awaitInstance`, the back camera or else the front one (`hasCamera`), `bindToLifecycle` with `SessionConfig(preview, analysis)` on the page's `LifecycleOwner`, `unbind` in `finally`. So the camera is off in the background, on a locked phone and after leaving. The permission is checked again on every resume. Nothing keeps the screen on.
+- **Preview:** `CameraXViewfinder` with both gestures. Turning the phone recreates the activity and the preview. Turning it from one landscape to the other does not, so a `DisplayListener` sets `preview.targetRotation`.
+- **Light:** a button when `hasFlashUnit()`; `enableTorch`, with `torchState` as the truth. It goes off with the camera.
+- **Analysis:** 4:3, `Size(1920, 1440)` with `FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER`, `STRATEGY_KEEP_ONLY_LATEST`. The analyzer copies plane 0 with its row stride, closes the frame and calls `QrCodes.read` on one background thread, at most eight times a second to spare the battery. ZXing finds codes at any angle, so `rotationDegrees` is not needed; a test covers that.
+- **`read`:** `MultiFormatReader` for QR codes only, `HybridBinarizer`, `TRY_HARDER`, `ALSO_INVERTED` for light codes on a dark ground.
+- **A hit** is a code for which `ImportReader.isLink` is true. The first one ends the analysis, gives a haptic confirmation and opens the import page with `navigator.replace`, so Back does not return to the camera. Any other code (web address, Wi-Fi) shows one line, and scanning goes on.
+- **TalkBack:** the camera picture is labelled, the help says that codes are read by themselves, hints are a polite live region.
+- **Picture:** the photo picker (`PickVisualMedia`, images only) needs no permission. `QrPictures` (`core/qr`, Android) decodes with `ImageDecoder`, longest edge at most 2,048 pixels, and again with 1,024 if nothing was found. `readAll` tries `QRCodeMultiReader`, then the single reader, each with both binarizers. One import link opens the import page. Several different ones: the user is asked for a picture with one. Otherwise a hint.
+
+##### Hand-off in memory
+
+```kotlin
+// feature/providers. One entry: the newest replaces the one before.
+@Singleton
+class ImportInbox @Inject constructor(private val ids: IdGenerator) {
+    fun put(text: String): String      // a random id
+    fun take(id: String): String?      // once, then it is gone
+}
+@Serializable data class ImportKey(val id: String) : NavKey      // was: payload
+```
+- Only `AppViewModel.receive(text): ImportKey` calls `put`. `CupcakeApp` uses it for a link that opened the app, for file and paste (`onImport`) and for the scanner.
+- `ImportViewModel` takes the text once when it is created and keeps only the parsed result. It survives a rotation. After process death `take` gives null, and the page shows `ImportError.GONE` with Close.
+- This holds for every import: today a password that happens to be on the clipboard reaches the saved state too.
+- `ImportedKey` is neither serializable nor a data class; its `toString()` is redacted, and so is that of `LaunchRequest.ImportProviders`. Any exception from the parser becomes `BAD_LINK`. Its message may quote the link, so it is neither logged nor shown.
+
+##### CC Switch links
+
+```kotlin
+// domain/provider
+object ImportReader {                  // takes over from TransferCodec.parseAny
+    fun isLink(text: String): Boolean  // personalagent: or ccswitch:, without spaces
+    fun read(text: String, presets: List<ProviderPreset>, catalog: List<CatalogModel>): ImportResult
+}
+class ImportedKey(private val value: String) { val masked: String; fun reveal(): String }
+// ImportResult.Ok gets key: ImportedKey? = null and addresses: Int = 1. Internal: CcSwitchLink, TomlStrings.
+```
+
+Without `apiFormat` the app decides: `claude`, `claude-desktop` → `anthropic`; `codex`, `grokbuild` → `openai_responses`; `gemini`, `agy` → `gemini_native`; every other app, known or not → `openai_chat`, as in the guide.
+
+| CC Switch format | `ApiFormat` | Key header | Address |
+|---|---|---|---|
+| `anthropic` | Anthropic Messages | Bearer for the two Claude apps, `x-api-key` for others | `/messages` or `/v1/messages` at the end is cut |
+| `openai_chat` | OpenAI Chat | Bearer | `/chat/completions` at the end is cut; without a path, `/v1` is added |
+| `openai_responses` | OpenAI Responses | Bearer | the same with `/responses` |
+| `gemini_native`, Google's host | Gemini Interactions | `x-goog-api-key` | Google's with `/v1beta` |
+| `gemini_native`, other hosts | OpenAI Chat, with a pill | Bearer | `/v1` or `/v1beta` is cut, then `/v1` added |
+
+- **Vendors:** if a preset that is not local has the same host and format, its id, address, key header, headers and options are used. Otherwise the options of `ProviderDraft.custom`.
+- **Name:** trimmed, without control characters, at most 60 characters; the host if it is missing. **Several addresses:** the first counts, and the page says so.
+- **Models:** `model`, `sonnetModel`, `opusModel`, `haikuModel`, `fableModel`, then those of `config`; no repeats, `[1m]` cut, at most 50 of 200 characters. Name, capabilities, limits and price come from the catalog as for a model added by hand; that lookup moves from `ModelsViewModel` to `CapabilityResolver.known`. None at all is fine.
+- **Key:** trimmed, at most 4,096 characters, and it must pass the editor's rule (visible ASCII, no spaces), taken out of `ProviderValidator` as `isUsableKey`. Otherwise it is left out, with a pill.
+- **Risky addresses** get today's pills: plain http on a public host, invalid, local network. `UrlPolicy` keeps blocking the first until the user allows it in the editor, so the key does not go out.
+- **Parsing:** the query is split by hand; the last of two equal names wins. In Base64, spaces count as `+` and line breaks are dropped.
+
+`config` fills in what the URL leaves out. The first place with a value counts:
+
+| Value | Places |
+|---|---|
+| key | `env.ANTHROPIC_AUTH_TOKEN`, `env.ANTHROPIC_API_KEY`, `auth.OPENAI_API_KEY`, `GEMINI_API_KEY`\*, `provider.apiKey`, `provider.bearerToken`, `provider.api_key`, `options.apiKey`, `apiKey`, `api_key` |
+| address | `env.ANTHROPIC_BASE_URL`, `GOOGLE_GEMINI_BASE_URL`\*, `GEMINI_BASE_URL`\*, `provider.baseUrl`, `provider.base_url`, `options.baseURL`, `baseUrl`, `base_url`, `url` |
+| models (all) | `env.ANTHROPIC_MODEL`, `env.ANTHROPIC_DEFAULT_SONNET_MODEL` and its three siblings, `config.model.name`, `GEMINI_MODEL`\*, `gateway.defaultModel`, `gateway.models[]`, `models[].id` |
+| TOML: `configFormat=toml`, or text in `config` of the JSON | Codex: `model`; `base_url` and `experimental_bearer_token` of the table that `model_provider` names. Grok Build: `model`, `base_url`, `api_key` of the `[model."…"]` that `default` in `[models]` names. Without a name, the only such table. `wire_api = "chat"` or `api_backend = "chat_completions"` means OpenAI Chat if `apiFormat` is missing |
+
+\* also under `env`.
+
+- **Refused, with a message:** `mcp`, `prompt`, `skill`; another version, path or `apiFormat`; `configUrl`; no address; a `config` that cannot be read; more than 64 KB. A missing key is no error here: the page says that one is needed.
+- **Ignored:** `usage…`, `icon`, `iconUrl`, `homepage`, `notes`, `enabled` and everything else.
+
+##### Import page
+- With a key: `SecureWindow()`, a text that names the address as the place where chats and key go, and a `SwitchRow` with "••••" and the last four characters (none for keys under 12). The key is never shown in full. Switched off, the pill "Add a key after importing" appears.
+- `confirm()` saves provider, key (`setApiKey`), then models. If the key cannot be stored, the provider is removed again and the page says so.
+- Afterwards: one provider without models that has its key or needs none → its models page (`replace(ModelsKey(id))`), which offers "Fetch models". Otherwise the providers page, where the card has Test, Models and Use. The same link twice adds two providers, as today.
+
+##### UI and strings
+- Import section of the add sheet: "Scan a QR code" first. `ProvidersRoute` and `AddProviderContent` get `onScan`. A section "Camera" on the privacy page. Icons from Material Symbols: `ic_qr_code`, `ic_qr_code_scanner`, `ic_flashlight_on`, `ic_flashlight_off`.
+- Reused: `import_*`, `export_*`, `termux_app_settings`, `image_failed`, `action_*`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `scan_title` / `scan_summary` | Scan a QR code / With the camera or from a picture | 扫描二维码 / 使用相机或图片 |
+| `scan_body` | Point the camera at an import code from Cupcake or CC Switch. It is read by itself. | 将相机对准 Cupcake 或 CC Switch 的导入二维码，即可自动识别。 |
+| `scan_preview` / `scan_picture` | Camera picture / Choose a picture | 相机画面 / 选择图片 |
+| `scan_light_on` / `scan_light_off` | Turn on the light / Turn off the light | 打开手电筒 / 关闭手电筒 |
+| `scan_permission_body` / `scan_allow` | Cupcake needs the camera to scan. The picture is read on this device and is neither stored nor sent. / Allow camera | 扫描需要使用相机。画面只在本设备上识别，不会保存或发送。 / 允许使用相机 |
+| `scan_no_camera` / `scan_failed` | This device has no camera. / The camera can\'t be used right now. Close other apps that use it and try again. | 此设备没有相机。 / 相机目前无法使用。请关闭正在使用相机的其他应用后重试。 |
+| `scan_not_import` / `scan_none` | This QR code is not a provider import. / No QR code found in this picture. | 此二维码不是服务商导入码。 / 此图片中没有找到二维码。 |
+| `scan_several` | This picture has several import codes. Choose one that shows only one. | 此图片中有多个导入二维码。请选择只包含一个的图片。 |
+| `export_qr` / `export_qr_too_long` | Show QR code / Too much for a QR code. Export one provider, or use a file or the link. | 显示二维码 / 内容太多，无法生成二维码。请只导出一个服务商，或使用文件或链接。 |
+| `export_qr_title` / `export_qr_cd` | Scan to import / QR code with the import link | 扫码导入 / 包含导入链接的二维码 |
+| `export_qr_body` | On the other device: Settings → Models &amp; providers → Add a provider → Scan a QR code. The code contains no API keys. | 在另一台设备上：设置 → 模型与服务商 → 添加服务商 → 扫描二维码。二维码不含 API 密钥。 |
+| `add_provider_import_paste_summary` (changed) | From Cupcake or CC Switch. Reads the clipboard once, when you tap | 来自 Cupcake 或 CC Switch。仅在你点按时读取一次剪贴板 |
+| `import_body_key` | This link contains an API key. Check the address: your chats and the key go there. | 此链接包含 API 密钥。请核对地址：你的对话和密钥会发送到那里。 |
+| `import_key` / `import_key_failed` | Save the key from the link / The key could not be stored, so nothing was added. Try again, or leave the key out. | 保存链接中的密钥 / 密钥无法保存，因此未添加任何内容。请重试，或不保存密钥。 |
+| `import_addresses` / `import_warn_gemini` | First of %1$d addresses / Gemini relay, added as OpenAI-compatible | 使用 %1$d 个地址中的第一个 / Gemini 中转，按 OpenAI 兼容方式添加 |
+| `import_warn_bad_key` | The key in the link can\'t be used | 链接中的密钥无法使用 |
+| `import_error_gone` | There is nothing left to import. Paste the link or scan the code again. | 没有可导入的内容了。请重新粘贴链接或扫描二维码。 |
+| `import_error_not_provider` | This CC Switch link holds an MCP server, a prompt or a skill. Cupcake imports only providers. | 此 CC Switch 链接包含的是 MCP 服务器、提示词或技能。Cupcake 只能导入服务商。 |
+| `import_error_ccswitch` | Cupcake can\'t read this CC Switch link. Add the address and key as a custom endpoint instead. | Cupcake 无法读取此 CC Switch 链接。请改用自定义端点添加地址和密钥。 |
+| `privacy_camera_title` / `privacy_camera_body` | Camera / Cupcake uses the camera only while the page for scanning a QR code is open. What it sees is read on this device and is neither stored nor sent. | 相机 / 只有在扫描二维码的页面打开时，Cupcake 才会使用相机。画面只在本设备上识别，不会保存或发送。 |
+
+##### Data model, backups, dependencies, layering
+- No Room change, no new setting. Export and backup formats stay as they are; version 1.9.0 can open the link in a code.
+- **Catalog:** `zxing = "3.6.0"`, `camerax = "1.7.0"` with `camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-compose`. All Apache-2.0, no Play services.
+- **R8:** if the minified build reports them, `-dontwarn com.google.j2objc.annotations.**`; remove it with CameraX 1.8.
+- **`update-licenses.py`:** `("com.google.zxing", "ZXing")` before `"com.google."`; `INHERITED` gets `com.google.zxing` and `com.google.auto.value`, whose POMs only inherit their license. The script stops at anything else unknown that Guava brings.
+- **Manifest:** `CAMERA`; `uses-feature` for `camera.any`, `camera` and `camera.autofocus` with `required="false"`.
+- **Layering:** codes and pictures in `core/qr`, links in `domain/provider`, pages and `ImportInbox` in `feature/providers`. `ArchitectureTest` gets a rule: `androidx.camera` only in `feature/providers`, `com.google.zxing` only in `core/qr`.
+
+##### Testing
+
+**Unit tests**
+- `QrCodesTest` encodes, draws and reads: versions 16, 23 and 30 at 2 to 8 pixels per module; turned by 90, 180, 270 and 7 degrees; inverted; blurred; a row stride above the width; 1,732 and 1,733 characters; another code, two codes, none.
+- `CcSwitchLinkTest`, a table with keys `sk-test-…`: every app, format and address rule, several addresses, Base64 variants, each `config` shape, TOML with comments, quotes and several tables, `[1m]`, limits, each refusal.
+- `TransferCodecTest`: a key or secret header in our own format is still dropped. `ImportInboxTest`. `LaunchRequestTest`: a shared link; text that merely contains one stays a message.
+- No `toString()` of `ImportResult`, `ImportUiState` or `LaunchRequest` contains the key.
+- `ProviderViewModelsTest`: key saved, left out, refused by the store; `GONE`; default model unchanged; next page. `ScanViewModelTest`: first hit only, other codes, picture results.
+
+**UI tests (Robolectric)**
+- `CupcakeAppTest`: a CC Switch link to the models page. The activity's saved state, written to a `Parcel`, does not contain the key.
+- `ScanScreenTest`: each state with a grey box in the camera slot. `QrPicturesTest`: a PNG with a code, a very large one, a damaged one. CameraX itself is only tried on the emulator.
+- New goldens: `export_qr_light`, `export_qr_dark`, `export_qr_font2x`, `scan_light`, `scan_denied_zh`, `scan_no_camera`, `import_key_light`, `import_key_zh`, `import_gone`. Re-recorded: `add_provider_light`, `privacy`, `licenses`.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20. Its back camera is `emulated`; `-camera-back imagefile:<png>` or `videofile:<file>` replaces that for one run (emulator 37.3.10).
+1. Upgrade from 1.9.0: schema 10, every row kept.
+2. Export one preset as a QR code in light, dark and font scale 2. Its screenshot as the camera picture: the import page shows the same provider and models.
+3. A web address, a Wi-Fi code and an inverted import code; a video with another code first: a hint, then the import page. Back leads to the providers page.
+4. Refuse the camera once and twice, allow it in the settings and return, revoke it meanwhile, turn off camera access in Quick Settings: no crash, and pictures work each time.
+5. Turn the phone, lock it, press Home while scanning: `dumpsys media.camera` shows the camera closed, and scanning resumes.
+6. Pictures: the screenshot, a scaled and turned one, two import codes, no code, a damaged file.
+7. Links to the fake server for `claude`, `codex` with TOML, `grokbuild`, `opencode` and `gemini`, shared, pasted and scanned: Test and a chat work, and the server's log shows the right paths.
+8. A link without models: the models page fetches them with the stored key. Without the key: "Needs a key".
+9. On the import page `screencap` is black. Home, `am kill`, return: nothing left to import. No `sk-test` in the app's files, in logcat or in `dumpsys activity`.
+10. Chinese, dark theme, font scale 2, TalkBack on both pages.
+11. The minified build: show, scan, picture, CC Switch link. Note the APK's size.
+
+Not tried there: a real camera, glare, moiré and real relays. DEC-028 says so.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 9f, QR codes and CC Switch links`
+2. `fix(providers): keep imported text out of the saved state`: `ImportInbox`, `ImportKey(id)`, `GONE`, shared links.
+3. `feat(providers): show an export as a QR code`: ZXing, `core/qr`, dialog, sheet, licenses.
+4. `feat(providers): import CC Switch provider links`: `ImportReader`, `CcSwitchLink`, `TomlStrings`, key on the import page.
+5. `feat(providers): scan QR codes with the camera or from a picture`: CameraX, manifest, scan page, privacy text, R8, licenses.
+6. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- One provider with its preset's models gives a code that Cupcake reads back as the same export. No code, link or export contains a key.
+- A key from a link is never in saved state, Room, logs, exports or `toString()`, and in `SecretStore` only after Import with the switch on.
+- Every app and format gives the format, key header and address of the tables. Each refusal has a message.
+- Before Import nothing is saved, sent, opened or run. The default model stays.
+- Without camera or permission the page still reads pictures. The camera is closed whenever the page is not visible.
+- Files and `personalagent://` links import as before. Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **Large codes on weak cameras.** Mitigation: the limit, high resolution, zoom; file and link remain.
+2. **CC Switch changes its format.** Mitigation: unknown parameters and apps do not fail; a clear message otherwise.
+3. **A link that pretends to be a known vendor.** Mitigation: the page shows the host and says what goes there; nothing becomes the default.
+4. **CameraX: size, vendor quirks, R8.** Mitigation: a pinned version, the minified build, pictures without CameraX.
+5. **A wrong guess for Gemini relays.** Mitigation: the pill and Test.
+6. **The clipboard or the sharing app still has the key.** The README says to treat such links like passwords.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-028 "Phase 9f QR codes and CC Switch links":** the fourteen decisions, the VERIFY outcomes, the APK's size, what was not tried.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: QR codes, scanning, CC Switch links, the camera permission. Changed: a shared import link opens the import page. Fixed: imported text is no longer in the saved state.
+- **`README.md`:** how to move a provider to another phone; which CC Switch links work and how to get them in; the camera.
+- **`CLAUDE.md`:** `ImportInbox` and why keys never go into a `NavKey`; `ImportReader`; `core/qr`; the emulator's camera option.
+
+##### Open questions (defaults in brackets)
+1. Open `ccswitch://` links straight from the browser? [No, as in the outline. A relay's button then does nothing on the phone. Users paste, share or scan the link where the site shows it, or add address and key as a custom endpoint. Yes would need a small activity of its own, kept out of recents, that hands the link to `ImportInbox`.]
+2. Save the key by default? [Yes, with a switch]
+3. The largest code? [Version 30, 1,732 characters]
+4. A shorter link when it is too large? [No]
+5. Gemini links of relays? [Added as OpenAI-compatible, with a pill]
+6. Several import codes in one picture? [Ask for another picture]
+7. Raise the screen's brightness for the code? [No]
+8. Make an imported model the default when there is none? [No]
+9. Release as 1.10.0 (versionCode 15)? [Yes]
 
 #### 9.4.25 Sources (checked 2026-12-20)
 
@@ -6622,7 +6908,8 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - Gemini, for 9c (checked 2026-12-21 on aistudio.google.com/docs): interactions-overview, the create-interaction and models references, streaming, function-calling, tool-combination, text-generation, thinking, caching, api-errors, troubleshooting, interactions-breaking-changes-may-2026, image-understanding, media-resolution, google-search, terms, usage-policies, pricing, rate-limits, models and the model pages, deprecations, whats-new-gemini-3.5, -3.6 and -helium, openai, api-key.
 - models.dev, for 9d (checked 2026-12-22): README, `schema-v2.ts`, license, `index.json`, the v2 files of anthropic, openai, google, deepseek, groq, mistral, xai and openrouter, and v1's `api.json`; [repository](https://github.com/anomalyco/models.dev) (MIT license).
 - Android, for 9e (checked 2026-12-23): the [tile guide](https://developer.android.com/develop/ui/views/quicksettings-tiles), the references of `TileService`, `Tile` and `TileServiceCompat`, the Android 14 behavior changes, and AOSP's SystemUI source for custom tiles.
-- CC Switch: [farion1231/cc-switch](https://github.com/farion1231/cc-switch). The README was not reachable and no public description of `ccswitch://` was found. Third-party mentions: [apiyi docs](https://docs.apiyi.com/en/scenarios/programming/cc-switch.md), [v3.7.1 release note](https://newreleases.io/project/github/farion1231/cc-switch/release/v3.7.1).
+- CC Switch, for 9f (checked 2026-12-27): [farion1231/cc-switch](https://github.com/farion1231/cc-switch), branch main (tree ac35fda): the deep link integration guide (docs/guides), the parameter reference (user manual, 5.3) and the importer source (src-tauri/src/deeplink).
+- CameraX and ZXing, for 9f (checked 2026-12-27): CameraX 1.7.0 sources, POMs, release notes and the preview and analysis guides; ZXing 3.6.0 release notes and sources; Android's ImageFormat reference; Claude Code's docs on environment variables and model configuration.
 
 ---
 
@@ -6682,6 +6969,7 @@ Branch `phase/9f-sharing`. Proposed release 1.10.0. Size M. Room: none.
 - Phase 9c questions, with defaults: see §9.4.21.
 - Phase 9d questions, with defaults: see §9.4.22.
 - Phase 9e questions, with defaults: see §9.4.23.
+- Phase 9f questions, with defaults: see §9.4.24.
 
 ---
 
