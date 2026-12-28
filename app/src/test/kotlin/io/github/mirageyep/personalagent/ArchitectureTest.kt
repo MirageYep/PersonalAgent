@@ -93,6 +93,11 @@ class ArchitectureTest {
         assertOnlyIn("data/speech", "android.speech.")
     }
 
+    @Test
+    fun `widgets stay in their place`() {
+        assertOnlyIn("data/widget", "android.appwidget.")
+    }
+
     private fun assertOnlyIn(layer: String, prefix: String) {
         val users =
             importsIn("").filterValues { imports -> imports.any { it.startsWith(prefix) } }.keys

@@ -63,6 +63,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             voiceInput = this[Keys.voiceInput] ?: d.voiceInput,
             voiceService = this[Keys.voiceService],
             voiceLanguage = this[Keys.voiceLanguage],
+            widgetGoals = this[Keys.widgetGoals] ?: d.widgetGoals,
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
             toolPolicies = decodePolicies(this[Keys.toolPolicies]),
@@ -124,6 +125,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.voiceInput] = s.voiceInput
         setOrRemove(Keys.voiceService, s.voiceService)
         setOrRemove(Keys.voiceLanguage, s.voiceLanguage)
+        this[Keys.widgetGoals] = s.widgetGoals
         this[Keys.onboardingDone] = s.onboardingDone
         this[Keys.recentModelRefs] = s.recentModelRefs.take(AppSettings.MAX_RECENTS).joinToString(",")
         setOrRemove(Keys.toolPolicies, encodePolicies(s.toolPolicies))
@@ -200,6 +202,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val voiceInput = booleanPreferencesKey("voiceInput")
         val voiceService = stringPreferencesKey("voiceService")
         val voiceLanguage = stringPreferencesKey("voiceLanguage")
+        val widgetGoals = booleanPreferencesKey("widgetGoals")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
         val recentModelRefs = stringPreferencesKey("recentModelRefs")
         val toolPolicies = stringPreferencesKey("toolPolicies")

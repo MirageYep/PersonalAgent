@@ -8,6 +8,7 @@ import dagger.multibindings.IntoSet
 import io.github.mirageyep.personalagent.data.alarm.AndroidAlarmScheduler
 import io.github.mirageyep.personalagent.data.background.BackgroundReplies
 import io.github.mirageyep.personalagent.data.notify.AndroidNotifier
+import io.github.mirageyep.personalagent.data.widget.Widgets
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
@@ -48,4 +49,7 @@ abstract class AlarmHandlersModule {
 
     @Binds @IntoSet
     abstract fun checkIns(impl: CheckIns): AlarmHandler
+
+    @Binds @IntoSet
+    abstract fun widgets(impl: Widgets): AlarmHandler
 }

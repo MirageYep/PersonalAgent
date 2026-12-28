@@ -1,6 +1,8 @@
 package io.github.mirageyep.personalagent
 
 import android.app.Application
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration as AndroidConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.Lazy
@@ -11,6 +13,7 @@ import io.github.mirageyep.personalagent.data.background.BackgroundReplies
 import io.github.mirageyep.personalagent.data.search.MessageIndex
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
 import io.github.mirageyep.personalagent.data.tile.ModelTile
+import io.github.mirageyep.personalagent.data.widget.Widgets
 import io.github.mirageyep.personalagent.domain.memory.MemoryVectors
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import javax.inject.Inject
@@ -45,8 +48,14 @@ class App :
 
     @Inject lateinit var messageIndex: Lazy<MessageIndex>
 
+    @Inject lateinit var widgets: Lazy<Widgets>
+
+    /** What the widgets were drawn with. */
+    private lateinit var drawnWith: AndroidConfiguration
+
     override fun onCreate() {
         super.onCreate()
+        drawnWith = AndroidConfiguration(resources.configuration)
         visibility.register(this)
         // Before anything can post: an alarm may have started this process.
         notifier.createChannels()
@@ -55,5 +64,15 @@ class App :
         appScope.launch { modelTile.get().watch() }
         appScope.launch { memoryVectors.get().watch() }
         appScope.launch { messageIndex.get().watch() }
+        appScope.launch { widgets.get().watch() }
+    }
+
+    override fun onConfigurationChanged(newConfig: AndroidConfiguration) {
+        super.onConfigurationChanged(newConfig)
+        val changed = drawnWith.diff(newConfig)
+        drawnWith = AndroidConfiguration(newConfig)
+        if (changed and (ActivityInfo.CONFIG_LOCALE or ActivityInfo.CONFIG_FONT_SCALE) != 0) {
+            appScope.launch { widgets.get().draw() }
+        }
     }
 }

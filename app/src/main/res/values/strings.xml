@@ -685,8 +685,8 @@
         <item quantity="one">After %1$d minute</item>
         <item quantity="other">After %1$d minutes</item>
     </plurals>
-    <string name="lock_notifications">Hide details in notifications</string>
-    <string name="lock_notifications_about">Reminders, tasks and approvals then only say that there is something for you.</string>
+    <string name="lock_notifications">Hide details in notifications and widgets</string>
+    <string name="lock_notifications_about">Reminders, tasks and approvals then only say that there is something for you. The widget “My day” shows only numbers and times.</string>
     <string name="lock_android12">On this version of Android, the app lock also blocks screenshots of Cupcake.</string>
     <string name="lock_none_title">Set up a screen lock first</string>
     <string name="lock_none_body">The app lock uses your phone\'s own screen lock: a PIN, a pattern or a password, and your fingerprint or face if you added them.</string>
@@ -1373,7 +1373,7 @@
     </string-array>
     <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
     <string name="today_settings_title">Today and journal</string>
-    <string name="settings_today_summary">Your day on Home, journal</string>
+    <string name="settings_today_summary">Your day on Home, journal, widgets</string>
     <string name="day_title">My day</string>
     <string name="day_about">A card on Home with today\'s reminders, results of your tasks and one of your goals. It is put together on this device and costs nothing.</string>
     <string name="day_close">Hide until tomorrow</string>
@@ -1452,4 +1452,29 @@
     <string name="read_no_voice">Your phone has no voice for %1$s that works without the internet.</string>
     <string name="read_voices">Voices</string>
     <string name="read_failed">Your phone cannot read aloud right now.</string>
+
+    <!-- Widgets (PLAN §9.6.5) -->
+    <string name="widgets_title">Widgets</string>
+    <string name="widgets_about">For your home screen. Your home screen app draws them and can read what they show, and so can anyone who sees your unlocked phone. “Hide screen contents” does not reach them.</string>
+    <string name="widget_write">Write</string>
+    <string name="widget_write_about">Opens Home, ready to type. Shows nothing of yours.</string>
+    <string name="widget_day_about">Today\'s reminders and how your tasks ended. If the app lock hides details, only numbers and times.</string>
+    <string name="widget_add">Add to home screen</string>
+    <string name="widget_by_hand">To add one, touch and hold an empty place on your home screen, choose Widgets, then Cupcake. If your phone itself locks Cupcake, it offers no widgets.</string>
+    <string name="widget_goals">Show one of your goals in My day</string>
+    <string name="widget_goals_about">One goal from your memories, another one each day, never a sensitive one. Not shown while details are hidden.</string>
+    <string name="widget_day_header">My day, %1$s</string>
+    <string name="widget_day_empty">Nothing for today</string>
+    <plurals name="widget_day_reminders">
+        <item quantity="one">%1$d reminder today</item>
+        <item quantity="other">%1$d reminders today</item>
+    </plurals>
+    <string name="widget_day_next">Next at %1$s</string>
+    <plurals name="widget_day_results">
+        <item quantity="one">%1$d task has finished</item>
+        <item quantity="other">%1$d tasks have finished</item>
+    </plurals>
+    <string name="widget_sample_plants">Water the plants</string>
+    <string name="widget_sample_call">Call Mom</string>
+    <string name="privacy_widgets_body">Your home screen app draws the widgets and can read what they show. “My day” shows today\'s reminders and how your tasks ended, and one of your goals only if you turn that on. If the app lock hides details, it shows only numbers and times. Nothing of this is sent anywhere.</string>
 </resources>

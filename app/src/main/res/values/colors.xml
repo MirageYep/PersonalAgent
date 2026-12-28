@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="paper_background">#FBF8F3</color>
+
+    <!-- Widgets: the values of Color.kt (surfaceContainerLow, onSurface, onSurfaceVariant, primary). -->
+    <color name="widget_background">#F6F2EC</color>
+    <color name="widget_text">#1F1B16</color>
+    <color name="widget_muted">#5C554C</color>
+    <color name="widget_icon">#2E6A63</color>
+    <!-- Widgets with "Wallpaper colors". -->
+    <color name="widget_wallpaper_background">@android:color/system_neutral1_50</color>
+    <color name="widget_wallpaper_text">@android:color/system_neutral1_900</color>
+    <color name="widget_wallpaper_muted">@android:color/system_neutral2_700</color>
+    <color name="widget_wallpaper_icon">@android:color/system_accent1_600</color>
 </resources>

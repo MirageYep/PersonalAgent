@@ -201,6 +201,7 @@ constructor(
                     voiceInput = current.voiceInput,
                     voiceService = current.voiceService,
                     voiceLanguage = current.voiceLanguage,
+                    widgetGoals = current.widgetGoals,
                     hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )
             } else {
