@@ -1387,3 +1387,46 @@ everything is off until the user turns it on.
 
 **Known from 11b:** a tap on Send in the very moment a scheduled run begins in the journal can hit Stop, which then stands
 in the same place. The run stops, and the text stays in the field.
+
+## DEC-032: Phase 12a app lock and encrypted backups (2026-12-28)
+
+12a adds an app lock, notifications without details and backups with a passphrase, as planned in PLAN §9.6.2. As for the
+phases before it, the owner asked for the rest of the plan without a separate approval of each step, so the open questions
+have their defaults, which the owner can change in review: a lock of our own, face unlock of the weaker class counts, no
+PIN of Cupcake's own, one minute, details hidden from the start, the tile stays outside the lock, no API keys in encrypted
+backups either, at least 12 characters, no suggested passphrase, encryption off until it is chosen, release 1.14.0.
+
+**Choices:** the fourteen decisions of PLAN §9.6.2. In short: the lock is a door and not a safe, Android checks and
+Cupcake learns only the result, the screens go while their state stays, what comes from outside waits, a restored backup
+never makes the phone less safe, the encrypted container is new while the backup in it is not, and a forgotten passphrase
+is a lost file.
+
+**Differences from the plan**
+- The result of a file dialog is held in the view model `PendingText` instead of the activity's `lifecycleScope`. That
+  also survives a rotation while the dialog is open.
+- **Unlock** has no focus in touch mode, because Android gives a button none there.
+- With a passphrase, "Include images" says that the file can get large. The text about a ZIP file would be wrong.
+- "The two are not the same" shows once the second text cannot become the first any more, or after Enter, and not at the
+  first letter.
+
+**Found by the tests:** Enter in the passphrase field did nothing at first. References to a local function compare as
+equal, so Compose kept the first one, which still saw an empty field.
+
+**The file format** was read again with a program of about 20 lines in Python that uses nothing of Tink. It opened
+`v1.cupcake` and two files from the emulator, byte by byte the same.
+
+**On the emulator** (`api36`, a minified build with the fake server)
+- An update from 1.6.1 through 1.9.0 and a build of 11c kept every row, and the lock is off.
+- PIN and fingerprint open Cupcake, a wrong finger does not. It asks after the set time, after a force stop and after
+  Android ended it in the background. After three rotations and a change of theme, a reply of 120 sentences still
+  arrived whole while Cupcake was away.
+- A shared text, an import link, the Tasks page, a draft and a picked file were there after the check. Six pictures in a
+  row while coming back with slow animations showed no old page, and Recents shows an empty one. The plan's way out, an
+  invisible view, was not needed.
+- The key alone takes 1.4 s, and about 3.7 s until the page answers. SHA-512 with 220,000 iterations took 2.1 s, so
+  SHA-256 stays. No real phone was measured.
+- `v1.cupcake` opens with its Chinese passphrase. `CreateDocument` keeps the ending `.cupcake`. Cut off or changed files
+  import nothing. When Cupcake was ended behind the file dialog, no empty file stayed.
+- 1.9.0 calls an encrypted file "not a Cupcake backup".
+- Not tried there: a reboot, TalkBack, scanning or attaching a photo with the lock "at once", keyboard shortcuts while
+  locked, "Hide screen contents" and a restore (unit tests cover the last two).

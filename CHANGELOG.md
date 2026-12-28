@@ -52,6 +52,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   plans and milestones. A tap on a sentence shows the memories behind it, to correct or delete them. A sentence whose
   memory has changed is hidden until the map is written again.
 - All three are off until you use them, and after a restore too. Usage lists each of them (database version 13).
+- **App lock** (Settings → App lock): Cupcake opens only with your fingerprint, your face or your phone's screen lock, at
+  once or 1, 5 or 15 minutes after you left it. Replies, tasks and reminders go on while it is locked, and Recents shows
+  no picture of it. The lock keeps out somebody who holds your unlocked phone. It does not encrypt your data.
+- **Hide details in notifications:** with the app lock on, reminders, tasks and approvals only say that there is something
+  for you. You can turn this off.
+- **Backups with a passphrase** (Settings → Your data → Protect with a passphrase): the file is encrypted on your phone.
+  Cupcake does not store the passphrase, so a file whose passphrase is lost cannot be opened by anybody. Older versions
+  of Cupcake cannot read such a file. Files without a passphrase work as before.
 
 ### Changed
 - An import link that you share with Cupcake opens the import page. Before, it went to the message field.
@@ -62,6 +70,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Deleting a memory also deletes the archived ones it replaced. **Undo** brings all of them back.
 
 ### Fixed
+- An API key that you had typed but not saved was part of the state that Android saves for the app. It is kept in memory
+  only now.
+- Importing a backup with its settings could turn off **Hide screen contents**. It can only turn it on now.
+- A backup file that was cut off is called damaged. Before, Cupcake said that it could not read the file.
 - After the phone was rotated, or the theme or language changed, Cupcake no longer believes that it is still on screen
   when you leave it. Until it was started anew, replies could break off in the background, and notifications that wait
   for your approval did not show. This was so since 1.4.0.

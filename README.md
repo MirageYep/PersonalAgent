@@ -31,8 +31,14 @@ between them in two taps. Cupcake remembers what matters to you, and you can alw
 On the first start, choose a provider, paste your API key, and you can chat. For a model on your own computer, choose
 Ollama or LM Studio and enter its address.
 
-- **Move or back up your data:** Settings → Your data. The file holds everything except API keys, and it is not
-  encrypted, so keep it somewhere safe.
+- **Move or back up your data:** Settings → Your data. The file holds everything except API keys. Turn on **Protect with
+  a passphrase** to encrypt it, for example for a cloud folder. Cupcake does not store the passphrase and cannot reset it:
+  without it the file is lost, while the data on your phone are not affected. A file without a passphrase is not
+  encrypted, so keep it somewhere safe. The [plan](docs/PLAN.md) describes the file format ("The encrypted file", §9.6.2).
+- **App lock:** Settings → App lock. Cupcake then opens only with your fingerprint, your face or your phone's screen lock.
+  That keeps out somebody who holds your unlocked phone. It does not encrypt your data, and a restored backup never
+  changes it. Your PIN, pattern or password always works as the second way. If you remove the phone's screen lock,
+  Cupcake opens without a check and turns the app lock off.
 - **Another phone, or a relay's link:** Settings → Models & providers → Export (one provider: ⋮ → Export) shows your
   providers as a QR code, a link or a file, always without API keys. On the other phone, tap Add a provider → Scan a QR
   code, or choose a screenshot of the code there. Cupcake also takes the import links that API relays offer for
