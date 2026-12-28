@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,21 +44,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.mediumDate
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import kotlinx.coroutines.launch
 
@@ -67,7 +75,9 @@ data class MemoryUiState(
     val filter: MemoryFilter = MemoryFilter(),
     val shown: List<MemoryUi> = emptyList(),
     val total: Int = 0,
-    val archivedCount: Int = 0
+    val archivedCount: Int = 0,
+    val tidied: TidiedUi? = null,
+    val lifeMap: Boolean = false
 )
 
 class MemoryActions(
@@ -80,22 +90,21 @@ class MemoryActions(
     val onArchive: (id: String, archived: Boolean) -> Unit = { _, _ -> },
     val onDelete: (String) -> Unit = {},
     val onKeep: (String) -> Unit = {},
-    val onDiscard: (String) -> Unit = {}
+    val onDiscard: (String) -> Unit = {},
+    val onUndoTidied: (memoryId: String?) -> Unit = {},
+    val onOpenLifeMap: () -> Unit = {}
 )
 
 @Composable
 fun MemoryRoute(
     onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
+    onOpenLifeMap: () -> Unit,
     viewModel: MemoryViewModel = hiltViewModel()
 ) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val undo = stringResource(R.string.action_undo)
-    val deleted = stringResource(R.string.memory_deleted)
-    val archivedText = stringResource(R.string.memory_archived)
     val state =
         remember(data, context) {
             MemoryUiState(
@@ -104,9 +113,41 @@ fun MemoryRoute(
                 filter = data.filter,
                 shown = data.shown.map { it.toUi(context) },
                 total = data.total,
-                archivedCount = data.archivedCount
+                archivedCount = data.archivedCount,
+                tidied =
+                    data.tidied?.let { run ->
+                        val changes =
+                            run.changes.map { c ->
+                                TidiedChangeUi(c.memory.id, c.memory.content, c.replaced.map { it.content })
+                            }
+                        TidiedUi(run.id, mediumDate(run.at), changes)
+                    },
+                lifeMap = data.lifeMap
             )
         }
+
+    MemoryScreen(
+        state = state,
+        snackbar = snackbar,
+        actions = memoryActions(viewModel, snackbar, onBack, onOpenSource, onOpenLifeMap)
+    )
+}
+
+/** What can be done with memories, also from the Life map. The snackbar offers Undo. */
+@Composable
+internal fun memoryActions(
+    viewModel: MemoryViewModel,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onOpenSource: (conversationId: String, messageId: String?) -> Unit,
+    onOpenLifeMap: () -> Unit = {}
+): MemoryActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val undo = stringResource(R.string.action_undo)
+    val deleted = stringResource(R.string.memory_deleted)
+    val deletedAll = stringResource(R.string.memory_deleted_all)
+    val archivedText = stringResource(R.string.memory_archived)
 
     fun undoable(message: String, onUndo: () -> Unit) {
         scope.launch {
@@ -115,25 +156,33 @@ fun MemoryRoute(
             if (result == SnackbarResult.ActionPerformed) onUndo()
         }
     }
-    MemoryScreen(
-        state = state,
-        snackbar = snackbar,
-        actions =
-            MemoryActions(
-                onBack = onBack,
-                onOpenSource = onOpenSource,
-                onFilter = viewModel::setFilter,
-                onAdd = { text, type -> viewModel.add(text, type) },
-                onEdit = { id, text, type -> viewModel.edit(id, text, type) },
-                onPin = { id, pinned -> viewModel.setPinned(id, pinned) },
-                onArchive = { id, archive ->
-                    viewModel.setArchived(id, archive)
-                    if (archive) undoable(archivedText) { viewModel.setArchived(id, false) }
-                },
-                onDelete = { id -> viewModel.delete(id) { undoable(deleted) { viewModel.restore(it) } } },
-                onKeep = { viewModel.approve(it) },
-                onDiscard = { viewModel.reject(it) }
-            )
+    return MemoryActions(
+        onOpenLifeMap = onOpenLifeMap,
+        onBack = onBack,
+        onOpenSource = onOpenSource,
+        onFilter = viewModel::setFilter,
+        onAdd = { text, type -> viewModel.add(text, type) },
+        onEdit = { id, text, type -> viewModel.edit(id, text, type) },
+        onPin = { id, pinned -> viewModel.setPinned(id, pinned) },
+        onArchive = { id, archive ->
+            viewModel.setArchived(id, archive)
+            if (archive) undoable(archivedText) { viewModel.setArchived(id, false) }
+        },
+        onDelete = { id ->
+            viewModel.delete(id) {
+                undoable(if (it.memories.size > 1) deletedAll else deleted) { viewModel.restore(it) }
+            }
+        },
+        onKeep = { viewModel.approve(it) },
+        onDiscard = { viewModel.reject(it) },
+        onUndoTidied = { memoryId ->
+            viewModel.data.value.tidied?.let { run ->
+                viewModel.undoRun(run.id, memoryId) { kept ->
+                    val text = context.resources.getQuantityString(R.plurals.memory_undo_kept, kept, kept)
+                    scope.launch { snackbar.showSnackbar(text) }
+                }
+            }
+        }
     )
 }
 
@@ -150,6 +199,7 @@ fun MemoryScreen(
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MemoryUi?>(null) }
+    var tidied by rememberSaveable { mutableStateOf(false) }
     val filter = state.filter
     val leaveArchive = { actions.onFilter(filter.copy(archived = false)) }
     BackHandler(enabled = filter.archived, onBack = leaveArchive)
@@ -199,6 +249,35 @@ fun MemoryScreen(
                         stringResource(R.string.memory_search),
                         row.padding(vertical = Spacing.xs)
                     )
+                }
+            }
+            if (state.lifeMap && !filter.archived && filter.query.isBlank()) {
+                item(key = "life-map") {
+                    RowGroup(row.animateItem()) {
+                        ListRow(
+                            title = stringResource(R.string.life_map_title),
+                            supporting = stringResource(R.string.life_map_row),
+                            leadingIcon = R.drawable.ic_map,
+                            trailing = { Chevron() },
+                            onClick = actions.onOpenLifeMap
+                        )
+                    }
+                }
+            }
+            if (state.tidied != null && !filter.archived && filter.query.isBlank()) {
+                item(key = "tidied") {
+                    Box(row.animateItem()) {
+                        TextButton(onClick = {
+                            focus.clearFocus()
+                            tidied = true
+                        }) {
+                            val count = state.tidied.changes.size
+                            Text(
+                                pluralStringResource(R.plurals.memory_tidied, count, count, state.tidied.dateText),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
                 }
             }
             if (state.review.isNotEmpty() && !filter.archived) {
@@ -252,16 +331,31 @@ fun MemoryScreen(
             }
         }
     }
-    if (adding) MemoryEditorSheet(null, actions.onAdd, { adding = false })
-    editing?.let { memory ->
-        MemoryEditorSheet(
-            memory = memory,
-            onSave = { text, type -> actions.onEdit(memory.id, text, type) },
-            onDismiss = { editing = null }
-        ) {
-            MemoryRowActions(memory, actions) { editing = null }
+    if (tidied) {
+        // It closes with its last change.
+        if (state.tidied == null) {
+            LaunchedEffect(Unit) { tidied = false }
+        } else {
+            CupcakeSheet({ tidied = false }) { close ->
+                TidiedContent(state.tidied, { id ->
+                    if (id == null || state.tidied.changes.size == 1) close()
+                    actions.onUndoTidied(id)
+                })
+            }
         }
     }
+    if (adding) MemoryEditorSheet(null, actions.onAdd, { adding = false })
+    editing?.let { EditMemorySheet(it, actions) { editing = null } }
+}
+
+/** Corrects a memory, pins, archives or deletes it. */
+@Composable
+internal fun EditMemorySheet(memory: MemoryUi, actions: MemoryActions, onDismiss: () -> Unit) = MemoryEditorSheet(
+    memory = memory,
+    onSave = { text, type -> actions.onEdit(memory.id, text, type) },
+    onDismiss = onDismiss
+) {
+    MemoryRowActions(memory, actions, onDismiss)
 }
 
 @Composable
@@ -273,9 +367,9 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
     ) {
         Column(Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m)) {
             Text(memory.content, style = MaterialTheme.typography.bodyLarge)
-            if (memory.replaces != null) {
+            for (old in memory.replaces) {
                 Text(
-                    stringResource(R.string.memory_replaces, memory.replaces),
+                    stringResource(R.string.memory_replaces, old),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -292,13 +386,18 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
 
 /** One memory on its own card: what it says, then its kind, flags and date on a quieter line. */
 @Composable
-private fun MemoryCard(memory: MemoryUi, modifier: Modifier, onClick: () -> Unit) {
+internal fun MemoryCard(
+    memory: MemoryUi,
+    modifier: Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onClick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier
             .clip(shape)
-            .background(colors.surfaceContainerLow)
+            .background(color)
             .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = Spacing.l, vertical = Spacing.m),

@@ -15,6 +15,9 @@ interface LlmGateway {
 
     suspend fun listModels(provider: ResolvedProvider): List<RemoteModel>
 
+    /** One try, never repeated. Recorded as [UsagePurpose.EMBEDDING] with [inputPerMTok], null for an unknown price. */
+    suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest, inputPerMTok: Double?): EmbeddingResult
+
     /** Never throws; failures are reported in the result. */
     suspend fun testConnection(provider: ResolvedProvider, probeModelId: String?): ConnectionTestResult
 }

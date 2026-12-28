@@ -6,6 +6,8 @@ import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.CompletionResult
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingResult
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
@@ -100,6 +102,19 @@ class FakeLlmGateway : LlmGateway {
         listed += provider
         listError?.let { throw it }
         return models
+    }
+
+    /** The vector of a text, by default the same for all; throw an LlmError to fail. */
+    var embedding: suspend (EmbeddingRequest, String) -> FloatArray = { _, _ -> floatArrayOf(1f, 0f) }
+    val embedded = CopyOnWriteArrayList<EmbeddingRequest>()
+
+    override suspend fun embed(
+        provider: ResolvedProvider,
+        request: EmbeddingRequest,
+        inputPerMTok: Double?
+    ): EmbeddingResult {
+        embedded += request
+        return EmbeddingResult(request.texts.map { embedding(request, it) }, request.texts.size * 10)
     }
 
     override suspend fun testConnection(provider: ResolvedProvider, probeModelId: String?): ConnectionTestResult {

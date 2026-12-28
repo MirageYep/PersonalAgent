@@ -9,6 +9,8 @@ import io.github.mirageyep.personalagent.domain.llm.CompletionResult
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingResult
 import io.github.mirageyep.personalagent.domain.llm.HostKind
 import io.github.mirageyep.personalagent.domain.llm.LanAccess
 import io.github.mirageyep.personalagent.domain.llm.LlmError
@@ -33,12 +35,14 @@ import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -184,6 +188,30 @@ class LlmGatewayImpl(
         }
     }
 
+    override suspend fun embed(
+        provider: ResolvedProvider,
+        request: EmbeddingRequest,
+        inputPerMTok: Double?
+    ): EmbeddingResult {
+        val check = preflight(provider)
+        val result =
+            try {
+                adapterFor(provider.provider.apiFormat).embed(provider, request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                throw ErrorMapper.fromThrowable(t, check.hostKind != HostKind.PUBLIC)
+            }
+        record(
+            provider,
+            request.modelId,
+            ModelPricing(inputPerMTok = inputPerMTok, outputPerMTok = inputPerMTok?.let { 0.0 }),
+            UsagePurpose.EMBEDDING,
+            result.inputTokens?.let { TokenUsage(inputTokens = it, outputTokens = 0) }
+        )
+        return result
+    }
+
     override suspend fun testConnection(provider: ResolvedProvider, probeModelId: String?): ConnectionTestResult {
         val started = clock.now()
         fun result(
@@ -259,22 +287,31 @@ class LlmGatewayImpl(
     )
 
     /** A provider that reports no [reported] usage still made a call, so that is recorded too (PLAN §9.4.22). */
-    private suspend fun record(target: ResolvedTarget, purpose: UsagePurpose, reported: TokenUsage?) {
+    private suspend fun record(target: ResolvedTarget, purpose: UsagePurpose, reported: TokenUsage?) =
+        record(target.provider, target.model.modelId, target.model.pricing, purpose, reported)
+
+    private suspend fun record(
+        provider: ResolvedProvider,
+        modelId: String,
+        pricing: ModelPricing?,
+        purpose: UsagePurpose,
+        reported: TokenUsage?
+    ) {
         val tokens = reported ?: TokenUsage()
         usage.record(
             UsageEvent(
                 id = ids.newId(),
                 at = clock.now(),
                 purpose = purpose,
-                providerId = target.provider.provider.id,
-                modelIdSnapshot = target.model.modelId,
+                providerId = provider.provider.id,
+                modelIdSnapshot = modelId,
                 conversationId = null,
                 usage = tokens,
                 costUsd =
                     CostCalculator.cost(
                         tokens,
-                        target.model.pricing,
-                        rule = PromptCacheSupport.priceRule(target.provider.provider)
+                        pricing,
+                        rule = PromptCacheSupport.priceRule(provider.provider)
                     )
             )
         )

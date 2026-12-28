@@ -381,4 +381,7 @@ private fun UsagePurpose.labelRes() = when (this) {
     UsagePurpose.SUMMARY -> R.string.usage_purpose_summary
     UsagePurpose.TASK -> R.string.usage_purpose_task
     UsagePurpose.BRIEF -> R.string.day_title
+    UsagePurpose.TIDY -> R.string.memory_tidy_title
+    UsagePurpose.EMBEDDING -> R.string.meaning_title
+    UsagePurpose.LIFE_MAP -> R.string.life_map_title
 }

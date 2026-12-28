@@ -344,9 +344,9 @@ fun MemoryEntity.toDomain() = Memory(
     supersededById, createdAt, updatedAt, lastUsedAt, useCount
 )
 
-fun MemoryEvent.toEntity() = MemoryEventEntity(id, memoryId, action, oldContent, newContent, conversationId, at)
+fun MemoryEvent.toEntity() = MemoryEventEntity(id, memoryId, action, oldContent, newContent, conversationId, at, runId)
 
-fun MemoryEventEntity.toDomain() = MemoryEvent(id, memoryId, action, oldContent, newContent, conversationId, at)
+fun MemoryEventEntity.toDomain() = MemoryEvent(id, memoryId, action, oldContent, newContent, conversationId, at, runId)
 
 // ---- Usage ----
 

@@ -128,6 +128,16 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Journal: `AppSettings.journalId` names the chat, and `Journal` opens it. `prepare()` works with the whole visible path and
   with the part that is sent; only the second is cut by the summary (`SummaryCut`). Only the coordinator folds and saves a
   summary, and it goes before the first user turn, never into the system prompt. Memories are learned after a pause.
+- Memory in order (PLAN §9.5.4, DEC-031): only `MemoryManager` merges memories and undoes it. An ACTIVE memory with a
+  `supersededById` has a proposal waiting. `MemoryEvent.runId` ties the changes of one run together; what was taken back
+  is not proposed again. Rules and what the user wrote, edited or pinned change only through a review. `maySend` decides
+  what may leave the phone for `MemoryTidier`, `MemoryVectors` and `LifeMapWriter`. Texts of models are checked with
+  `JsonAnswer` and `Faithful`.
+- Embeddings: `LlmGateway.embed` tries once. A vector counts only with the current `MeaningModel.space` and the hash of the
+  memory's text. `MemoryVectors.meaning` returns null whenever words have to decide, after 1.5 s at the latest, and is asked
+  only for a first question that has to choose. `EmbeddingWire.texts` writes the task into the text where a model wants it.
+- The Life map (`LifeMap`, `LifeMapWriter`) is a view of the memories and never a source: no prompt, search or backup has
+  it. `MemoryDao.delete` also deletes the sentences that cite the memory.
 - My day (`domain/today`): `DayList` is pure and needs no model. `BriefWriter` sends only its lines, and
   `BriefWriter.isTrue` hides a text once a line it was made from is gone. A new kind of line must be in `DayList.holds`
   too. `dayText` is off after a restore. `Moments` reads only the dates it needs (`longestBetween`, `visibleOf`).

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.22",
+  "catalogVersion": "2026.12.28",
   "presets": [
     {
       "id": "anthropic",
@@ -155,6 +155,10 @@
       "docsUrl": "https://platform.openai.com/docs",
       "defaultModelId": "gpt-6.2-sol",
       "utilityModelId": "gpt-6-luna",
+      "embeddingModels": [
+        { "modelId": "text-embedding-3-small", "displayName": "text-embedding-3-small", "pricing": { "inputPerMTok": 0.02, "outputPerMTok": 0 } },
+        { "modelId": "text-embedding-3-large", "displayName": "text-embedding-3-large", "pricing": { "inputPerMTok": 0.13, "outputPerMTok": 0 } }
+      ],
       "suggestedModels": [
         {
           "modelId": "gpt-6.2-sol",
@@ -264,6 +268,10 @@
       "docsUrl": "https://aistudio.google.com/docs/interactions-overview",
       "defaultModelId": "gemini-helium",
       "utilityModelId": "gemini-3.5-flash-lite",
+      "embeddingModels": [
+        { "modelId": "gemini-embedding-2", "displayName": "Gemini Embedding 2", "pricing": { "inputPerMTok": 0.2, "outputPerMTok": 0 } },
+        { "modelId": "gemini-embedding-001", "displayName": "Gemini Embedding 001", "pricing": { "inputPerMTok": 0.15, "outputPerMTok": 0 } }
+      ],
       "suggestedModels": [
         {
           "modelId": "gemini-helium",
@@ -381,6 +389,10 @@
       "docsUrl": "https://ai.google.dev/gemini-api/docs/openai",
       "defaultModelId": "gemini-3.8-flash",
       "utilityModelId": "gemini-3.5-flash-lite",
+      "embeddingModels": [
+        { "modelId": "gemini-embedding-2", "displayName": "Gemini Embedding 2", "pricing": { "inputPerMTok": 0.2, "outputPerMTok": 0 } },
+        { "modelId": "gemini-embedding-001", "displayName": "Gemini Embedding 001", "pricing": { "inputPerMTok": 0.15, "outputPerMTok": 0 } }
+      ],
       "suggestedModels": [
         {
           "modelId": "gemini-3.8-flash",
@@ -475,6 +487,10 @@
       },
       "keyHelpUrl": "https://openrouter.ai/keys",
       "docsUrl": "https://openrouter.ai/docs",
+      "embeddingModels": [
+        { "modelId": "baai/bge-m3", "displayName": "BGE-M3", "pricing": { "inputPerMTok": 0.01, "outputPerMTok": 0 } },
+        { "modelId": "openai/text-embedding-3-small", "displayName": "text-embedding-3-small", "pricing": { "inputPerMTok": 0.02, "outputPerMTok": 0 } }
+      ],
       "suggestedModels": []
     },
     {
@@ -538,6 +554,9 @@
       "requiresBaseUrlEdit": true,
       "isLocal": true,
       "docsUrl": "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+      "embeddingModels": [
+        { "modelId": "embeddinggemma", "displayName": "EmbeddingGemma", "pricing": { "inputPerMTok": 0, "outputPerMTok": 0 } }
+      ],
       "suggestedModels": []
     },
     {

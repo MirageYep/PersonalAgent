@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.memory.MemoryVectors
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -46,6 +47,7 @@ import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemProviders
 import io.github.mirageyep.personalagent.testing.MemSettings
 import io.github.mirageyep.personalagent.testing.MemUsage
+import io.github.mirageyep.personalagent.testing.MemVectors
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
 import io.github.mirageyep.personalagent.testing.testToolBox
@@ -82,6 +84,7 @@ class GenerationCoordinatorTest {
         var next = 0
         val ids = IdGenerator { "id${next++}" }
         val personas = MemPersonas(BuiltinPersonas.all(0))
+        val vectors = MemoryVectors(MemVectors(), memories, settings, providers, catalog, gateway, ids, this)
         return GenerationCoordinator(
             conversations,
             settings,
@@ -92,7 +95,7 @@ class GenerationCoordinatorTest {
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, catalog)),
             ThreadSummarizer(gateway, UtilityModel(providers, models, settings, catalog), MemProfile()),
             store,
-            ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
+            ChatMemory(memories, conversations, personas, settings, scheduler, vectors, Clock { currentTime }),
             testToolBox(shell, ids, clock),
             FakeNotifier(),
             StartupGate().apply { open() },

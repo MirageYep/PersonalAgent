@@ -1,0 +1,28 @@
+{
+  "requests": [
+    {
+      "model": "models/gemini-embedding-001",
+      "content": {
+        "parts": [
+          {
+            "text": "User eats vegetarian"
+          }
+        ]
+      },
+      "taskType": "RETRIEVAL_QUERY",
+      "output_dimensionality": 768
+    },
+    {
+      "model": "models/gemini-embedding-001",
+      "content": {
+        "parts": [
+          {
+            "text": "User lives in Lyon"
+          }
+        ]
+      },
+      "taskType": "RETRIEVAL_QUERY",
+      "output_dimensionality": 768
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.Message
 import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.Persona
@@ -40,6 +41,7 @@ constructor(
     private val personas: PersonaRepository,
     private val settings: SettingsRepository,
     private val scheduler: MemoryScheduler,
+    private val vectors: MemoryVectors,
     private val clock: Clock
 ) {
     /** [whole] ends with the question to answer. */
@@ -49,7 +51,8 @@ constructor(
         // A chat that never ends would use up its budget, so the journal starts over after a pause.
         val own = if (conversation.taskId == null) withoutRuns(whole) else whole
         val path = if (s.isJournal(conversation.id)) sincePause(own) else own
-        val active = memories.observeMemories().first().associateBy { it.id }
+        val all = memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.ARCHIVED)).first()
+            .associateBy { it.id }
         val firstQuestion = path.firstOrNull { it.role == MessageRole.USER }?.id
         val system = ArrayList<Memory>()
         val turns = LinkedHashMap<String, MutableList<Memory>>()
@@ -63,8 +66,10 @@ constructor(
             }
         }
         for (reply in path.filter { it.role == MessageRole.ASSISTANT }) {
-            // Edited memories are sent as they are now; deleted ones disappear from the whole thread.
-            place(reply.parentId, reply.memoryIdsUsed.filter { seen.add(it) }.mapNotNull(active::get))
+            // Edited memories are sent as they are now, those that became one as that one; deleted ones disappear from
+            // the whole thread.
+            val now = reply.memoryIdsUsed.mapNotNull { current(it, all) }
+            place(reply.parentId, now.filter { it.status == MemoryStatus.ACTIVE && seen.add(it.id) })
         }
         val question = path.lastOrNull { it.role == MessageRole.USER }
         val opening = question?.id == firstQuestion
@@ -75,14 +80,21 @@ constructor(
             } else {
                 minOf(s.memoryBudgetTokens / 4, s.memoryBudgetTokens * 2 - spent).coerceAtLeast(0)
             }
-        val added =
-            MemoryRanker.select(
-                memories = active.values.filter { it.id !in seen },
-                query = question?.text().orEmpty() + " " + conversation.title.orEmpty(),
-                now = clock.now(),
-                budgetTokens = budget,
-                onlyRelevant = !opening
-            )
+        val candidates = all.values.filter { it.status == MemoryStatus.ACTIVE && it.id !in seen }
+
+        fun pick(meaning: Map<String, Double> = emptyMap()) = MemoryRanker.select(
+            memories = candidates,
+            query = question?.text().orEmpty() + " " + conversation.title.orEmpty(),
+            now = clock.now(),
+            budgetTokens = budget,
+            onlyRelevant = !opening,
+            meaning = meaning
+        )
+        var added = pick()
+        // Only a first question is compared by meaning, and only when there is something to choose (PLAN §9.5.4).
+        if (opening && added.size < candidates.size) {
+            vectors.meaning(question?.text().orEmpty(), candidates)?.let { added = pick(it) }
+        }
         place(question?.id, added)
         return MemoryPlan(system, turns, s.memoryEnabled, added)
     }

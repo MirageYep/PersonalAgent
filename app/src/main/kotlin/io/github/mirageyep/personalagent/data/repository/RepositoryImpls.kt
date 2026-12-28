@@ -235,7 +235,7 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
 
     override suspend fun getMemory(id: String) = dao.get(id)?.toDomain()
 
-    override suspend fun saveMemory(memory: Memory) = dao.upsert(memory.toEntity())
+    override suspend fun saveMemory(memory: Memory) = dao.save(memory.toEntity())
 
     override suspend fun deleteMemory(id: String) = dao.delete(id)
 
@@ -247,6 +247,12 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
     override suspend fun markUsed(ids: List<String>, at: Long) = dao.markUsed(ids, at)
 
     override suspend fun eventsFor(memoryId: String) = dao.events(memoryId).map { it.toDomain() }
+
+    override suspend fun eventsOfRun(runId: String) = dao.eventsOfRun(runId).map { it.toDomain() }
+
+    override fun observeLastRun() = dao.observeLastRun().map { rows -> rows.map { it.toDomain() } }
+
+    override suspend fun takenBack() = dao.takenBack().toSet()
 
     override suspend fun search(query: String): List<Memory> {
         if (query.isBlank()) return emptyList()

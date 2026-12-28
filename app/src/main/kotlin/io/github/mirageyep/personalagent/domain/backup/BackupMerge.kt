@@ -253,6 +253,8 @@ object BackupMerge {
                     // So is what Cupcake does by itself.
                     checkIn = false,
                     dayText = false,
+                    memoryTidy = false,
+                    lifeMapAuto = false,
                     journalId = journal,
                     onboardingDone = true
                 ),

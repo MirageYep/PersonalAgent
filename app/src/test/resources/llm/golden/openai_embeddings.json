@@ -1,0 +1,8 @@
+{
+  "model": "text-embedding-3-small",
+  "input": [
+    "User eats vegetarian",
+    "User lives in Lyon"
+  ],
+  "dimensions": 768
+}

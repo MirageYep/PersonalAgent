@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.MeaningModel
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
@@ -82,7 +83,12 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             dayClosedOn = this[Keys.dayClosedOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             dayText = this[Keys.dayText] ?: d.dayText,
             moments = this[Keys.moments] ?: d.moments,
-            hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays
+            hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays,
+            memoryTidy = this[Keys.memoryTidy] ?: d.memoryTidy,
+            lifeMapAuto = this[Keys.lifeMapAuto] ?: d.lifeMapAuto,
+            memoryTidiedAt = this[Keys.memoryTidiedAt],
+            memoryTidiedUntil = this[Keys.memoryTidiedUntil],
+            meaning = this[Keys.meaning]?.let { runCatching { Json.decodeFromString<MeaningModel>(it) }.getOrNull() }
         )
     }
 
@@ -128,6 +134,11 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.dayText] = s.dayText
         this[Keys.moments] = s.moments
         this[Keys.hiddenDays] = s.hiddenDays
+        this[Keys.memoryTidy] = s.memoryTidy
+        this[Keys.lifeMapAuto] = s.lifeMapAuto
+        setOrRemove(Keys.memoryTidiedAt, s.memoryTidiedAt)
+        setOrRemove(Keys.memoryTidiedUntil, s.memoryTidiedUntil)
+        setOrRemove(Keys.meaning, s.meaning?.let { Json.encodeToString(it) })
         setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
     }
 
@@ -192,6 +203,11 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val dayText = booleanPreferencesKey("dayText")
         val moments = booleanPreferencesKey("moments")
         val hiddenDays = stringSetPreferencesKey("hiddenDays")
+        val memoryTidy = booleanPreferencesKey("memoryTidy")
+        val lifeMapAuto = booleanPreferencesKey("lifeMapAuto")
+        val memoryTidiedAt = longPreferencesKey("memoryTidiedAt")
+        val memoryTidiedUntil = longPreferencesKey("memoryTidiedUntil")
+        val meaning = stringPreferencesKey("meaning")
         val dayClosedOn = stringPreferencesKey("dayClosedOn")
     }
 

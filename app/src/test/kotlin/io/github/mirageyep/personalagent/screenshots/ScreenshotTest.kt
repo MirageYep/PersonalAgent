@@ -24,7 +24,14 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheetContent
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.media.TextFile
+import io.github.mirageyep.personalagent.domain.memory.LifeMapView
+import io.github.mirageyep.personalagent.domain.memory.LifePage
+import io.github.mirageyep.personalagent.domain.memory.LifeSentence
+import io.github.mirageyep.personalagent.domain.memory.LifeTopic
+import io.github.mirageyep.personalagent.domain.memory.MeaningTest
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -67,6 +74,12 @@ import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.memory.LifeMapData
+import io.github.mirageyep.personalagent.feature.memory.LifeMapScreen
+import io.github.mirageyep.personalagent.feature.memory.MeaningOption
+import io.github.mirageyep.personalagent.feature.memory.MeaningProvider
+import io.github.mirageyep.personalagent.feature.memory.MeaningScreen
+import io.github.mirageyep.personalagent.feature.memory.MeaningState
 import io.github.mirageyep.personalagent.feature.memory.MemoryActions
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
 import io.github.mirageyep.personalagent.feature.memory.MemorySettingsActions
@@ -74,6 +87,10 @@ import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
 import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.memory.SourcesContent
+import io.github.mirageyep.personalagent.feature.memory.TidiedChangeUi
+import io.github.mirageyep.personalagent.feature.memory.TidiedContent
+import io.github.mirageyep.personalagent.feature.memory.TidiedUi
 import io.github.mirageyep.personalagent.feature.modes.ModeEditorActions
 import io.github.mirageyep.personalagent.feature.modes.ModeEditorScreen
 import io.github.mirageyep.personalagent.feature.modes.ModeEditorState
@@ -227,7 +244,13 @@ class ScreenshotTest {
         MemoryUiState(
             review =
                 listOf(
-                    MemoryUi("r", "User moved to Lyon", MemoryType.FACT, "Dec 13", replaces = "User lives in Berlin")
+                    MemoryUi(
+                        "r",
+                        "User moved to Lyon",
+                        MemoryType.FACT,
+                        "Dec 13",
+                        replaces = listOf("User lives in Berlin")
+                    )
                 ),
             shown =
                 listOf(
@@ -244,6 +267,15 @@ class ScreenshotTest {
                 ),
             total = 4,
             archivedCount = 2
+        )
+    private val tidied =
+        TidiedUi(
+            "run",
+            "Dec 27, 2026",
+            listOf(
+                TidiedChangeUi("1", "User lives in Munich", listOf("User lives in Berlin")),
+                TidiedChangeUi("2", "User has a dog called Rex", listOf("User has a dog", "User's dog is called Rex"))
+            )
         )
     private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
 
@@ -664,8 +696,110 @@ class ScreenshotTest {
     fun memory_empty_zh() = snap("memory_empty_zh") { Memory(MemoryUiState()) }
 
     @Test
+    fun life_map() = snap("life_map") { Map() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun life_map_dark() = snap("life_map_dark", darkTheme = true) { Map() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun life_map_zh() = snap("life_map_zh") { Map() }
+
+    @Test
+    fun life_map_fontScale2() = snap("life_map_font2x", fontScale = 2f) { Map() }
+
+    @Test
+    fun life_map_sources() = snap("life_map_sources") { Surface { SourcesContent(memories.shown.take(2), {}) } }
+
+    @Test
+    fun life_map_start() = snap("life_map_start") { Map(LifeMapData(loading = false)) }
+
+    @Composable
+    private fun Map(data: LifeMapData = lifeMap) =
+        LifeMapScreen(data, HelperCost("Claude Haiku 5.5", 0.0185), emptyList(), MemoryActions(), {})
+
+    private val lifeMap =
+        LifeMapData(
+            loading = false,
+            view =
+                LifeMapView(
+                    listOf(
+                        lifePage(
+                            LifeTopic.PEOPLE,
+                            "Your sister Mia lives in Lyon and visits every summer.",
+                            "You have a dog called Rex."
+                        ),
+                        lifePage(LifeTopic.WORK, "You lead a small team of developers."),
+                        lifePage(LifeTopic.PLANS, "You are training for a half marathon in April.")
+                    ),
+                    "Claude Haiku 5.5",
+                    dayStart,
+                    changed = true
+                )
+        )
+
+    private fun lifePage(topic: LifeTopic, vararg texts: String) =
+        LifePage(topic, texts.map { LifeSentence(it, listOf("1")) }, "Claude Haiku 5.5", dayStart)
+
+    @Test
+    fun meaning() = snap("meaning") { Meaning() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun meaning_zh() = snap("meaning_zh") { Meaning() }
+
+    @Composable
+    private fun Meaning() = MeaningScreen(
+        MeaningState(
+            loading = false,
+            providers =
+                listOf(
+                    MeaningProvider(
+                        "p",
+                        "OpenAI",
+                        listOf(
+                            MeaningOption("p", "text-embedding-3-small", "text-embedding-3-small", 0.002),
+                            MeaningOption("p", "text-embedding-3-large", "text-embedding-3-large", 0.013)
+                        )
+                    ),
+                    MeaningProvider("o", "Ollama", listOf(MeaningOption("o", "embeddinggemma", "EmbeddingGemma", 0.0)))
+                ),
+            chosen = "p" to "text-embedding-3-small",
+            ready = 41 to 42,
+            tested = "o" to "embeddinggemma",
+            problem = MeaningTest.Weak
+        ),
+        {},
+        { _, _ -> },
+        {}
+    )
+
+    @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
-    fun memory_settings() = snap("memory_settings") { MemorySettingsScreen(AppSettings(), MemorySettingsActions()) }
+    fun memory_settings() = snap("memory_settings") {
+        MemorySettingsScreen(
+            AppSettings(memoryTidy = true),
+            MemorySettingsActions(),
+            helper = HelperCost("Claude Haiku 5.5", 0.0024),
+            hasMap = true,
+            tidying = MemoryTidier.State.Done(changes = 3, waiting = 1, left = 12)
+        )
+    }
+
+    @Test
+    fun memory_tidied() = snap("memory_tidied") {
+        Memory(memories.copy(review = emptyList(), tidied = tidied, lifeMap = true))
+    }
+
+    @Test
+    fun memory_tidy_sheet() = snap("memory_tidy_sheet") { Surface { TidiedContent(tidied, {}) } }
+
+    @Test
+    fun memory_review_merge() = snap("memory_review_merge") {
+        val replaces = listOf("User has a dog", "User's dog is called Rex")
+        Memory(memories.copy(review = listOf(MemoryUi("r", "User has a dog called Rex", replaces = replaces))))
+    }
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")

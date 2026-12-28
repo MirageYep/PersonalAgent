@@ -164,6 +164,8 @@ constructor(
                     // Whether there is a journal is a setting, which chat it is belongs to the chats.
                     journalId = plan.settings.journalId,
                     hiddenDays = current.hiddenDays + plan.settings.hiddenDays,
+                    // Restored memories have not been looked at.
+                    memoryTidiedUntil = null,
                     onboardingDone = true
                 )
             }

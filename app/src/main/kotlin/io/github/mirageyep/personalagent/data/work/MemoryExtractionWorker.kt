@@ -14,6 +14,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -24,11 +25,14 @@ class MemoryExtractionWorker
 constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val extractor: MemoryExtractor
+    private val extractor: MemoryExtractor,
+    private val tidier: MemoryTidier
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_CONVERSATION) ?: return Result.failure()
-        return when (extractor.run(id)) {
+        val outcome = extractor.run(id)
+        if (outcome != MemoryExtractor.Outcome.RETRY) tidier.afterLearning()
+        return when (outcome) {
             MemoryExtractor.Outcome.DONE, MemoryExtractor.Outcome.SKIPPED -> Result.success()
             MemoryExtractor.Outcome.RETRY -> if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
             MemoryExtractor.Outcome.FAILED -> Result.failure()
@@ -61,12 +65,23 @@ constructor(@param:ApplicationContext private val context: Context) :
             .enqueueUniqueWork("$TAG:$conversationId", ExistingWorkPolicy.REPLACE, request)
     }
 
+    override fun scheduleTidy() {
+        val request =
+            OneTimeWorkRequestBuilder<MemoryTidyWorker>()
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, TIDY_BACKOFF_MINUTES, TimeUnit.MINUTES)
+                .addTag(TAG)
+                .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(TIDY, ExistingWorkPolicy.KEEP, request)
+    }
+
     override fun cancelAll() {
         WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
     }
 
     private companion object {
         const val TAG = "memory"
+        const val TIDY = "memory-tidy"
+        const val TIDY_BACKOFF_MINUTES = 10L
         const val QUIET_SECONDS = 90L
         const val BACKOFF_SECONDS = 60L
     }

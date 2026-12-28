@@ -480,6 +480,7 @@
     <string name="memory_archive">Archive (no longer used)</string>
     <string name="memory_unarchive">Use again</string>
     <string name="memory_deleted">Memory deleted</string>
+    <string name="memory_deleted_all">Deleted, with the memories it replaced</string>
     <string name="memory_archived">Memory archived</string>
     <string name="message_remember">Remember this</string>
     <string name="remembered_new">Remembered: %1$s</string>
@@ -504,10 +505,67 @@
     <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
     <string name="memory_ask">Ask before remembering</string>
     <string name="memory_ask_summary">New and changed memories wait for your review.</string>
+    <string name="memory_tidy">Tidy up once a week</string>
+    <string name="memory_tidy_about">After a chat, at most once a week, the helper model (%1$s) gets your memories and joins those that repeat or contradict each other. Sensitive ones are never sent. Rules, and what you wrote, edited or pinned, change only after your review.</string>
+    <string name="memory_tidy_title">Tidying up memories</string>
+    <string name="memory_tidy_now">Tidy up now</string>
+    <string name="memory_tidy_running">Tidying up…</string>
+    <string name="memory_tidy_none">Nothing to tidy up</string>
+    <string name="memory_tidy_failed">Could not tidy up. Tap to try again.</string>
+    <plurals name="memory_tidy_done">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
+    <plurals name="memory_tidy_waiting">
+        <item quantity="one">%1$d waiting for your review</item>
+        <item quantity="other">%1$d waiting for your review</item>
+    </plurals>
+    <plurals name="memory_tidy_left">
+        <item quantity="one">%1$d left for the next run</item>
+        <item quantity="other">%1$d left for the next run</item>
+    </plurals>
+    <plurals name="memory_tidied">
+        <item quantity="one">Tidied up on %2$s: %1$d change</item>
+        <item quantity="other">Tidied up on %2$s: %1$d changes</item>
+    </plurals>
+    <string name="memory_tidy_sheet_about">Each memory here replaced the ones below it. They are in the archive.</string>
+    <string name="memory_undo_all">Undo all</string>
+    <plurals name="memory_undo_kept">
+        <item quantity="one">%1$d change stayed, because the memory has changed since</item>
+        <item quantity="other">%1$d changes stayed, because the memories have changed since</item>
+    </plurals>
     <string name="memory_incognito_default">Start chats in incognito</string>
     <string name="memory_incognito_default_summary">Incognito chats neither use nor add memories, and leave out “About you”. They are still saved on this device.</string>
     <string name="memory_budget">Memories per chat</string>
     <string name="memory_budget_summary">Token limit: about %1$d. More context, higher cost.</string>
+    <string name="meaning_title">Find by meaning</string>
+    <string name="meaning_off">Off</string>
+    <string name="meaning_about">When your memories do not all fit into a chat, its first question decides which ones are sent. An embedding model also finds those that use other words. For that, your memories and the first question of each chat go to the provider of the model you tap here. Sensitive memories and incognito chats are never sent.</string>
+    <string name="meaning_cost">About %1$s for 1,000 new chats. Preparing your memories costs less.</string>
+    <string name="meaning_other">Another model</string>
+    <string name="meaning_other_hint">The exact ID of an embedding model, for example one on your Ollama or LM Studio server. Chat models do not work.</string>
+    <string name="meaning_use">Test and use</string>
+    <string name="meaning_testing">Testing…</string>
+    <string name="meaning_weak">This model did not find the right memories in the test. Nothing was changed.</string>
+    <string name="meaning_ready">Memories ready: %1$d / %2$d</string>
+    <string name="meaning_gone">Its provider was changed or deleted. Until you choose a model again, memories are found by their words.</string>
+    <string name="meaning_none">None of your providers has embedding models. Anthropic has none of its own.</string>
+    <string name="life_map_title">Life map</string>
+    <string name="life_map_row">Your memories as short texts by topic</string>
+    <string name="life_map_about">The helper model (%1$s) sorts your memories by topic and writes a few sentences about each. It gets no sensitive ones, no rules and no chats.</string>
+    <string name="life_map_write">Write it</string>
+    <string name="life_map_cost">About %1$s each time.</string>
+    <string name="life_map_auto">Write the Life map again after tidying up</string>
+    <string name="life_map_written">Written on %1$s by %2$s. It can be wrong: tap a sentence to see and correct the memories behind it.</string>
+    <string name="life_map_limit">Made from your %1$d most important memories.</string>
+    <string name="life_map_changed">Your memories have changed since then. Sentences that may no longer be true are hidden.</string>
+    <string name="life_map_from">Made from these memories</string>
+    <string name="life_people">People</string>
+    <string name="life_work">Work and studies</string>
+    <string name="life_places">Places</string>
+    <string name="life_everyday">Everyday life</string>
+    <string name="life_plans">Plans</string>
+    <string name="life_milestones">Milestones</string>
     <string name="memory_export">Export memories</string>
     <string name="memory_export_summary">Saves a readable JSON file.</string>
     <string name="memory_exported">Memories exported</string>
@@ -593,11 +651,11 @@
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">You and your companion</string>
     <string name="settings_personas_summary">Tone, instructions and preferred model</string>
-    <string name="settings_memory_summary">Learning, review, export, forgetting</string>
+    <string name="settings_memory_summary">Learning, tidying up, export, forgetting</string>
     <string name="helper_title">Helper model</string>
     <string name="helper_automatic">Automatic</string>
     <string name="helper_automatic_summary">A small model from the provider each chat uses</string>
-    <string name="helper_summary">Names threads, finds things to remember, and writes the journal\'s summary and the sentences about your day. A model you choose here receives text from all chats.</string>
+    <string name="helper_summary">Names threads, finds things to remember and keeps them tidy, and writes the journal\'s summary, the sentences about your day and the Life map. A model you choose here receives text from all chats.</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">New thread</string>
@@ -676,11 +734,11 @@
     <string name="privacy_local_title">On this device</string>
     <string name="privacy_local_body">Cupcake has no account and no server of its own. Chats, images, memories and settings are stored only on this device and are left out of Android\'s cloud backup and device transfer.</string>
     <string name="privacy_sent_title">What is sent</string>
-    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads, finds things to remember and, if you use them, writes the journal\'s summary and the sentences about your day; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
+    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads, finds things to remember and, if you use them, tidies up your memories and writes the journal\'s summary, the sentences about your day and the Life map; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
     <string name="privacy_keys_title">API keys</string>
     <string name="privacy_keys_body">Keys are encrypted with a key held by Android\'s keystore. They are sent only to the provider they belong to and are never part of an export.</string>
     <string name="privacy_memory_title">Memory</string>
-    <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them.</string>
+    <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them. Tidying up and the Life map send your memories, except sensitive ones, to the helper model, which belongs to your default model\'s provider unless you choose one. “Find by meaning” sends them, and the first question of each chat (in the journal also the first after a long pause), to the provider you pick there.</string>
     <string name="privacy_images_title">Images</string>
     <string name="privacy_images_body">Pictures you attach are made smaller and lose their location and camera details before they are stored or sent.</string>
     <string name="privacy_camera_title">Camera</string>

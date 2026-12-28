@@ -159,6 +159,22 @@ All of this is off until you turn it on in Settings → Today and journal.
   sums up the older ones, and from then on your model gets the summary in their place. The entries stay, and you can
   read, correct or empty the summary from the chat's menu.
 
+## Memory in order
+
+All of this is off until you use it, and none of it ever sends memories marked sensitive.
+
+- **Tidy up:** the helper model gets your memories and joins those that repeat or contradict each other: at once with
+  **Tidy up now** in Settings → Memory settings, or once a week after a chat. The replaced ones go to the archive, and the
+  Memory page can undo it. Rules, and what you wrote, edited or pinned, change only after your review.
+- **Find by meaning:** when your memories do not all fit into a chat, its first question decides which ones are sent. An
+  embedding model also finds those that use other words ("cook" finds "vegetarian"). For that, your memories and the
+  first question of each chat go to the provider of that model, never from incognito chats. To keep them at home, choose
+  a model on your own Ollama or LM Studio server. Anthropic has no embedding models.
+- **Life map:** your memories as short texts by topic, written by the helper model when you tap. It can be wrong, so every
+  sentence shows the memories behind it. It is never sent with a chat and never part of a backup.
+
+Memory settings and the Life map show what each costs with your models, and Usage what it did cost.
+
 ## Coding with Termux
 
 Cupcake can work on small coding tasks on your phone: it reads and changes files and runs commands in

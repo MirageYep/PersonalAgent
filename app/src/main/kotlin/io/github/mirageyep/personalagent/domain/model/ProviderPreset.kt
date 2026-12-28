@@ -28,6 +28,8 @@ data class ProviderPreset(
     val defaultModelId: String? = null,
     val utilityModelId: String? = null,
     val suggestedModels: List<PresetModel> = emptyList(),
+    /** Models that find memories by meaning (PLAN §9.5.4). They answer no chats, so no list of models has them. */
+    val embeddingModels: List<PresetModel> = emptyList(),
     /** Kept for the providers made from it, but not offered for new ones. */
     val hidden: Boolean = false
 )

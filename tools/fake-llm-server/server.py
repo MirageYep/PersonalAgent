@@ -88,7 +88,6 @@ entries 12 N); --refuse-cache-control answers every request with a mark with 400
 
 import argparse
 import hashlib
-import threading
 import base64
 import functools
 import itertools
@@ -100,6 +99,22 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODELS = ["fake-fast", "fake-thinker"]
+
+# What the fake embedding models understand: texts with words of the same line are close.
+TOPICS = [
+    "cook eat vegetarian mushroom dinner food peanut 菜 吃 蘑菇",
+    "kid daughter weekend child 孩子 女儿",
+    "meeting team lead software work 会议 团队",
+    "train holiday parent travel 高铁 过年 父母",
+    "dog pet walk vet",
+    "run marathon training sport",
+]
+
+
+def meaning_of(text):
+    """A vector of 64 numbers: one for each topic, and a little that all texts share."""
+    low = text.lower()
+    return [0.3] + [float(sum(w in low for w in topic.split())) for topic in TOPICS] + [0.0] * (63 - len(TOPICS))
 CLAUDE = "fake-claude"
 GEMINI = "fake-gemini"
 PORT = 8787
@@ -182,11 +197,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self.openai_responses(body)
             if path == "/v1beta/interactions":
                 return self.interactions(body)
+            if path == "/v1/embeddings":
+                return self.embeddings(body)
+            if path.startswith("/v1beta/models/") and path.endswith(":batchEmbedContents"):
+                texts = [r["content"]["parts"][0]["text"] for r in body.get("requests", [])]
+                log(f"gemini: {len(texts)} texts to embed")
+                return self.send_json(200, {"embeddings": [{"values": meaning_of(t)} for t in texts]})
         except (BrokenPipeError, ConnectionResetError):
             log("client closed the stream")
             self.close_connection = True
             return
         self.send_json(404, {"error": {"message": "not found"}})
+
+    def embeddings(self, body):
+        """"fake-weak-embedding" finds nothing, "fake-slow-embedding" needs 5 s, any other name with "embed" works."""
+        model, texts = body.get("model", ""), body.get("input", [])
+        if "embed" not in model:
+            return self.send_json(404, {"error": {"message": f"{model} is not an embedding model"}})
+        log(f"openai: {len(texts)} texts to embed")
+        if model == "fake-slow-embedding":
+            time.sleep(5)
+        data = [
+            {"index": i, "embedding": [1.0] * 64 if model == "fake-weak-embedding" else meaning_of(t)}
+            for i, t in enumerate(texts)
+        ]
+        self.send_json(200, {"data": data, "usage": {"prompt_tokens": sum(len(t) // 4 + 1 for t in texts)}})
 
     # OpenAI-compatible chat completions
 
@@ -217,14 +252,9 @@ class Handler(BaseHTTPRequestHandler):
             code = int(failure.group(1))
             return self.send_json(code, {"error": {"message": f"Simulated HTTP {code}", "code": "simulated"}})
 
-        if "title for this conversation" in system:
-            reply, delay, reasoning = "Fake server chat", 0.01, ""
-        elif system.startswith("You maintain long-term memory"):
-            reply, delay, reasoning = memory_operations(last_user), 0.01, ""
-        elif system.startswith(DAY_PROMPT):
-            reply, delay, reasoning = day_sentences(last_user), 0.01, ""
-        elif system.startswith(SUMMARY_PROMPT):
-            reply, delay, reasoning = journal_summary(last_user), 0.01, ""
+        helper = helper_reply(system, last_user)
+        if helper:
+            reply, delay, reasoning = helper[1], 0.01, ""
         else:
             if not body.get("tools"):
                 log("openai: 0 tools offered")
@@ -310,14 +340,9 @@ class Handler(BaseHTTPRequestHandler):
         last_user = user_text(messages[turn]) if turn >= 0 else ""
         words = own_words(last_user)
         prompt = words.lower()
-        if "title for this conversation" in system:
-            return self.stream_anthropic(model, [text_block("Fake server chat")], "end_turn", "title")
-        if system.startswith("You maintain long-term memory"):
-            return self.stream_anthropic(model, [text_block(memory_operations(last_user))], "end_turn", "memory")
-        if system.startswith(DAY_PROMPT):
-            return self.stream_anthropic(model, [text_block(day_sentences(last_user))], "end_turn", "day")
-        if system.startswith(SUMMARY_PROMPT):
-            return self.stream_anthropic(model, [text_block(journal_summary(last_user))], "end_turn", "summary")
+        helper = helper_reply(system, last_user)
+        if helper:
+            return self.stream_anthropic(model, [text_block(helper[1])], "end_turn", helper[0])
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
             code = int(failure.group(1))
@@ -500,17 +525,9 @@ class Handler(BaseHTTPRequestHandler):
             if reasoning.get("effort") != "none":
                 out.reasoning(list(texts) if summaries else [])
 
-        if "title for this conversation" in system:
-            out.message("Fake server chat", delay=0.01)
-            return out.finish(usage)
-        if system.startswith("You maintain long-term memory"):
-            out.message(memory_operations(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(DAY_PROMPT):
-            out.message(day_sentences(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(SUMMARY_PROMPT):
-            out.message(journal_summary(last_user), delay=0.01)
+        helper = helper_reply(system, last_user)
+        if helper:
+            out.message(helper[1], delay=0.01)
             return out.finish(usage)
 
         results = [i.get("output", "") for i in items[last + 1 :] if i.get("type") == "function_call_output"]
@@ -624,21 +641,10 @@ class Handler(BaseHTTPRequestHandler):
         out = InteractionsStream(self, body.get("model", GEMINI), config.get("thinking_summaries") == "auto")
         out.start()
 
-        if "title for this conversation" in system:
+        helper = helper_reply(system, last_user)
+        if helper:
             out.thought()
-            out.message("Fake server chat", delay=0.01)
-            return out.finish(usage)
-        if system.startswith("You maintain long-term memory"):
-            out.thought()
-            out.message(memory_operations(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(DAY_PROMPT):
-            out.thought()
-            out.message(day_sentences(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(SUMMARY_PROMPT):
-            out.thought()
-            out.message(journal_summary(last_user), delay=0.01)
+            out.message(helper[1], delay=0.01)
             return out.finish(usage)
 
         if offered:
@@ -729,6 +735,23 @@ def plain_reply(prompt, system, last_user):
     return reply, delay, THINKING if prompt.startswith("think") else ""
 
 
+def helper_reply(system, last_user):
+    """(what for, answer) for the prompts of the helper model, None for all others."""
+    if "title for this conversation" in system:
+        return "title", "Fake server chat"
+    if system.startswith("You maintain long-term memory"):
+        return "memory", memory_operations(last_user)
+    if system.startswith(DAY_PROMPT):
+        return "day", day_sentences(last_user)
+    if system.startswith(SUMMARY_PROMPT):
+        return "summary", journal_summary(last_user)
+    if system.startswith(TIDY_PROMPT):
+        return "tidy", tidy_operations(last_user)
+    if system.startswith(LIFE_PROMPT):
+        return "life map", life_sentences(last_user)
+    return None
+
+
 DAY_PROMPT = "You write the short text on the start page"
 
 
@@ -779,6 +802,50 @@ def memory_operations(request):
                     {"op": "ADD", "type": "FACT", "content": f"User lives in {rest}", "importance": 4, **evidence}
                 )
     return json.dumps({"operations": operations})
+
+
+TIDY_PROMPT = "You tidy up what a personal assistant remembers"
+
+
+def tidy_operations(request):
+    """
+    Memories that begin with the same four words become the newest of them; "invent" in it adds a number that is not
+    there, and "slowly" anywhere makes the answer take a minute.
+    """
+    memories = json.loads(request)["memories"]
+    groups = {}
+    for m in memories:
+        groups.setdefault(" ".join(m["content"].lower().split()[:4]), []).append(m)
+    operations = []
+    for group in groups.values():
+        if len(group) > 1:
+            text = group[-1]["content"] + (" 77" if "invent" in group[-1]["content"] else "")
+            operations.append({"ids": [m["id"] for m in group[-6:]], "content": text})
+    log(f"tidy: {len(memories)} memories, {len(operations)} operations: " + " | ".join(m["content"] for m in memories)[:2000])
+    if "slowly" in request:
+        time.sleep(60)
+    return json.dumps({"operations": operations})
+
+
+LIFE_PROMPT = "You write the life map of a personal companion"
+
+
+def life_sentences(request):
+    """One sentence for each memory, in all topics in turn; "invent" in it adds a number, "slowly" takes a minute."""
+    memories = json.loads(request)["memories"]
+    topics = ["PEOPLE", "WORK", "PLACES", "EVERYDAY", "PLANS", "MILESTONES"]
+    sentences = [
+        {
+            "topic": topics[i % 6],
+            "text": m["content"].replace("User", "You", 1) + (" 77" if "invent" in m["content"] else ""),
+            "ids": [m["id"]],
+        }
+        for i, m in enumerate(memories[:40])
+    ]
+    log(f"life map: {len(memories)} memories: " + " | ".join(m["content"] for m in memories)[:2000])
+    if "slowly" in request:
+        time.sleep(60)
+    return json.dumps({"sentences": sentences})
 
 
 HELLO = '#!/bin/sh\necho "Hello from Termux"\n'

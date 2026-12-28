@@ -43,5 +43,7 @@ data class MemoryEvent(
     val oldContent: String?,
     val newContent: String?,
     val conversationId: String?,
-    val at: Long
+    val at: Long,
+    /** The run of tidying up that made the change (PLAN §9.5.4). */
+    val runId: String? = null
 )

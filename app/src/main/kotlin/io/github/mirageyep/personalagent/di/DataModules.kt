@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.BriefRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.LifeMapRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
@@ -35,6 +36,7 @@ import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.VectorRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
@@ -43,6 +45,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.LifeMapRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
@@ -54,6 +57,7 @@ import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.domain.repository.VectorRepository
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -104,6 +108,8 @@ object DatabaseModule {
     @Provides fun taskDao(db: AppDatabase) = db.taskDao()
 
     @Provides fun briefDao(db: AppDatabase) = db.briefDao()
+
+    @Provides fun lifeMapDao(db: AppDatabase) = db.lifeMapDao()
 }
 
 @Module
@@ -165,6 +171,9 @@ abstract class RepositoryModule {
     abstract fun conversations(impl: ConversationRepositoryImpl): ConversationRepository
 
     @Binds @Singleton
+    abstract fun vectors(impl: VectorRepositoryImpl): VectorRepository
+
+    @Binds @Singleton
     abstract fun memories(impl: MemoryRepositoryImpl): MemoryRepository
 
     @Binds @Singleton
@@ -193,6 +202,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun tasks(impl: TaskRepositoryImpl): TaskRepository
+
+    @Binds
+    abstract fun lifeMap(impl: LifeMapRepositoryImpl): LifeMapRepository
 
     @Binds
     abstract fun briefs(impl: BriefRepositoryImpl): BriefRepository

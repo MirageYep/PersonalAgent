@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.domain.repository
 
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
+import io.github.mirageyep.personalagent.domain.memory.LifePage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
@@ -166,6 +167,15 @@ interface MemoryRepository {
 
     suspend fun eventsFor(memoryId: String): List<MemoryEvent>
 
+    /** Everything one run of tidying up changed, oldest first. */
+    suspend fun eventsOfRun(runId: String): List<MemoryEvent>
+
+    /** The events of the run of tidying up that began last, oldest first. */
+    fun observeLastRun(): Flow<List<MemoryEvent>>
+
+    /** Memories whose last change was that the user took a run's change back. */
+    suspend fun takenBack(): Set<String>
+
     /** Memory changes that came from one conversation, oldest first. */
     fun observeEvents(conversationId: String): Flow<List<MemoryEvent>>
 
@@ -175,6 +185,31 @@ interface MemoryRepository {
     suspend fun search(query: String): List<Memory>
 
     suspend fun deleteAll()
+}
+
+/** What a memory means, as numbers, for its text with [contentHash]. Not a data class: arrays have no equality. */
+class MemoryVector(val memoryId: String, val contentHash: Int, val vector: FloatArray)
+
+/** The vectors of one `MeaningModel.space` at a time. They go with their memory. */
+interface VectorRepository {
+    /** Memory id → hash of the text its vector was made from. */
+    fun observeHashes(space: String): Flow<Map<String, Int>>
+
+    suspend fun load(space: String): List<MemoryVector>
+
+    /** Leaves out memories that were deleted meanwhile. */
+    suspend fun save(space: String, vectors: List<MemoryVector>)
+
+    suspend fun clear()
+}
+
+/** The Life map. Deleting a memory deletes the sentences that cite it, and all memories the whole map. */
+interface LifeMapRepository {
+    /** One page for each topic that has sentences; empty while no map was written. */
+    fun observe(): Flow<List<LifePage>>
+
+    /** The new map takes the place of the old one as a whole. */
+    suspend fun replace(pages: List<LifePage>)
 }
 
 interface PersonaRepository {

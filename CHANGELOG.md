@@ -41,6 +41,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   there. When it gets long, the helper model sums up its older entries, so that it stays quick and cheap. The entries
   stay, and you can read and correct the summary.
 - Backups contain the journal's summary (database version 12). After a restore the sentences are off.
+- **Tidy up memories** (Settings → Memory settings): the helper model finds memories that repeat or contradict each other,
+  and Cupcake makes one of them. Tap **Tidy up now**, or let it run once a week after a chat. The Memory page shows what
+  was changed, and you can undo one change or all of them. Rules, and what you wrote, edited or pinned, change only after
+  your review. The helper model never gets sensitive memories.
+- **Find by meaning** (Memory settings): when your memories do not all fit into a chat, an embedding model finds those
+  that fit its first question but use other words. It runs at OpenAI, Google, OpenRouter or on your own server, and is
+  tested before it is used. Without an answer within 1.5 seconds, words decide as before.
+- **Life map** (Memory page, from 10 memories on): your memories as short texts about people, work, places, everyday life,
+  plans and milestones. A tap on a sentence shows the memories behind it, to correct or delete them. A sentence whose
+  memory has changed is hidden until the map is written again.
+- All three are off until you use them, and after a restore too. Usage lists each of them (database version 13).
 
 ### Changed
 - An import link that you share with Cupcake opens the import page. Before, it went to the message field.
@@ -48,8 +59,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - A tap on a reminder on the Tasks page now changes it. Its chat opens from there.
 - A tap on a text file that you sent shows what is in it.
 - What a scheduled task sent shows as a small card in its chat, and search no longer finds it.
+- Deleting a memory also deletes the archived ones it replaced. **Undo** brings all of them back.
 
 ### Fixed
+- After **Use again** on an archived memory, a later change could delete the memory that had replaced it for good.
 - Deleting a chat of more than about 1,000 messages no longer closes Cupcake, and neither does **Delete everything** when
   there is such a chat.
 - Text that you import is kept in memory only. Before, it was also part of the state that Android saves for the app,

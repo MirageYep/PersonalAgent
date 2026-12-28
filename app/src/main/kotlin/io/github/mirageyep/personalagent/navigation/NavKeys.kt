@@ -98,6 +98,14 @@ data object ProfileKey : NavKey
 @Serializable
 data object MemorySettingsKey : NavKey
 
+/** The memories as short texts by topic. */
+@Serializable
+data object LifeMapKey : NavKey
+
+/** Which embedding model finds memories by meaning. */
+@Serializable
+data object MeaningKey : NavKey
+
 /** What Home shows of the day, and the journal. */
 @Serializable
 data object TodaySettingsKey : NavKey

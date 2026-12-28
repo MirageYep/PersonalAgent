@@ -228,6 +228,20 @@ class MemoryFlowTest {
     }
 
     @Test
+    fun `an old statement that is used again can change without harm to the newer one`() = memoryTest {
+        w.settings.update { it.copy(memoryReviewMode = MemoryReviewMode.ASK) }
+        w.memories.saveMemory(testMemory("a", "User lives in Berlin"))
+        val id = say("I moved to Lyon")
+        answer("""{"op":"UPDATE","id":"k1","content":"User lives in Lyon"}""")
+        w.extractor.run(id)
+        w.manager.approve(w.memories.rows.value.values.single { it.status == MemoryStatus.PENDING }.id)
+        w.manager.setArchived("a", false)
+        val berlin = MemoryOp.Update("a", "User has a flat in Berlin")
+        w.manager.apply(listOf(berlin), MemoryReviewMode.ASK, id)
+        assertThat(w.memories.active.map { it.content }).containsExactly("User lives in Berlin", "User lives in Lyon")
+    }
+
+    @Test
     fun `incognito threads neither use nor add memories`() = memoryTest {
         w.memories.saveMemory(testMemory("a", "User likes tea", pinned = true))
         val id = w.coordinator.startConversation("Tea or coffee?", incognito = true)

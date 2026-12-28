@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.testing
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.HelperCosts
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
 import io.github.mirageyep.personalagent.domain.chat.ThreadSummarizer
@@ -10,9 +11,12 @@ import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.memory.LifeMapWriter
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
+import io.github.mirageyep.personalagent.domain.memory.MemoryVectors
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
@@ -31,9 +35,14 @@ import kotlinx.coroutines.CoroutineScope
 class FakeMemoryScheduler : MemoryScheduler {
     val scheduled = mutableListOf<String>()
     var cancelled = 0
+    var tidying = 0
 
     override fun schedule(conversationId: String) {
         scheduled += conversationId
+    }
+
+    override fun scheduleTidy() {
+        tidying++
     }
 
     override fun cancelAll() {
@@ -88,7 +97,11 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     private val ids = IdGenerator { "id${next++}" }
     private val clock = Clock { now() }
     private val resolver = TargetResolver(providers, models, personas, this.settings)
-    private val utility = UtilityModel(providers, models, this.settings, MemCatalog())
+    private val catalog = MemCatalog()
+    private val utility = UtilityModel(providers, models, this.settings, catalog)
+    val costs = HelperCosts(resolver, utility)
+    val vectorRows = MemVectors(memories)
+    val vectors = MemoryVectors(vectorRows, memories, this.settings, providers, catalog, gateway, ids, scope)
     val manager = MemoryManager(memories, conversations, scheduler, clock, ids)
     val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock, ids)
     val extractor =
@@ -104,6 +117,36 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             manager,
             clock
         )
+    val tidier =
+        MemoryTidier(
+            memories,
+            this.settings,
+            profile,
+            resolver,
+            utility,
+            gateway,
+            manager,
+            work,
+            scheduler,
+            vectors,
+            clock,
+            ids,
+            scope
+        )
+    val lifePages = MemLifeMap()
+    val lifeMap =
+        LifeMapWriter(
+            lifePages,
+            memories,
+            this.settings,
+            profile,
+            resolver,
+            utility,
+            gateway,
+            work,
+            clock,
+            scope
+        )
     val coordinator =
         GenerationCoordinator(
             conversations,
@@ -115,7 +158,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             TitleGenerator(gateway, conversations, utility),
             ThreadSummarizer(gateway, utility, profile),
             store,
-            ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
+            ChatMemory(memories, conversations, personas, this.settings, scheduler, vectors, clock),
             testToolBox(shell, ids, clock, notes, manager, web, reminders),
             notifier,
             startup,

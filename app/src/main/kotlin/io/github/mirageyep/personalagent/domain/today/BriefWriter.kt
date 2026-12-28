@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
+import io.github.mirageyep.personalagent.domain.memory.Faithful
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.SensitiveContentFilter
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
@@ -141,9 +142,6 @@ constructor(
         private const val MAX_OUTPUT = 1_024
 
         private val DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)
-        private val NUMBER = Regex("\\p{Nd}+")
-        private val ADDRESS =
-            Regex("://|\\bwww\\.|\\b[\\w-]+\\.(com|org|net|io|dev|app|info|co|cn|de)\\b", RegexOption.IGNORE_CASE)
 
         /** The lines as they are sent and stored. */
         internal fun lines(lines: List<DayLine>, list: DayList, time: (LocalTime) -> String): List<String> {
@@ -168,11 +166,9 @@ constructor(
             brief.day == list.day && lines(list.holds, list, time).toSet().containsAll(brief.madeFrom)
 
         /** No number that the [input] does not have, no web address, and not too long. */
-        internal fun isFaithful(text: String, input: String): Boolean {
-            fun numbers(s: String) = NUMBER.findAll(s).map { it.value.trimStart('0') }.toSet()
-            return text.isNotEmpty() && text.length <= MAX_CHARS && ADDRESS.find(text) == null &&
-                numbers(input).containsAll(numbers(text))
-        }
+        internal fun isFaithful(text: String, input: String): Boolean =
+            text.isNotEmpty() && text.length <= MAX_CHARS && !Faithful.hasAddress(text) &&
+                Faithful.hasNumbersOf(input, text)
 
         const val SYSTEM_START = "You write the short text on the start page of a personal companion."
 

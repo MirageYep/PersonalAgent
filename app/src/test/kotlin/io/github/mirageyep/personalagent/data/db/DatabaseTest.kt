@@ -2,15 +2,18 @@ package io.github.mirageyep.personalagent.data.db
 
 import android.app.Application
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.db.dao.USAGE_SUMS
 import io.github.mirageyep.personalagent.data.db.dao.likeContains
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEmbeddingEntity
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.LifeMapRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
@@ -21,6 +24,9 @@ import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.memory.LifePage
+import io.github.mirageyep.personalagent.domain.memory.LifeSentence
+import io.github.mirageyep.personalagent.domain.memory.LifeTopic
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
@@ -610,6 +616,56 @@ class DatabaseTest {
         assertThat(repo.eventsFor("a")).hasSize(1)
         repo.deleteMemory("a")
         assertThat(repo.eventsFor("a")).isEmpty()
+    }
+
+    @Test
+    fun `the Life map loses what it says from a deleted memory`() = runTest {
+        val repo = MemoryRepositoryImpl(db.memoryDao())
+        val map = LifeMapRepositoryImpl(db.lifeMapDao())
+        for (id in listOf("a", "b")) repo.saveMemory(testMemory(id, "User likes $id"))
+        val both = LifeSentence("You like both.", listOf("a", "b"))
+        val one = LifeSentence("You like \"b\".", listOf("b"))
+        val page = LifePage(LifeTopic.EVERYDAY, listOf(both, one), "Haiku", 5)
+        map.replace(listOf(page))
+        assertThat(map.observe().first()).containsExactly(page)
+        repo.deleteMemory("a")
+        assertThat(map.observe().first()).containsExactly(page.copy(sentences = listOf(one)))
+        repo.deleteAll()
+        assertThat(map.observe().first()).isEmpty()
+    }
+
+    @Test
+    fun `a memory with links to what is gone is saved without them`() = runTest {
+        val repo = MemoryRepositoryImpl(db.memoryDao())
+        val lost = testMemory("a", "User likes tea")
+            .copy(sourceConversationId = "gone", sourceMessageId = "gone", supersededById = "gone")
+        repo.saveMemory(lost)
+        val plain = lost.copy(sourceConversationId = null, sourceMessageId = null, supersededById = null)
+        assertThat(repo.getMemory("a")).isEqualTo(plain)
+        repo.saveMemory(testMemory("b", "User likes green tea"))
+        repo.saveMemory(plain.copy(supersededById = "b"))
+        assertThat(repo.getMemory("a")!!.supersededById).isEqualTo("b")
+    }
+
+    /** SQLite follows links only 1,000 levels deep when it deletes a row, but SET NULL stops at the first. */
+    @Test
+    fun `a long chain of replaced memories can be deleted at both ends, and vectors go with their memory`() = runTest {
+        val dao = db.memoryDao()
+        val repo = MemoryRepositoryImpl(dao)
+        db.withTransaction {
+            for (i in 0 until 1_500) {
+                val next = if (i == 0) null else "m${i - 1}"
+                repo.saveMemory(testMemory("m$i", "Memory $i").copy(supersededById = next))
+            }
+        }
+        dao.saveEmbeddings(listOf("m0", "m1").map { MemoryEmbeddingEntity(it, "s", 1, byteArrayOf(1)) })
+        repo.deleteMemory("m0")
+        repo.deleteMemory("m1499")
+        assertThat(repo.getMemory("m1")!!.supersededById).isNull()
+        assertThat(repo.getMemory("m2")!!.supersededById).isEqualTo("m1")
+        assertThat(dao.embeddings("s").map { it.memoryId }).containsExactly("m1")
+        repo.deleteAll()
+        assertThat(dao.embeddings("s")).isEmpty()
     }
 
     @Test

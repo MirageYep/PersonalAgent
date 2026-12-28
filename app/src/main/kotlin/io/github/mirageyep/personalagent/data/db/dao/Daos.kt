@@ -6,9 +6,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
 import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
+import io.github.mirageyep.personalagent.data.db.entity.LifePageEntity
+import io.github.mirageyep.personalagent.data.db.entity.LifeSentences
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEmbeddingEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
@@ -342,6 +346,25 @@ interface MessageDao {
 
 @Dao
 interface MemoryDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM memories WHERE id = :id)")
+    suspend fun has(id: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM conversations WHERE id = :id)")
+    suspend fun hasConversation(id: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE id = :id)")
+    suspend fun hasMessage(id: String): Boolean
+
+    /** Puts null for a link to a row that is gone: a plain upsert would break the foreign key and close the app. */
+    @Transaction
+    suspend fun save(memory: MemoryEntity) = upsert(
+        memory.copy(
+            sourceConversationId = memory.sourceConversationId?.takeIf { hasConversation(it) },
+            sourceMessageId = memory.sourceMessageId?.takeIf { hasMessage(it) },
+            supersededById = memory.supersededById?.takeIf { has(it) }
+        )
+    )
+
     @Query("SELECT * FROM memories WHERE status IN (:statuses) ORDER BY pinned DESC, updated_at DESC")
     fun observeByStatus(statuses: List<MemoryStatus>): Flow<List<MemoryEntity>>
 
@@ -352,10 +375,34 @@ interface MemoryDao {
     suspend fun upsert(memory: MemoryEntity)
 
     @Query("DELETE FROM memories WHERE id = :id")
-    suspend fun delete(id: String)
+    suspend fun deleteRow(id: String)
+
+    /** Also deletes what the Life map says from it. */
+    @Transaction
+    suspend fun delete(id: String) {
+        deleteRow(id)
+        for (page in lifePages()) {
+            LifeSentences.without(id, page.sentences)?.let { updateLifePage(page.copy(sentences = it)) }
+        }
+    }
+
+    @Query("SELECT * FROM life_pages")
+    suspend fun lifePages(): List<LifePageEntity>
+
+    @Update
+    suspend fun updateLifePage(page: LifePageEntity)
 
     @Query("DELETE FROM memories")
-    suspend fun deleteAll()
+    suspend fun deleteRows()
+
+    @Query("DELETE FROM life_pages")
+    suspend fun deleteLifePages()
+
+    @Transaction
+    suspend fun deleteAll() {
+        deleteRows()
+        deleteLifePages()
+    }
 
     @Insert
     suspend fun insertEvent(event: MemoryEventEntity)
@@ -371,6 +418,64 @@ interface MemoryDao {
 
     @Query("""SELECT * FROM memories WHERE content LIKE :pattern ESCAPE '\' ORDER BY updated_at DESC""")
     suspend fun search(pattern: String): List<MemoryEntity>
+
+    /** Everything one run of tidying up changed, oldest first. */
+    @Query("SELECT * FROM memory_events WHERE run_id = :runId ORDER BY at, rowid")
+    suspend fun eventsOfRun(runId: String): List<MemoryEventEntity>
+
+    @Query(
+        """SELECT * FROM memory_events WHERE run_id = (SELECT run_id FROM memory_events WHERE run_id IS NOT NULL
+        GROUP BY run_id ORDER BY MIN(at) DESC, MIN(rowid) DESC LIMIT 1) ORDER BY at, rowid"""
+    )
+    fun observeLastRun(): Flow<List<MemoryEventEntity>>
+
+    @Query(
+        """SELECT e.memory_id FROM memory_events e WHERE e.action = 'RESTORED' AND e.run_id IS NOT NULL AND NOT EXISTS
+        (SELECT 1 FROM memory_events n WHERE n.memory_id = e.memory_id
+        AND (n.at > e.at OR (n.at = e.at AND n.rowid > e.rowid)))"""
+    )
+    suspend fun takenBack(): List<String>
+
+    @Query("SELECT * FROM memory_embeddings WHERE space = :space")
+    suspend fun embeddings(space: String): List<MemoryEmbeddingEntity>
+
+    @Query("SELECT memory_id, content_hash FROM memory_embeddings WHERE space = :space")
+    fun observeHashes(space: String): Flow<List<EmbeddingHashRow>>
+
+    @Upsert
+    suspend fun upsertEmbedding(embedding: MemoryEmbeddingEntity)
+
+    /** Leaves out memories that were deleted meanwhile. */
+    @Transaction
+    suspend fun saveEmbeddings(embeddings: List<MemoryEmbeddingEntity>) =
+        embeddings.forEach { if (has(it.memoryId)) upsertEmbedding(it) }
+
+    @Query("DELETE FROM memory_embeddings")
+    suspend fun clearEmbeddings()
+}
+
+data class EmbeddingHashRow(
+    @ColumnInfo(name = "memory_id") val memoryId: String,
+    @ColumnInfo(name = "content_hash") val contentHash: Int
+)
+
+@Dao
+interface LifeMapDao {
+    @Query("SELECT * FROM life_pages")
+    fun observe(): Flow<List<LifePageEntity>>
+
+    /** The new map takes the place of the old one as a whole. */
+    @Transaction
+    suspend fun replace(pages: List<LifePageEntity>) {
+        clear()
+        insert(pages)
+    }
+
+    @Insert
+    suspend fun insert(pages: List<LifePageEntity>)
+
+    @Query("DELETE FROM life_pages")
+    suspend fun clear()
 }
 
 @Dao

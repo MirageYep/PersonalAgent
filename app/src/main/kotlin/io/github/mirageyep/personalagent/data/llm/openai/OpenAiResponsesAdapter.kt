@@ -13,6 +13,8 @@ import io.github.mirageyep.personalagent.data.llm.sse.sseEvents
 import io.github.mirageyep.personalagent.data.llm.str
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.Citation
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingResult
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.NetKind
 import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
@@ -68,6 +70,9 @@ class OpenAiResponsesAdapter(private val client: HttpClient) : ChatAdapter {
             if (!state.finished) throw LlmError.Network(NetKind.INTERRUPTED)
         }
     }
+
+    override suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest): EmbeddingResult =
+        OpenAiEmbeddings.embed(client, provider, request)
 
     override suspend fun listModels(provider: ResolvedProvider): List<RemoteModel> = listOpenAiModels(client, provider)
 

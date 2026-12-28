@@ -1,6 +1,5 @@
 package io.github.mirageyep.personalagent.feature.today
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +19,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
-import io.github.mirageyep.personalagent.domain.llm.CostCalculator
+import io.github.mirageyep.personalagent.core.ui.withCost
 
 /** Everything the page can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodaySettingsActions(
@@ -115,17 +114,4 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
             }
         }
     }
-}
-
-/** [about] with what it costs. A free model needs no word about that. */
-@Composable
-private fun withCost(about: String, @StringRes costs: Int, cost: Double?): String {
-    val text =
-        when (cost) {
-            null -> stringResource(R.string.helper_cost_unknown)
-            0.0 -> return about
-            else -> stringResource(costs, CostCalculator.format(cost))
-        }
-    // Chinese has no space between sentences.
-    return if (about.endsWith("。")) about + text else "$about $text"
 }

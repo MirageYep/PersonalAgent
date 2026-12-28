@@ -279,7 +279,7 @@ data class MemoryEntity(
 @Entity(
     tableName = "memory_events",
     foreignKeys = [ForeignKey(MemoryEntity::class, ["id"], ["memory_id"], onDelete = CASCADE)],
-    indices = [Index("memory_id")]
+    indices = [Index("memory_id"), Index("run_id")]
 )
 data class MemoryEventEntity(
     @PrimaryKey val id: String,
@@ -288,7 +288,31 @@ data class MemoryEventEntity(
     @ColumnInfo(name = "old_content") val oldContent: String?,
     @ColumnInfo(name = "new_content") val newContent: String?,
     @ColumnInfo(name = "conversation_id") val conversationId: String?,
-    val at: Long
+    val at: Long,
+    @ColumnInfo(name = "run_id") val runId: String? = null
+)
+
+/** What a memory means, as numbers (PLAN §9.5.4). It counts only for [space] and the text with [contentHash]. */
+@Entity(
+    tableName = "memory_embeddings",
+    foreignKeys = [ForeignKey(MemoryEntity::class, ["id"], ["memory_id"], onDelete = CASCADE)]
+)
+class MemoryEmbeddingEntity(
+    @PrimaryKey @ColumnInfo(name = "memory_id") val memoryId: String,
+    val space: String,
+    @ColumnInfo(name = "content_hash") val contentHash: Int,
+    /** Float32, little-endian. */
+    val vector: ByteArray
+)
+
+/** One topic of the Life map (PLAN §9.5.4). No backup has it. */
+@Entity(tableName = "life_pages")
+data class LifePageEntity(
+    @PrimaryKey val topic: String,
+    /** JSON: the sentences, each with the ids of its memories. */
+    val sentences: String,
+    val model: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long
 )
 
 /** Kept even when the provider or thread is deleted, so spend history stays accurate. */

@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.memory.LifePage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -13,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryAction
 import io.github.mirageyep.personalagent.domain.model.MemoryEvent
 import io.github.mirageyep.personalagent.domain.model.MemorySource
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
@@ -37,7 +39,9 @@ import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.LifeMapRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.MemoryVector
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
@@ -47,6 +51,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.repository.VectorRepository
 import io.github.mirageyep.personalagent.domain.today.Brief
 import java.io.InputStream
 import java.io.OutputStream
@@ -386,6 +391,28 @@ fun testConversation(id: String, at: Long, title: String? = id) = Conversation(
     lastMessageAt = at
 )
 
+/** With [memories], vectors go with their memory as in the database. */
+class MemVectors(private val memories: MemMemories? = null) : VectorRepository {
+    val rows = MutableStateFlow<Map<String, List<MemoryVector>>>(emptyMap())
+
+    private fun of(all: Map<String, List<MemoryVector>>, space: String) =
+        all[space].orEmpty().filter { memories == null || it.memoryId in memories.rows.value }
+
+    override fun observeHashes(space: String) =
+        rows.map { all -> of(all, space).associate { it.memoryId to it.contentHash } }
+
+    override suspend fun load(space: String) = of(rows.value, space)
+
+    override suspend fun save(space: String, vectors: List<MemoryVector>) = rows.update { all ->
+        val ids = vectors.map { it.memoryId }
+        all + (space to all[space].orEmpty().filter { it.memoryId !in ids } + vectors)
+    }
+
+    override suspend fun clear() {
+        rows.value = emptyMap()
+    }
+}
+
 class MemMemories(vararg initial: Memory) : MemoryRepository {
     val rows = MutableStateFlow(initial.associateBy { it.id })
     val events = MutableStateFlow<List<MemoryEvent>>(emptyList())
@@ -398,16 +425,31 @@ class MemMemories(vararg initial: Memory) : MemoryRepository {
 
     override suspend fun getMemory(id: String) = rows.value[id]
 
-    override suspend fun saveMemory(memory: Memory) = rows.update { it + (memory.id to memory) }
+    /** Links behave as in the database: one to a memory that is gone is null. */
+    override suspend fun saveMemory(memory: Memory) = rows.update { r ->
+        r + (memory.id to memory.copy(supersededById = memory.supersededById?.takeIf { it in r }))
+    }
 
     override suspend fun deleteMemory(id: String) {
-        rows.update { it - id }
+        rows.update { r ->
+            (r - id).mapValues { (_, m) -> if (m.supersededById == id) m.copy(supersededById = null) else m }
+        }
         events.update { e -> e.filter { it.memoryId != id } }
     }
 
     override suspend fun addEvent(event: MemoryEvent) = events.update { it + event }
 
     override suspend fun eventsFor(memoryId: String) = events.value.filter { it.memoryId == memoryId }
+
+    override suspend fun eventsOfRun(runId: String) = events.value.filter { it.runId == runId }
+
+    override fun observeLastRun() = events.map { all ->
+        val last = all.filter { it.runId != null }.distinctBy { it.runId }.maxByOrNull { it.at }
+        all.filter { last != null && it.runId == last.runId }
+    }
+
+    override suspend fun takenBack() = events.value.groupBy { it.memoryId }
+        .filterValues { it.last().action == MemoryAction.RESTORED && it.last().runId != null }.keys
 
     override fun observeEvents(conversationId: String) =
         events.map { e -> e.filter { it.conversationId == conversationId } }
@@ -468,6 +510,16 @@ class MemNotes(vararg initial: Note) : NoteRepository {
     override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
 
     private fun Note.matches(q: String) = title.contains(q, ignoreCase = true) || body.contains(q, ignoreCase = true)
+}
+
+class MemLifeMap : LifeMapRepository {
+    val pages = MutableStateFlow<List<LifePage>>(emptyList())
+
+    override fun observe() = pages
+
+    override suspend fun replace(pages: List<LifePage>) {
+        this.pages.value = pages
+    }
 }
 
 class MemBriefs : BriefRepository {
