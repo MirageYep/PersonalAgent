@@ -117,6 +117,11 @@ import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.feature.threads.RenameThreadDialog
 import io.github.mirageyep.personalagent.feature.tools.termuxStatusText
+import io.github.mirageyep.personalagent.feature.voice.VoiceButton
+import io.github.mirageyep.personalagent.feature.voice.VoiceHeader
+import io.github.mirageyep.personalagent.feature.voice.VoiceUi
+import io.github.mirageyep.personalagent.feature.voice.VoiceViewModel
+import io.github.mirageyep.personalagent.feature.voice.rememberVoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -191,7 +196,8 @@ fun ChatRoute(
     switcher: ModelSwitcherViewModel =
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:$conversationId") {
             it.create(conversationId)
-        }
+        },
+    voice: VoiceViewModel = hiltViewModel(key = "voice:$conversationId")
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
@@ -243,6 +249,7 @@ fun ChatRoute(
         models = models,
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
+        voice = rememberVoice(voice),
         actions =
             ChatActions(
                 onBack = onBack,
@@ -367,7 +374,8 @@ fun ChatScreen(
     /** Every model there is to choose from, and this thread's choice. */
     models: SwitcherUiState = SwitcherUiState(),
     modelMenuOpen: Boolean = false,
-    onModelMenu: (Boolean) -> Unit = {}
+    onModelMenu: (Boolean) -> Unit = {},
+    voice: VoiceUi = VoiceUi()
 ) {
     val scope = rememberCoroutineScope()
     var effortOpen by rememberSaveable { mutableStateOf(false) }
@@ -480,7 +488,7 @@ fun ChatScreen(
                     },
                     canSend =
                         state.modelName != null && pictures.loading == 0 && files.loading == 0 &&
-                            (state.vision || pictures.images.isEmpty()),
+                            (state.vision || pictures.images.isEmpty()) && !voice.state.active,
                     generating = state.generating,
                     onStop = actions.onStop,
                     enterToSend = state.enterToSend,
@@ -489,16 +497,19 @@ fun ChatScreen(
                     hasAttachments = editing == null && (pictures.images.isNotEmpty() || files.files.isNotEmpty()),
                     minLines = 1,
                     header = {
-                        if (editing != null) {
-                            EditingHeader(onCancel = ::stopEditing)
-                        } else {
-                            AttachmentStrip(
-                                pictures,
-                                actions.onRemoveImage,
-                                warning = noVision.takeIf { !state.vision && pictures.images.isNotEmpty() },
-                                files = files,
-                                onRemoveFile = actions.onRemoveFile
-                            )
+                        Column {
+                            if (editing != null) {
+                                EditingHeader(onCancel = ::stopEditing)
+                            } else {
+                                AttachmentStrip(
+                                    pictures,
+                                    actions.onRemoveImage,
+                                    warning = noVision.takeIf { !state.vision && pictures.images.isNotEmpty() },
+                                    files = files,
+                                    onRemoveFile = actions.onRemoveFile
+                                )
+                            }
+                            VoiceHeader(voice, draft)
                         }
                     },
                     controls = {
@@ -551,10 +562,12 @@ fun ChatScreen(
                                     onPersona = actions.onPersonaClick,
                                     modes = state.modes,
                                     onMode = actions.onMode,
-                                    onManageModes = actions.onManageModes
+                                    onManageModes = actions.onManageModes,
+                                    onSpeak = voice.onSpeak.takeIf { voice.state.offered }
                                 )
                             }
                         },
+                    voice = if (voice.state.button) ({ VoiceButton(voice) }) else null,
                     modifier =
                         Modifier
                             .widthIn(max = Spacing.contentMaxWidth)

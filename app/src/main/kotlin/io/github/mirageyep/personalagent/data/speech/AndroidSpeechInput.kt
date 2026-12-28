@@ -8,6 +8,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.provider.Settings
 import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
@@ -46,6 +47,9 @@ class AndroidSpeechInput
 constructor(@param:ApplicationContext private val context: Context) : SpeechInput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var onFinish: (() -> Unit)? = null
+
+    override fun phoneLanguages(): List<String> =
+        LocaleList.getDefault().let { list -> List(list.size()) { list[it].toLanguageTag() } }
 
     override suspend fun recognizers(): List<Recognizer> = withContext(Dispatchers.Main) {
         val service = chosenService()

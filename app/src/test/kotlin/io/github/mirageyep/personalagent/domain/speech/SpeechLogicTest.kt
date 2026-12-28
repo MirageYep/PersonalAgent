@@ -26,7 +26,7 @@ class SpeechLogicTest {
         assertThat(match("zh-HK", "zh-CN", "zh-TW")).isEqualTo("zh-TW")
         assertThat(match("zh-CN", "zh-TW", "yue-HK")).isNull()
         assertThat(match("fr", "en")).isNull()
-        assertThat(SpeechLanguages.sameLanguage("cmn-Hans-CN", "zh-TW")).isTrue()
+        assertThat(SpeechLanguages.normal("cmn-Hans-CN")).isEqualTo(SpeechLanguages.normal("zh_CN"))
     }
 
     @Test

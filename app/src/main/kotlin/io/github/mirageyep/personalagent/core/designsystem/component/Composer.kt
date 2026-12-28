@@ -73,7 +73,9 @@ fun Composer(
     /** The lower half, from the start: choices such as the model and how hard it thinks. */
     controls: @Composable RowScope.() -> Unit = {},
     /** Next to Send: the plus button with its menu. */
-    more: (@Composable () -> Unit)? = null
+    more: (@Composable () -> Unit)? = null,
+    /** Next to Send: the microphone. It takes the place of Send while there is nothing to send, so the chips have room. */
+    voice: (@Composable () -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val sendEnabled = canSend && !generating && (state.text.isNotBlank() || hasAttachments)
@@ -146,12 +148,16 @@ fun Composer(
                     content = controls
                 )
                 more?.invoke()
-                SendButton(
-                    icon = if (generating) R.drawable.ic_stop else R.drawable.ic_arrow_upward,
-                    description = stringResource(if (generating) R.string.composer_stop else R.string.composer_send),
-                    onClick = if (generating) onStop else onSend,
-                    enabled = generating || sendEnabled
-                )
+                voice?.invoke()
+                if (voice == null || generating || state.text.isNotBlank() || hasAttachments) {
+                    SendButton(
+                        icon = if (generating) R.drawable.ic_stop else R.drawable.ic_arrow_upward,
+                        description =
+                            stringResource(if (generating) R.string.composer_stop else R.string.composer_send),
+                        onClick = if (generating) onStop else onSend,
+                        enabled = generating || sendEnabled
+                    )
+                }
             }
         }
     }

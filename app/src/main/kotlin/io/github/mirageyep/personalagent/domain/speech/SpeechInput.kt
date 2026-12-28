@@ -34,6 +34,9 @@ sealed interface SpeechEvent {
 }
 
 interface SpeechInput {
+    /** Those of the phone, in their order. */
+    fun phoneLanguages(): List<String>
+
     /** The better one first. Empty: the phone has none. */
     suspend fun recognizers(): List<Recognizer>
 

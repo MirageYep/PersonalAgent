@@ -28,8 +28,11 @@ object SpeechLanguages {
             ?: same.firstOrNull()
     }
 
-    /** Whether both are the same language, wherever it is spoken. */
-    fun sameLanguage(a: String, b: String): Boolean = key(a).language == key(b).language
+    /** One way to write it, for example `zh-Hans-CN` for `cmn-Hans-CN` and `zh_CN`. */
+    fun normal(tag: String): String =
+        key(tag).run { listOf(language, script, region).filter(String::isNotEmpty).joinToString("-") }
+
+    fun isSame(a: String, b: String): Boolean = key(a) == key(b)
 }
 
 /** Who listens, and in which language. */

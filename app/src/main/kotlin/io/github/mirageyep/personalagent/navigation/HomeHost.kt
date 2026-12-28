@@ -25,6 +25,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.min
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Durations
 import io.github.mirageyep.personalagent.core.designsystem.theme.EmphasizedEasing
+import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -208,7 +210,12 @@ fun HomeHost(
                             }
                         }
                     )
-            ) { home() }
+            ) {
+                CompositionLocalProvider(
+                    LocalPageCovered provides (tasksState.isOpen || drawerState.isOpen),
+                    content = home
+                )
+            }
         }
         val saved = rememberSaveableStateHolder()
         // Also while it is open but dragged all the way out, so that letting go still settles it.

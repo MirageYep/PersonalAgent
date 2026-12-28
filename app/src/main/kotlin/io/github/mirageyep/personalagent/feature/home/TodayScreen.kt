@@ -65,6 +65,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
+import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -85,6 +86,11 @@ import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
+import io.github.mirageyep.personalagent.feature.voice.VoiceButton
+import io.github.mirageyep.personalagent.feature.voice.VoiceHeader
+import io.github.mirageyep.personalagent.feature.voice.VoiceUi
+import io.github.mirageyep.personalagent.feature.voice.VoiceViewModel
+import io.github.mirageyep.personalagent.feature.voice.rememberVoice
 import java.time.LocalTime
 
 enum class Greeting { Morning, Afternoon, Evening, Night }
@@ -175,7 +181,8 @@ fun TodayRoute(
     switcher: ModelSwitcherViewModel =
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:today") {
             it.create(null)
-        }
+        },
+    voice: VoiceViewModel = hiltViewModel()
 ) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
@@ -231,6 +238,8 @@ fun TodayRoute(
         onRequestConsumed()
     }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
+    val covered = LocalPageCovered.current
+    LaunchedEffect(covered) { if (covered) voice.stop() }
     val base = remember { TodayUiState(greeting = greetingFor(LocalTime.now().hour)) }
     TodayScreen(
         state =
@@ -296,7 +305,8 @@ fun TodayRoute(
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
         draft = text,
-        focusRequester = focus
+        focusRequester = focus,
+        voice = rememberVoice(voice)
     )
     if (choosingPersona) {
         CupcakeSheet(onDismiss = { choosingPersona = false }) { close ->
@@ -329,7 +339,8 @@ fun TodayScreen(
     modelMenuOpen: Boolean = false,
     onModelMenu: (Boolean) -> Unit = {},
     draft: TextFieldState = rememberTextFieldState(),
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    voice: VoiceUi = VoiceUi()
 ) {
     Scaffold(
         modifier = modifier,
@@ -384,6 +395,7 @@ fun TodayScreen(
                 focusRequester = focusRequester,
                 modelMenuOpen = modelMenuOpen,
                 onModelMenu = onModelMenu,
+                voice = voice,
                 modifier =
                     Modifier
                         .widthIn(max = Spacing.contentMaxWidth)
@@ -456,6 +468,7 @@ private fun TodayComposer(
     focusRequester: FocusRequester?,
     modelMenuOpen: Boolean,
     onModelMenu: (Boolean) -> Unit,
+    voice: VoiceUi,
     modifier: Modifier = Modifier
 ) {
     val focus = LocalFocusManager.current
@@ -473,7 +486,7 @@ private fun TodayComposer(
         },
         canSend =
             state.modelName != null && pictures.loading == 0 && files.loading == 0 &&
-                (state.vision || pictures.images.isEmpty()),
+                (state.vision || pictures.images.isEmpty()) && !voice.state.active,
         hasAttachments = pictures.images.isNotEmpty() || files.files.isNotEmpty(),
         header = {
             val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
@@ -487,6 +500,7 @@ private fun TodayComposer(
                     files = files,
                     onRemoveFile = actions.onRemoveFile
                 )
+                VoiceHeader(voice, draft)
             }
         },
         enterToSend = state.enterToSend,
@@ -533,9 +547,11 @@ private fun TodayComposer(
                 onIncognito = actions.onIncognito,
                 modes = state.modes,
                 onMode = actions.onMode,
-                onManageModes = actions.onManageModes
+                onManageModes = actions.onManageModes,
+                onSpeak = voice.onSpeak.takeIf { voice.state.offered }
             )
         },
+        voice = if (voice.state.button) ({ VoiceButton(voice) }) else null,
         modifier = modifier
     )
 }
