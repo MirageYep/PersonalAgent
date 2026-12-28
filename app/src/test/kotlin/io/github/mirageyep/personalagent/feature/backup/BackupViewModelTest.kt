@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.feature.backup
 
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.security.TinkBackupCipher
@@ -18,8 +19,10 @@ import io.github.mirageyep.personalagent.testing.testProvider
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -34,9 +37,15 @@ class BackupViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private var failing = false
     private var deleted = false
+
+    /** While it is open, an export waits for its data. */
+    private var reading: CompletableDeferred<Unit>? = null
     private val storage =
         object : BackupStorage {
-            override suspend fun read() = StoredData()
+            override suspend fun read(): StoredData {
+                reading?.await()
+                return StoredData()
+            }
 
             override suspend fun restore(plan: (StoredData) -> RestorePlan): RestorePlan =
                 if (failing) error("disk full") else plan(StoredData())
@@ -106,6 +115,21 @@ class BackupViewModelTest {
         assertThat(vm.state.value.preview!!.replaceSettings).isFalse()
         vm.dismissRestore()
         assertThat(vm.state.value.preview).isNull()
+    }
+
+    @Test
+    fun `leaving the page does not cut an export off`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        reading = gate
+        val out = ByteArrayOutputStream()
+        val vm = viewModel()
+        vm.export(false, "0.1.0") { out }
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+
+        val next = viewModel()
+        next.open { out.toByteArray().inputStream() }
+        assertThat(next.state.value.preview).isNotNull()
     }
 
     private val words = "four random words"

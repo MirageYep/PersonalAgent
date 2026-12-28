@@ -165,7 +165,8 @@ constructor(
     private suspend fun write(withImages: Boolean, appVersion: String, key: BackupKey?, target: () -> OutputStream?) {
         val ok =
             orFalse {
-                withContext(io) {
+                // Leaving the page must not cut the file off.
+                withContext(NonCancellable + io) {
                     backups.export(target() ?: throw IOException("no stream"), withImages, appVersion, key)
                     true
                 }
