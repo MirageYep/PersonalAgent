@@ -741,11 +741,12 @@ constructor(
             val answer = CompletableDeferred<ApprovalDecision>()
             val key = approvalKey(conversationId, call.callId)
             approvals[key] = answer
-            showActivity(call, ready, ToolActivity.State.WAITING, reason)
-            persist(snapshot())
-            // Shown only while Cupcake is in the background (PLAN §9.3.8).
-            if (notify) notifier.approvalWaiting(conversationId, call.callId, threadTitle, ready.preview)
+            // A Stop can come at any of these steps.
             try {
+                showActivity(call, ready, ToolActivity.State.WAITING, reason)
+                persist(snapshot())
+                // Shown only while Cupcake is in the background (PLAN §9.3.8).
+                if (notify) notifier.approvalWaiting(conversationId, call.callId, threadTitle, ready.preview)
                 return answer.await()
             } finally {
                 approvals.remove(key)

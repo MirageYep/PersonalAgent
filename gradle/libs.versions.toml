@@ -23,7 +23,6 @@ coil = "3.6.3"
 markdownRenderer = "0.46.0"
 zxing = "3.6.0"                    # QR codes (no Play services, see D2)
 camerax = "1.7.0"
-biometric = "1.4.0"                # Phase 12
 junit4 = "4.13.2"
 robolectric = "4.18.1"
 turbine = "1.2.1"
@@ -85,7 +84,6 @@ androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
-androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 junit = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }

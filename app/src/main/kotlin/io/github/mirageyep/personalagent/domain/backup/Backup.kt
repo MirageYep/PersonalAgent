@@ -24,7 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * Everything the user made, in one file (PLAN §4.10). API keys and secret header values are never included.
  *
- * The domain classes are stored as they are, so renaming a field changes the format: `BackupCodecTest` compares with a
+ * The domain classes are stored as they are, so renaming a field changes the format: `BackupTest` compares with a
  * stored file, and an incompatible change needs a new [VERSION] that still reads the old one.
  */
 @Serializable

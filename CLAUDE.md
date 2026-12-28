@@ -218,6 +218,17 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   them. Memories are written in `UserProfile.language` (`MemoryExtractor.language`).
 - Backups (`domain/backup`) store the domain classes as they are. Renaming or removing a serialized field breaks files
   people already have: `BackupTest` guards version 1. New settings and columns need a default value.
+- App lock (PLAN §9.6.2, DEC-032): `AppLock` decides in `AppVisibility`'s listener when Cupcake comes back, by `LockRule` and
+  `ElapsedTime`. In `CupcakeApp` everything that has to survive the lock stands above the `if (locked)`, first of all
+  `rememberDecoratedNavEntries`; below it, locking clears the view models. While locked, no screen is composed, so the
+  result of a picker is handled in a view model (`PendingText`, `rememberTextExport`), never in a composition's scope.
+  New lock settings are `@Transient` and must be kept in `BackupManager.restore`.
+- Notifications ask `AndroidNotifier.hidesDetails()` before they name anything.
+- Masked fields (`SecureTextField`) never go into the saved state. A callback that a text field keeps, such as `onDone`,
+  reads state when it runs: references to a local function compare as equal, so Compose may keep an old one.
+- Encrypted backups: `CipherHeader` and `TinkBackupCipher` are a file format (PLAN §9.6.2). `backup/v1.cupcake` is never
+  written again; a change needs a new container version that still reads the old one. A `Passphrase` is never stored,
+  logged or put into a state or an event.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.

@@ -49,6 +49,12 @@ data class AppSettings(
     val memoryBudgetTokens: Int = 800,
     val incognitoDefault: Boolean = false,
     val secureScreen: Boolean = false,
+    /** The app lock (`AppLock`) belongs to this phone: it is in no backup, and a restore keeps it. */
+    @Transient val appLock: Boolean = false,
+    /** Minutes after leaving, one of `LockRule.AFTER_MINUTES`. */
+    @Transient val appLockAfter: Int = 1,
+    /** With the lock on, notifications name no content. */
+    @Transient val lockNotifications: Boolean = true,
     val onboardingDone: Boolean = false,
     /** Most recently chosen models (model refs), newest first. */
     val recentModelRefs: List<String> = emptyList(),
@@ -95,6 +101,8 @@ data class AppSettings(
     val hiddenDays: Set<String> = emptySet(),
     /** Tidying up memories once a week, after a chat (`MemoryTidier`). Never turned on by a backup. */
     val memoryTidy: Boolean = false,
+    /** "Export everything" asks for a passphrase. */
+    val encryptBackups: Boolean = false,
     /** The Life map is written again after that (`LifeMapWriter`). Never turned on by a backup either. */
     val lifeMapAuto: Boolean = false,
     /** When it last began, and which ones it looked at: those that changed until then. */

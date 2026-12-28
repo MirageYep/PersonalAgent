@@ -667,6 +667,31 @@
     <string name="settings_chat_summary">Enter key, thinking, effort, caching</string>
     <string name="settings_secure">Hide screen contents</string>
     <string name="settings_secure_summary">Blocks screenshots and hides Cupcake in the list of recent apps</string>
+    <string name="lock_title">App lock</string>
+    <string name="lock_on">On</string>
+    <string name="lock_off">Off</string>
+    <string name="lock_about">Cupcake then opens only with your fingerprint, your face or your phone\'s screen lock. This keeps out someone who holds your unlocked phone; it does not encrypt your data. Replies, tasks and reminders go on while Cupcake is locked. If your phone can lock apps itself, one of the two is enough.</string>
+    <string name="lock_switch">Lock Cupcake</string>
+    <string name="lock_after">Lock after leaving</string>
+    <string name="lock_after_now">At once</string>
+    <plurals name="lock_after_minutes">
+        <item quantity="one">After %1$d minute</item>
+        <item quantity="other">After %1$d minutes</item>
+    </plurals>
+    <string name="lock_notifications">Hide details in notifications</string>
+    <string name="lock_notifications_about">Reminders, tasks and approvals then only say that there is something for you.</string>
+    <string name="lock_android12">On this version of Android, the app lock also blocks screenshots of Cupcake.</string>
+    <string name="lock_none_title">Set up a screen lock first</string>
+    <string name="lock_none_body">The app lock uses your phone\'s own screen lock: a PIN, a pattern or a password, and your fingerprint or face if you added them.</string>
+    <string name="lock_none_open">Open Android\'s settings</string>
+    <string name="lock_prompt">Unlock Cupcake</string>
+    <string name="lock_prompt_on">Turn on the app lock</string>
+    <string name="lock_prompt_off">Turn off the app lock</string>
+    <string name="lock_locked">Cupcake is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_gone">Your phone has no screen lock any more. If you go on, the app lock is turned off.</string>
+    <string name="lock_gone_open">Open Cupcake</string>
+    <string name="privacy_lock_body">With the app lock on, Cupcake opens only after Android has checked your fingerprint, your face or your screen lock. Cupcake learns only whether that succeeded. The lock does not encrypt the data on your phone; a backup with a passphrase is encrypted.</string>
     <string name="settings_data_summary">Export, import, delete everything</string>
     <string name="settings_privacy_summary">What is stored, and what leaves this device</string>
 
@@ -701,6 +726,24 @@
     <string name="data_export_summary">Chats, memories, personas, modes, tasks, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
     <string name="data_images">Include images</string>
     <string name="data_images_summary">Saves a ZIP file, which can get large</string>
+    <string name="data_export_summary_encrypted">Chats, memories, personas, modes, tasks, providers, usage and settings in one file. API keys are not included. The file is encrypted.</string>
+    <string name="data_images_summary_encrypted">The file can get large</string>
+    <string name="data_encrypt">Protect with a passphrase</string>
+    <string name="data_encrypt_summary">Encrypts the file. Nobody can open it without the passphrase, not even you.</string>
+    <string name="passphrase_new_title">Passphrase for this backup</string>
+    <string name="passphrase_new_about">You need it to open the file again, for example on a new phone. Cupcake does not store it and cannot reset it. Keep it in a safe place.</string>
+    <string name="passphrase_field">Passphrase</string>
+    <string name="passphrase_repeat">Repeat it</string>
+    <string name="passphrase_hint">At least 12 characters, for example four random words. Do not reuse a password.</string>
+    <string name="passphrase_differs">The two are not the same</string>
+    <string name="passphrase_save">Choose where to save</string>
+    <string name="passphrase_show">Show passphrase</string>
+    <string name="passphrase_hide">Hide passphrase</string>
+    <string name="passphrase_open_title">This backup is encrypted</string>
+    <string name="passphrase_open_about">Enter the passphrase you chose when you saved it.</string>
+    <string name="passphrase_open">Open</string>
+    <string name="passphrase_wrong">Wrong passphrase</string>
+    <string name="backup_not_saved">Nothing was saved, because Cupcake was closed in the meantime. Please try again.</string>
     <string name="data_import">Import a backup</string>
     <string name="data_import_summary">Adds what is missing. Nothing on this device is deleted.</string>
     <string name="data_delete_section">Delete</string>
@@ -744,7 +787,7 @@
     <string name="privacy_camera_title">Camera</string>
     <string name="privacy_camera_body">Cupcake uses the camera only while the page for scanning a QR code is open. What it sees is read on this device and is neither stored nor sent.</string>
     <string name="privacy_control_title">Your control</string>
-    <string name="privacy_control_body">Under “Your data” you can export everything or delete everything. Content that was already sent to a provider can only be deleted there.</string>
+    <string name="privacy_control_body">Under “Your data” you can export everything, with a passphrase if you like, or delete everything. Content that was already sent to a provider can only be deleted there.</string>
 
     <!-- Licenses -->
     <string name="licenses_title">Open-source licenses</string>

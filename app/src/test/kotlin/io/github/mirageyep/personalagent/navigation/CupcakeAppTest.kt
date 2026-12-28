@@ -4,10 +4,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import android.view.WindowManager.LayoutParams
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
@@ -203,6 +206,58 @@ class CupcakeAppTest {
         composeRule.onNodeWithContentDescription("Journal").performClick()
         await("What was today like?")
         assertThat(runBlocking { chats.observeConversations().first() }).hasSize(1)
+    }
+
+    @Test
+    fun `while locked no page is there, and all of them come back as they were`() {
+        hilt.inject()
+        var locked by mutableStateOf(false)
+        var request by mutableStateOf<LaunchRequest?>(null)
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                CupcakeApp(request = request, onRequestConsumed = { request = null }, locked = locked)
+            }
+        }
+        awaitHome()
+        composeRule.onNode(hasSetTextAction()).performTextInput("A half-written thought")
+        composeRule.onNodeWithContentDescription("Notes").performClick()
+        composeRule.waitForIdle()
+
+        locked = true
+        await("Cupcake is locked")
+        val texts =
+            composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+                .flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
+        assertThat(texts.toSet()).containsExactly("Cupcake is locked", "Unlock")
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+
+        // What another app asks for waits, and the newer one counts.
+        request = LaunchRequest.ImportProviders(linkWithKey)
+        composeRule.waitForIdle()
+        request = LaunchRequest.OpenSettings
+        composeRule.waitForIdle()
+        assertThat(request).isEqualTo(LaunchRequest.OpenSettings)
+        composeRule.onNodeWithText("Settings").assertDoesNotExist()
+
+        locked = false
+        await("Settings")
+        assertThat(request).isNull()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        await("A half-written thought")
+    }
+
+    @Test
+    fun `an import link that waits behind the lock is not in the saved state`() {
+        hilt.inject()
+        composeRule.setContent {
+            val app = hiltViewModel<AppViewModel>()
+            LaunchedEffect(Unit) { app.request = LaunchRequest.ImportProviders(linkWithKey) }
+            CupcakeTheme(reduceMotion = true) {
+                CupcakeApp(request = app.request, onRequestConsumed = { app.request = null }, locked = true)
+            }
+        }
+        await("Cupcake is locked")
+        assertThat(savedState()).doesNotContain("sk-test")
     }
 
     private fun openLink(link: String) {

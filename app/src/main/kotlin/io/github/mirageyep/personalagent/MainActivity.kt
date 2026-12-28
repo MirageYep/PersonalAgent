@@ -15,13 +15,12 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.core.ui.AppLock
+import io.github.mirageyep.personalagent.core.ui.HiddenInRecents
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.KeyShortcuts
 import io.github.mirageyep.personalagent.core.ui.LocalKeyShortcuts
@@ -30,28 +29,30 @@ import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.navigation.AppViewModel
 import io.github.mirageyep.personalagent.navigation.CupcakeApp
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
     private val shortcuts = KeyShortcuts()
 
-    /** Waiting to be handled by [CupcakeApp]. */
-    private var request by mutableStateOf<LaunchRequest?>(null)
+    @Inject lateinit var lock: AppLock
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        splash.setKeepOnScreenCondition { viewModel.state.value == null }
+        splash.setKeepOnScreenCondition { viewModel.state.value == null || lock.state == AppLock.State.UNKNOWN }
         enableEdgeToEdge()
-        if (savedInstanceState == null) request = LaunchRequest.of(intent)
+        if (savedInstanceState == null) viewModel.request = LaunchRequest.of(intent)
         setContent {
             val app = viewModel.state.collectAsStateWithLifecycle().value ?: return@setContent
+            if (lock.state == AppLock.State.UNKNOWN) return@setContent
             // The system remembers this, so the splash screen and the system bars match from the next start on.
             LaunchedEffect(app.themeMode) {
                 getSystemService(UiModeManager::class.java).setApplicationNightMode(app.themeMode.nightMode())
             }
             SecureWindow(enabled = app.secureScreen)
+            HiddenInRecents(enabled = app.appLock)
             CupcakeTheme(
                 darkTheme =
                     when (app.themeMode) {
@@ -62,7 +63,12 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = app.dynamicColor
             ) {
                 CompositionLocalProvider(LocalKeyShortcuts provides shortcuts) {
-                    CupcakeApp(request = request, onRequestConsumed = { request = null }, onboarding = app.fresh)
+                    CupcakeApp(
+                        request = viewModel.request,
+                        onRequestConsumed = { viewModel.request = null },
+                        onboarding = app.fresh,
+                        locked = lock.state == AppLock.State.LOCKED
+                    )
                 }
             }
         }
@@ -70,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        LaunchRequest.of(intent)?.let { request = it }
+        LaunchRequest.of(intent)?.let { viewModel.request = it }
     }
 
     // Public in Activity; only androidx's own override is marked as restricted.

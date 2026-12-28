@@ -1,10 +1,12 @@
 package io.github.mirageyep.personalagent.core.ui
 
+import android.os.Build
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import java.util.WeakHashMap
 
 /** How many callers want each window kept private. Main thread only. */
@@ -22,6 +24,20 @@ fun SecureWindow(enabled: Boolean = true) {
         window.hold(1)
         onDispose { window.hold(-1) }
     }
+}
+
+/**
+ * Keeps Cupcake's picture out of Recents while [enabled], and still allows screenshots. Android 12 can only do both or
+ * neither.
+ */
+@Composable
+fun HiddenInRecents(enabled: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        SecureWindow(enabled)
+        return
+    }
+    val activity = LocalActivity.current ?: return
+    LaunchedEffect(activity, enabled) { activity.setRecentsScreenshotEnabled(!enabled) }
 }
 
 private fun Window.hold(change: Int) {

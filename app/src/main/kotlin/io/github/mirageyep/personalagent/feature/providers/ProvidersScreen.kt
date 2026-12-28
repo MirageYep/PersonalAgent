@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
@@ -72,7 +73,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.qr.QrCodes
-import io.github.mirageyep.personalagent.core.ui.writeText
+import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import kotlinx.coroutines.Dispatchers
@@ -104,24 +105,24 @@ fun ProvidersRoute(
     var lanProbe by rememberSaveable { mutableStateOf(false) }
     val copiedText = stringResource(R.string.providers_link_copied)
     val tooLargeText = stringResource(R.string.import_error_too_large)
+    val saveFailedText = stringResource(R.string.thread_export_failed)
 
     val lanLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             viewModel.onLanPermissionResult(lanProviders, lanProbe, granted)
             lanProviders = emptyList()
         }
-    val saveLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            val json = pendingExport
-            pendingExport = null
-            if (uri != null && json != null) scope.launch { context.writeText(uri, json) }
+    val save =
+        rememberTextExport("application/json") { ok ->
+            if (!ok) scope.launch { snackbar.showSnackbar(saveFailedText) }
         }
     val openLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                scope.launch {
-                    val text = context.readTextCapped(uri)
-                    if (text == null) snackbar.showSnackbar(tooLargeText) else onImport(text)
+                // Not in this page's scope: the app lock may close it now, and the file is to be read anyway.
+                viewModel.viewModelScope.launch {
+                    val text = context.applicationContext.readTextCapped(uri)
+                    if (text == null) scope.launch { snackbar.showSnackbar(tooLargeText) } else onImport(text)
                 }
             }
         }
@@ -181,7 +182,10 @@ fun ProvidersRoute(
         val link = remember(json) { TransferCodec.toDeepLink(json) }
         ExportOptionsDialog(
             fitsQrCode = QrCodes.fits(link),
-            onSave = { saveLauncher.launch("cupcake-providers.json") },
+            onSave = {
+                pendingExport = null
+                save("cupcake-providers.json", json)
+            },
             onShare = {
                 pendingExport = null
                 val send = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT, json)

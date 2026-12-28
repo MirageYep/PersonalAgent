@@ -13,6 +13,11 @@ object SystemClock : Clock {
     override fun now(): Long = System.currentTimeMillis()
 }
 
+/** Time since the phone started, for spans. Unlike [Clock] nobody can set it. */
+fun interface ElapsedTime {
+    fun now(): Long
+}
+
 fun interface IdGenerator {
     fun newId(): String
 }

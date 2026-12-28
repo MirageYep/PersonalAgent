@@ -21,11 +21,13 @@ import io.github.mirageyep.personalagent.domain.notify.ApprovalSummary
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Android notifications (PLAN §9.3.8). Lock screens see only a public version that names no content. */
@@ -35,6 +37,7 @@ class AndroidNotifier
 constructor(
     @param:ApplicationContext private val context: Context,
     private val visibility: AppVisibility,
+    private val settings: SettingsRepository,
     @param:ApplicationScope private val scope: CoroutineScope
 ) : Notifier {
     private val manager = NotificationManagerCompat.from(context)
@@ -50,8 +53,16 @@ constructor(
     private val waiting = ConcurrentHashMap<String, Waiting>()
 
     init {
-        scope.launch { visibility.visible.collect { visible -> if (!visible) waiting.values.forEach(::postApproval) } }
+        scope.launch {
+            visibility.visible.collect { visible -> if (!visible) waiting.values.forEach { postApproval(it) } }
+        }
     }
+
+    /**
+     * The app lock is on and hides what notifications say, also on an unlocked phone. Waits for the settings, because an
+     * alarm can have started this process a moment ago.
+     */
+    private suspend fun hidesDetails(): Boolean = settings.settings.first().let { it.appLock && it.lockNotifications }
 
     override fun createChannels() {
         manager.createNotificationChannel(
@@ -96,8 +107,9 @@ constructor(
     private fun allowed(): Boolean = manager.areNotificationsEnabled() &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    override fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
+    override suspend fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
         if (!canNotify()) return
+        val hidden = hidesDetails()
         val setIn =
             when {
                 threadTitle != null -> context.getString(R.string.notify_reminder_set_in, threadTitle)
@@ -116,7 +128,18 @@ constructor(
             null
         }
         val text =
-            listOfNotNull(wasDue, if (late) setIn?.replaceFirstChar { it.lowercaseChar() } else setIn)
+            listOfNotNull(
+                wasDue,
+                (
+                    if (late) {
+                        setIn?.replaceFirstChar {
+                            it.lowercaseChar()
+                        }
+                    } else {
+                        setIn
+                    }
+                    ).takeIf { !hidden }
+            )
                 .joinToString(" · ").ifEmpty { null }
         val public =
             NotificationCompat.Builder(context, CHANNEL_REMINDERS)
@@ -126,7 +149,7 @@ constructor(
         val tag = REMINDER_TAG + reminder.id
         val notification =
             builder(CHANNEL_REMINDERS, tag)
-                .setContentTitle(reminder.text)
+                .setContentTitle(if (hidden) context.getString(R.string.notify_reminder_public) else reminder.text)
                 .setContentText(text)
                 .setWhen(reminder.dueAt)
                 .setShowWhen(true)
@@ -156,14 +179,21 @@ constructor(
 
     override fun cancelReminder(id: String) = manager.cancel(REMINDER_TAG + id, 0)
 
-    override fun showTask(notice: TaskNotice) {
+    override suspend fun showTask(notice: TaskNotice) {
         val onScreen = visibility.visible.value
         if (onScreen && notice.byHand) return
-        val title = if (notice.failed) context.getString(R.string.notify_task_failed, notice.name) else notice.name
+        val hidden = hidesDetails()
+        val title =
+            when {
+                hidden -> context.getString(R.string.notify_task_public)
+                notice.failed -> context.getString(R.string.notify_task_failed, notice.name)
+                else -> notice.name
+            }
         val text =
             when {
                 notice.paused -> context.getString(R.string.notify_task_paused_text)
                 notice.failed -> context.getString(R.string.notify_task_failed_text)
+                hidden -> null
                 else -> notice.text ?: context.getString(R.string.notify_task_done_text)
             }
         val public =
@@ -176,7 +206,7 @@ constructor(
             builder(CHANNEL_TASKS, tag)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setStyle(text?.let { NotificationCompat.BigTextStyle().bigText(it) })
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setSilent(onScreen || notice.silent)
@@ -208,7 +238,12 @@ constructor(
         return true
     }
 
-    override fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview) {
+    override suspend fun approvalWaiting(
+        conversationId: String,
+        callId: String,
+        threadTitle: String?,
+        preview: ToolPreview
+    ) {
         val w = Waiting(conversationId, callId, threadTitle, preview)
         waiting[conversationId] = w
         if (!visibility.visible.value) postApproval(w)
@@ -225,8 +260,11 @@ constructor(
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    private fun postApproval(w: Waiting) {
+    private suspend fun postApproval(w: Waiting) {
         if (!allowed(CHANNEL_APPROVALS)) return
+        val hidden = hidesDetails()
+        // Decided while the settings were read.
+        if (waiting[w.conversationId] !== w) return
         val tag = APPROVAL_TAG + w.conversationId
         val public =
             NotificationCompat.Builder(context, CHANNEL_APPROVALS)
@@ -247,9 +285,25 @@ constructor(
             )
         val notification =
             builder(CHANNEL_APPROVALS, tag)
-                .setContentTitle(context.getString(approvalTitle(ApprovalSummary.kind(w.preview))))
-                .setContentText(ApprovalSummary.line(w.preview))
-                .setSubText(w.title)
+                .setContentTitle(
+                    context.getString(
+                        if (hidden) {
+                            R.string.notify_approval_public_title
+                        } else {
+                            approvalTitle(ApprovalSummary.kind(w.preview))
+                        }
+                    )
+                )
+                .setContentText(
+                    if (hidden) {
+                        context.getString(
+                            R.string.notify_approval_public_text
+                        )
+                    } else {
+                        ApprovalSummary.line(w.preview)
+                    }
+                )
+                .setSubText(w.title.takeIf { !hidden })
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOnlyAlertOnce(true)
@@ -258,7 +312,8 @@ constructor(
                 .setPublicVersion(public)
                 .setContentIntent(openIntent(w.conversationId, tag))
                 // Only Deny: the card in the chat shows exactly what would run; this line cannot (PLAN §9.3.8).
-                .addAction(0, context.getString(R.string.tool_deny), deny)
+                // And nobody can decide about what they cannot see.
+                .apply { if (!hidden) addAction(0, context.getString(R.string.tool_deny), deny) }
                 .build()
         post(tag, notification)
     }

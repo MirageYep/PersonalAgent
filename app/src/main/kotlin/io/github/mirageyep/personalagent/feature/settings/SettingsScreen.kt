@@ -34,7 +34,8 @@ data class SettingsUiState(
     val canChangeLanguage: Boolean,
     val versionName: String,
     val helper: HelperModelState = HelperModelState(),
-    val secureScreen: Boolean = false
+    val secureScreen: Boolean = false,
+    val appLock: Boolean = false
 )
 
 @Composable
@@ -50,6 +51,7 @@ fun SettingsRoute(
     onOpenToday: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenChatSettings: () -> Unit,
+    onOpenLock: () -> Unit,
     onOpenData: () -> Unit,
     onOpenTools: () -> Unit = {},
     onOpenPrivacy: () -> Unit,
@@ -69,7 +71,12 @@ fun SettingsRoute(
             )
         }
     SettingsScreen(
-        state = state.copy(helper = helper, secureScreen = settings?.secureScreen == true),
+        state =
+            state.copy(
+                helper = helper,
+                secureScreen = settings?.secureScreen == true,
+                appLock = settings?.appLock == true
+            ),
         onBack = onBack,
         onProvidersClick = onOpenProviders,
         onHelperModel = { viewModel.setHelper(it) },
@@ -86,6 +93,7 @@ fun SettingsRoute(
         onChatClick = onOpenChatSettings,
         onToolsClick = onOpenTools,
         onSecureScreen = { on -> viewModel.edit { it.copy(secureScreen = on) } },
+        onLockClick = onOpenLock,
         onDataClick = onOpenData,
         onPrivacyClick = onOpenPrivacy,
         onLicensesClick = onOpenLicenses,
@@ -114,6 +122,7 @@ fun SettingsScreen(
     onChatClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
     onSecureScreen: (Boolean) -> Unit = {},
+    onLockClick: () -> Unit = {},
     onDataClick: () -> Unit = {},
     onPrivacyClick: () -> Unit = {},
     onLicensesClick: () -> Unit = {}
@@ -248,6 +257,13 @@ fun SettingsScreen(
                     leadingIcon = R.drawable.ic_visibility_off,
                     checked = state.secureScreen,
                     onChange = onSecureScreen
+                )
+                ListRow(
+                    title = stringResource(R.string.lock_title),
+                    supporting = stringResource(if (state.appLock) R.string.lock_on else R.string.lock_off),
+                    leadingIcon = R.drawable.ic_fingerprint,
+                    trailing = { Chevron() },
+                    onClick = onLockClick
                 )
                 ListRow(
                     title = stringResource(R.string.data_title),

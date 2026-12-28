@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
+import io.github.mirageyep.personalagent.core.common.ElapsedTime
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.core.common.IoDispatcher
 import io.github.mirageyep.personalagent.core.common.SystemClock
@@ -23,6 +24,9 @@ import kotlinx.serialization.json.Json
 object AppModule {
     @Provides
     fun clock(): Clock = SystemClock
+
+    @Provides
+    fun elapsedTime(): ElapsedTime = ElapsedTime(android.os.SystemClock::elapsedRealtime)
 
     @Provides
     fun ids(): IdGenerator = UuidGenerator

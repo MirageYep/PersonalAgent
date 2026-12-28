@@ -652,6 +652,30 @@
     <string name="settings_chat_summary">回车键、思考过程与强度、用量、缓存</string>
     <string name="settings_secure">隐藏屏幕内容</string>
     <string name="settings_secure_summary">禁止截屏，并在最近使用的应用列表中隐藏 Cupcake 的内容</string>
+    <string name="lock_title">应用锁</string>
+    <string name="lock_on">开启</string>
+    <string name="lock_off">关闭</string>
+    <string name="lock_about">开启后，只有通过指纹、面容或手机的屏幕锁定方式才能打开 Cupcake，防止他人拿着你已解锁的手机查看内容；它不会加密你的数据。锁定期间，回复、任务和提醒照常进行。如果你的手机自带应用锁，使用其中一个即可。</string>
+    <string name="lock_switch">锁定 Cupcake</string>
+    <string name="lock_after">离开后多久锁定</string>
+    <string name="lock_after_now">立即</string>
+    <plurals name="lock_after_minutes">
+        <item quantity="other">%1$d 分钟后</item>
+    </plurals>
+    <string name="lock_notifications">在通知中隐藏详情</string>
+    <string name="lock_notifications_about">提醒、任务和待批准的操作只会提示有内容等你查看。</string>
+    <string name="lock_android12">在此版本的 Android 上，应用锁还会禁止对 Cupcake 截屏。</string>
+    <string name="lock_none_title">请先设置屏幕锁定</string>
+    <string name="lock_none_body">应用锁使用手机自身的屏幕锁定方式：PIN 码、图案或密码，以及你添加的指纹或面容。</string>
+    <string name="lock_none_open">打开 Android 设置</string>
+    <string name="lock_prompt">解锁 Cupcake</string>
+    <string name="lock_prompt_on">开启应用锁</string>
+    <string name="lock_prompt_off">关闭应用锁</string>
+    <string name="lock_locked">Cupcake 已锁定</string>
+    <string name="lock_unlock">解锁</string>
+    <string name="lock_gone">你的手机已不再使用屏幕锁定。继续后，应用锁将关闭。</string>
+    <string name="lock_gone_open">打开 Cupcake</string>
+    <string name="privacy_lock_body">开启应用锁后，只有在 Android 验证你的指纹、面容或屏幕锁定方式后才能打开 Cupcake。Cupcake 只会得知验证是否成功。应用锁不会加密手机上的数据；设置了密码的备份则会加密。</string>
     <string name="settings_data_summary">导出、导入、删除所有内容</string>
     <string name="settings_privacy_summary">保存哪些内容，以及哪些内容会离开此设备</string>
 
@@ -686,6 +710,24 @@
     <string name="data_export_summary">将对话、记忆、角色、模式、任务、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件未加密。</string>
     <string name="data_images">包含图片</string>
     <string name="data_images_summary">会保存为 ZIP 文件，可能较大</string>
+    <string name="data_export_summary_encrypted">将对话、记忆、角色、模式、任务、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件已加密。</string>
+    <string name="data_images_summary_encrypted">文件可能较大</string>
+    <string name="data_encrypt">使用密码保护</string>
+    <string name="data_encrypt_summary">加密文件。没有密码，任何人都无法打开，包括你自己。</string>
+    <string name="passphrase_new_title">此备份的密码</string>
+    <string name="passphrase_new_about">再次打开此文件时需要用到，例如在新手机上。Cupcake 不会保存此密码，也无法重置。请妥善保管。</string>
+    <string name="passphrase_field">密码</string>
+    <string name="passphrase_repeat">再次输入</string>
+    <string name="passphrase_hint">至少 12 个字符，例如四个随机的词。不要使用你在别处用过的密码。</string>
+    <string name="passphrase_differs">两次输入的内容不一致</string>
+    <string name="passphrase_save">选择保存位置</string>
+    <string name="passphrase_show">显示密码</string>
+    <string name="passphrase_hide">隐藏密码</string>
+    <string name="passphrase_open_title">此备份已加密</string>
+    <string name="passphrase_open_about">请输入保存备份时设置的密码。</string>
+    <string name="passphrase_open">打开</string>
+    <string name="passphrase_wrong">密码不正确</string>
+    <string name="backup_not_saved">由于 Cupcake 中途被关闭，未保存任何内容。请重试。</string>
     <string name="data_import">导入备份</string>
     <string name="data_import_summary">添加缺少的内容，不会删除此设备上的任何内容。</string>
     <string name="data_delete_section">删除</string>
@@ -729,7 +771,7 @@
     <string name="privacy_camera_title">相机</string>
     <string name="privacy_camera_body">只有在扫描二维码的页面打开时，Cupcake 才会使用相机。画面只在本设备上识别，不会保存或发送。</string>
     <string name="privacy_control_title">由你掌控</string>
-    <string name="privacy_control_body">在“你的数据”中，你可以导出或删除所有内容。已经发送给服务商的内容只能在服务商处删除。</string>
+    <string name="privacy_control_body">在“你的数据”中，你可以导出所有内容（也可以设置密码加密），或删除所有内容。已经发送给服务商的内容只能在服务商处删除。</string>
 
     <!-- Licenses -->
     <string name="licenses_title">开源许可</string>

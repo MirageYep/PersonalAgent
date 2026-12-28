@@ -33,12 +33,13 @@ interface Notifier {
     /** The permission is granted and Cupcake's notifications are not blocked. */
     fun canNotify(): Boolean
 
-    fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean)
+    /** This, [showTask] and [approvalWaiting] name nothing while the app lock hides details. */
+    suspend fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean)
 
     fun cancelReminder(id: String)
 
     /** Replaces an older one of the same task. */
-    fun showTask(notice: TaskNotice)
+    suspend fun showTask(notice: TaskNotice)
 
     /**
      * The daily check-in with this question of `R.array.check_in_questions`. False when it was not shown, because Cupcake
@@ -50,7 +51,7 @@ interface Notifier {
      * A chat waits for the user to allow [callId]. Shown at once when Cupcake is in the background, otherwise as soon
      * as it goes there while the call still waits.
      */
-    fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview)
+    suspend fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview)
 
     /** Decided, stopped, or the reply ended. */
     fun approvalEnded(conversationId: String)

@@ -50,7 +50,7 @@ class AppVisibilityTest {
             assertThat(seen).containsExactly(false, true).inOrder()
             screen.pause().stop()
             assertThat(visibility.visible.value).isFalse()
-            screen.restart().start().resume()
+            screen.restart().resume()
             assertThat(visibility.visible.value).isTrue()
             scope.cancel()
             app.unregisterActivityLifecycleCallbacks(visibility)

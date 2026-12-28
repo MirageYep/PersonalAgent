@@ -60,6 +60,8 @@ import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.FileContent
 import io.github.mirageyep.personalagent.feature.attachments.SentFiles
 import io.github.mirageyep.personalagent.feature.backup.DataScreen
+import io.github.mirageyep.personalagent.feature.backup.PassphraseAsk
+import io.github.mirageyep.personalagent.feature.backup.PassphraseContent
 import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
 import io.github.mirageyep.personalagent.feature.chat.SummaryContent
@@ -74,6 +76,10 @@ import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.lock.AppLockActions
+import io.github.mirageyep.personalagent.feature.lock.AppLockScreen
+import io.github.mirageyep.personalagent.feature.lock.LockScreen
+import io.github.mirageyep.personalagent.feature.lock.LockUiState
 import io.github.mirageyep.personalagent.feature.memory.LifeMapData
 import io.github.mirageyep.personalagent.feature.memory.LifeMapScreen
 import io.github.mirageyep.personalagent.feature.memory.MeaningOption
@@ -890,6 +896,36 @@ class ScreenshotTest {
         SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
     }
 
+    @Composable
+    private fun Locked(state: LockUiState = LockUiState()) = Surface { LockScreen(state, {}, {}) }
+
+    @Test
+    fun lock_screen() = snap("lock_screen") { Locked() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun lock_screen_dark() = snap("lock_screen_dark", darkTheme = true) { Locked() }
+
+    @Test
+    fun lock_screen_fontScale2() = snap("lock_screen_font2x", fontScale = 2f) {
+        Locked(LockUiState(problem = "Too many attempts. Try again later."))
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun lock_screen_gone_zh() = snap("lock_screen_gone_zh") { Locked(LockUiState(gone = true)) }
+
+    @Test
+    fun lock_settings() = snap("lock_settings") {
+        AppLockScreen(AppSettings(appLock = true), LockUiState(), AppLockActions(), blocksScreenshots = true)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun lock_settings_zh() = snap("lock_settings_zh") {
+        AppLockScreen(AppSettings(appLock = true, appLockAfter = 5), LockUiState(), AppLockActions())
+    }
+
     /** Many models from several providers, as in the sheet of "Helper model". */
     private val helperChoices =
         listOf(Choice(null, "Automatic", "A small model from the provider each chat uses")) +
@@ -954,7 +990,42 @@ class ScreenshotTest {
     fun prompt_cache_sheet_zh() = snap("prompt_cache_sheet_zh") { PromptCacheSheet() }
 
     @Test
-    fun data_light() = snap("data_light") { DataScreen(false, true, {}, {}, {}, {}, {}) }
+    fun data_light() = snap("data_light") { DataScreen(false, true, {}, true, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun passphrase_new() = snap("passphrase_new") { NewPassphrase() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun passphrase_new_zh() = snap("passphrase_new_zh") { NewPassphrase(repeat = "four random word") }
+
+    @Test
+    fun passphrase_new_fontScale2() = snap("passphrase_new_font2x", fontScale = 2f) { NewPassphrase(repeat = "five") }
+
+    @Composable
+    private fun NewPassphrase(repeat: String = "four random words") = Surface {
+        PassphraseContent(
+            PassphraseAsk.NEW,
+            busy = false,
+            onSubmit = {},
+            onCancel = {},
+            initialText = "four random words",
+            initialRepeat = repeat
+        )
+    }
+
+    @Test
+    fun passphrase_open_wrong() = snap("passphrase_open_wrong") {
+        Surface {
+            PassphraseContent(
+                PassphraseAsk.OPEN_WRONG,
+                busy = false,
+                onSubmit = {},
+                onCancel = {},
+                initialText = "four random words"
+            )
+        }
+    }
 
     private val backup =
         RestorePreview(

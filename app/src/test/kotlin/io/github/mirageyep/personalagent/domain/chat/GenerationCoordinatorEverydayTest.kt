@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -300,6 +301,21 @@ class GenerationCoordinatorEverydayTest {
         advanceUntilIdle()
         assertThat(w.notifier.waiting).isEmpty()
         assertThat(w.notifier.announced.map { it.second }).containsExactly("t1", "t2").inOrder()
+    }
+
+    @Test
+    fun `a Stop while the approval is being announced takes the announcement back`() = everydayTest(
+        AppSettings(activeModelRef = "m1", toolPolicies = mapOf(EverydayTools.GET_TIME to ToolPolicy.ASK))
+    ) {
+        script(toolCall("t1", EverydayTools.GET_TIME, "{}"))
+        w.notifier.whileAnnouncing = { awaitCancellation() }
+        w.coordinator.send("c1", "Time?")
+        runCurrent()
+        assertThat(w.notifier.waiting).containsExactly("c1", "t1")
+        w.coordinator.stop("c1")
+        advanceUntilIdle()
+        assertThat(w.notifier.waiting).isEmpty()
+        assertThat(w.coordinator.toolActivity.value).isEmpty()
     }
 
     @Test

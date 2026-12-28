@@ -14,8 +14,10 @@ import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
+import io.github.mirageyep.personalagent.testing.MemSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +31,8 @@ class AndroidNotifierTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val system = context.getSystemService(NotificationManager::class.java)
     private val visibility = AppVisibility()
-    private val notifier = AndroidNotifier(context, visibility, CoroutineScope(Dispatchers.Unconfined))
+    private val settings = MemSettings()
+    private val notifier = AndroidNotifier(context, visibility, settings, CoroutineScope(Dispatchers.Unconfined))
     private val reminder =
         Reminder(
             "r1",
@@ -55,7 +58,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `a reminder shows its text, opens its chat, and hides from the lock screen`() {
+    fun `a reminder shows its text, opens its chat, and hides from the lock screen`() = runBlocking<Unit> {
         notifier.showReminder(reminder, "Family", late = false)
         val n = shadowOf(system).getNotification("reminder:r1", 0)
         assertThat(n.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Call Mom")
@@ -75,7 +78,7 @@ class AndroidNotifierTest {
     private fun textOf(tag: String) = shadowOf(system).getNotification(tag, 0).extras.getString(Notification.EXTRA_TEXT)
 
     @Test
-    fun `a reminder without a chat opens the tasks page and names no chat`() {
+    fun `a reminder without a chat opens the tasks page and names no chat`() = runBlocking<Unit> {
         val byHand = reminder.copy(sourceConversationId = null)
         notifier.showReminder(byHand, null, late = false)
         assertThat(textOf("reminder:r1")).isNull()
@@ -90,7 +93,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `a reminder can be put off from its notification`() {
+    fun `a reminder can be put off from its notification`() = runBlocking<Unit> {
         notifier.showReminder(reminder, "Family", late = false)
         val actions = shadowOf(system).getNotification("reminder:r1", 0).actions
         assertThat(actions.map { it.title.toString() }).containsExactly("In 10 min", "In 1 hour").inOrder()
@@ -109,7 +112,7 @@ class AndroidNotifierTest {
     private fun Notification.text(key: String) = extras.getCharSequence(key)?.toString()
 
     @Test
-    fun `a finished task shows its first lines, opens its chat, and names nothing on the lock screen`() {
+    fun `a finished task shows its first lines, opens its chat, and hides on lock screens`() = runBlocking<Unit> {
         assertThat(system.getNotificationChannel(AndroidNotifier.CHANNEL_TASKS).name.toString())
             .isEqualTo("Scheduled tasks")
         notifier.showTask(news)
@@ -139,7 +142,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `a failed task says so, also when it is paused or never had a chat`() {
+    fun `a failed task says so, also when it is paused or never had a chat`() = runBlocking<Unit> {
         notifier.showTask(news.copy(text = null, failed = true))
         assertThat(taskNotification().run { text(Notification.EXTRA_TITLE) to text(Notification.EXTRA_TEXT) })
             .isEqualTo("“Morning news” could not run" to "Tap to see why.")
@@ -151,7 +154,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `while Cupcake is on screen a task is silent, and one started by hand shows nothing`() {
+    fun `while Cupcake is on screen a task is silent, and one started by hand shows nothing`() = runBlocking<Unit> {
         notifier.showTask(news)
         val loud = taskNotification()
         visibility.onActivityStarted(Robolectric.buildActivity(Activity::class.java).setup().get())
@@ -163,7 +166,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `in quiet hours a task is silent too`() {
+    fun `in quiet hours a task is silent too`() = runBlocking<Unit> {
         notifier.showTask(news.copy(silent = true))
         assertThat(taskNotification().makesNoSound()).isTrue()
     }
@@ -173,7 +176,7 @@ class AndroidNotifierTest {
 
     /** Android 16 collects those without a group, and only the first of them makes a sound. */
     @Test
-    fun `every notification has a group of its own, so that each can make a sound`() {
+    fun `every notification has a group of its own, so that each can make a sound`() = runBlocking<Unit> {
         notifier.showReminder(reminder, null, late = false)
         notifier.showReminder(reminder.copy(id = "r2"), null, late = false)
         notifier.showTask(news)
@@ -224,7 +227,7 @@ class AndroidNotifierTest {
     private val command = ToolPreview.Command("rm -rf build\necho done", "~/cupcake", 60, emptySet())
 
     @Test
-    fun `an approval is announced only while Cupcake is in the background, with Deny but never Allow`() {
+    fun `an approval is announced only in the background, with Deny but never Allow`() = runBlocking<Unit> {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         visibility.onActivityStarted(activity)
         notifier.approvalWaiting("c1", "call_1", "Cleanup", command)
@@ -250,7 +253,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `approvals in the background are shown at once and cleared at start`() {
+    fun `approvals in the background are shown at once and cleared at start`() = runBlocking<Unit> {
         notifier.approvalWaiting(
             "c2",
             "call_9",
@@ -290,7 +293,7 @@ class AndroidNotifierTest {
     }
 
     @Test
-    fun `nothing is posted while notifications are off`() {
+    fun `nothing is posted while notifications are off`() = runBlocking<Unit> {
         shadowOf(system).setNotificationsEnabled(false)
         assertThat(notifier.canNotify()).isFalse()
         notifier.showReminder(reminder, null, late = false)
@@ -298,5 +301,40 @@ class AndroidNotifierTest {
         shadowOf(system).setNotificationsEnabled(true)
         shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         assertThat(notifier.canNotify()).isFalse()
+    }
+
+    @Test
+    fun `with the app lock on nothing names what it is about`() = runBlocking<Unit> {
+        settings.update { it.copy(appLock = true) }
+        notifier.showReminder(reminder, "Family", late = false)
+        notifier.showReminder(reminder.copy(id = "r2"), "Family", late = true)
+        notifier.showTask(news)
+        notifier.showTask(news.copy(taskId = "t2", text = null, failed = true))
+        notifier.showTask(news.copy(taskId = "t3", text = null, failed = true, paused = true))
+        notifier.approvalWaiting("c1", "call_1", "Cleanup", command)
+
+        fun shown(tag: String) = shadowOf(system).getNotification(tag, 0)
+            .run { text(Notification.EXTRA_TITLE) to text(Notification.EXTRA_TEXT) }
+        assertThat(shown("reminder:r1")).isEqualTo("Reminder" to null)
+        assertThat(shown("reminder:r2").first).isEqualTo("Reminder")
+        assertThat(shown("reminder:r2").second).matches("Was due at [^·]+")
+        assertThat(shown("task:t1")).isEqualTo("A scheduled task has finished" to null)
+        assertThat(shown("task:t2")).isEqualTo("A scheduled task has finished" to "Tap to see why.")
+        assertThat(shown("task:t3").second).isEqualTo("It failed three times in a row and is now paused.")
+        assertThat(shown("approval:c1"))
+            .isEqualTo("Cupcake is waiting for you" to "Open Cupcake to allow or deny.")
+        val all = shadowOf(system).allNotifications
+        assertThat(all.joinToString { it.extras.keySet().joinToString { key -> "${it.extras.get(key)}" } })
+            .doesNotContainMatch("Mom|Family|Morning|cake was|Cleanup|build")
+        // Putting a reminder off shows nothing, but nobody can deny what they cannot see.
+        assertThat(shadowOf(system).getNotification("reminder:r1", 0).actions).hasLength(2)
+        assertThat(shadowOf(system).getNotification("approval:c1", 0).actions).isNull()
+
+        settings.update { it.copy(lockNotifications = false) }
+        notifier.showTask(news)
+        assertThat(shown("task:t1")).isEqualTo("Morning news" to "A cake was baked.")
+        settings.update { it.copy(appLock = false, lockNotifications = true) }
+        notifier.showReminder(reminder, "Family", late = false)
+        assertThat(shown("reminder:r1").first).isEqualTo("Call Mom")
     }
 }
