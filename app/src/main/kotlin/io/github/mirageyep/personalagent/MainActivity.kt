@@ -15,9 +15,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,15 +33,12 @@ class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
     private val shortcuts = KeyShortcuts()
 
-    /** Waiting to be handled by [CupcakeApp]. */
-    private var request by mutableStateOf<LaunchRequest?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { viewModel.state.value == null }
         enableEdgeToEdge()
-        if (savedInstanceState == null) request = LaunchRequest.of(intent)
+        if (savedInstanceState == null) viewModel.request = LaunchRequest.of(intent)
         setContent {
             val app = viewModel.state.collectAsStateWithLifecycle().value ?: return@setContent
             // The system remembers this, so the splash screen and the system bars match from the next start on.
@@ -62,7 +56,11 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = app.dynamicColor
             ) {
                 CompositionLocalProvider(LocalKeyShortcuts provides shortcuts) {
-                    CupcakeApp(request = request, onRequestConsumed = { request = null }, onboarding = app.fresh)
+                    CupcakeApp(
+                        request = viewModel.request,
+                        onRequestConsumed = { viewModel.request = null },
+                        onboarding = app.fresh
+                    )
                 }
             }
         }
@@ -70,7 +68,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        LaunchRequest.of(intent)?.let { request = it }
+        LaunchRequest.of(intent)?.let { viewModel.request = it }
     }
 
     // Public in Activity; only androidx's own override is marked as restricted.

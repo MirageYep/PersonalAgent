@@ -17,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -160,19 +161,16 @@ fun CupcakeApp(
         showHome()
         todayRequest = LaunchRequest.SwitchModel
     }
-    // Behind the screens while they move.
-    Surface(modifier.fillMaxSize()) {
-        NavDisplay(
+    // Above everything that can take the screens away: the decorators drop the state and the view models of all pages when
+    // they leave the composition.
+    val entries =
+        rememberDecoratedNavEntries(
             backStack = navigator.screens,
-            onBack = { navigator.back() },
             entryDecorators =
                 listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
                 ),
-            transitionSpec = { slideOver() },
-            popTransitionSpec = { slideBack() },
-            predictivePopTransitionSpec = { slideBack() },
             entryProvider =
                 entryProvider {
                     entry<HomeKey> {
@@ -387,6 +385,15 @@ fun CupcakeApp(
                     }
                     entry<GalleryKey> { GalleryScreen(onBack = { navigator.back() }) }
                 }
+        )
+    // Behind the screens while they move.
+    Surface(modifier.fillMaxSize()) {
+        NavDisplay(
+            entries = entries,
+            onBack = { navigator.back() },
+            transitionSpec = { slideOver() },
+            popTransitionSpec = { slideBack() },
+            predictivePopTransitionSpec = { slideBack() }
         )
     }
 }
