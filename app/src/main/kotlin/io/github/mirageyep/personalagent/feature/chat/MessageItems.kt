@@ -73,6 +73,7 @@ import io.github.mirageyep.personalagent.feature.attachments.Thumbnail
 import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.RememberedItems
+import io.github.mirageyep.personalagent.feature.voice.ReadingUi
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.max
@@ -279,10 +280,11 @@ internal fun AssistantMessage(
     onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
     onContinue: () -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
-    cards: ToolCardState = ToolCardState()
+    cards: ToolCardState = ToolCardState(),
+    reading: ReadingUi = ReadingUi()
 ) {
     var menu by remember { mutableStateOf(false) }
-    val actions = message.availableActions(generating, canRemember)
+    val actions = message.availableActions(generating, canRemember, reading)
     val actionsEnabled = latest && !generating
     val longPress =
         if (message.streaming) Modifier else Modifier.messageActions(actions, { menu = true }, onAction)
@@ -375,9 +377,9 @@ internal fun AssistantMessage(
             ) {
                 ReplyActions(
                     message = message,
+                    actions = actions,
                     generating = generating,
                     quickActions = latest && message.status == MessageStatus.COMPLETE,
-                    canRemember = canRemember,
                     onVariant = onVariant,
                     onAction = onAction
                 )

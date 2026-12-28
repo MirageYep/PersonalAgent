@@ -37,7 +37,9 @@ fun PlusMenu(
     onIncognito: (Boolean) -> Unit = {},
     modes: List<ModeUi> = emptyList(),
     onMode: (String) -> Unit = {},
-    onManageModes: () -> Unit = {}
+    onManageModes: () -> Unit = {},
+    /** Offers to speak instead of typing; null once the microphone is in the composer. */
+    onSpeak: (() -> Unit)? = null
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
 
@@ -60,6 +62,14 @@ fun PlusMenu(
                 R.drawable.ic_attach_file,
                 supporting = stringResource(R.string.plus_file_summary)
             )
+            if (onSpeak != null) {
+                BubbleAction(
+                    stringResource(R.string.voice_speak),
+                    then(onSpeak),
+                    R.drawable.ic_mic,
+                    supporting = stringResource(R.string.voice_speak_about)
+                )
+            }
             BubbleSwitch(
                 stringResource(R.string.plus_terminal),
                 terminal,

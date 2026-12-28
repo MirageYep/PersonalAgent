@@ -60,6 +60,9 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             appLock = this[Keys.appLock] ?: d.appLock,
             appLockAfter = this[Keys.appLockAfter]?.takeIf { it in LockRule.AFTER_MINUTES } ?: d.appLockAfter,
             lockNotifications = this[Keys.lockNotifications] ?: d.lockNotifications,
+            voiceInput = this[Keys.voiceInput] ?: d.voiceInput,
+            voiceService = this[Keys.voiceService],
+            voiceLanguage = this[Keys.voiceLanguage],
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
             toolPolicies = decodePolicies(this[Keys.toolPolicies]),
@@ -118,6 +121,9 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.appLock] = s.appLock
         this[Keys.appLockAfter] = s.appLockAfter
         this[Keys.lockNotifications] = s.lockNotifications
+        this[Keys.voiceInput] = s.voiceInput
+        setOrRemove(Keys.voiceService, s.voiceService)
+        setOrRemove(Keys.voiceLanguage, s.voiceLanguage)
         this[Keys.onboardingDone] = s.onboardingDone
         this[Keys.recentModelRefs] = s.recentModelRefs.take(AppSettings.MAX_RECENTS).joinToString(",")
         setOrRemove(Keys.toolPolicies, encodePolicies(s.toolPolicies))
@@ -191,6 +197,9 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val appLock = booleanPreferencesKey("appLock")
         val appLockAfter = intPreferencesKey("appLockAfter")
         val lockNotifications = booleanPreferencesKey("lockNotifications")
+        val voiceInput = booleanPreferencesKey("voiceInput")
+        val voiceService = stringPreferencesKey("voiceService")
+        val voiceLanguage = stringPreferencesKey("voiceLanguage")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
         val recentModelRefs = stringPreferencesKey("recentModelRefs")
         val toolPolicies = stringPreferencesKey("toolPolicies")

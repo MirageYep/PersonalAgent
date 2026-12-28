@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.navigation
 
+import android.Manifest
 import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
@@ -45,9 +46,12 @@ import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.speech.Recognizer
+import io.github.mirageyep.personalagent.domain.speech.SpeechEvent
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeSecretStore
+import io.github.mirageyep.personalagent.testing.FakeSpeechInput
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -80,6 +84,8 @@ class CupcakeAppTest {
     @Inject lateinit var gateway: FakeLlmGateway
 
     @Inject lateinit var secrets: FakeSecretStore
+
+    @Inject lateinit var speech: FakeSpeechInput
 
     private fun launch() {
         hilt.inject()
@@ -244,6 +250,41 @@ class CupcakeAppTest {
         assertThat(request).isNull()
         composeRule.onNodeWithContentDescription("Back").performClick()
         await("A half-written thought")
+    }
+
+    @Test
+    fun `the lock ends listening, and what was heard is there afterwards`() {
+        hilt.inject()
+        shadowOf(composeRule.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        speech.recognizers = listOf(Recognizer.OnPhone)
+        runBlocking { settings.update { it.copy(voiceInput = true) } }
+        var locked by mutableStateOf(false)
+        composeRule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp(locked = locked) } }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription("Speak").fetchSemanticsNodes().isNotEmpty()
+        }
+        fun listenTo(text: String) {
+            composeRule.onNodeWithContentDescription("Speak").performClick()
+            composeRule.waitUntil(10_000) { speech.listening }
+            speech.say(SpeechEvent.Ready, SpeechEvent.Partial(text))
+            await(text)
+        }
+        listenTo("water the plants")
+        locked = true
+        await("Cupcake is locked")
+        composeRule.waitUntil(10_000) { !speech.listening }
+        locked = false
+        awaitHome()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(
+                hasSetTextAction() and hasText("water the plants")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Home is still there under the drawer, but out of sight.
+        listenTo("today")
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        composeRule.waitUntil(10_000) { !speech.listening }
     }
 
     @Test

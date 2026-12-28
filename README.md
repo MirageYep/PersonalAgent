@@ -52,6 +52,13 @@ Ollama or LM Studio and enter its address.
   custom endpoint.
 - **Camera:** only for scanning QR codes, and only while that page is open. The picture is read on your phone and
   neither stored nor sent.
+- **Speaking:** **+** → Speak turns on a microphone in the message field. Your phone writes down what you say, and you
+  read it before you send it. If your phone can do that alone, the audio stays on it. Otherwise its speech app listens,
+  such as Google's, after a sheet has named it; that app may send the recording to its servers. Choose the language in
+  Settings → Chat, or while Cupcake listens. If **Speak** is missing, your phone has no speech recognition; install an app
+  that offers it and choose it in Android's settings.
+- **Read aloud:** ⋮ under an answer. Cupcake uses only voices that work without the internet. If your phone has none for
+  the language, load one in Android's text-to-speech settings.
 - **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for Tasks
   (scheduled tasks, reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat
   (the pencil). Choose the model and how hard it thinks right in the composer; **+** adds an image or a text file, and

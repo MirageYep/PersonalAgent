@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
@@ -36,6 +37,10 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.feature.switcher.effortChoices
+import io.github.mirageyep.personalagent.feature.voice.VoiceRows
+import io.github.mirageyep.personalagent.feature.voice.VoiceUi
+import io.github.mirageyep.personalagent.feature.voice.VoiceViewModel
+import io.github.mirageyep.personalagent.feature.voice.rememberVoice
 import kotlin.math.roundToInt
 
 /** How a settings screen changes the settings. */
@@ -132,13 +137,27 @@ private fun ThemeMode.labelRes() = when (this) {
 }
 
 @Composable
-fun ChatSettingsRoute(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun ChatSettingsRoute(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+    voice: VoiceViewModel = hiltViewModel()
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    ChatSettingsScreen(settings ?: return, { viewModel.edit(it) }, onBack)
+    LifecycleResumeEffect(voice) {
+        voice.look()
+        onPauseOrDispose {}
+    }
+    ChatSettingsScreen(settings ?: return, { viewModel.edit(it) }, onBack, voice = rememberVoice(voice))
 }
 
 @Composable
-fun ChatSettingsScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatSettingsScreen(
+    settings: AppSettings,
+    onEdit: SettingsEdit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    voice: VoiceUi = VoiceUi()
+) {
     Scaffold(
         modifier = modifier,
         topBar = { PaTopBar(title = stringResource(R.string.chat_settings_title), onBack = onBack) }
@@ -151,6 +170,7 @@ fun ChatSettingsScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -
                     checked = settings.enterToSend,
                     onChange = { on -> onEdit { it.copy(enterToSend = on) } }
                 )
+                VoiceRows(voice)
                 SwitchRow(
                     title = stringResource(R.string.chat_settings_thinking),
                     supporting = stringResource(R.string.chat_settings_thinking_summary),

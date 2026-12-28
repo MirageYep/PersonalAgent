@@ -36,16 +36,35 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.feature.voice.ReadingUi
 import java.util.Locale
 
 /** What can be done with one message. */
-enum class MessageAction { COPY, COPY_MARKDOWN, SHARE, REMEMBER, EDIT, REGENERATE, DETAILS, DELETE }
+enum class MessageAction {
+    COPY,
+    COPY_MARKDOWN,
+    SHARE,
+    READ_ALOUD,
+    STOP_READING,
+    REMEMBER,
+    EDIT,
+    REGENERATE,
+    DETAILS,
+    DELETE
+}
 
 /** [canRemember] is off in incognito threads. */
-fun ChatMessageUi.availableActions(generating: Boolean, canRemember: Boolean = true): List<MessageAction> = buildList {
+fun ChatMessageUi.availableActions(
+    generating: Boolean,
+    canRemember: Boolean = true,
+    reading: ReadingUi = ReadingUi()
+): List<MessageAction> = buildList {
     if (text.isNotBlank()) add(MessageAction.COPY)
     if (text.isNotBlank() && !fromUser) add(MessageAction.COPY_MARKDOWN)
     if (text.isNotBlank()) add(MessageAction.SHARE)
+    if (reading.possible && !fromUser && !streaming && text.isNotBlank()) {
+        add(if (reading.id == id) MessageAction.STOP_READING else MessageAction.READ_ALOUD)
+    }
     if (text.isNotBlank() && canRemember) add(MessageAction.REMEMBER)
     if (!generating) add(if (fromUser) MessageAction.EDIT else MessageAction.REGENERATE)
     if (!fromUser) add(MessageAction.DETAILS)
@@ -56,6 +75,8 @@ internal fun MessageAction.labelRes(): Int = when (this) {
     MessageAction.COPY -> R.string.message_copy
     MessageAction.COPY_MARKDOWN -> R.string.message_copy_markdown
     MessageAction.SHARE -> R.string.message_share
+    MessageAction.READ_ALOUD -> R.string.message_read
+    MessageAction.STOP_READING -> R.string.message_read_stop
     MessageAction.REMEMBER -> R.string.message_remember
     MessageAction.EDIT -> R.string.action_edit
     MessageAction.REGENERATE -> R.string.message_regenerate
@@ -66,6 +87,8 @@ internal fun MessageAction.labelRes(): Int = when (this) {
 private fun MessageAction.iconRes(): Int = when (this) {
     MessageAction.COPY, MessageAction.COPY_MARKDOWN -> R.drawable.ic_content_copy
     MessageAction.SHARE -> R.drawable.ic_share
+    MessageAction.READ_ALOUD -> R.drawable.ic_volume_up
+    MessageAction.STOP_READING -> R.drawable.ic_stop
     MessageAction.REMEMBER -> R.drawable.ic_neurology
     MessageAction.EDIT -> R.drawable.ic_edit
     MessageAction.REGENERATE -> R.drawable.ic_refresh
@@ -99,14 +122,13 @@ internal fun MessageMenu(
 @Composable
 internal fun ReplyActions(
     message: ChatMessageUi,
+    actions: List<MessageAction>,
     generating: Boolean,
     quickActions: Boolean,
-    canRemember: Boolean,
     onVariant: (String) -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
-    val actions = message.availableActions(generating, canRemember)
     // Lines the first icon up with the text; its touch target reaches into the margin.
     Row(Modifier.offset(x = (-15).dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         VariantSwitcher(message.variants, enabled = !generating, onVariant = onVariant)

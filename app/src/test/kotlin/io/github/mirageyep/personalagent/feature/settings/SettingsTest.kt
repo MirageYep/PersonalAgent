@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
@@ -55,7 +56,7 @@ class SettingsTest {
         rule.onNodeWithText("Wallpaper colors").performClick()
         assertThat(settings.dynamicColor).isTrue()
         rule.onNodeWithText("Enter sends the message").performClick()
-        rule.onNodeWithText("Show thinking").performClick()
+        rule.onNodeWithText("Show thinking").performScrollTo().performClick()
         assertThat(settings.enterToSend to settings.showThinking).isEqualTo(true to false)
         assertThat(settings.defaultEffort).isNull()
         assertThat(ReasoningEffort.COMMON).contains(ReasoningEffort.AUTO)

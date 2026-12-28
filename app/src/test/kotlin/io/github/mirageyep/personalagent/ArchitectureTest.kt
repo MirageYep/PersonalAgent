@@ -88,6 +88,11 @@ class ArchitectureTest {
         assertOnlyIn("core/security", "com.google.crypto.tink.")
     }
 
+    @Test
+    fun `listening and speaking stay in their place`() {
+        assertOnlyIn("data/speech", "android.speech.")
+    }
+
     private fun assertOnlyIn(layer: String, prefix: String) {
         val users =
             importsIn("").filterValues { imports -> imports.any { it.startsWith(prefix) } }.keys

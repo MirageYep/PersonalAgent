@@ -198,6 +198,9 @@ constructor(
                     appLock = current.appLock,
                     appLockAfter = current.appLockAfter,
                     lockNotifications = current.lockNotifications,
+                    voiceInput = current.voiceInput,
+                    voiceService = current.voiceService,
+                    voiceLanguage = current.voiceLanguage,
                     hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )
             } else {

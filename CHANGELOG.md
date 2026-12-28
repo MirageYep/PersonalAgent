@@ -65,6 +65,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Notes in the search:** the search in the chats drawer finds your notes too, and a tap opens them.
 - An index makes the search fast when you have many messages. It fills itself in the background after the update, stays
   on your phone, is in no backup, and takes about 1.5 to 4 times the space of your messages.
+- **Speak instead of typing** (**+** → Speak, or Settings → Chat): tap the microphone and your phone writes down what you
+  say. The text goes into the message field, and you send it yourself. Before the first time a sheet says who listens:
+  your phone alone, or its speech app, which may send the recording to its servers. Cupcake gets only the text.
+- **Read aloud** (⋮ under an answer): your phone reads the answer, only with a voice that works without the internet. It
+  stops when you leave Cupcake or unplug the headphones.
+- A new permission for the microphone. Android asks for it only after you turned speaking on.
 
 ### Changed
 - In messages, a word is now found from its beginning: `book` finds "books", and "notebook" only if nothing begins with
