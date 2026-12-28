@@ -7,13 +7,17 @@ import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.ProviderReplay
+import io.github.mirageyep.personalagent.domain.llm.SettingsChange
+import io.github.mirageyep.personalagent.domain.llm.changes
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * The `input` items of a Responses request after the system prompt, with the replay rule applied (PLAN §9.4.20):
@@ -23,11 +27,42 @@ import kotlinx.serialization.json.put
  *   raw too (the API rejects a reasoning item without its follower);
  * - an item whose reasoning was left out loses its id (the API rejects an id without its reasoning), and a message or
  *   search item that would need its id goes as text instead.
+ *
+ * A new level or persona stands right before the question where it begins (PLAN §9.6.7), except a level at the first
+ * question: nothing is documented about an update there, so [levelAtTop] goes to the top of the request.
  */
 internal object ResponsesInput {
+    /** The level a changed first question asks for; null when the request keeps the one it has. */
+    fun levelAtTop(request: ChatRequest): ReasoningEffort? = changes(request)[firstQuestion(request)]?.level
+
+    private fun firstQuestion(request: ChatRequest) = request.messages.indexOfFirst { it.role == LlmRole.USER }
+
+    /** By the index of the question. */
+    private fun changes(request: ChatRequest): Map<Int, SettingsChange> =
+        request.start?.changes(request.messages.map { it.settings }).orEmpty()
+            .mapIndexedNotNull { i, change -> change?.let { i to it } }.toMap()
+
+    private fun change(change: SettingsChange, first: Boolean): List<JsonObject> = listOfNotNull(
+        change.persona?.let { text ->
+            buildJsonObject {
+                put("role", "developer")
+                put("content", text)
+            }
+        },
+        change.level?.takeIf { !first }?.let { level ->
+            buildJsonObject {
+                put("type", "configuration_update")
+                putJsonObject("reasoning") { put("effort", level.value) }
+            }
+        }
+    )
+
     fun items(request: ChatRequest): JsonArray = buildJsonArray {
         val flattenedCalls = HashSet<String>()
-        for (message in request.messages) {
+        val changes = changes(request)
+        val firstQuestion = firstQuestion(request)
+        for ((index, message) in request.messages.withIndex()) {
+            changes[index]?.let { change(it, first = index == firstQuestion).forEach(::add) }
             when (message.role) {
                 LlmRole.USER -> user(message.parts, flattenedCalls).forEach(::add)
 

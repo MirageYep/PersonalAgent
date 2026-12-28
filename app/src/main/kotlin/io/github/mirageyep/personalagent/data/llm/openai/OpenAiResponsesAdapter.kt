@@ -84,7 +84,7 @@ class OpenAiResponsesAdapter(private val client: HttpClient) : ChatAdapter {
 
         fun buildBody(model: ModelConfig, request: ChatRequest): JsonObject {
             val caps = model.capabilities
-            val effort = request.reasoningEffort
+            val effort = ResponsesInput.levelAtTop(request) ?: request.reasoningEffort
             val offOk = effort == ReasoningEffort.NONE && caps.canDisableReasoning
             val effortAllowed = caps.reasoning && effort != null && (effort in caps.reasoningEfforts || offOk)
             val reasoningOff = effortAllowed && effort == ReasoningEffort.NONE

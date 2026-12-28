@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.sseResponder
 import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.target
 import io.github.mirageyep.personalagent.data.llm.anthropic.AnthropicAdapter
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.ChatStart
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
@@ -22,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.llm.ToolSpec
+import io.github.mirageyep.personalagent.domain.llm.TurnSettings
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
@@ -287,6 +289,26 @@ class AnthropicAdapterTest {
         val e = runCatching { AnthropicAdapter(rec.client).stream(target(), request()).toList() }.exceptionOrNull()
         assertThat((e as LlmError.RateLimited).retryAfterMs).isEqualTo(4_000)
         assertThat(e.details.providerCode).isEqualTo("rate_limit_error")
+    }
+
+    @Test
+    fun `the beta header goes along only with a level, next to one of the provider's own`() = runTest {
+        val rec = LlmTestSupport.Recorder(sseResponder(fixture("anthropic_text.sse")))
+        val adapter = AnthropicAdapter(rec.client)
+        val first = TurnSettings(ReasoningEffort.HIGH, "Cupcake")
+        fun changed(now: TurnSettings) = request().copy(
+            messages = listOf(LlmMessage.user("Hi").copy(settings = now)),
+            start = ChatStart(first, null, null)
+        )
+        val own = target(provider(headers = listOf(HeaderSpec("anthropic-beta", "own-2026-01-01"))))
+        adapter.stream(target(), request()).toList()
+        adapter.stream(target(), changed(first.copy(persona = "Ada"))).toList()
+        adapter.stream(target(), changed(first.copy(level = ReasoningEffort.LOW))).toList()
+        adapter.stream(own, changed(first.copy(level = ReasoningEffort.LOW))).toList()
+        val beta = "mid-conversation-output-config-2026-07-01"
+        assertThat(rec.requests.map { it.headers.getAll("anthropic-beta").orEmpty().toSet() })
+            .containsExactly(emptySet<String>(), emptySet<String>(), setOf(beta), setOf(beta, "own-2026-01-01"))
+            .inOrder()
     }
 
     @Test
