@@ -1473,3 +1473,43 @@ for with `LIKE`. Filling takes 47 s, and `search.db` gets 58 MB, 3.4 times the t
   lock over an open search. `search_notes`. After "Delete everything" while filling, a frequent word was in none of the
   four files.
 - Not tried there: TalkBack, landscape, a real phone.
+
+## DEC-034: Phase 12c speaking and reading aloud (2026-12-28)
+
+12c writes down what the user says and reads answers aloud, both with what the phone has, as planned in PLAN §9.6.4. The
+open questions have their defaults, which the owner can change in review: a microphone of our own, the phone's speech app
+only after a sheet has named it, no microphone before speaking is turned on, nothing is sent by itself, listening ends at
+a pause, only voices that work without the internet, reading only after a tap, release 1.16.0.
+
+**Choices:** the fourteen decisions of PLAN §9.6.4. In short: the phone itself listens before any app, the consent
+belongs to the app that was named, the text goes into the field and no further, and nothing makes a sound or changes its
+name while the microphone is open.
+
+**Differences from the plan**
+- The microphone takes the place of Send while there is nothing to send, at every width. With three buttons the model's
+  name was unreadable at 360 dp. This is the plan's fallback.
+- Listening also ends when the drawer or the Tasks page covers Home, and with a tap on the button before it is ready.
+- The lines about a problem have a button to close them, and one about a language that loads has **Retry**.
+- Turning speaking off also takes back the consent.
+- A short sound of another app, such as a notification, does not end reading. Pieces in a language without a voice are
+  left out; only the main language decides whether there is a voice.
+- The tests are in fewer files: `SpeechLogicTest`, `VoiceScreenTest`.
+
+**Found on the emulator**
+- The list of languages closed when the recognizer finished, and the text in the wrong language went into the field. What
+  ends while the list is open now waits for the choice.
+- Android calls the phone's own recognition available even if the user has disabled the app behind it. Every try then
+  failed as "in use", and the speech app was never offered. `AndroidSpeechInput.phoneListens` looks at the app itself.
+- **Download** did nothing with a service that cannot report its progress: Android's own class only answers with an error
+  and does not begin. Such a service is asked again without a listener.
+- Real recognizers write Chinese as `cmn-Hans-CN`, which gave "Chinese (Simplified Han,China)".
+
+**What `api36` has:** recognition of its own (English; Chinese can be downloaded), Google's speech app, and Google's voices:
+one for English that works without the internet, none for Chinese.
+
+**On the emulator** (debug build with the test service, minified build with the real ones): the thirteen points of the plan,
+apart from the upgrade from the published version, whose key differs from that of a local build, and 360 dp, which
+only the goldens show. The emulator has no sound, so no real speech was written down.
+
+**Before the release, on a real phone:** the list in PLAN §9.6.4 ("On a real phone"), first of all TalkBack while Cupcake
+listens.

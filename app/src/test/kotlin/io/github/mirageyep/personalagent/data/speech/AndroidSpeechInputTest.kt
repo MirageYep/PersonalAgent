@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.data.speech
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -11,6 +12,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.Looper
 import android.provider.Settings
+import android.speech.ModelDownloadListener
 import android.speech.RecognitionService
 import android.speech.RecognitionSupport
 import android.speech.RecognizerIntent
@@ -22,6 +24,7 @@ import io.github.mirageyep.personalagent.domain.speech.SpeechError
 import io.github.mirageyep.personalagent.domain.speech.SpeechEvent
 import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage
 import java.time.Duration
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +40,18 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import org.robolectric.shadows.ShadowSpeechRecognizerImpl
+
+/** A service that loads a language only for a request without a listener, as Android's own class does by default. */
+@Implements(className = "android.speech.SpeechRecognizerImpl", isInAndroidSdk = false)
+class SilentDownloads : ShadowSpeechRecognizerImpl() {
+    @Implementation(minSdk = 34)
+    fun triggerModelDownload(request: Intent, executor: Executor, listener: ModelDownloadListener) =
+        executor.execute { listener.onError(SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS) }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -247,6 +261,16 @@ class AndroidSpeechInputTest {
         val silent = ask { input.languages(Recognizer.OnPhone) }
         idle(seconds = 6)
         assertThat(silent.getCompleted()).isNull()
+    }
+
+    @Test
+    @Config(shadows = [SilentDownloads::class])
+    fun `a service that cannot say how far it is still loads`() {
+        val answer = ask { input.load(Recognizer.OnPhone, "de-DE") }
+        val request = android.latestModelDownloadIntent
+        assertThat(request?.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)).isEqualTo("de-DE")
+        idle(seconds = 6)
+        assertThat(answer.getCompleted()).isTrue()
     }
 
     @Test

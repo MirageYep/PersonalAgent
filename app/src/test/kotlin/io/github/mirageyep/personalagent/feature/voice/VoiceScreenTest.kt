@@ -35,6 +35,7 @@ import io.github.mirageyep.personalagent.feature.chat.ChatActions
 import io.github.mirageyep.personalagent.feature.chat.ChatMessageUi
 import io.github.mirageyep.personalagent.feature.chat.ChatScreen
 import io.github.mirageyep.personalagent.feature.chat.ChatUiState
+import java.util.Locale
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -222,6 +223,15 @@ class VoiceScreenTest {
         rule.onNodeWithText("Voices").performClick()
         rule.onNodeWithText("Close").performClick()
         assertThat(log).containsExactly("COPY q", "READ_ALOUD a", "stop", "STOP_READING a", "voices", "stop").inOrder()
+    }
+
+    @Test
+    fun `Chinese has one name, however a recognizer writes it`() {
+        val names = listOf("zh-CN", "cmn-Hans-CN", "zh_CN", "zh-Hans-CN").map { languageName(it, Locale.ENGLISH) }
+        assertThat(names.toSet()).containsExactly("Chinese (China)")
+        assertThat(languageName("zh-Hant-TW", Locale.ENGLISH)).isEqualTo("Chinese (Taiwan)")
+        assertThat(languageName("sr-Latn-RS", Locale.ENGLISH)).contains("Latin")
+        assertThat(languageName("en-GB", Locale.ENGLISH)).isEqualTo("English (United Kingdom)")
     }
 
     @Test

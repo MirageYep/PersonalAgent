@@ -186,6 +186,7 @@ constructor(@param:ApplicationContext private val context: Context) : SpeechInpu
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private suspend fun begins(android: SpeechRecognizer, request: Intent): Boolean {
         val answer = CompletableDeferred<Boolean>()
+        var silent = false
         android.triggerModelDownload(
             request,
             context.mainExecutor,
@@ -203,13 +204,19 @@ constructor(@param:ApplicationContext private val context: Context) : SpeechInpu
                 }
 
                 override fun onError(error: Int) {
-                    // The service loads, but does not tell how far it is.
-                    answer.complete(error == SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS)
+                    silent = error == SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS
+                    answer.complete(silent)
                 }
             }
         )
         // Android may be asking the user.
-        return withTimeoutOrNull(ANSWER_MS) { answer.await() } ?: true
+        val begins = withTimeoutOrNull(ANSWER_MS) { answer.await() } ?: true
+        if (silent) {
+            // A service that cannot tell how far it is has not begun: it wants to be asked without a listener.
+            android.triggerModelDownload(request)
+            delay(ANSWER_MS)
+        }
+        return begins
     }
 
     override fun finish() {

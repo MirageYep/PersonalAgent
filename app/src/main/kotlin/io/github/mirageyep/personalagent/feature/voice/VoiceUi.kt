@@ -61,6 +61,7 @@ import io.github.mirageyep.personalagent.domain.speech.Dictation
 import io.github.mirageyep.personalagent.domain.speech.Recognizer
 import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** What a screen shows of speaking, and what it can ask for. The defaults show nothing. */
 class VoiceUi(
@@ -379,6 +380,11 @@ private fun VoiceEffects(voice: VoiceUi, draft: TextFieldState) {
         if (state.active) added = ""
         before = state.phase
     }
+    // It is for the moment, and not something to find on the page later.
+    LaunchedEffect(added, state.active) {
+        delay(ANNOUNCEMENT_MS)
+        added = ""
+    }
     // Only when the microphone is closed, or it would hear TalkBack.
     if (added.isNotEmpty() && !state.active) {
         val announcement = stringResource(R.string.voice_added, added)
@@ -404,9 +410,22 @@ internal fun TextFieldState.insert(spoken: String) = edit {
 @Composable
 internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 
-/** With the region, such as "English (United Kingdom)". */
-internal fun languageName(tag: String, locale: Locale): String =
-    Locale.forLanguageTag(tag.replace('_', '-')).getDisplayName(locale).ifEmpty { tag }
+/**
+ * With the region, such as "English (United Kingdom)". For Chinese the region says enough, while recognizers also write
+ * the script and call it "cmn".
+ */
+internal fun languageName(tag: String, locale: Locale): String {
+    val language = Locale.forLanguageTag(tag.replace('_', '-'))
+    val shown =
+        if (language.language in setOf("zh", "cmn") && language.country.isNotEmpty()) {
+            Locale.Builder().setLanguage("zh").setRegion(language.country).build()
+        } else {
+            language
+        }
+    return shown.getDisplayName(locale).ifEmpty { tag }
+}
+
+private const val ANNOUNCEMENT_MS = 5_000L
 
 internal fun List<SpeechLanguage>.sortedByName(locale: Locale) = sortedBy { languageName(it.tag, locale) }
 
