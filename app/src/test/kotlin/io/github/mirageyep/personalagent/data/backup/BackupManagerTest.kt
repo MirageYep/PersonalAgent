@@ -255,10 +255,13 @@ class BackupManagerTest {
         val file = open.export(images = false)
         assertThat(file.decodeToString()).doesNotContain("appLock")
         val new = Device(this)
-        new.settings.update { it.copy(secureScreen = true, appLock = true, appLockAfter = 5) }
+        new.settings.update {
+            it.copy(secureScreen = true, appLock = true, appLockAfter = 5, lockNotifications = false)
+        }
         new.restore(file)
         assertThat(new.settings.settings.value.run { Triple(secureScreen, appLock, appLockAfter) })
             .isEqualTo(Triple(true, true, 5))
+        assertThat(new.settings.settings.value.lockNotifications).isFalse()
 
         // It can make it safer.
         open.settings.update { it.copy(secureScreen = true, appLock = true) }

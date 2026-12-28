@@ -53,6 +53,8 @@ data class AppSettings(
     @Transient val appLock: Boolean = false,
     /** Minutes after leaving, one of `LockRule.AFTER_MINUTES`. */
     @Transient val appLockAfter: Int = 1,
+    /** With the lock on, notifications name no content. */
+    @Transient val lockNotifications: Boolean = true,
     val onboardingDone: Boolean = false,
     /** Most recently chosen models (model refs), newest first. */
     val recentModelRefs: List<String> = emptyList(),

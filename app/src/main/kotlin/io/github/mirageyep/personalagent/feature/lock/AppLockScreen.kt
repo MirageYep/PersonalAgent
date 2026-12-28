@@ -40,6 +40,7 @@ class AppLockActions(
     val onBack: () -> Unit = {},
     val onLock: (Boolean) -> Unit = {},
     val onAfter: (Int) -> Unit = {},
+    val onHideDetails: (Boolean) -> Unit = {},
     val onOpenSystem: () -> Unit = {},
     val onDismissSystem: () -> Unit = {}
 )
@@ -58,6 +59,7 @@ fun AppLockRoute(onBack: () -> Unit, viewModel: LockViewModel = hiltViewModel())
             onBack = onBack,
             onLock = { viewModel.setOn(it, activity, if (it) promptOn else promptOff) },
             onAfter = { viewModel.setAfter(it) },
+            onHideDetails = { viewModel.setHideDetails(it) },
             onOpenSystem = {
                 viewModel.dismissScreenLock()
                 activity.openScreenLockSettings()
@@ -106,6 +108,12 @@ fun AppLockScreen(
                         choices = LockRule.AFTER_MINUTES.map { Choice(it, afterText(it)) },
                         selected = settings.appLockAfter,
                         onSelect = actions.onAfter
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.lock_notifications),
+                        supporting = stringResource(R.string.lock_notifications_about),
+                        checked = settings.lockNotifications,
+                        onChange = actions.onHideDetails
                     )
                 }
             }

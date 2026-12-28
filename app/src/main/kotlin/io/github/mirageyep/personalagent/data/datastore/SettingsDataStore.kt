@@ -59,6 +59,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             secureScreen = this[Keys.secureScreen] ?: d.secureScreen,
             appLock = this[Keys.appLock] ?: d.appLock,
             appLockAfter = this[Keys.appLockAfter]?.takeIf { it in LockRule.AFTER_MINUTES } ?: d.appLockAfter,
+            lockNotifications = this[Keys.lockNotifications] ?: d.lockNotifications,
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
             toolPolicies = decodePolicies(this[Keys.toolPolicies]),
@@ -115,6 +116,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.secureScreen] = s.secureScreen
         this[Keys.appLock] = s.appLock
         this[Keys.appLockAfter] = s.appLockAfter
+        this[Keys.lockNotifications] = s.lockNotifications
         this[Keys.onboardingDone] = s.onboardingDone
         this[Keys.recentModelRefs] = s.recentModelRefs.take(AppSettings.MAX_RECENTS).joinToString(",")
         setOrRemove(Keys.toolPolicies, encodePolicies(s.toolPolicies))
@@ -186,6 +188,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val secureScreen = booleanPreferencesKey("secureScreen")
         val appLock = booleanPreferencesKey("appLock")
         val appLockAfter = intPreferencesKey("appLockAfter")
+        val lockNotifications = booleanPreferencesKey("lockNotifications")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
         val recentModelRefs = stringPreferencesKey("recentModelRefs")
         val toolPolicies = stringPreferencesKey("toolPolicies")

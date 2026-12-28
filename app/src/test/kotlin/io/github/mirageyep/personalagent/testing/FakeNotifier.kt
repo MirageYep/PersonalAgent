@@ -26,7 +26,7 @@ class FakeNotifier : Notifier {
 
     override fun canNotify() = allowed
 
-    override fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
+    override suspend fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
         reminders += Triple(reminder, threadTitle, late)
     }
 
@@ -36,7 +36,7 @@ class FakeNotifier : Notifier {
 
     val tasks = mutableListOf<TaskNotice>()
 
-    override fun showTask(notice: TaskNotice) {
+    override suspend fun showTask(notice: TaskNotice) {
         tasks += notice
     }
 
@@ -58,9 +58,18 @@ class FakeNotifier : Notifier {
     val announced = mutableListOf<Pair<String, String>>()
     var approvalsCleared = 0
 
-    override fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview) {
+    /** Runs after a call is announced, before [approvalWaiting] returns. */
+    var whileAnnouncing: suspend () -> Unit = {}
+
+    override suspend fun approvalWaiting(
+        conversationId: String,
+        callId: String,
+        threadTitle: String?,
+        preview: ToolPreview
+    ) {
         waiting[conversationId] = callId
         announced += conversationId to callId
+        whileAnnouncing()
     }
 
     override fun approvalEnded(conversationId: String) {

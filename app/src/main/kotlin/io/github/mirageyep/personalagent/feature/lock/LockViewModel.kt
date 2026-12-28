@@ -92,5 +92,7 @@ constructor(
 
     fun setAfter(minutes: Int) = viewModelScope.launch { settings.update { it.copy(appLockAfter = minutes) } }
 
+    fun setHideDetails(on: Boolean) = viewModelScope.launch { settings.update { it.copy(lockNotifications = on) } }
+
     fun dismissScreenLock() = _state.update { it.copy(needsScreenLock = false) }
 }

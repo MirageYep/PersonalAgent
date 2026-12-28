@@ -678,6 +678,8 @@
         <item quantity="one">After %1$d minute</item>
         <item quantity="other">After %1$d minutes</item>
     </plurals>
+    <string name="lock_notifications">Hide details in notifications</string>
+    <string name="lock_notifications_about">Reminders, tasks and approvals then only say that there is something for you.</string>
     <string name="lock_android12">On this version of Android, the app lock also blocks screenshots of Cupcake.</string>
     <string name="lock_none_title">Set up a screen lock first</string>
     <string name="lock_none_body">The app lock uses your phone\'s own screen lock: a PIN, a pattern or a password, and your fingerprint or face if you added them.</string>

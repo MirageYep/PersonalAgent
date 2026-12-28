@@ -160,6 +160,7 @@ constructor(
                     secureScreen = current.secureScreen || plan.settings.secureScreen,
                     appLock = current.appLock,
                     appLockAfter = current.appLockAfter,
+                    lockNotifications = current.lockNotifications,
                     hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )
             } else {

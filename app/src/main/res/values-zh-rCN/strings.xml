@@ -662,6 +662,8 @@
     <plurals name="lock_after_minutes">
         <item quantity="other">%1$d 分钟后</item>
     </plurals>
+    <string name="lock_notifications">在通知中隐藏详情</string>
+    <string name="lock_notifications_about">提醒、任务和待批准的操作只会提示有内容等你查看。</string>
     <string name="lock_android12">在此版本的 Android 上，应用锁还会禁止对 Cupcake 截屏。</string>
     <string name="lock_none_title">请先设置屏幕锁定</string>
     <string name="lock_none_body">应用锁使用手机自身的屏幕锁定方式：PIN 码、图案或密码，以及你添加的指纹或面容。</string>

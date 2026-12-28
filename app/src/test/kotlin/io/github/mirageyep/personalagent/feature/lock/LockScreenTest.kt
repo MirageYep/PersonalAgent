@@ -131,20 +131,23 @@ class LockScreenTest {
         assertThat(stored().appLock).isTrue()
     }
 
+    /** With the lock on there is a second switch. */
+    private fun lockSwitch() = rule.onNodeWithText("Lock Cupcake")
+
     @Test
     fun `the switch moves only after a check, both ways`() {
         showPage()
-        rule.onNode(isToggleable()).assertIsOff().performClick()
+        lockSwitch().assertIsOff().performClick()
         rule.waitForIdle()
         assertThat(check.asked).containsExactly("Turn on the app lock")
         rule.runOnIdle { check.answer(LockAnswer.Dismissed) }
-        rule.onNode(isToggleable()).assertIsOff().performClick()
+        lockSwitch().assertIsOff().performClick()
         rule.waitForIdle()
         rule.runOnIdle { check.answer(LockAnswer.Passed) }
         awaitThat { stored().appLock }
         awaitThat { rule.onAllNodesWithText("After 1 minute").fetchSemanticsNodes().size == 1 }
 
-        rule.onNode(isToggleable()).assertIsOn().performClick()
+        lockSwitch().assertIsOn().performClick()
         rule.waitForIdle()
         assertThat(check.asked.last()).isEqualTo("Turn off the app lock")
         assertThat(stored().appLock).isTrue()
