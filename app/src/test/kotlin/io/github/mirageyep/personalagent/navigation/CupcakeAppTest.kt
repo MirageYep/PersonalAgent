@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -40,6 +41,8 @@ import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
 import io.github.mirageyep.personalagent.domain.journal.Journal
+import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
@@ -236,6 +239,59 @@ class CupcakeAppTest {
         awaitHome()
         composeRule.waitUntil(10_000) { request == null }
         composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+    }
+
+    /** Its title is its id. */
+    private fun chat(title: String, at: Long = 1) = runBlocking {
+        chats.saveConversation(
+            Conversation(
+                id = title,
+                title = title,
+                titleSource = TitleSource.USER,
+                personaId = null,
+                modelOverrideRef = null,
+                effortOverride = null,
+                activeLeafId = null,
+                pinned = false,
+                archived = false,
+                incognito = false,
+                memoryCursorMessageId = null,
+                createdAt = at,
+                updatedAt = at,
+                lastMessageAt = at
+            )
+        )
+    }
+
+    @Test
+    fun `a message that was begun stays with its chat`() {
+        hilt.inject()
+        var request by mutableStateOf<LaunchRequest?>(null)
+        val ids = listOf("Garden", "Oslo").onEach { chat(it) }
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                CupcakeApp(request = request, onRequestConsumed = { request = null })
+            }
+        }
+        awaitHome()
+        request = LaunchRequest.OpenChat(ids[0], null)
+        await("Garden")
+        composeRule.onNode(hasSetTextAction()).performTextInput("Half a thought")
+        composeRule.waitForIdle()
+        request = LaunchRequest.OpenChat(ids[1], null)
+        await("Oslo")
+        composeRule.onNodeWithText("Half a thought").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitHome()
+        request = LaunchRequest.OpenChat(ids[0], null)
+        await("Half a thought")
+        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        composeRule.waitForIdle()
+        request = LaunchRequest.OpenHome
+        awaitHome()
+        request = LaunchRequest.OpenChat(ids[0], null)
+        await("Garden")
+        composeRule.onNodeWithText("Half a thought").assertDoesNotExist()
     }
 
     @Test

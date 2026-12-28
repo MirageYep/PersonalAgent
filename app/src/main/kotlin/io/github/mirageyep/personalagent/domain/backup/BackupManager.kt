@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.backup
 
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.domain.chat.ChatDrafts
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
@@ -66,7 +67,8 @@ constructor(
     private val alarms: Set<@JvmSuppressWildcards AlarmHandler>,
     private val notifier: Notifier,
     private val clock: Clock,
-    private val cipher: BackupCipher
+    private val cipher: BackupCipher,
+    private val drafts: ChatDrafts
 ) {
     /** Takes seconds. For one [export]. */
     fun newKey(passphrase: Passphrase): BackupKey = cipher.newKey(passphrase)
@@ -256,6 +258,7 @@ constructor(
         scheduler.cancelAll()
         coordinator.stopAll()
         notifier.cancelAll()
+        drafts.clear()
         storage.deleteEverything()
         settings.update { AppSettings() }
         profile.update { UserProfile() }

@@ -8,6 +8,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
+import io.github.mirageyep.personalagent.domain.chat.ChatDrafts
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
@@ -226,8 +227,14 @@ constructor(
     private val reminders: RemindersManager,
     tasks: TaskRepository,
     private val notifier: Notifier,
+    private val drafts: ChatDrafts,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
+    /** What was begun here and not sent. */
+    val begunText: String get() = drafts.of(conversationId)
+
+    fun keepDraft(text: String) = drafts.keep(conversationId, text)
+
     @AssistedFactory
     interface Factory {
         fun create(

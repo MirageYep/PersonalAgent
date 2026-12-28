@@ -250,6 +250,9 @@ fun ChatRoute(
 
     ChatScreen(
         state = state,
+        // After a rotation the saved state has the text and counts first.
+        draft = rememberTextFieldState(viewModel.begunText),
+        onDraft = viewModel::keepDraft,
         snackbar = snackbar,
         focusMessageId = focusMessageId,
         checkIn = checkIn,
@@ -382,6 +385,8 @@ fun ChatScreen(
     actions: ChatActions,
     modifier: Modifier = Modifier,
     draft: TextFieldState = rememberTextFieldState(),
+    /** The text of a new message, whenever it changes. */
+    onDraft: (String) -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     focusMessageId: String? = null,
     checkIn: Int? = null,
@@ -424,6 +429,10 @@ fun ChatScreen(
         parked = ""
     }
     BackHandler(enabled = editing != null) { stopEditing() }
+    // At once and not when the page goes: another page of this chat, for a found message, is made before that.
+    LaunchedEffect(draft) {
+        snapshotFlow { if (editing != null) parked else draft.text.toString() }.collect { onDraft(it) }
+    }
     val composerFocus = remember { FocusRequester() }
     LaunchedEffect(editing) { if (editing != null) composerFocus.requestFocus() }
     LaunchedEffect(state.unsent) {

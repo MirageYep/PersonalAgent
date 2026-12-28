@@ -12,6 +12,7 @@ import io.github.mirageyep.personalagent.domain.backup.BackupProvider
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.backup.RestorePlan
 import io.github.mirageyep.personalagent.domain.backup.StoredData
+import io.github.mirageyep.personalagent.domain.chat.ChatDrafts
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.MemProviders
 import io.github.mirageyep.personalagent.testing.testConversation
@@ -84,7 +85,8 @@ class BackupViewModelTest {
                 setOf(w.reminders, w.tasks),
                 w.notifier,
                 { 1 },
-                TinkBackupCipher(iterations = 1_000)
+                TinkBackupCipher(iterations = 1_000),
+                ChatDrafts()
             )
         return BackupViewModel(manager, providers, w.conversations, w.settings, dispatcher)
     }

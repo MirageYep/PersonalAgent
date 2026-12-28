@@ -50,6 +50,7 @@ class ChatScreenTest {
 
     private var state by mutableStateOf(ChatUiState(loading = false, title = "T", modelName = "Sonnet"))
     private val sent = mutableListOf<String>()
+    private val drafts = mutableListOf<String>()
     private var stops = 0
     private val actions = mutableListOf<ErrorAction>()
     private val log = mutableListOf<String>()
@@ -58,7 +59,8 @@ class ChatScreenTest {
         CupcakeTheme(reduceMotion = true) {
             ChatScreen(
                 state,
-                ChatActions(
+                onDraft = { drafts += it },
+                actions = ChatActions(
                     onSend = { sent += it },
                     onStop = { stops++ },
                     onModelClick = { log += "model" },
@@ -255,6 +257,10 @@ class ChatScreenTest {
         rule.onNodeWithText("Editing your message").assertIsDisplayed()
         field.assertTextContains("Hi")
         field.performTextReplacement("Hi again")
+        rule.waitForIdle()
+        // The sent message that is being changed is no draft.
+        assertThat(drafts.last()).isEqualTo("unsent")
+        assertThat(drafts).containsNoneOf("Hi", "Hi again")
         send.performClick()
         assertThat(log).containsExactly("edit q Hi again")
         rule.onNodeWithText("Editing your message").assertDoesNotExist()
