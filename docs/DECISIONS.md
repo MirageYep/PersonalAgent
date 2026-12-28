@@ -1537,3 +1537,18 @@ alarm at midnight with a window of ten minutes, gone with the widget; every targ
 
 **Not checked:** a home screen app other than the Pixel Launcher, a phone on its side, a widget on a lock screen (only the
 version with numbers in a test), TalkBack itself (only the order of the texts), and adding from the home screen's own list.
+
+## DEC-036: Phase 12e two panes (2026-12-28)
+
+The fourteen decisions and the defaults of the eight open questions in PLAN §9.6.6 are taken as they are. A small
+`SceneStrategy` of our own instead of Material's `ListDetailSceneStrategy`: that one is experimental, and it stops at the
+first page that is not marked for it.
+
+**Changed from the plan**
+- An unsent message is kept while it is typed, not when its page goes. Opening a found message in the chat that is open
+  makes the new page before the old one is gone.
+- Settings opened from the chats go on top of what is open (`navigate`), so that Back returns to the chat.
+- The open sentence of the Life map is saved as a hash of the map's date and its text, not as a position. A position would
+  point to another sentence after a memory was deleted.
+- An open chat now follows `ThreadActions.observeChat`. It used to look only once whether it was being deleted, so a chat
+  deleted in the list beside it stayed open for the 12 seconds of Undo. A test found it.

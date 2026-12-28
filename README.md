@@ -67,6 +67,8 @@ Ollama or LM Studio and enter its address.
   (scheduled tasks, reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat
   (the pencil). Choose the model and how hard it thinks right in the composer; **+** adds an image or a text file, and
   turns on terminal mode, a persona or incognito for the next chat.
+- **Large screens:** when Cupcake has at least 840 × 480 dp, as on a tablet or an unfolded phone, your chats stand at the
+  left and what you open at the right. In Settings the list stays beside each page. Back never stops at the list.
 - **Modes:** a mode sets persona, model and effort together. Make them in Settings → Modes and choose one with **+**: on
   Home it applies to the next chat, in a chat from the next message on. What a mode leaves open follows your defaults,
   so a mode with nothing set takes you back to them.

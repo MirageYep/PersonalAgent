@@ -76,6 +76,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   that on. It is made on your phone, and nothing is sent. With the app lock and "Hide details" it shows only numbers and
   times. From Android 16 on, neither is offered for lock screens.
 - **Hide details** in Settings → App lock now covers widgets, too.
+- **Two panes on large screens,** such as a tablet or an unfolded phone: your chats stand beside the open chat, Settings
+  beside the page you chose, and the Life map beside the memories a sentence was made from. Editors and imports keep the
+  whole window, so a tap on the list never loses what you typed. On phones nothing looks different.
+- **A message you began stays with its chat** when you leave the chat and come back. Cupcake keeps it only while it runs
+  and writes it nowhere.
 
 ### Changed
 - In messages, a word is now found from its beginning: `book` finds "books", and "notebook" only if nothing begins with
