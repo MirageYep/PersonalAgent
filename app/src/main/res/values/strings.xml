@@ -538,6 +538,7 @@
     <string name="memory_incognito_default_summary">Incognito chats neither use nor add memories, and leave out “About you”. They are still saved on this device.</string>
     <string name="memory_budget">Memories per chat</string>
     <string name="memory_budget_summary">Token limit: about %1$d. More context, higher cost.</string>
+    <string name="meaning_title">Find by meaning</string>
     <string name="memory_export">Export memories</string>
     <string name="memory_export_summary">Saves a readable JSON file.</string>
     <string name="memory_exported">Memories exported</string>

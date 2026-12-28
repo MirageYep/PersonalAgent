@@ -1,0 +1,26 @@
+{
+  "requests": [
+    {
+      "model": "models/gemini-embedding-2",
+      "content": {
+        "parts": [
+          {
+            "text": "title: none | text: User eats vegetarian"
+          }
+        ]
+      },
+      "output_dimensionality": 768
+    },
+    {
+      "model": "models/gemini-embedding-2",
+      "content": {
+        "parts": [
+          {
+            "text": "title: none | text: User lives in Lyon"
+          }
+        ]
+      },
+      "output_dimensionality": 768
+    }
+  ]
+}

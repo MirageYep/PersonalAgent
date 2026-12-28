@@ -13,6 +13,8 @@ import io.github.mirageyep.personalagent.data.llm.parseJsonOrNull
 import io.github.mirageyep.personalagent.data.llm.sse.sseEvents
 import io.github.mirageyep.personalagent.data.llm.str
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingResult
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
@@ -91,6 +93,9 @@ class OpenAiChatAdapter(private val client: HttpClient) : ChatAdapter {
     private suspend fun kotlinx.coroutines.flow.FlowCollector<StreamEvent>.emitAll(events: List<StreamEvent>) {
         for (e in events) emit(e)
     }
+
+    override suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest): EmbeddingResult =
+        OpenAiEmbeddings.embed(client, provider, request)
 
     override suspend fun listModels(provider: ResolvedProvider): List<RemoteModel> = listOpenAiModels(client, provider)
 

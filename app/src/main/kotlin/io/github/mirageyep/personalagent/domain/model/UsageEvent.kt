@@ -16,7 +16,10 @@ enum class UsagePurpose {
     BRIEF,
 
     /** Memories that become one (`MemoryTidier`). */
-    TIDY;
+    TIDY,
+
+    /** Texts turned into numbers, to find memories by meaning (`MemoryVectors`). */
+    EMBEDDING;
 
     /** A reply in a chat. `GenerationCoordinator` records these itself, step by step and with the chat's id. */
     val isReply: Boolean get() = this == CHAT || this == TASK

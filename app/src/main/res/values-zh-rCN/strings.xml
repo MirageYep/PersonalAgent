@@ -523,6 +523,7 @@
     <string name="memory_incognito_default_summary">无痕对话不使用也不添加记忆，并且不包含“关于你”。对话仍保存在此设备上。</string>
     <string name="memory_budget">每次对话的记忆量</string>
     <string name="memory_budget_summary">最多约 %1$d 个 token。内容越多，费用越高。</string>
+    <string name="meaning_title">按含义查找</string>
     <string name="memory_export">导出记忆</string>
     <string name="memory_export_summary">保存为可读的 JSON 文件。</string>
     <string name="memory_exported">记忆已导出</string>

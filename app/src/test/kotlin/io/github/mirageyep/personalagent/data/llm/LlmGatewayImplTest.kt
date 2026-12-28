@@ -9,6 +9,8 @@ import io.github.mirageyep.personalagent.domain.llm.CacheLifetime
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingResult
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
@@ -26,6 +28,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.testing.MemUsage
 import java.net.ConnectException
@@ -67,6 +70,10 @@ class LlmGatewayImplTest {
         }
 
         override suspend fun listModels(provider: ResolvedProvider) = models()
+
+        var embedding: () -> EmbeddingResult = { error("not expected") }
+
+        override suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest) = embedding()
     }
 
     private var now = 0L
@@ -424,6 +431,33 @@ class LlmGatewayImplTest {
         assertThat(event.modelIdSnapshot).isEqualTo("claude-sonnet-5-5")
         // 1000 in at $2/MTok + 500 out at $10/MTok
         assertThat(event.costUsd).isWithin(1e-12).of(0.007)
+    }
+
+    @Test
+    fun `embeddings are asked for once and recorded with their price`() = runTest {
+        val adapter = FakeAdapter()
+        val gw = gateway(adapter)
+        val question = EmbeddingRequest("text-embedding-3-small", listOf("Hi"), question = true)
+        suspend fun embed(tokens: Int?, price: Double?): UsageEvent {
+            adapter.embedding = { EmbeddingResult(listOf(floatArrayOf(1f)), tokens) }
+            gw.embed(target().provider, question, price)
+            return usageRepo.events.last()
+        }
+        val known = embed(1_000, 0.02)
+        assertThat(known.purpose to known.modelIdSnapshot).isEqualTo(UsagePurpose.EMBEDDING to "text-embedding-3-small")
+        assertThat(known.costUsd).isWithin(1e-12).of(0.00002)
+        assertThat(embed(1_000, null).costUsd).isNull()
+        assertThat(embed(null, 0.02).costUsd).isNull()
+
+        var asked = 0
+        adapter.embedding = {
+            asked++
+            throw LlmError.ServerError(ErrorDetails(503))
+        }
+        val e = runCatching { gw.embed(target().provider, question, null) }.exceptionOrNull()
+        assertThat(e).isInstanceOf(LlmError.ServerError::class.java)
+        assertThat(asked to sleeps.size).isEqualTo(1 to 0)
+        assertThat(usageRepo.events).hasSize(3)
     }
 
     @Test

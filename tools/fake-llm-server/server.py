@@ -88,7 +88,6 @@ entries 12 N); --refuse-cache-control answers every request with a mark with 400
 
 import argparse
 import hashlib
-import threading
 import base64
 import functools
 import itertools
@@ -100,6 +99,22 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODELS = ["fake-fast", "fake-thinker"]
+
+# What the fake embedding models understand: texts with words of the same line are close.
+TOPICS = [
+    "cook eat vegetarian mushroom dinner food peanut 菜 吃 蘑菇",
+    "kid daughter weekend child 孩子 女儿",
+    "meeting team lead software work 会议 团队",
+    "train holiday parent travel 高铁 过年 父母",
+    "dog pet walk vet",
+    "run marathon training sport",
+]
+
+
+def meaning_of(text):
+    """A vector of 64 numbers: one for each topic, and a little that all texts share."""
+    low = text.lower()
+    return [0.3] + [float(sum(w in low for w in topic.split())) for topic in TOPICS] + [0.0] * (63 - len(TOPICS))
 CLAUDE = "fake-claude"
 GEMINI = "fake-gemini"
 PORT = 8787
@@ -182,11 +197,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self.openai_responses(body)
             if path == "/v1beta/interactions":
                 return self.interactions(body)
+            if path == "/v1/embeddings":
+                return self.embeddings(body)
+            if path.startswith("/v1beta/models/") and path.endswith(":batchEmbedContents"):
+                texts = [r["content"]["parts"][0]["text"] for r in body.get("requests", [])]
+                log(f"gemini: {len(texts)} texts to embed")
+                return self.send_json(200, {"embeddings": [{"values": meaning_of(t)} for t in texts]})
         except (BrokenPipeError, ConnectionResetError):
             log("client closed the stream")
             self.close_connection = True
             return
         self.send_json(404, {"error": {"message": "not found"}})
+
+    def embeddings(self, body):
+        """"fake-weak-embedding" finds nothing, "fake-slow-embedding" needs 5 s, any other name with "embed" works."""
+        model, texts = body.get("model", ""), body.get("input", [])
+        if "embed" not in model:
+            return self.send_json(404, {"error": {"message": f"{model} is not an embedding model"}})
+        log(f"openai: {len(texts)} texts to embed")
+        if model == "fake-slow-embedding":
+            time.sleep(5)
+        data = [
+            {"index": i, "embedding": [1.0] * 64 if model == "fake-weak-embedding" else meaning_of(t)}
+            for i, t in enumerate(texts)
+        ]
+        self.send_json(200, {"data": data, "usage": {"prompt_tokens": sum(len(t) // 4 + 1 for t in texts)}})
 
     # OpenAI-compatible chat completions
 

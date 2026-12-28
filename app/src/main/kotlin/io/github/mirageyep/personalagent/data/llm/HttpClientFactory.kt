@@ -12,6 +12,9 @@ import okhttp3.Interceptor
 object LlmTimeouts {
     const val CONNECT_MS = 15_000L
     const val SHORT_REQUEST_MS = 30_000L
+
+    /** A local server may have to load the model first. */
+    const val EMBEDDING_MS = 60_000L
 }
 
 /**

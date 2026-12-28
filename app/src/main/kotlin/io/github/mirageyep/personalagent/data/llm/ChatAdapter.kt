@@ -1,6 +1,9 @@
 package io.github.mirageyep.personalagent.data.llm
 
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
+import io.github.mirageyep.personalagent.domain.llm.EmbeddingResult
+import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
@@ -35,6 +38,9 @@ interface ChatAdapter {
     fun stream(target: ResolvedTarget, request: ChatRequest): Flow<StreamEvent>
 
     suspend fun listModels(provider: ResolvedProvider): List<RemoteModel>
+
+    suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest): EmbeddingResult =
+        throw LlmError.InvalidRequest(ErrorDetails(providerMessage = "$format has no embedding models"))
 }
 
 /** Shared HTTP plumbing for adapters. */
@@ -106,6 +112,27 @@ internal object HttpSupport {
                 timeout {
                     requestTimeoutMillis = LlmTimeouts.SHORT_REQUEST_MS
                     socketTimeoutMillis = LlmTimeouts.SHORT_REQUEST_MS
+                }
+            }
+        return statement.execute { response ->
+            if (!response.status.isSuccess()) throw httpError(response)
+            response.bodyAsText()
+        }
+    }
+
+    /** One answer that comes as a whole. */
+    suspend fun postJson(client: HttpClient, url: String, resolved: ResolvedProvider, body: JsonObject): String {
+        val statement =
+            client.prepareRequest {
+                method = HttpMethod.Post
+                url(url)
+                applyProviderHeaders(resolved)
+                header("Accept", "application/json")
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+                timeout {
+                    requestTimeoutMillis = LlmTimeouts.EMBEDDING_MS
+                    socketTimeoutMillis = LlmTimeouts.EMBEDDING_MS
                 }
             }
         return statement.execute { response ->
