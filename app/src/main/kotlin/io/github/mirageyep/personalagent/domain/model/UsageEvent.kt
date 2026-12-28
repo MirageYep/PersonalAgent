@@ -19,7 +19,10 @@ enum class UsagePurpose {
     TIDY,
 
     /** Texts turned into numbers, to find memories by meaning (`MemoryVectors`). */
-    EMBEDDING;
+    EMBEDDING,
+
+    /** The Life map (`LifeMapWriter`). */
+    LIFE_MAP;
 
     /** A reply in a chat. `GenerationCoordinator` records these itself, step by step and with the chat's id. */
     val isReply: Boolean get() = this == CHAT || this == TASK

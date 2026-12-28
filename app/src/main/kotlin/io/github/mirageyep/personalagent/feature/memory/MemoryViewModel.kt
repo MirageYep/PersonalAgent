@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.chat.HelperCosts
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.memory.DeletedMemory
+import io.github.mirageyep.personalagent.domain.memory.LifeMap
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
@@ -19,6 +20,7 @@ import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
+import io.github.mirageyep.personalagent.domain.repository.LifeMapRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,7 +55,9 @@ data class MemoryData(
     val shown: List<Memory> = emptyList(),
     val total: Int = 0,
     val archivedCount: Int = 0,
-    val tidied: TidiedRun? = null
+    val tidied: TidiedRun? = null,
+    /** There is a Life map, or enough to write one about. */
+    val lifeMap: Boolean = false
 )
 
 /** The last run of tidying up, while its changes stand and it is not long ago. */
@@ -63,6 +68,7 @@ class MemoryViewModel
 @Inject
 constructor(
     memories: MemoryRepository,
+    lifeMap: LifeMapRepository,
     private val manager: MemoryManager,
     private val clock: Clock
 ) : ViewModel() {
@@ -72,8 +78,9 @@ constructor(
         combine(
             memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.PENDING, MemoryStatus.ARCHIVED)),
             filter,
-            memories.observeLastRun()
-        ) { all, f, run ->
+            memories.observeLastRun(),
+            lifeMap.observe()
+        ) { all, f, run, map ->
             val active = all.filter { it.status == MemoryStatus.ACTIVE }
             val archived = all.filter { it.status == MemoryStatus.ARCHIVED }
             val replaced = active.filter { it.supersededById != null }.groupBy({ it.supersededById }, { it.content })
@@ -91,7 +98,8 @@ constructor(
                     },
                 total = active.size,
                 archivedCount = archived.size,
-                tidied = tidied(run, all)
+                tidied = tidied(run, all),
+                lifeMap = map.isNotEmpty() || LifeMap.usable(active).size >= LifeMap.MIN_MEMORIES
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryData())
 
@@ -145,6 +153,7 @@ constructor(
     private val memories: MemoryRepository,
     private val manager: MemoryManager,
     private val tidier: MemoryTidier,
+    lifeMap: LifeMapRepository,
     costs: HelperCosts,
     models: ModelRepository,
     providers: ProviderRepository
@@ -158,6 +167,12 @@ constructor(
     val tidying: StateFlow<MemoryTidier.State> = tidier.state
 
     fun tidyUp() = tidier.runNow()
+
+    /** There is a Life map that could be written again. */
+    val hasMap: StateFlow<Boolean> =
+        lifeMap.observe().map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setMapAuto(on: Boolean) = change { it.copy(lifeMapAuto = on) }
 
     val state: StateFlow<AppSettings?> =
         settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

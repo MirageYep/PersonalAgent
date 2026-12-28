@@ -34,7 +34,7 @@ class MemoryExtractionWorkerTest {
     private fun factory(world: ChatWorld) = object : WorkerFactory() {
         override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
             if (workerClassName == MemoryTidyWorker::class.java.name) {
-                MemoryTidyWorker(appContext, workerParameters, world.tidier)
+                MemoryTidyWorker(appContext, workerParameters, world.tidier, world.lifeMap)
             } else {
                 MemoryExtractionWorker(appContext, workerParameters, world.extractor, world.tidier)
             }

@@ -85,6 +85,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             moments = this[Keys.moments] ?: d.moments,
             hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays,
             memoryTidy = this[Keys.memoryTidy] ?: d.memoryTidy,
+            lifeMapAuto = this[Keys.lifeMapAuto] ?: d.lifeMapAuto,
             memoryTidiedAt = this[Keys.memoryTidiedAt],
             memoryTidiedUntil = this[Keys.memoryTidiedUntil],
             meaning = this[Keys.meaning]?.let { runCatching { Json.decodeFromString<MeaningModel>(it) }.getOrNull() }
@@ -134,6 +135,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.moments] = s.moments
         this[Keys.hiddenDays] = s.hiddenDays
         this[Keys.memoryTidy] = s.memoryTidy
+        this[Keys.lifeMapAuto] = s.lifeMapAuto
         setOrRemove(Keys.memoryTidiedAt, s.memoryTidiedAt)
         setOrRemove(Keys.memoryTidiedUntil, s.memoryTidiedUntil)
         setOrRemove(Keys.meaning, s.meaning?.let { Json.encodeToString(it) })
@@ -202,6 +204,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val moments = booleanPreferencesKey("moments")
         val hiddenDays = stringSetPreferencesKey("hiddenDays")
         val memoryTidy = booleanPreferencesKey("memoryTidy")
+        val lifeMapAuto = booleanPreferencesKey("lifeMapAuto")
         val memoryTidiedAt = longPreferencesKey("memoryTidiedAt")
         val memoryTidiedUntil = longPreferencesKey("memoryTidiedUntil")
         val meaning = stringPreferencesKey("meaning")

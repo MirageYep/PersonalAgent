@@ -383,4 +383,5 @@ private fun UsagePurpose.labelRes() = when (this) {
     UsagePurpose.BRIEF -> R.string.day_title
     UsagePurpose.TIDY -> R.string.memory_tidy_title
     UsagePurpose.EMBEDDING -> R.string.meaning_title
+    UsagePurpose.LIFE_MAP -> R.string.life_map_title
 }

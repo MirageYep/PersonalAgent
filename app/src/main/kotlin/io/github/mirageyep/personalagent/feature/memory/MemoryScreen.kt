@@ -54,9 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
@@ -72,7 +75,8 @@ data class MemoryUiState(
     val shown: List<MemoryUi> = emptyList(),
     val total: Int = 0,
     val archivedCount: Int = 0,
-    val tidied: TidiedUi? = null
+    val tidied: TidiedUi? = null,
+    val lifeMap: Boolean = false
 )
 
 class MemoryActions(
@@ -86,23 +90,20 @@ class MemoryActions(
     val onDelete: (String) -> Unit = {},
     val onKeep: (String) -> Unit = {},
     val onDiscard: (String) -> Unit = {},
-    val onUndoTidied: (memoryId: String?) -> Unit = {}
+    val onUndoTidied: (memoryId: String?) -> Unit = {},
+    val onOpenLifeMap: () -> Unit = {}
 )
 
 @Composable
 fun MemoryRoute(
     onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
+    onOpenLifeMap: () -> Unit,
     viewModel: MemoryViewModel = hiltViewModel()
 ) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val undo = stringResource(R.string.action_undo)
-    val deleted = stringResource(R.string.memory_deleted)
-    val deletedAll = stringResource(R.string.memory_deleted_all)
-    val archivedText = stringResource(R.string.memory_archived)
     val state =
         remember(data, context) {
             MemoryUiState(
@@ -119,9 +120,33 @@ fun MemoryRoute(
                                 TidiedChangeUi(c.memory.id, c.memory.content, c.replaced.map { it.content })
                             }
                         TidiedUi(run.id, mediumDate(run.at), changes)
-                    }
+                    },
+                lifeMap = data.lifeMap
             )
         }
+
+    MemoryScreen(
+        state = state,
+        snackbar = snackbar,
+        actions = memoryActions(viewModel, snackbar, onBack, onOpenSource, onOpenLifeMap)
+    )
+}
+
+/** What can be done with memories, also from the Life map. The snackbar offers Undo. */
+@Composable
+internal fun memoryActions(
+    viewModel: MemoryViewModel,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onOpenSource: (conversationId: String, messageId: String?) -> Unit,
+    onOpenLifeMap: () -> Unit = {}
+): MemoryActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val undo = stringResource(R.string.action_undo)
+    val deleted = stringResource(R.string.memory_deleted)
+    val deletedAll = stringResource(R.string.memory_deleted_all)
+    val archivedText = stringResource(R.string.memory_archived)
 
     fun undoable(message: String, onUndo: () -> Unit) {
         scope.launch {
@@ -130,37 +155,33 @@ fun MemoryRoute(
             if (result == SnackbarResult.ActionPerformed) onUndo()
         }
     }
-    MemoryScreen(
-        state = state,
-        snackbar = snackbar,
-        actions =
-            MemoryActions(
-                onBack = onBack,
-                onOpenSource = onOpenSource,
-                onFilter = viewModel::setFilter,
-                onAdd = { text, type -> viewModel.add(text, type) },
-                onEdit = { id, text, type -> viewModel.edit(id, text, type) },
-                onPin = { id, pinned -> viewModel.setPinned(id, pinned) },
-                onArchive = { id, archive ->
-                    viewModel.setArchived(id, archive)
-                    if (archive) undoable(archivedText) { viewModel.setArchived(id, false) }
-                },
-                onDelete = { id ->
-                    viewModel.delete(id) {
-                        undoable(if (it.memories.size > 1) deletedAll else deleted) { viewModel.restore(it) }
-                    }
-                },
-                onKeep = { viewModel.approve(it) },
-                onDiscard = { viewModel.reject(it) },
-                onUndoTidied = { memoryId ->
-                    data.tidied?.let { run ->
-                        viewModel.undoRun(run.id, memoryId) { kept ->
-                            val text = context.resources.getQuantityString(R.plurals.memory_undo_kept, kept, kept)
-                            scope.launch { snackbar.showSnackbar(text) }
-                        }
-                    }
+    return MemoryActions(
+        onOpenLifeMap = onOpenLifeMap,
+        onBack = onBack,
+        onOpenSource = onOpenSource,
+        onFilter = viewModel::setFilter,
+        onAdd = { text, type -> viewModel.add(text, type) },
+        onEdit = { id, text, type -> viewModel.edit(id, text, type) },
+        onPin = { id, pinned -> viewModel.setPinned(id, pinned) },
+        onArchive = { id, archive ->
+            viewModel.setArchived(id, archive)
+            if (archive) undoable(archivedText) { viewModel.setArchived(id, false) }
+        },
+        onDelete = { id ->
+            viewModel.delete(id) {
+                undoable(if (it.memories.size > 1) deletedAll else deleted) { viewModel.restore(it) }
+            }
+        },
+        onKeep = { viewModel.approve(it) },
+        onDiscard = { viewModel.reject(it) },
+        onUndoTidied = { memoryId ->
+            viewModel.data.value.tidied?.let { run ->
+                viewModel.undoRun(run.id, memoryId) { kept ->
+                    val text = context.resources.getQuantityString(R.plurals.memory_undo_kept, kept, kept)
+                    scope.launch { snackbar.showSnackbar(text) }
                 }
-            )
+            }
+        }
     )
 }
 
@@ -227,6 +248,19 @@ fun MemoryScreen(
                         stringResource(R.string.memory_search),
                         row.padding(vertical = Spacing.xs)
                     )
+                }
+            }
+            if (state.lifeMap && !filter.archived && filter.query.isBlank()) {
+                item(key = "life-map") {
+                    RowGroup(row.animateItem()) {
+                        ListRow(
+                            title = stringResource(R.string.life_map_title),
+                            supporting = stringResource(R.string.life_map_row),
+                            leadingIcon = R.drawable.ic_map,
+                            trailing = { Chevron() },
+                            onClick = actions.onOpenLifeMap
+                        )
+                    }
                 }
             }
             if (state.tidied != null && !filter.archived && filter.query.isBlank()) {
@@ -310,15 +344,17 @@ fun MemoryScreen(
         }
     }
     if (adding) MemoryEditorSheet(null, actions.onAdd, { adding = false })
-    editing?.let { memory ->
-        MemoryEditorSheet(
-            memory = memory,
-            onSave = { text, type -> actions.onEdit(memory.id, text, type) },
-            onDismiss = { editing = null }
-        ) {
-            MemoryRowActions(memory, actions) { editing = null }
-        }
-    }
+    editing?.let { EditMemorySheet(it, actions) { editing = null } }
+}
+
+/** Corrects a memory, pins, archives or deletes it. */
+@Composable
+internal fun EditMemorySheet(memory: MemoryUi, actions: MemoryActions, onDismiss: () -> Unit) = MemoryEditorSheet(
+    memory = memory,
+    onSave = { text, type -> actions.onEdit(memory.id, text, type) },
+    onDismiss = onDismiss
+) {
+    MemoryRowActions(memory, actions, onDismiss)
 }
 
 @Composable
@@ -349,7 +385,7 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
 
 /** One memory on its own card: what it says, then its kind, flags and date on a quieter line. */
 @Composable
-private fun MemoryCard(memory: MemoryUi, modifier: Modifier, onClick: () -> Unit) {
+internal fun MemoryCard(memory: MemoryUi, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     Column(

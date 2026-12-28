@@ -26,6 +26,10 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheet
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.media.TextFile
+import io.github.mirageyep.personalagent.domain.memory.LifeMapView
+import io.github.mirageyep.personalagent.domain.memory.LifePage
+import io.github.mirageyep.personalagent.domain.memory.LifeSentence
+import io.github.mirageyep.personalagent.domain.memory.LifeTopic
 import io.github.mirageyep.personalagent.domain.memory.MeaningTest
 import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
@@ -70,6 +74,8 @@ import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.memory.LifeMapData
+import io.github.mirageyep.personalagent.feature.memory.LifeMapScreen
 import io.github.mirageyep.personalagent.feature.memory.MeaningOption
 import io.github.mirageyep.personalagent.feature.memory.MeaningProvider
 import io.github.mirageyep.personalagent.feature.memory.MeaningScreen
@@ -689,6 +695,50 @@ class ScreenshotTest {
     fun memory_empty_zh() = snap("memory_empty_zh") { Memory(MemoryUiState()) }
 
     @Test
+    fun life_map() = snap("life_map") { Map() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun life_map_dark() = snap("life_map_dark", darkTheme = true) { Map() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun life_map_zh() = snap("life_map_zh") { Map() }
+
+    @Test
+    fun life_map_fontScale2() = snap("life_map_font2x", fontScale = 2f) { Map() }
+
+    @Test
+    fun life_map_start() = snap("life_map_start") { Map(LifeMapData(loading = false)) }
+
+    @Composable
+    private fun Map(data: LifeMapData = lifeMap) =
+        LifeMapScreen(data, HelperCost("Claude Haiku 5.5", 0.0185), emptyList(), MemoryActions(), {})
+
+    private val lifeMap =
+        LifeMapData(
+            loading = false,
+            view =
+                LifeMapView(
+                    listOf(
+                        lifePage(
+                            LifeTopic.PEOPLE,
+                            "Your sister Mia lives in Lyon and visits every summer.",
+                            "You have a dog called Rex."
+                        ),
+                        lifePage(LifeTopic.WORK, "You lead a small team of developers."),
+                        lifePage(LifeTopic.PLANS, "You are training for a half marathon in April.")
+                    ),
+                    "Claude Haiku 5.5",
+                    dayStart,
+                    changed = true
+                )
+        )
+
+    private fun lifePage(topic: LifeTopic, vararg texts: String) =
+        LifePage(topic, texts.map { LifeSentence(it, listOf("1")) }, "Claude Haiku 5.5", dayStart)
+
+    @Test
     fun meaning() = snap("meaning") { Meaning() }
 
     @Test
@@ -728,12 +778,15 @@ class ScreenshotTest {
             AppSettings(memoryTidy = true),
             MemorySettingsActions(),
             helper = HelperCost("Claude Haiku 5.5", 0.0024),
+            hasMap = true,
             tidying = MemoryTidier.State.Done(changes = 3, waiting = 1, left = 12)
         )
     }
 
     @Test
-    fun memory_tidied() = snap("memory_tidied") { Memory(memories.copy(review = emptyList(), tidied = tidied)) }
+    fun memory_tidied() = snap("memory_tidied") {
+        Memory(memories.copy(review = emptyList(), tidied = tidied, lifeMap = true))
+    }
 
     @Test
     fun memory_tidy_sheet() = snap("memory_tidy_sheet") { Surface { TidiedContent(tidied, {}) } }

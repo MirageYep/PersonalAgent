@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.data.db.entity.MemoryEmbeddingEntity
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.LifeMapRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
@@ -23,6 +24,9 @@ import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.memory.LifePage
+import io.github.mirageyep.personalagent.domain.memory.LifeSentence
+import io.github.mirageyep.personalagent.domain.memory.LifeTopic
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
@@ -612,6 +616,22 @@ class DatabaseTest {
         assertThat(repo.eventsFor("a")).hasSize(1)
         repo.deleteMemory("a")
         assertThat(repo.eventsFor("a")).isEmpty()
+    }
+
+    @Test
+    fun `the Life map loses what it says from a deleted memory`() = runTest {
+        val repo = MemoryRepositoryImpl(db.memoryDao())
+        val map = LifeMapRepositoryImpl(db.lifeMapDao())
+        for (id in listOf("a", "b")) repo.saveMemory(testMemory(id, "User likes $id"))
+        val both = LifeSentence("You like both.", listOf("a", "b"))
+        val one = LifeSentence("You like \"b\".", listOf("b"))
+        val page = LifePage(LifeTopic.EVERYDAY, listOf(both, one), "Haiku", 5)
+        map.replace(listOf(page))
+        assertThat(map.observe().first()).containsExactly(page)
+        repo.deleteMemory("a")
+        assertThat(map.observe().first()).containsExactly(page.copy(sentences = listOf(one)))
+        repo.deleteAll()
+        assertThat(map.observe().first()).isEmpty()
     }
 
     @Test

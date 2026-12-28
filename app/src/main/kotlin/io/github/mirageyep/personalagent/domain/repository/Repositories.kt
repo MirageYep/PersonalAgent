@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.domain.repository
 
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
+import io.github.mirageyep.personalagent.domain.memory.LifePage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
@@ -200,6 +201,15 @@ interface VectorRepository {
     suspend fun save(space: String, vectors: List<MemoryVector>)
 
     suspend fun clear()
+}
+
+/** The Life map. Deleting a memory deletes the sentences that cite it, and all memories the whole map. */
+interface LifeMapRepository {
+    /** One page for each topic that has sentences; empty while no map was written. */
+    fun observe(): Flow<List<LifePage>>
+
+    /** The new map takes the place of the old one as a whole. */
+    suspend fun replace(pages: List<LifePage>)
 }
 
 interface PersonaRepository {

@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
 import io.github.mirageyep.personalagent.data.repository.BriefRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.LifeMapRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
@@ -44,6 +45,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.LifeMapRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
@@ -200,6 +202,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun tasks(impl: TaskRepositoryImpl): TaskRepository
+
+    @Binds
+    abstract fun lifeMap(impl: LifeMapRepositoryImpl): LifeMapRepository
 
     @Binds
     abstract fun briefs(impl: BriefRepositoryImpl): BriefRepository

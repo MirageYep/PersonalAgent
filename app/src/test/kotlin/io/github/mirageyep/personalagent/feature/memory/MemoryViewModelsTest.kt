@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.feature.personas.PersonasViewModel
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
 import io.github.mirageyep.personalagent.testing.MemConversations
+import io.github.mirageyep.personalagent.testing.MemLifeMap
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemModels
 import io.github.mirageyep.personalagent.testing.MemPersonas
@@ -59,7 +60,7 @@ class MemoryViewModelsTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, manager, { now }).also { vm ->
+    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, MemLifeMap(), manager, { now }).also { vm ->
         backgroundScope.launch { vm.data.collect {} }
     }
 
@@ -123,7 +124,8 @@ class MemoryViewModelsTest {
     fun `settings are saved and the export leaves out rejected memories`() = runTest(dispatcher) {
         memories.saveMemory(testMemory("no", "Never mind", status = MemoryStatus.REJECTED))
         val w = ChatWorld(backgroundScope) { now }
-        val vm = MemorySettingsViewModel(settings, memories, manager, w.tidier, w.costs, w.models, w.providers)
+        val vm =
+            MemorySettingsViewModel(settings, memories, manager, w.tidier, w.lifePages, w.costs, w.models, w.providers)
         vm.setAsk(true)
         vm.setBudget(1_000_000)
         vm.setTidyWeekly(true)

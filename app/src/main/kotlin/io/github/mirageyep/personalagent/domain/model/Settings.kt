@@ -95,6 +95,8 @@ data class AppSettings(
     val hiddenDays: Set<String> = emptySet(),
     /** Tidying up memories once a week, after a chat (`MemoryTidier`). Never turned on by a backup. */
     val memoryTidy: Boolean = false,
+    /** The Life map is written again after that (`LifeMapWriter`). Never turned on by a backup either. */
+    val lifeMapAuto: Boolean = false,
     /** When it last began, and which ones it looked at: those that changed until then. */
     @Transient val memoryTidiedAt: Long? = null,
     @Transient val memoryTidiedUntil: Long? = null,

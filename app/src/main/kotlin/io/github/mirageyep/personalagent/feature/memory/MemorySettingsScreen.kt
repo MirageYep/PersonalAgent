@@ -57,6 +57,7 @@ class MemorySettingsActions(
     val onBudget: (Int) -> Unit = {},
     val onTidyWeekly: (Boolean) -> Unit = {},
     val onTidy: () -> Unit = {},
+    val onMapAuto: (Boolean) -> Unit = {},
     val onOpenMeaning: () -> Unit = {},
     val onExport: () -> Unit = {},
     val onForget: () -> Unit = {}
@@ -71,6 +72,7 @@ fun MemorySettingsRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tidying by viewModel.tidying.collectAsStateWithLifecycle()
     val helper by viewModel.helper.collectAsStateWithLifecycle()
+    val hasMap by viewModel.hasMap.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val exported = stringResource(R.string.memory_exported)
@@ -84,6 +86,7 @@ fun MemorySettingsRoute(
         settings = state ?: return,
         tidying = tidying,
         helper = helper,
+        hasMap = hasMap,
         snackbar = snackbar,
         actions =
             MemorySettingsActions(
@@ -94,6 +97,7 @@ fun MemorySettingsRoute(
                 onBudget = { viewModel.setBudget(it) },
                 onTidyWeekly = { viewModel.setTidyWeekly(it) },
                 onTidy = viewModel::tidyUp,
+                onMapAuto = { viewModel.setMapAuto(it) },
                 onOpenMeaning = onOpenMeaning,
                 onExport = { viewModel.export(export) },
                 onForget = { viewModel.forgetEverything { scope.launch { snackbar.showSnackbar(forgotten) } } }
@@ -108,6 +112,7 @@ fun MemorySettingsScreen(
     modifier: Modifier = Modifier,
     tidying: MemoryTidier.State = MemoryTidier.State.Idle,
     helper: HelperCost? = null,
+    hasMap: Boolean = false,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var forgetting by rememberSaveable { mutableStateOf(false) }
@@ -158,6 +163,14 @@ fun MemorySettingsScreen(
                     supporting = tidyingText(tidying),
                     onClick = actions.onTidy.takeIf { tidying != MemoryTidier.State.Running }
                 )
+                if (hasMap) {
+                    SwitchRow(
+                        title = stringResource(R.string.life_map_auto),
+                        checked = settings.lifeMapAuto,
+                        onChange = actions.onMapAuto,
+                        enabled = settings.memoryTidy && settings.memoryEnabled
+                    )
+                }
             }
             RowGroup {
                 BudgetRow(settings.memoryBudgetTokens, actions.onBudget)

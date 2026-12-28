@@ -32,6 +32,7 @@ import io.github.mirageyep.personalagent.feature.checkins.CheckInsRoute
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
+import io.github.mirageyep.personalagent.feature.memory.LifeMapRoute
 import io.github.mirageyep.personalagent.feature.memory.MeaningRoute
 import io.github.mirageyep.personalagent.feature.memory.MemoryRoute
 import io.github.mirageyep.personalagent.feature.memory.MemorySettingsRoute
@@ -223,6 +224,13 @@ fun CupcakeApp(
                     }
                     entry<MemoryKey> {
                         MemoryRoute(
+                            onBack = { navigator.back() },
+                            onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
+                            onOpenLifeMap = { navigator.navigate(LifeMapKey) }
+                        )
+                    }
+                    entry<LifeMapKey> {
+                        LifeMapRoute(
                             onBack = { navigator.back() },
                             onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) }
                         )

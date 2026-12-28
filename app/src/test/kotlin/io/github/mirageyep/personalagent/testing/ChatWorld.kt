@@ -11,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
+import io.github.mirageyep.personalagent.domain.memory.LifeMapWriter
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
@@ -130,6 +131,20 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             vectors,
             clock,
             ids,
+            scope
+        )
+    val lifePages = MemLifeMap()
+    val lifeMap =
+        LifeMapWriter(
+            lifePages,
+            memories,
+            this.settings,
+            profile,
+            resolver,
+            utility,
+            gateway,
+            work,
+            clock,
             scope
         )
     val coordinator =

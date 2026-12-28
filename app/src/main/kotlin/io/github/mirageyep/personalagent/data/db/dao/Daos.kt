@@ -6,10 +6,12 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
 import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
 import io.github.mirageyep.personalagent.data.db.entity.LifePageEntity
+import io.github.mirageyep.personalagent.data.db.entity.LifeSentences
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEmbeddingEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
@@ -373,10 +375,34 @@ interface MemoryDao {
     suspend fun upsert(memory: MemoryEntity)
 
     @Query("DELETE FROM memories WHERE id = :id")
-    suspend fun delete(id: String)
+    suspend fun deleteRow(id: String)
+
+    /** Also deletes what the Life map says from it. */
+    @Transaction
+    suspend fun delete(id: String) {
+        deleteRow(id)
+        for (page in lifePages()) {
+            LifeSentences.without(id, page.sentences)?.let { updateLifePage(page.copy(sentences = it)) }
+        }
+    }
+
+    @Query("SELECT * FROM life_pages")
+    suspend fun lifePages(): List<LifePageEntity>
+
+    @Update
+    suspend fun updateLifePage(page: LifePageEntity)
 
     @Query("DELETE FROM memories")
-    suspend fun deleteAll()
+    suspend fun deleteRows()
+
+    @Query("DELETE FROM life_pages")
+    suspend fun deleteLifePages()
+
+    @Transaction
+    suspend fun deleteAll() {
+        deleteRows()
+        deleteLifePages()
+    }
 
     @Insert
     suspend fun insertEvent(event: MemoryEventEntity)

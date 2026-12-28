@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.memory.LifePage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -38,6 +39,7 @@ import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.LifeMapRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryVector
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
@@ -508,6 +510,16 @@ class MemNotes(vararg initial: Note) : NoteRepository {
     override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
 
     private fun Note.matches(q: String) = title.contains(q, ignoreCase = true) || body.contains(q, ignoreCase = true)
+}
+
+class MemLifeMap : LifeMapRepository {
+    val pages = MutableStateFlow<List<LifePage>>(emptyList())
+
+    override fun observe() = pages
+
+    override suspend fun replace(pages: List<LifePage>) {
+        this.pages.value = pages
+    }
 }
 
 class MemBriefs : BriefRepository {

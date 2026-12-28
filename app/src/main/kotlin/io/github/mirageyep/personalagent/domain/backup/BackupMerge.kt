@@ -254,6 +254,7 @@ object BackupMerge {
                     checkIn = false,
                     dayText = false,
                     memoryTidy = false,
+                    lifeMapAuto = false,
                     journalId = journal,
                     onboardingDone = true
                 ),

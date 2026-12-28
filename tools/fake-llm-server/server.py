@@ -747,6 +747,8 @@ def helper_reply(system, last_user):
         return "summary", journal_summary(last_user)
     if system.startswith(TIDY_PROMPT):
         return "tidy", tidy_operations(last_user)
+    if system.startswith(LIFE_PROMPT):
+        return "life map", life_sentences(last_user)
     return None
 
 
@@ -823,6 +825,27 @@ def tidy_operations(request):
     if "slowly" in request:
         time.sleep(60)
     return json.dumps({"operations": operations})
+
+
+LIFE_PROMPT = "You write the life map of a personal companion"
+
+
+def life_sentences(request):
+    """One sentence for each memory, in all topics in turn; "invent" in it adds a number, "slowly" takes a minute."""
+    memories = json.loads(request)["memories"]
+    topics = ["PEOPLE", "WORK", "PLACES", "EVERYDAY", "PLANS", "MILESTONES"]
+    sentences = [
+        {
+            "topic": topics[i % 6],
+            "text": m["content"].replace("User", "You", 1) + (" 77" if "invent" in m["content"] else ""),
+            "ids": [m["id"]],
+        }
+        for i, m in enumerate(memories[:40])
+    ]
+    log(f"life map: {len(memories)} memories: " + " | ".join(m["content"] for m in memories)[:2000])
+    if "slowly" in request:
+        time.sleep(60)
+    return json.dumps({"sentences": sentences})
 
 
 HELLO = '#!/bin/sh\necho "Hello from Termux"\n'
