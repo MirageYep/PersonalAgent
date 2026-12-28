@@ -87,6 +87,7 @@ import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
 import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.memory.SourcesContent
 import io.github.mirageyep.personalagent.feature.memory.TidiedChangeUi
 import io.github.mirageyep.personalagent.feature.memory.TidiedContent
 import io.github.mirageyep.personalagent.feature.memory.TidiedUi
@@ -707,6 +708,9 @@ class ScreenshotTest {
 
     @Test
     fun life_map_fontScale2() = snap("life_map_font2x", fontScale = 2f) { Map() }
+
+    @Test
+    fun life_map_sources() = snap("life_map_sources") { Surface { SourcesContent(memories.shown.take(2), {}) } }
 
     @Test
     fun life_map_start() = snap("life_map_start") { Map(LifeMapData(loading = false)) }

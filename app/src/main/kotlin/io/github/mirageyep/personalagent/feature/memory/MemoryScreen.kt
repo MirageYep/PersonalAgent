@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -385,13 +386,18 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
 
 /** One memory on its own card: what it says, then its kind, flags and date on a quieter line. */
 @Composable
-internal fun MemoryCard(memory: MemoryUi, modifier: Modifier, onClick: () -> Unit) {
+internal fun MemoryCard(
+    memory: MemoryUi,
+    modifier: Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onClick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier
             .clip(shape)
-            .background(colors.surfaceContainerLow)
+            .background(color)
             .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = Spacing.l, vertical = Spacing.m),

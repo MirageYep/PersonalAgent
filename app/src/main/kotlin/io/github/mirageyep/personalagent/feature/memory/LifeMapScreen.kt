@@ -157,21 +157,29 @@ fun LifeMapScreen(
     }
     opened?.let { sentence ->
         CupcakeSheet({ opened = null }) { _ ->
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s)
-            ) {
-                SheetTitle(stringResource(R.string.life_map_from))
-                for (memory in memories.filter { it.id in sentence.ids }) {
-                    MemoryCard(memory, Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-                        opened = null
-                        editing = memory
-                    }
-                }
-            }
+            SourcesContent(memories.filter { it.id in sentence.ids }, {
+                opened = null
+                editing = it
+            })
         }
     }
     editing?.let { EditMemorySheet(it, actions) { editing = null } }
+}
+
+/** The memories a sentence was made from. */
+@Composable
+fun SourcesContent(memories: List<MemoryUi>, onOpen: (MemoryUi) -> Unit, modifier: Modifier = Modifier) = Column(
+    modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl),
+    verticalArrangement = Arrangement.spacedBy(Spacing.s)
+) {
+    SheetTitle(stringResource(R.string.life_map_from))
+    for (memory in memories) {
+        MemoryCard(
+            memory,
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) { onOpen(memory) }
+    }
 }
 
 /** What it is and what it costs, before the first one. */
