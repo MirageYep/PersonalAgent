@@ -87,14 +87,22 @@ class FakeAlarmScheduler : AlarmScheduler {
     var exact = true
     val alarms = LinkedHashMap<AlarmKey, Long>()
 
+    /** Those that do not wake the phone. */
+    val quiet = LinkedHashMap<AlarmKey, Long>()
+
     override fun exactAllowed() = exact
 
     override fun schedule(key: AlarmKey, atMillis: Long) {
         alarms[key] = atMillis
     }
 
+    override fun scheduleQuietly(key: AlarmKey, atMillis: Long) {
+        quiet[key] = atMillis
+    }
+
     override fun cancel(key: AlarmKey) {
         alarms.remove(key)
+        quiet.remove(key)
     }
 }
 

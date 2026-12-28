@@ -121,6 +121,8 @@ fun CupcakeApp(
                 navigator.navigate(ChatKey(request.conversationId, request.messageId))
             }
 
+            LaunchRequest.OpenHome -> showHome()
+
             LaunchRequest.OpenSettings -> {
                 showHome()
                 navigator.navigate(SettingsKey)

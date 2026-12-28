@@ -297,6 +297,7 @@ On in every chat whose model has the Tools capability, with or without Terminal 
 All opt-in:
 - daily check-in notification at a user-chosen time, respecting quiet hours (11a; fixed questions, no model call);
 - a card "My day" on Home with today's reminders, results of tasks and one goal, and if wanted a few sentences by the helper model (11b);
+- two widgets for the home screen, to write and with My day (12d);
 - a journal: one chat for all days, with rolling summaries; check-in answers go there, and tasks can write there (11b);
 - weekly reflection (11a);
 - tidying up memories once a week, after a chat (11c);
@@ -309,8 +310,8 @@ All opt-in:
 - **Models:** link to Providers, utility model, usage and prices (9d), modes (9e).
 - **Memory:** Learning on/off, review mode, tidying up (now or weekly, 11c), find by meaning (11c), budget, profile, forget all.
 - **Check-ins and quiet hours** (11a): daily check-in, weekly reflection, quiet hours.
-- **Today and journal** (11b): My day and its sentences, On this day, journal.
-- **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), app lock and notifications without details (12a), clear attachments cache.
+- **Today and journal** (11b): My day and its sentences, On this day, journal, widgets (12d).
+- **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), app lock and notifications without details (12a), widgets too (12d), clear attachments cache.
 - **Data:** export all, with a passphrase if wanted (12a) / import / delete all.
 - **About:** version, open-source licenses, privacy statement.
 
@@ -328,6 +329,7 @@ All opt-in:
 - A key that comes with a CC Switch link stays in memory until the user imports it, then goes to the SecretStore only.
 - With the app lock (Phase 12a), Cupcake opens only after Android has checked a fingerprint, a face or the phone's screen lock. Cupcake learns only the result. While it is on, reminders, task results and approvals name no content, also on an unlocked phone. The lock is a door: it does not encrypt the database (§9.6.2).
 - A backup can be encrypted with a passphrase (Phase 12a), on the phone, with PBKDF2 and Tink's streaming AES-GCM. The passphrase is stored nowhere and cannot be reset. API keys are in no backup, encrypted or not.
+- Widgets (Phase 12d) are drawn by the home screen app, which can read them. They show no chats and no answers, a goal only after a switch, and never a sensitive memory. If the app lock hides details, they show only numbers and times. They are not offered for lock screens.
 
 ---
 

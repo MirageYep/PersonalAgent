@@ -59,6 +59,10 @@ Ollama or LM Studio and enter its address.
   that offers it and choose it in Android's settings.
 - **Read aloud:** ⋮ under an answer. Cupcake uses only voices that work without the internet. If your phone has none for
   the language, load one in Android's text-to-speech settings.
+- **Widgets:** Settings → Today and journal → Widgets, or touch and hold an empty place on your home screen. **Write** opens
+  Home, ready to type. **My day** shows today's reminders and how your tasks ended. Your home screen app draws them and can
+  read them. With the app lock and "Hide details" on, My day shows only numbers and times. If your phone itself locks
+  Cupcake (Android's own app lock), it removes the widgets.
 - **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for Tasks
   (scheduled tasks, reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat
   (the pencil). Choose the model and how hard it thinks right in the composer; **+** adds an image or a text file, and

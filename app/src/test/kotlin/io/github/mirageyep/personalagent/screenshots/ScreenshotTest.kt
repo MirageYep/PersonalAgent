@@ -659,6 +659,18 @@ class ScreenshotTest {
     fun today_settings() = snap("today_settings") { TodaySettingsScreen(todaySettings, TodaySettingsActions()) }
 
     @Test
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi")
+    fun today_settings_widgets() = snap("today_settings_widgets") {
+        TodaySettingsScreen(TodaySettingsState(loading = false, widgetGoals = true), TodaySettingsActions())
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi")
+    fun today_settings_widgets_by_hand() = snap("today_settings_widgets_by_hand") {
+        TodaySettingsScreen(TodaySettingsState(loading = false), TodaySettingsActions(), canAddWidgets = false)
+    }
+
+    @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun today_settings_zh() = snap("today_settings_zh") { TodaySettingsScreen(todaySettings, TodaySettingsActions()) }
 

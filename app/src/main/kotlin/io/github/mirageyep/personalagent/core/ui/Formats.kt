@@ -33,6 +33,12 @@ fun mediumDate(atMillis: Long): String =
 
 fun mediumDate(date: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date)
 
+/** With its day of the week, such as "Mon, Dec 28". */
+fun shortDay(context: Context, date: LocalDate): String = formatted(context, "EEEMMMd", date.atStartOfDay())
+
+/** The same to be read aloud, such as "Monday, December 28". */
+fun longDay(context: Context, date: LocalDate): String = formatted(context, "EEEEMMMMd", date.atStartOfDay())
+
 /** "7:30 AM" or "07:30": with 12 or 24 hours, as Android's clock is set. */
 fun clockTime(context: Context, time: LocalTime): String = withHours(context, "", LocalDate.ofEpochDay(0).atTime(time))
 
@@ -49,9 +55,11 @@ private fun moment(atMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Local
     LocalDateTime.ofInstant(Instant.ofEpochMilli(atMillis), zone)
 
 /** Android's own formatter, because its patterns have letters that java.time does not know on every version. */
-private fun withHours(context: Context, date: String, moment: LocalDateTime): String {
-    val hours = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
-    val format = IcuDateFormat.getInstanceForSkeleton(date + hours, context.resources.configuration.locales[0])
+private fun withHours(context: Context, date: String, moment: LocalDateTime): String =
+    formatted(context, date + if (DateFormat.is24HourFormat(context)) "Hm" else "hm", moment)
+
+private fun formatted(context: Context, skeleton: String, moment: LocalDateTime): String {
+    val format = IcuDateFormat.getInstanceForSkeleton(skeleton, context.resources.configuration.locales[0])
     // The moment is already that of the right zone, so it must not be moved again.
     format.timeZone = TimeZone.GMT_ZONE
     return format.format(Date(moment.toInstant(ZoneOffset.UTC).toEpochMilli()))

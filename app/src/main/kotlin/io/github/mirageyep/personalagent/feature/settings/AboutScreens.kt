@@ -54,6 +54,7 @@ private val PrivacySections =
         R.string.privacy_tasks_title to R.string.privacy_tasks_body,
         R.string.today_settings_title to R.string.privacy_today_body,
         R.string.lock_title to R.string.privacy_lock_body,
+        R.string.widgets_title to R.string.privacy_widgets_body,
         R.string.privacy_control_title to R.string.privacy_control_body
     )
 

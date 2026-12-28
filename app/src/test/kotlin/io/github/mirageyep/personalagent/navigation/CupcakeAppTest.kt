@@ -215,6 +215,30 @@ class CupcakeAppTest {
     }
 
     @Test
+    fun `a tap on a widget leads Home, behind the lock only after it opens`() {
+        hilt.inject()
+        var locked by mutableStateOf(false)
+        var request by mutableStateOf<LaunchRequest?>(null)
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                CupcakeApp(request = request, onRequestConsumed = { request = null }, locked = locked)
+            }
+        }
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Notes").performClick()
+        composeRule.waitForIdle()
+        locked = true
+        await("Cupcake is locked")
+        request = LaunchRequest.OpenHome
+        composeRule.waitForIdle()
+        assertThat(request).isEqualTo(LaunchRequest.OpenHome)
+        locked = false
+        awaitHome()
+        composeRule.waitUntil(10_000) { request == null }
+        composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+    }
+
+    @Test
     fun `while locked no page is there, and all of them come back as they were`() {
         hilt.inject()
         var locked by mutableStateOf(false)

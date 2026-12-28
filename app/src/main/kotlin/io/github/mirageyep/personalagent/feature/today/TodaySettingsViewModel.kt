@@ -16,6 +16,8 @@ import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.today.BriefWriter
+import io.github.mirageyep.personalagent.domain.widget.HomeWidgets
+import io.github.mirageyep.personalagent.domain.widget.WidgetKind
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +38,9 @@ data class TodaySettingsState(
     /** The helper model that sums up the journal; null while no model can answer. */
     val helper: String? = null,
     /** What one summary costs about; null when the price is not known. */
-    val summaryCost: Double? = null
+    val summaryCost: Double? = null,
+    /** The widget "My day" may show a goal. */
+    val widgetGoals: Boolean = false
 )
 
 @HiltViewModel
@@ -48,7 +52,8 @@ constructor(
     providers: ProviderRepository,
     private val journal: Journal,
     private val resolver: TargetResolver,
-    private val utility: UtilityModel
+    private val utility: UtilityModel,
+    private val widgets: HomeWidgets
 ) : ViewModel() {
     /** Asked again whenever a model, a provider or a choice changes. */
     val state: StateFlow<TodaySettingsState> =
@@ -74,7 +79,8 @@ constructor(
                 journal = s.journal,
                 helper = helper?.model?.displayName,
                 summaryCost =
-                    helper?.let { cost(it, ThreadSummarizer.TYPICAL_INPUT, ThreadSummarizer.TYPICAL_OUTPUT) }
+                    helper?.let { cost(it, ThreadSummarizer.TYPICAL_INPUT, ThreadSummarizer.TYPICAL_OUTPUT) },
+                widgetGoals = s.widgetGoals
             )
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodaySettingsState())
@@ -88,6 +94,13 @@ constructor(
 
     private fun cost(helper: ResolvedTarget, input: Int, output: Int): Double? =
         CostCalculator.cost(TokenUsage(inputTokens = input, outputTokens = output), helper.model.pricing)
+
+    /** Whether the home screen app places widgets when asked. */
+    val canAddWidgets: Boolean get() = widgets.canAdd
+
+    fun addWidget(kind: WidgetKind) = widgets.add(kind)
+
+    fun setWidgetGoals(on: Boolean) = viewModelScope.launch { settings.update { it.copy(widgetGoals = on) } }
 
     fun setDayText(on: Boolean) = viewModelScope.launch { settings.update { it.copy(dayText = on) } }
 

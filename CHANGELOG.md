@@ -71,6 +71,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Read aloud** (⋮ under an answer): your phone reads the answer, only with a voice that works without the internet. It
   stops when you leave Cupcake or unplug the headphones.
 - A new permission for the microphone. Android asks for it only after you turned speaking on.
+- **Two widgets for the home screen** (Settings → Today and journal → Widgets, or your home screen's own list): **Write**
+  opens Home, ready to type. **My day** shows today's reminders and how your tasks ended, and one of your goals if you turn
+  that on. It is made on your phone, and nothing is sent. With the app lock and "Hide details" it shows only numbers and
+  times. From Android 16 on, neither is offered for lock screens.
+- **Hide details** in Settings → App lock now covers widgets, too.
 
 ### Changed
 - In messages, a word is now found from its beginning: `book` finds "books", and "notebook" only if nothing begins with

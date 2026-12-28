@@ -668,8 +668,8 @@
     <plurals name="lock_after_minutes">
         <item quantity="other">%1$d 分钟后</item>
     </plurals>
-    <string name="lock_notifications">在通知中隐藏详情</string>
-    <string name="lock_notifications_about">提醒、任务和待批准的操作只会提示有内容等你查看。</string>
+    <string name="lock_notifications">在通知和小组件中隐藏详情</string>
+    <string name="lock_notifications_about">提醒、任务和待批准的操作只会提示有内容等你查看。“我的一天”小组件只显示数量和时间。</string>
     <string name="lock_android12">在此版本的 Android 上，应用锁还会禁止对 Cupcake 截屏。</string>
     <string name="lock_none_title">请先设置屏幕锁定</string>
     <string name="lock_none_body">应用锁使用手机自身的屏幕锁定方式：PIN 码、图案或密码，以及你添加的指纹或面容。</string>
@@ -1330,7 +1330,7 @@
     </string-array>
     <string name="settings_checkins_summary">每日问候、每周回顾、免打扰时段</string>
     <string name="today_settings_title">今天与日记</string>
-    <string name="settings_today_summary">首页上的今天、日记</string>
+    <string name="settings_today_summary">首页上的今天、日记、小组件</string>
     <string name="day_title">我的一天</string>
     <string name="day_about">首页上的一张卡片，显示今天的提醒、任务的结果和你的一个目标。内容在此设备上整理，没有费用。</string>
     <string name="day_close">今天不再显示</string>
@@ -1405,4 +1405,27 @@
     <string name="read_no_voice">手机没有可离线使用的%1$s语音。</string>
     <string name="read_voices">语音设置</string>
     <string name="read_failed">手机暂时无法朗读。</string>
+
+    <!-- Widgets (PLAN §9.6.5) -->
+    <string name="widgets_title">小组件</string>
+    <string name="widgets_about">放在主屏幕上使用。小组件由主屏幕应用绘制，该应用可以读取其中显示的内容，任何看到你已解锁手机的人也能看到。“隐藏屏幕内容”对小组件不起作用。</string>
+    <string name="widget_write">快速输入</string>
+    <string name="widget_write_about">打开首页，直接输入。不显示你的任何内容。</string>
+    <string name="widget_day_about">今天的提醒和任务的结果。如果应用锁隐藏了详情，则只显示数量和时间。</string>
+    <string name="widget_add">添加到主屏幕</string>
+    <string name="widget_by_hand">要添加小组件，请长按主屏幕的空白处，选择“小组件”，然后选择 Cupcake。如果手机自带的应用锁锁定了 Cupcake，则无法使用小组件。</string>
+    <string name="widget_goals">在“我的一天”中显示一个目标</string>
+    <string name="widget_goals_about">每天从你的记忆中选一个目标，不会选敏感的。隐藏详情时不显示。</string>
+    <string name="widget_day_header">我的一天，%1$s</string>
+    <string name="widget_day_empty">今天没有安排</string>
+    <plurals name="widget_day_reminders">
+        <item quantity="other">今天有 %1$d 条提醒</item>
+    </plurals>
+    <string name="widget_day_next">下一条：%1$s</string>
+    <plurals name="widget_day_results">
+        <item quantity="other">%1$d 个任务已结束</item>
+    </plurals>
+    <string name="widget_sample_plants">给植物浇水</string>
+    <string name="widget_sample_call">给妈妈打电话</string>
+    <string name="privacy_widgets_body">小组件由主屏幕应用绘制，该应用可以读取小组件显示的内容。“我的一天”显示今天的提醒和任务的结果；只有在你开启后才会显示你的一个目标。如果应用锁隐藏了详情，它只显示数量和时间。这些内容不会发送到任何地方。</string>
 </resources>

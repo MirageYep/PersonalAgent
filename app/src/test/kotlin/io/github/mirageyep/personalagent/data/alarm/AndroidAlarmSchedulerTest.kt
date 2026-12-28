@@ -49,6 +49,18 @@ class AndroidAlarmSchedulerTest {
     }
 
     @Test
+    fun `a quiet alarm does not wake the phone`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        scheduler.scheduleQuietly(AlarmKey("widget", "day"), 5_000)
+        val quiet = shadowOf(manager).scheduledAlarms.single()
+        assertThat(quiet.type).isEqualTo(AlarmManager.RTC)
+        assertThat(quiet.windowLengthMs).isEqualTo(600_000)
+        assertThat(quiet.allowWhileIdle).isFalse()
+        scheduler.cancel(AlarmKey("widget", "day"))
+        assertThat(shadowOf(manager).scheduledAlarms).isEmpty()
+    }
+
+    @Test
     fun `cancelling removes only that alarm`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         scheduler.schedule(AlarmKey("reminder", "a"), 5_000)

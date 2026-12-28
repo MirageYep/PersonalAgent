@@ -278,13 +278,15 @@ class BackupManagerTest {
             it.copy(secureScreen = true, appLock = true, appLockAfter = 5, lockNotifications = false)
         }
         // Another phone has another speech app.
-        new.settings.update { it.copy(voiceInput = true, voiceService = "app", voiceLanguage = "zh-CN") }
+        new.settings.update {
+            it.copy(voiceInput = true, voiceService = "app", voiceLanguage = "zh-CN", widgetGoals = true)
+        }
         new.restore(file)
         assertThat(new.settings.settings.value.run { Triple(voiceInput, voiceService, voiceLanguage) })
             .isEqualTo(Triple(true, "app", "zh-CN"))
         assertThat(new.settings.settings.value.run { Triple(secureScreen, appLock, appLockAfter) })
             .isEqualTo(Triple(true, true, 5))
-        assertThat(new.settings.settings.value.lockNotifications).isFalse()
+        assertThat(new.settings.settings.value.run { lockNotifications to widgetGoals }).isEqualTo(false to true)
 
         // It can make it safer.
         open.settings.update { it.copy(secureScreen = true, appLock = true, voiceInput = true) }

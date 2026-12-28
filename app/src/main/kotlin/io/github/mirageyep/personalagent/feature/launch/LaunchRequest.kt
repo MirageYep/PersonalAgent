@@ -21,6 +21,9 @@ sealed interface LaunchRequest {
     /** Today, ready to type. */
     data object NewThread : LaunchRequest
 
+    /** Home as it is: a part of a widget without a page of its own was tapped. */
+    data object OpenHome : LaunchRequest
+
     /** Today with the model switcher open. */
     data object SwitchModel : LaunchRequest
 
@@ -40,8 +43,6 @@ sealed interface LaunchRequest {
     data object OpenSettings : LaunchRequest
 
     companion object {
-        const val ACTION_NEW_THREAD = "io.github.mirageyep.personalagent.action.NEW_THREAD"
-
         /** base64 of 64 KB plus the prefix; anything longer cannot be a valid link. */
         private const val MAX_LINK_CHARS = 96 * 1024
         const val MAX_SHARED_CHARS = 100_000
@@ -57,7 +58,9 @@ sealed interface LaunchRequest {
                         // Over-long links are passed through; the import screen reports them as too large.
                         ?.let { ImportProviders(it.toString().take(MAX_LINK_CHARS)) }
 
-                ACTION_NEW_THREAD -> NewThread
+                AppIntents.ACTION_NEW_THREAD -> NewThread
+
+                AppIntents.ACTION_OPEN_HOME -> OpenHome
 
                 AppIntents.ACTION_SWITCH_MODEL -> SwitchModel
 

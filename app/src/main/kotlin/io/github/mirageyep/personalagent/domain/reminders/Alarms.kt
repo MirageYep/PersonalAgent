@@ -10,6 +10,9 @@ interface AlarmScheduler {
     /** Replaces an alarm with the same key. */
     fun schedule(key: AlarmKey, atMillis: Long)
 
+    /** For what nobody waits for: within ten minutes after [atMillis], or once the phone is awake. Never wakes it. */
+    fun scheduleQuietly(key: AlarmKey, atMillis: Long)
+
     fun cancel(key: AlarmKey)
 }
 

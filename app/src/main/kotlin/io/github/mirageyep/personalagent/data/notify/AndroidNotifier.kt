@@ -384,23 +384,8 @@ constructor(
             }
         }
 
-    private fun open(action: String, tag: String, extras: Intent.() -> Unit = {}): PendingIntent {
-        val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val intent =
-            Intent()
-                .setComponent(launcher?.component)
-                .setPackage(context.packageName)
-                .setAction(action)
-                .setIdentifier("open/$tag")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .apply(extras)
-        return PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-    }
+    private fun open(action: String, tag: String, extras: Intent.() -> Unit = {}): PendingIntent =
+        AppIntents.open(context, action, tag, extras)
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
