@@ -40,6 +40,8 @@ class LaunchRequestTest {
     fun `notifications open their chat, or the tasks page`() {
         val chat = Intent(AppIntents.ACTION_OPEN_CHAT).putExtra(AppIntents.EXTRA_CONVERSATION_ID, "c1")
         assertThat(LaunchRequest.of(chat)).isEqualTo(LaunchRequest.OpenChat("c1"))
+        assertThat(LaunchRequest.of(Intent(chat).putExtra(AppIntents.EXTRA_MESSAGE_ID, "m1")))
+            .isEqualTo(LaunchRequest.OpenChat("c1", "m1"))
         assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_OPEN_CHAT))).isEqualTo(LaunchRequest.OpenTasks)
         assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_OPEN_TASKS))).isEqualTo(LaunchRequest.OpenTasks)
         // From the recents list, the old intent asks for nothing.

@@ -1109,6 +1109,8 @@
     <string name="task_no_tools">This model cannot use tools, so a task cannot search the web or your notes, or open web addresses.</string>
     <string name="task_week">Add my week</string>
     <string name="task_week_about">Sends a file with what you wrote in the last 7 days, your goals, new memories, reminders and note titles. You can open it in the chat. Incognito chats are left out, and the task then does not use the web.</string>
+    <string name="task_journal">Write in the journal</string>
+    <string name="task_journal_about">Answers go into your journal instead of chats of their own, with the journal\'s persona and model. The task does not see your journal. Long daily answers make your messages there cost more.</string>
     <string name="task_cost">Roughly %1$s to %2$s a run with this model, at most about %3$s a month.</string>
     <string name="task_cost_last">The last run cost %1$s.</string>
     <string name="task_cost_unknown">The price of this model is not known, so Cupcake cannot say what a run costs.</string>

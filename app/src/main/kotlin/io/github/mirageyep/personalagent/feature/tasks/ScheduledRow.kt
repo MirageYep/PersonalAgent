@@ -123,7 +123,7 @@ private fun TaskMenu(task: ScheduledUi, actions: TasksActions, onDelete: () -> U
                 item(R.string.task_resume, R.drawable.ic_refresh) { actions.onTaskOn(task.id, true) }
             }
             task.chatId?.let { chat ->
-                item(R.string.task_open_last, R.drawable.ic_forum) { actions.onOpenChat(chat) }
+                item(R.string.task_open_last, R.drawable.ic_forum) { actions.onOpenChat(chat, task.messageId) }
             }
             item(R.string.action_delete, R.drawable.ic_delete, destructive = true, onClick = onDelete)
         }

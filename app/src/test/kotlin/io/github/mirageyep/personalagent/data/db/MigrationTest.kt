@@ -650,7 +650,8 @@ class MigrationTest {
             message("prompt", "run", 0, "USER")
             message("found", "run", 1, "ASSISTANT")
             message("thanks", "run", 2, "USER")
-            for ((id, chat) in listOf("news" to "run", "new" to null)) {
+            val rows = listOf(Triple("news", "run", 5), Triple("done", "run", null), Triple("new", null, null))
+            for ((id, chat, retryAt) in rows) {
                 add(
                     "scheduled_tasks",
                     "id" to id,
@@ -662,7 +663,8 @@ class MigrationTest {
                     "created_at" to 1,
                     "updated_at" to 1,
                     "since" to 1,
-                    "attempt" to 0,
+                    "attempt" to if (retryAt == null) 0 else 2,
+                    "retry_at" to retryAt,
                     "failures" to 0,
                     "last_chat_id" to chat
                 )
@@ -677,6 +679,8 @@ class MigrationTest {
         assertThat(listOf(news.inJournal, news.run.lastChatId, news.run.lastMessageId))
             .containsExactly(false, "run", "prompt").inOrder()
         assertThat(tasks.getTask("new")!!.run.lastMessageId).isNull()
+        // It is over, and its chat is its own.
+        assertThat(tasks.getTask("done")!!.run.lastMessageId).isNull()
 
         for (day in listOf("2026-12-28", "2026-12-29")) db.briefDao().save(BriefEntity(day, "Calm.", "[]", "m", 1))
         assertThat(db.briefDao().observe().first()!!.day).isEqualTo("2026-12-29")

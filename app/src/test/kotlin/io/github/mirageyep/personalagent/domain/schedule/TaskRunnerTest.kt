@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.domain.schedule
 
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
+import io.github.mirageyep.personalagent.domain.chat.ThreadPath
 import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
@@ -20,6 +21,7 @@ import io.github.mirageyep.personalagent.domain.model.TaskResult
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testTask
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -40,8 +42,16 @@ class TaskRunnerTest {
             lines += "up"
         }
 
-        override suspend fun chat(id: String) {
+        var opened: String? = null
+        var prompt: String? = null
+
+        override fun opens(chatId: String) {
+            opened = chatId
+        }
+
+        override suspend fun sent(chatId: String, promptId: String) {
             lines += "chat"
+            prompt = promptId
         }
 
         override suspend fun ended(end: RunEnd) {
@@ -57,7 +67,7 @@ class TaskRunnerTest {
     }
 
     private fun runner(startup: StartupGate = w.startup) =
-        TaskRunner(w.work, startup, w.coordinator, w.conversations, w.week)
+        TaskRunner(w.work, startup, w.coordinator, w.conversations, w.week, w.journal)
 
     private suspend fun attempt(chatId: String? = null) =
         Log().also { runner().run(testTask(), chatId, byHand = false, it) }.end!!
@@ -141,7 +151,9 @@ class TaskRunnerTest {
                 object : TaskRunner.Events {
                     override fun up() = Unit
 
-                    override suspend fun chat(id: String) = Unit
+                    override fun opens(chatId: String) = Unit
+
+                    override suspend fun sent(chatId: String, promptId: String) = Unit
 
                     override suspend fun ended(end: RunEnd) {
                         keptAtTheEnd = w.work.kept.toList()
@@ -306,4 +318,132 @@ class TaskRunnerTest {
             w.settings.update { it.copy(incognitoDefault = true) }
             assertThat(attempt().run { result to text }).isEqualTo(TaskResult.DONE to null)
         }
+
+    private suspend fun journal(): String {
+        w.journal.setOn(true, "Journal")
+        return checkNotNull(w.journal.open("Journal"))
+    }
+
+    private suspend fun write(chat: String, text: String) {
+        assertThat(w.coordinator.send(chat, text)).isTrue()
+        w.coordinator.awaitReply(chat)
+    }
+
+    private val inJournal = testTask().copy(inJournal = true, personaId = BuiltinPersonas.COACH_ID)
+
+    private fun visible(chat: String) = ThreadPath.compute(
+        w.conversations.messagesOf(chat),
+        w.conversations.conversations.value.getValue(chat).activeLeafId
+    ).map { it.text() }
+
+    @Test
+    fun `in the journal a run sends only its own prompt, and hides nothing`() = runnerTest {
+        val chat = journal()
+        write(chat, "Mia called today.")
+        answer("The news.")
+        val log = Log()
+        runner().run(inJournal, null, byHand = false, log)
+        assertThat(log.opened).isEqualTo(chat)
+        assertThat(log.end).isEqualTo(RunEnd(TaskResult.DONE, chat, "The news.", messageId = log.prompt))
+        val request = w.gateway.streamed.last().second
+        assertThat(request.messages).hasSize(1)
+        assertThat(request.toString()).doesNotContain("Mia")
+        assertThat(visible(chat))
+            .containsExactly("Mia called today.", "Hello there.", testTask().prompt, "The news.").inOrder()
+        assertThat(w.conversations.conversations.value.keys).containsExactly(chat)
+        assertThat(w.conversations.getConversation(chat)!!.personaId).isEqualTo(BuiltinPersonas.JOURNAL_ID)
+        assertThat(w.conversations.getConversation(chat)!!.taskId).isNull()
+    }
+
+    @Test
+    fun `with the journal off or gone a run makes a chat of its own`() = runnerTest {
+        val chat = journal()
+        write(chat, "Hi")
+        w.journal.setOn(false, "Journal")
+        val off = Log().also { runner().run(inJournal, null, byHand = false, it) }.end!!
+        assertThat(off.chatId).isNotEqualTo(chat)
+        assertThat(off.messageId).isNull()
+        w.journal.setOn(true, "Journal")
+        w.conversations.deleteConversation(chat)
+        val gone = Log().also { runner().run(inJournal, null, byHand = false, it) }.end!!
+        assertThat(w.conversations.getConversation(gone.chatId!!)!!.taskId).isEqualTo("task")
+    }
+
+    @Test
+    fun `a run waits for the reply that is being written, and gives up for now after two minutes`() = runnerTest {
+        val chat = journal()
+        val go = CompletableDeferred<Unit>()
+        w.gateway.reply = {
+            go.await()
+            emit(StreamEvent.TextDelta("Good night."))
+            emit(StreamEvent.Completed(StopReason.END_TURN, null))
+        }
+        assertThat(w.coordinator.send(chat, "Good night")).isTrue()
+        val late = Log().also { runner().run(inJournal, null, byHand = false, it) }
+        assertThat(currentTime).isEqualTo(TaskRunner.BUSY_MS)
+        assertThat(late.opened).isEqualTo(chat)
+        assertThat(late.lines).containsExactly("up", "ended").inOrder()
+        assertThat(late.end).isEqualTo(RunEnd(TaskResult.FAILED, chat, again = true))
+
+        val log = Log()
+        val job = launch { runner().run(inJournal, null, byHand = false, log) }
+        runCurrent()
+        assertThat(w.gateway.streamed).hasSize(1)
+        go.complete(Unit)
+        job.join()
+        assertThat(log.end?.result).isEqualTo(TaskResult.DONE)
+        assertThat(visible(chat)).hasSize(4)
+    }
+
+    @Test
+    fun `another attempt in the journal retries at the end, and starts anew when something came after`() = runnerTest {
+        w.models.rows.value = listOf(testModel(pricing = ModelPricing(inputPerMTok = 1.0, outputPerMTok = 10.0)))
+        val chat = journal()
+        w.gateway.reply = {
+            emit(StreamEvent.TextDelta("One mom"))
+            emit(StreamEvent.UsageUpdate(TokenUsage(inputTokens = 1_000, outputTokens = 100)))
+            throw LlmError.Network(NetKind.RESET)
+        }
+        val first = Log().also { runner().run(inJournal, null, byHand = false, it) }
+        assertThat(first.end!!.run { Triple(result, again, costUsd) })
+            .isEqualTo(Triple(TaskResult.FAILED, true, 0.002))
+        val second = Log().also { runner().run(inJournal, chat, byHand = false, it, first.prompt) }
+        assertThat(second.end!!.costUsd).isEqualTo(0.004)
+        assertThat(w.conversations.messagesOf(chat).count { it.taskId != null }).isEqualTo(1)
+
+        answer("Sleep well.")
+        write(chat, "Good night")
+        answer("The news.")
+        val third = Log().also { runner().run(inJournal, chat, byHand = false, it, first.prompt) }
+        assertThat(third.prompt).isNotEqualTo(first.prompt)
+        assertThat(third.end).isEqualTo(RunEnd(TaskResult.DONE, chat, "The news.", 0.002, messageId = third.prompt))
+        val prompt = testTask().prompt
+        assertThat(visible(chat))
+            .containsExactly(prompt, "One mom", "Good night", "Sleep well.", prompt, "The news.").inOrder()
+
+        // An answer that came counts, whatever the user wrote after it, and a stopped or deleted one ends the run.
+        write(chat, "Thanks")
+        val sent = w.gateway.streamed.size
+        assertThat(Log().also { runner().run(inJournal, chat, byHand = false, it, third.prompt) }.end)
+            .isEqualTo(third.end)
+        w.conversations.deleteMessage(third.prompt!!)
+        assertThat(Log().also { runner().run(inJournal, chat, byHand = false, it, third.prompt) }.end)
+            .isEqualTo(RunEnd(TaskResult.STOPPED, chat))
+        assertThat(w.gateway.streamed).hasSize(sent)
+    }
+
+    @Test
+    fun `a run in the journal that is cancelled stops only its own reply`() = runnerTest {
+        val chat = journal()
+        w.gateway.reply = { awaitCancellation() }
+        val log = Log()
+        val job = launch { runner().run(inJournal, null, byHand = false, log) }
+        runCurrent()
+        w.coordinator.stop(chat, to = "something else")
+        runCurrent()
+        assertThat(job.isActive).isTrue()
+        job.cancel()
+        job.join()
+        assertThat(w.conversations.messagesOf(chat).last().status).isEqualTo(MessageStatus.CANCELLED)
+    }
 }

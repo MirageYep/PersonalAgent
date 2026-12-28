@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
@@ -23,6 +24,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.tools.Unattended
 import io.github.mirageyep.personalagent.testing.ChatWorld
+import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -275,5 +277,60 @@ class GenerationCoordinatorUnattendedTest {
         assertThat(waiting[0].await()!!.let { it.status to it.text() })
             .isEqualTo(MessageStatus.COMPLETE to "Good morning.")
         assertThat(w.coordinator.awaitReply("nothing")).isNull()
+    }
+
+    @Test
+    fun `later requests in the journal get a run in short, and one without an answer not at all`() =
+        unattendedTest(allowAll) {
+            w.journal.setOn(true, "Journal")
+            val chat = checkNotNull(w.journal.open("Journal"))
+
+            suspend fun task(prompt: String): String {
+                val files = listOf(TextFile("week.md", "text/markdown", "I ran 10 km."))
+                val id = checkNotNull(w.coordinator.sendTask(chat, prompt, files, "t1", RunLimits(web = true)))
+                advanceUntilIdle()
+                return id
+            }
+            script(answer("Hello."))
+            w.coordinator.send(chat, "I had cake")
+            advanceUntilIdle()
+            w.web.html("https://example.com/news", "<p>Secret page text</p>")
+            script(call(EverydayTools.WEB_FETCH, """{"url":"https://example.com/news"}"""), answer("The news."))
+            task("Look at https://example.com/news")
+            assertThat(requests.last().toString()).contains("I ran 10 km.")
+            assertThat(requests.last().toString()).doesNotContain("I had cake")
+            assertThat(w.gateway.completed).isEmpty()
+            w.gateway.reply = { throw LlmError.ServerError(ErrorDetails(503)) }
+            task("This one fails.")
+
+            script(answer("Good night."))
+            w.coordinator.send(chat, "Good night")
+            advanceUntilIdle()
+            val texts = requests.last().messages.map { m ->
+                m.parts.filterIsInstance<LlmPart.Text>().joinToString { it.text }
+            }
+            assertThat(texts).hasSize(5)
+            assertThat(
+                texts[2]
+            ).endsWith("</sent_at>\n${PromptBuilder.PAST_RUN_BLOCK}\nLook at https://example.com/news")
+            assertThat(texts[3]).isEqualTo("The news.")
+            assertThat(texts[4]).endsWith("Good night")
+            assertThat(requests.last().toString()).doesNotContain("Secret page text")
+            assertThat(requests.last().toString()).doesNotContain("This one fails.")
+        }
+
+    @Test
+    fun `memories a run in the journal picked do not count for the user's messages`() = unattendedTest {
+        w.memories.saveMemory(testMemory("tea", "User likes green tea"))
+        w.journal.setOn(true, "Journal")
+        val chat = checkNotNull(w.journal.open("Journal"))
+        w.coordinator.sendTask(chat, "Something about tea", emptyList(), "t1", RunLimits(web = true))
+        advanceUntilIdle()
+        assertThat(requests.last().system).contains("User likes green tea")
+        w.coordinator.send(chat, "Good morning")
+        advanceUntilIdle()
+        // It is picked for the user's own first question.
+        assertThat(requests.last().system).contains("User likes green tea")
+        assertThat(requests.last().messages.toString()).doesNotContain("User likes green tea")
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
@@ -125,6 +126,7 @@ import kotlinx.coroutines.launch
 class ChatActions(
     val onBack: () -> Unit = {},
     val onSend: (String) -> Unit = {},
+    val onUnsentTaken: () -> Unit = {},
     val onStop: () -> Unit = {},
     val onModelClick: () -> Unit = {},
     val onError: (ChatMessageUi, ErrorAction) -> Unit = { _, _ -> },
@@ -244,6 +246,7 @@ fun ChatRoute(
             ChatActions(
                 onBack = onBack,
                 onSend = { viewModel.send(it) },
+                onUnsentTaken = viewModel::takeUnsent,
                 onStop = { viewModel.stop() },
                 onModelClick = { switching = true },
                 onError = { message, action ->
@@ -395,6 +398,18 @@ fun ChatScreen(
     BackHandler(enabled = editing != null) { stopEditing() }
     val composerFocus = remember { FocusRequester() }
     LaunchedEffect(editing) { if (editing != null) composerFocus.requestFocus() }
+    LaunchedEffect(state.unsent) {
+        val text = state.unsent ?: return@LaunchedEffect
+        if (editing != null) {
+            parked = listOf(text, parked).filter { it.isNotBlank() }.joinToString("\n")
+        } else {
+            draft.edit {
+                replace(0, 0, if (length == 0) text else text + "\n")
+                placeCursorAtEnd()
+            }
+        }
+        actions.onUnsentTaken()
+    }
     val questions = stringArrayResource(R.array.check_in_questions)
     LaunchedEffect(checkIn) {
         if (checkIn == null) return@LaunchedEffect
@@ -768,7 +783,10 @@ private fun MessageList(
         }
     val last = state.messages.lastOrNull()
     val end = state.messages.size // index of the trailing spacer
-    LaunchedEffect(last?.id) { if (last != null && last.streaming) follow = true }
+    // The answer to a task is not what the user in the journal waits for.
+    val toTask = state.journal && state.messages.getOrNull(state.messages.size - 2)?.taskId != null
+    LaunchedEffect(last?.id) { if (last != null && last.streaming && !toTask) follow = true }
+    LaunchedEffect(state.focusGone) { if (state.focusGone) follow = true }
     val focusIndex = if (focusMessageId == null) -1 else state.messages.indexOfFirst { it.id == focusMessageId }
     var focused by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focusIndex) {

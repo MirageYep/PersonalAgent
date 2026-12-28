@@ -98,7 +98,9 @@ data class ScheduledUi(
     /** How the last run ended, when it did not go well. */
     val problem: TaskResult? = null,
     /** The chat of its last run, as long as there is one. */
-    val chatId: String? = null
+    val chatId: String? = null,
+    /** Its prompt, when that chat is the journal. */
+    val messageId: String? = null
 )
 
 /** A reminder on the Tasks page: upcoming, or missed while notifications were off. */
@@ -207,7 +209,7 @@ constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
-    /** Opens the new chat, so that the user can watch. */
+    /** Opens its chat, so that the user can watch. */
     fun runNow(id: String, onChat: (String) -> Unit) = viewModelScope.launch { manager.runNow(id)?.let(onChat) }
 
     fun setEnabled(id: String, on: Boolean) = viewModelScope.launch { manager.setEnabled(id, on) }
@@ -277,7 +279,8 @@ constructor(
                 next = next?.toEpochMilli(),
                 zoneId = zone.id,
                 problem = run.lastResult?.takeIf { it in PROBLEMS && !running },
-                chatId = run.lastChatId?.takeIf { it in lastChats }
+                chatId = run.lastChatId?.takeIf { it in lastChats },
+                messageId = run.lastMessageId
             )
         }
 

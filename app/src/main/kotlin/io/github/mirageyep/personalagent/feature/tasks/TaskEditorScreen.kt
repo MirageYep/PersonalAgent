@@ -65,6 +65,7 @@ class TaskEditorActions(
     val onModel: (String?) -> Unit = {},
     val onEffort: (ReasoningEffort?) -> Unit = {},
     val onWithWeek: (Boolean) -> Unit = {},
+    val onInJournal: (Boolean) -> Unit = {},
     val onExactAlarms: () -> Unit = {},
     val onSave: () -> Unit = {},
     val onClose: () -> Unit = {}
@@ -95,6 +96,7 @@ fun TaskEditorRoute(taskId: String?, onClose: () -> Unit) {
                 onModel = viewModel::setModel,
                 onEffort = viewModel::setEffort,
                 onWithWeek = viewModel::setWithWeek,
+                onInJournal = viewModel::setInJournal,
                 onExactAlarms = {
                     val intent =
                         Intent(
@@ -118,6 +120,7 @@ private fun reflection() = ScheduledTask(
     schedule = Recurrence.Weekly(setOf(DayOfWeek.SUNDAY), LocalTime.of(18, 0)).encode(),
     personaId = BuiltinPersonas.JOURNAL_ID,
     withWeek = true,
+    inJournal = true,
     createdAt = 0,
     updatedAt = 0
 )
@@ -190,7 +193,20 @@ fun TaskEditorScreen(state: TaskEditorState, actions: TaskEditorActions, modifie
                     )
                 }
             }
-            TargetRows(state.target, actions.onPersona, actions.onModel, actions.onEffort)
+            if (state.journal) {
+                RowGroup {
+                    SwitchRow(
+                        title = stringResource(R.string.task_journal),
+                        supporting = stringResource(R.string.task_journal_about),
+                        checked = task.inJournal,
+                        onChange = actions.onInJournal
+                    )
+                }
+            }
+            // In the journal its own persona and model answer.
+            if (!(state.journal && task.inJournal)) {
+                TargetRows(state.target, actions.onPersona, actions.onModel, actions.onEffort)
+            }
             RowGroup {
                 SwitchRow(
                     title = stringResource(R.string.task_week),

@@ -153,6 +153,10 @@ data class ChatUiState(
     val title: String = "",
     val pinned: Boolean = false,
     val incognito: Boolean = false,
+    /** The message to open it at does not exist (any more). */
+    val focusGone: Boolean = false,
+    /** Could not be sent and belongs back into the composer. */
+    val unsent: String? = null,
     /** The chat for all days, which shows dates and cannot be pinned. */
     val journal: Boolean = false,
     val persona: Persona? = null,
@@ -227,7 +231,9 @@ constructor(
         val variants: Map<String, Variants> = emptyMap(),
         val memories: Map<String, Memory> = emptyMap(),
         /** Message id → what was learned there. */
-        val remembered: Map<String, List<RememberedUi>> = emptyMap()
+        val remembered: Map<String, List<RememberedUi>> = emptyMap(),
+        /** The message to show first was deleted. */
+        val focusGone: Boolean = false
     )
 
     private val events = MutableStateFlow<List<MemoryEvent>>(emptyList())
@@ -243,7 +249,8 @@ constructor(
             val path = ThreadPath.compute(all, c.activeLeafId)
             val byId = known.associateBy { it.id }
             events.value = e
-            Thread(c, path, variantsOf(all, path), byId, rememberedIn(path, byId, e))
+            val gone = focusMessageId != null && all.none { it.id == focusMessageId }
+            Thread(c, path, variantsOf(all, path), byId, rememberedIn(path, byId, e), gone)
         }
 
     private val catalog = modeCatalog(modes, providers, models, personas)
@@ -286,6 +293,7 @@ constructor(
                 pinned = conversation.pinned,
                 incognito = conversation.incognito,
                 journal = s.isJournal(conversationId),
+                focusGone = t.focusGone,
                 persona = persona,
                 personas = c.personas,
                 modes = c.rows(s, now = next),
@@ -387,9 +395,12 @@ constructor(
         coordinator.continueReply(conversationId, messageId)
     }
 
+    /** Text that was not sent, because a run of a task had just begun in this chat. It goes back into the composer. */
+    private val unsent = MutableStateFlow<String?>(null)
+
     val state: StateFlow<ChatUiState> =
-        combine(chat, draft.state, fileDraft.state) { c, images, files ->
-            c.copy(draftImages = images, draftFiles = files)
+        combine(chat, draft.state, fileDraft.state, unsent) { c, images, files, text ->
+            c.copy(draftImages = images, draftFiles = files, unsent = text)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
     init {
@@ -410,7 +421,12 @@ constructor(
         if (!coordinator.send(conversationId, text, images, files)) {
             draft.restore(images)
             fileDraft.restore(files)
+            unsent.value = text.takeIf { it.isNotBlank() }
         }
+    }
+
+    fun takeUnsent() {
+        unsent.value = null
     }
 
     fun addImages(uris: List<String>) = draft.add(uris)

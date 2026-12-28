@@ -64,7 +64,7 @@ import java.time.Instant
 
 class TasksActions(
     val onBack: (() -> Unit)? = null,
-    val onOpenChat: (String) -> Unit = {},
+    val onOpenChat: (id: String, messageId: String?) -> Unit = { _, _ -> },
     /** Null makes a new task. */
     val onEditTask: (String?) -> Unit = {},
     val onRunTask: (String) -> Unit = {},
@@ -79,7 +79,7 @@ class TasksActions(
 
 @Composable
 fun TasksRoute(
-    onOpenChat: (String) -> Unit,
+    onOpenChat: (id: String, messageId: String?) -> Unit,
     onEditTask: (String?) -> Unit,
     onBack: () -> Unit,
     viewModel: TasksViewModel = hiltViewModel()
@@ -97,7 +97,7 @@ fun TasksRoute(
             onBack = onBack,
             onOpenChat = onOpenChat,
             onEditTask = onEditTask,
-            onRunTask = { viewModel.runNow(it, onOpenChat) },
+            onRunTask = { viewModel.runNow(it) { chat -> onOpenChat(chat, null) } },
             onTaskOn = { id, on -> viewModel.setEnabled(id, on) },
             onDeleteTask = { viewModel.deleteTask(it) },
             onSaveReminder = { id, text, at, repeat ->
@@ -181,7 +181,7 @@ fun TasksScreen(state: TasksUiState, actions: TasksActions, modifier: Modifier =
                         item(key = "chats") { SectionHeader(stringResource(R.string.tasks_chats), row) }
                     }
                     items(state.tasks, key = { it.id }) { task ->
-                        TaskCard(task, { actions.onOpenChat(task.id) }, row.animateItem())
+                        TaskCard(task, { actions.onOpenChat(task.id, null) }, row.animateItem())
                     }
                 }
             }
@@ -193,7 +193,7 @@ fun TasksScreen(state: TasksUiState, actions: TasksActions, modifier: Modifier =
             zone = state.zone,
             full = state.remindersFull,
             onSave = { text, at, repeat -> actions.onSaveReminder(changing?.id, text, at, repeat) },
-            onOpenChat = actions.onOpenChat,
+            onOpenChat = { actions.onOpenChat(it, null) },
             onDismiss = {
                 writing = false
                 changingId = null

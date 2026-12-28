@@ -410,7 +410,7 @@ class ScreenshotTest {
     fun tasks_scheduled_zh() = snap("tasks_scheduled_zh") { Tasks(withScheduled) }
 
     @Composable
-    private fun TaskEditor() = TaskEditorScreen(
+    private fun TaskEditor(journal: Boolean = false) = TaskEditorScreen(
         TaskEditorState(
             loading = false,
             isNew = false,
@@ -422,10 +422,12 @@ class ScreenshotTest {
                     "weekly 25 18:00",
                     createdAt = 0,
                     updatedAt = 0,
+                    inJournal = journal,
                     run = TaskRun(lastCostUsd = 0.0213)
                 ),
             schedule = ScheduleDraft.of(Recurrence.parse("weekly 25 18:00")),
             target = TargetChoice(personas.first().id, null, null, personas),
+            journal = journal,
             cost = TaskCost(0.011, 0.11, 0.97)
         ),
         TaskEditorActions()
@@ -434,6 +436,10 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w411dp-h1000dp-xhdpi")
     fun task_editor() = snap("task_editor") { TaskEditor() }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
+    fun task_editor_journal() = snap("task_editor_journal") { TaskEditor(journal = true) }
 
     @Test
     @Config(qualifiers = "zh-rCN-w411dp-h1000dp-xhdpi")

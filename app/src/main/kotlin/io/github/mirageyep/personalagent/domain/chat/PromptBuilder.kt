@@ -125,6 +125,14 @@ object PromptBuilder {
         """.trimIndent()
     }
 
+    /** Before such a message in the journal, once the chat has gone on (PLAN §9.5.3). Fixed text. */
+    val PAST_RUN_BLOCK =
+        """
+        <scheduled_task>
+        Cupcake sent this message by itself at a time the user chose. Files and tool results are not shown any more.
+        </scheduled_task>
+        """.trimIndent()
+
     /** Before a message that Cupcake sent by itself (PLAN §9.5.2). Fixed text. */
     val SCHEDULED_BLOCK =
         """
@@ -135,14 +143,15 @@ object PromptBuilder {
 
     /**
      * [memories] became relevant with this message and were not in the conversation before. [scheduled]: a task sent
-     * it, not the user.
+     * it, not the user. [past]: that was some time ago, and only its text and the answer are left.
      */
     fun userTurn(
         text: String,
         sentAt: Long,
         zone: ZoneId,
         memories: List<Memory> = emptyList(),
-        scheduled: Boolean = false
+        scheduled: Boolean = false,
+        past: Boolean = false
     ): String {
         val known =
             if (memories.isEmpty()) {
@@ -150,7 +159,7 @@ object PromptBuilder {
             } else {
                 memories.joinToString("\n", "<memories>\n", "\n</memories>\n") { memoryLine(it, zone) }
             }
-        val task = if (scheduled) SCHEDULED_BLOCK + "\n" else ""
+        val task = if (scheduled) (if (past) PAST_RUN_BLOCK else SCHEDULED_BLOCK) + "\n" else ""
         return "<sent_at>${sentAtFormat.format(Instant.ofEpochMilli(sentAt).atZone(zone))}</sent_at>\n$task$known$text"
     }
 

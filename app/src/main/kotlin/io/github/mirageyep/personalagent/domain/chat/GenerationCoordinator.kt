@@ -117,7 +117,7 @@ constructor(
     @param:ApplicationScope private val scope: CoroutineScope
 ) {
     /** The newest reply of a conversation in this process. */
-    private class Running(val messageId: String, val job: Job)
+    private class Running(val messageId: String, val questionId: String?, val job: Job)
 
     private val lock = Mutex()
     private val jobs = HashMap<String, Running>()
@@ -206,8 +206,21 @@ constructor(
         text: String,
         images: List<Attachment> = emptyList(),
         files: List<TextFile> = emptyList()
-    ): Boolean = ask(conversationId, text, images, files, null, null)
+    ): Boolean = ask(conversationId, text, images, files, null, null) != null
 
+    /**
+     * Sends [text] for a scheduled task in a chat that exists, the journal. The run sees nothing else of that chat.
+     * Returns the id of the message, or null when a reply is already running.
+     */
+    suspend fun sendTask(
+        conversationId: String,
+        text: String,
+        files: List<TextFile>,
+        taskId: String,
+        limits: RunLimits
+    ): String? = ask(conversationId, text, emptyList(), files, taskId, limits)
+
+    /** The id of the message, or null when nothing was sent. */
     private suspend fun ask(
         conversationId: String,
         text: String,
@@ -216,10 +229,10 @@ constructor(
         /** The scheduled task that sends [text], in place of the user. */
         taskId: String?,
         limits: RunLimits?
-    ): Boolean {
-        if (text.isBlank() && images.isEmpty() && files.isEmpty()) return false
-        return begin(conversationId, limits) { conversation, all ->
-            val id = ids.newId()
+    ): String? {
+        if (text.isBlank() && images.isEmpty() && files.isEmpty()) return null
+        val id = ids.newId()
+        val begun = begin(conversationId, limits) { conversation, all ->
             conversations.saveMessage(
                 Message(
                     id = id,
@@ -235,6 +248,7 @@ constructor(
             )
             Turn(parentId = id)
         }
+        return id.takeIf { begun }
     }
 
     private fun userParts(
@@ -331,7 +345,8 @@ constructor(
                     )
                 conversations.saveMessage(resumed)
                 _live.update { it + (conversationId to resumed) }
-                jobs[conversationId] = Running(messageId, scope.launch { Reply(resumed, resumed = true).run() })
+                jobs[conversationId] =
+                    Running(messageId, message.parentId, scope.launch { Reply(resumed, resumed = true).run() })
                 true
             }
         }
@@ -341,19 +356,26 @@ constructor(
     fun decide(conversationId: String, callId: String, decision: ApprovalDecision): Boolean =
         approvals[approvalKey(conversationId, callId)]?.complete(decision) == true
 
-    /** Stops the running reply, keeping what has arrived. */
-    suspend fun stop(conversationId: String) = lock.withLock { jobs[conversationId] }?.job?.cancel() ?: Unit
+    /** Stops the running reply, keeping what has arrived. With [to], only a reply to that message. */
+    suspend fun stop(conversationId: String, to: String? = null) {
+        running(conversationId, to)?.job?.cancel()
+    }
 
     /**
      * Waits until the newest reply of this process has ended, and returns it as it was saved. Null when there is none,
-     * or it or its chat is gone.
+     * or it or its chat is gone. With [to] it is the newest reply to that message, also when the chat has gone on.
      */
-    suspend fun awaitReply(conversationId: String): Message? {
-        val running = lock.withLock { jobs[conversationId] } ?: return null
-        running.job.join()
+    suspend fun awaitReply(conversationId: String, to: String? = null): Message? {
+        val running = running(conversationId, to)
+        if (running == null && to == null) return null
+        running?.job?.join()
         if (conversations.getConversation(conversationId) == null) return null
-        return conversations.observeMessages(conversationId).first().firstOrNull { it.id == running.messageId }
+        val all = conversations.observeMessages(conversationId).first()
+        return if (running != null) all.firstOrNull { it.id == running.messageId } else ThreadPath.newestReply(all, to)
     }
+
+    private suspend fun running(conversationId: String, to: String?): Running? =
+        lock.withLock { jobs[conversationId] }?.takeIf { to == null || it.questionId == to }
 
     /** Stops every running reply and waits until the last of them has been saved. */
     suspend fun stopAll() {
@@ -449,7 +471,8 @@ constructor(
                 it.copy(activeLeafId = placeholder.id, lastMessageAt = now, updatedAt = now, archived = false)
             }
             turn.discardId?.let { conversations.deleteMessage(it) }
-            jobs[conversationId] = Running(placeholder.id, scope.launch { Reply(placeholder, limits = limits).run() })
+            jobs[conversationId] =
+                Running(placeholder.id, turn.parentId, scope.launch { Reply(placeholder, limits = limits).run() })
             true
         }
     }
@@ -707,6 +730,9 @@ constructor(
             grants += conversation.toolGrants
             val workspace = Workspace(s.termuxWorkspace, conversation.workspaceDir)
             path = ThreadPath.compute(conversations.observeMessages(conversationId).first(), placeholder.parentId)
+            // A run in the journal does not see the journal (PLAN §9.5.3).
+            if (limits != null) path = path.takeLast(1)
+            val ownChat = conversation.taskId != null
             val known = memory.plan(conversation, resolved.persona, path)
             val about = profile.profile.first()
             val zone = PromptBuilder.zone(about)
@@ -766,7 +792,7 @@ constructor(
             memory.markUsed(known.added)
 
             userText = path.lastOrNull()?.text().orEmpty()
-            firstExchange = path.size == 1 && !resumed
+            firstExchange = path.size == 1 && !resumed && limits == null
 
             val locale = Locale.getDefault().toLanguageTag()
 
@@ -787,7 +813,7 @@ constructor(
             // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user
             // turn).
             val entries =
-                path.filter {
+                (if (ownChat) path else shortRuns(path)).filter {
                     it.text().isNotBlank() || it.images().isNotEmpty() || it.files().isNotEmpty() ||
                         ToolTranscript.needsTranscript(it)
                 }
@@ -801,7 +827,8 @@ constructor(
                                         m.createdAt,
                                         zone,
                                         known.turns[m.id].orEmpty(),
-                                        scheduled = m.taskId != null
+                                        scheduled = m.taskId != null,
+                                        past = !ownChat && m.id != path.last().id
                                     ),
                                     model
                                 )
@@ -827,8 +854,11 @@ constructor(
                     modelId = model.modelId
                 )
             val cut = entries.take(first).flatMap { known.turns[it.first.id].orEmpty() }.distinctBy { it.id }
-            _windowStart.update {
-                if (first > 0) it + (conversationId to entries[first].first.id) else it - conversationId
+            // A run says nothing about what the user's own messages take along.
+            if (limits == null || ownChat) {
+                _windowStart.update {
+                    if (first > 0) it + (conversationId to entries[first].first.id) else it - conversationId
+                }
             }
             history = mergeSameRole(loadImages(entries.drop(first)))
             val systemText = system(known.system + cut)
@@ -851,6 +881,30 @@ constructor(
                     // Chat replies only: titles, memory and tests never repeat a prompt (PLAN §9.4.4).
                     cache = PromptCacheSupport.spec(resolved.target.provider.provider, s)
                 )
+        }
+
+        /**
+         * What tasks sent and found between the user's messages, in short: no files, and only the text of the answer.
+         * One without an answer is left out. The question to answer stays whole.
+         */
+        private fun shortRuns(path: List<Message>): List<Message> {
+            val runs = path.dropLast(1).filter { it.taskId != null }.mapTo(HashSet()) { it.id }
+            if (runs.isEmpty()) return path
+            val answers = path.filter { it.parentId in runs }.associate { it.parentId to it.answer() }
+            return path.mapNotNull { m ->
+                val answer = answers[
+                    if (m.id in
+                        runs
+                    ) {
+                        m.id
+                    } else {
+                        m.parentId?.takeIf { it in runs } ?: return@mapNotNull m
+                    }
+                ]
+                val text = if (m.id in runs) m.text() else answer
+                if (answer.isNullOrBlank() || text == null) return@mapNotNull null
+                m.copy(parts = listOf(MessagePart("${m.id}-short", m.id, 0, PartType.TEXT, text)))
+            }
         }
 
         /** The history plus this reply so far. The current turn is never cut; old tool output is dropped if needed. */
@@ -1139,3 +1193,13 @@ fun Message.files(): List<TextFile> = parts.filter { it.type == PartType.FILE &&
 /** Images attached to a message. */
 fun Message.images(): List<Attachment> = parts.filter { it.type == PartType.IMAGE && it.localPath != null }
     .map { Attachment(it.localPath!!, it.mimeType ?: "image/jpeg", it.width ?: 0, it.height ?: 0) }
+
+private val TOOL_PARTS =
+    setOf(PartType.TOOL_CALL, PartType.TOOL_RESULT, PartType.SERVER_TOOL_CALL, PartType.SERVER_TOOL_RESULT)
+
+/** What a reply says after its last tool, because before it only says what it is going to do. */
+fun Message.answer(): String {
+    val sorted = parts.sortedBy { it.idx }
+    val last = sorted.drop(sorted.indexOfLast { it.type in TOOL_PARTS } + 1)
+    return copy(parts = last).text().ifBlank { text() }
+}

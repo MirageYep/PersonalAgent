@@ -288,7 +288,9 @@ val MIGRATION_11_12 =
             db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN last_message_id TEXT")
             db.execSQL(
                 "UPDATE scheduled_tasks SET last_message_id = (SELECT m.id FROM messages m " +
-                    "WHERE m.conversation_id = scheduled_tasks.last_chat_id AND m.seq = 0)"
+                    "WHERE m.conversation_id = scheduled_tasks.last_chat_id AND m.seq = 0) " +
+                    // Only another attempt has to know it: the chats that tasks have now are their own.
+                    "WHERE retry_at IS NOT NULL"
             )
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `briefs` (`day` TEXT NOT NULL, `text` TEXT NOT NULL, " +

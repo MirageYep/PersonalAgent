@@ -119,7 +119,8 @@ class TaskManagerTest {
                 attempt = 2,
                 retryAt = now + TaskManager.LEASE_MS,
                 lastDay = LocalDate.parse("2026-12-28"),
-                lastChatId = chat.id
+                lastChatId = chat.id,
+                lastMessageId = w.conversations.messagesOf(chat.id).first().id
             )
         )
         assertThat(alarm()).isEqualTo("2026-12-28T08:00")
@@ -343,7 +344,8 @@ class TaskManagerTest {
         val attempts = mutableListOf<Int>()
         repeat(4) {
             val process = CoroutineScope(StandardTestDispatcher(testScheduler))
-            val manager = restarted(TaskRunner(stuck, w.startup, w.coordinator, w.conversations, w.week), process)
+            val manager =
+                restarted(TaskRunner(stuck, w.startup, w.coordinator, w.conversations, w.week, w.journal), process)
             manager.rescheduleAll()
             ring(manager = manager)
             assertThat(manager.running.value).containsExactly("task")
@@ -374,7 +376,7 @@ class TaskManagerTest {
         val run = TaskRun(at("2026-12-28T07:30"), attempt = 2, at("2026-12-28T08:00"), day, lastChatId = chat)
         w.taskRows.saveTask(task().copy(run = run))
         answer("The news, whole.")
-        val runner = TaskRunner(w.work, w.startup, w.coordinator, w.conversations, w.week)
+        val runner = TaskRunner(w.work, w.startup, w.coordinator, w.conversations, w.week, w.journal)
         val manager = restarted(runner, this)
         manager.rescheduleAll()
         assertThat(alarm()).isEqualTo("2026-12-28T08:00")
@@ -686,7 +688,7 @@ class TaskManagerTest {
                 override suspend fun keep(id: String, block: suspend () -> Unit) = awaitCancellation()
             }
         val process = CoroutineScope(StandardTestDispatcher(testScheduler))
-        val manager = restarted(TaskRunner(slow, w.startup, w.coordinator, w.conversations, w.week), process)
+        val manager = restarted(TaskRunner(slow, w.startup, w.coordinator, w.conversations, w.week, w.journal), process)
         advanceTimeBy(at("2026-12-28T07:30") - now)
         val before = currentTime
         launch { manager.onAlarm("task") }.join()

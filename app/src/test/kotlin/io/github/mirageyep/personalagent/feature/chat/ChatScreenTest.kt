@@ -300,4 +300,18 @@ class ChatScreenTest {
         state = state.copy(vision = false, draftImages = state.draftImages.copy(loading = 0))
         send.assertIsNotEnabled()
     }
+
+    @Test
+    fun `text that was not sent goes back before what is typed since`() {
+        var taken = 0
+        var state by mutableStateOf(ChatUiState(loading = false, modelName = "Sonnet"))
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) { ChatScreen(state, ChatActions(onUnsentTaken = { taken++ })) }
+        }
+        rule.onNode(hasSetTextAction()).performTextInput("and more")
+        state = state.copy(unsent = "Good night")
+        rule.waitForIdle()
+        rule.onNodeWithText("Good night\nand more").assertExists()
+        assertThat(taken).isEqualTo(1)
+    }
 }

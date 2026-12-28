@@ -53,9 +53,11 @@ import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
 import io.github.mirageyep.personalagent.testing.testTask
 import io.github.mirageyep.personalagent.testing.testToolBox
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -429,6 +431,25 @@ class ChatViewModelTest {
             c.send(id, "Again")
             awaitUntil { !it.generating && it.messages.size == 4 }
             assertThat(gateway.streamed.last().second.system).contains("You are Coach")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `text that could not be sent comes back`() = runTest(dispatcher) {
+        val go = CompletableDeferred<Unit>()
+        gateway.reply = { go.await() }
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+        vm.state.test {
+            awaitUntil { it.generating }
+            vm.send("Good night")
+            assertThat(awaitUntil { it.unsent != null }.unsent).isEqualTo("Good night")
+            vm.takeUnsent()
+            awaitUntil { it.unsent == null }
+            go.complete(Unit)
+            awaitUntil { !it.generating }
             cancelAndIgnoreRemainingEvents()
         }
     }

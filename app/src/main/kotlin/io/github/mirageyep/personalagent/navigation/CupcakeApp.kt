@@ -111,7 +111,7 @@ fun CupcakeApp(
 
             is LaunchRequest.OpenChat -> {
                 showHome()
-                navigator.navigate(ChatKey(request.conversationId))
+                navigator.navigate(ChatKey(request.conversationId, request.messageId))
             }
 
             LaunchRequest.OpenSettings -> {
@@ -191,7 +191,7 @@ fun CupcakeApp(
                             },
                             tasks = {
                                 TasksRoute(
-                                    onOpenChat = { navigator.navigate(ChatKey(it)) },
+                                    onOpenChat = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
                                     onEditTask = { navigator.navigate(TaskEditorKey(it)) },
                                     onBack = { scope.launch { tasks.close() } }
                                 )

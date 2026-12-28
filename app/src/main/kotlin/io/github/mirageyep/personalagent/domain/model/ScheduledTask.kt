@@ -68,6 +68,6 @@ data class TaskRun(
     val lastChatId: String? = null,
     /** Null when it is not known. */
     val lastCostUsd: Double? = null,
-    /** The prompt that the newest run sent, in [lastChatId]. */
+    /** Its prompt in [lastChatId], while it may need another attempt or when that chat is the journal. */
     val lastMessageId: String? = null
 )

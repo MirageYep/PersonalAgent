@@ -1081,6 +1081,8 @@
     <string name="task_no_tools">此模型不支持工具，因此任务无法联网搜索、查找笔记或打开网址。</string>
     <string name="task_week">附上我的一周</string>
     <string name="task_week_about">会附上一个文件，包含你最近 7 天写下的内容、目标、新的记忆、提醒和笔记标题，可在对话中打开查看。不包含无痕对话，并且此任务不会联网搜索或打开网页。</string>
+    <string name="task_journal">写进日记</string>
+    <string name="task_journal_about">回答会写进日记，而不是单独的对话，并使用日记的角色和模型。任务看不到你的日记。每天的长回答会让你在日记中的消息花费更多。</string>
     <string name="task_cost">使用此模型每次运行约 %1$s 至 %2$s，每月最多约 %3$s。</string>
     <string name="task_cost_last">上次运行花费 %1$s。</string>
     <string name="task_cost_unknown">此模型的价格未知，因此无法估算每次运行的费用。</string>

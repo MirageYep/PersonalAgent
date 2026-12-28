@@ -122,7 +122,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val threads = ThreadActions(conversations, coordinator, store, scope)
     val journal = Journal(this.settings, conversations, threads, clock, ids)
     val week = WeekDigest(conversations, memories, reminderRows, notes, profile, clock)
-    private val runner = TaskRunner(work, startup, coordinator, conversations, week)
+    private val runner = TaskRunner(work, startup, coordinator, conversations, week, journal)
     val tasks = TaskManager(taskRows, alarms, { runner }, notifier, conversations, profile, this.settings, clock, scope)
     val checkIns = CheckIns(this.settings, conversations, profile, alarms, notifier, clock)
 }
