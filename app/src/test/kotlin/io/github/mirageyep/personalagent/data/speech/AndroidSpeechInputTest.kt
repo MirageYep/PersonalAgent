@@ -97,6 +97,18 @@ class AndroidSpeechInputTest {
         Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
 
     @Test
+    fun `the phone does not listen when its app is disabled`() {
+        install("com.own", "Own")
+        input.phoneApp = { "com.own" }
+        assertThat(ask(input::recognizers).getCompleted()).contains(Recognizer.OnPhone)
+        shadowOf(context.packageManager).getInternalMutablePackageInfo("com.own").applicationInfo!!.enabled = false
+        assertThat(ask(input::recognizers).getCompleted())
+            .containsExactly(Recognizer.SpeechApp("com.speech", "Speech app"))
+        input.phoneApp = { "com.not.visible" }
+        assertThat(ask(input::recognizers).getCompleted()).contains(Recognizer.OnPhone)
+    }
+
+    @Test
     fun `the phone comes first, and the app is the chosen one`() {
         install("com.other", "Other")
         choose("com.other")

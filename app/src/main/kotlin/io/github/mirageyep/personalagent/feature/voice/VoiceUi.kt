@@ -70,6 +70,7 @@ class VoiceUi(
     val onSpeak: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onShowLanguages: () -> Unit = {},
+    val onHideLanguages: () -> Unit = {},
     val onLanguage: (String?) -> Unit = {},
     val onHeardTaken: () -> Unit = {},
     val onCloseProblem: () -> Unit = {},
@@ -129,6 +130,7 @@ fun rememberVoice(viewModel: VoiceViewModel): VoiceUi {
         onSpeak = viewModel::speak,
         onCancel = viewModel::cancel,
         onShowLanguages = viewModel::showLanguages,
+        onHideLanguages = viewModel::hideLanguages,
         onLanguage = viewModel::setLanguage,
         onHeardTaken = viewModel::onHeardTaken,
         onCloseProblem = viewModel::closeProblem,
@@ -258,7 +260,13 @@ private fun LanguageChip(tag: String, voice: VoiceUi) {
             Text(Locale.forLanguageTag(tag).getDisplayLanguage(locale), maxLines = 1)
             Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(18.dp))
         }
-        BubbleMenu(open, { open = false }) {
+        BubbleMenu(
+            open,
+            {
+                open = false
+                voice.onHideLanguages()
+            }
+        ) {
             val languages = voice.state.languages
             (languages.phone + languages.others.sortedByName(locale)).forEach { language ->
                 BubbleChoice(
@@ -266,7 +274,7 @@ private fun LanguageChip(tag: String, voice: VoiceUi) {
                     selected = language.tag == tag,
                     onClick = {
                         open = false
-                        if (language.tag != tag) voice.onLanguage(language.tag)
+                        if (language.tag != tag) voice.onLanguage(language.tag) else voice.onHideLanguages()
                     },
                     supporting = stateText(language.state)
                 )

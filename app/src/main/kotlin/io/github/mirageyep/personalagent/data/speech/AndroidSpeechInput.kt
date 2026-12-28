@@ -1,8 +1,11 @@
 package io.github.mirageyep.personalagent.data.speech
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -54,7 +57,7 @@ constructor(@param:ApplicationContext private val context: Context) : SpeechInpu
     override suspend fun recognizers(): List<Recognizer> = withContext(Dispatchers.Main) {
         val service = chosenService()
         val app = service?.let { Recognizer.SpeechApp(it.packageName, labelOf(it)) }
-        val onPhone = Recognizer.OnPhone.takeIf { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }
+        val onPhone = Recognizer.OnPhone.takeIf { phoneListens() }
         // The test service of debug builds. A release has none.
         if (service?.packageName == context.packageName) listOfNotNull(app) else listOfNotNull(onPhone, app)
     }
@@ -70,6 +73,26 @@ constructor(@param:ApplicationContext private val context: Context) : SpeechInpu
         return services.firstOrNull { it == chosen } ?: services.firstOrNull { it.packageName != context.packageName }
     }
 
+    /** Android also says yes when the user has disabled the app that does it, and then every try fails. */
+    private fun phoneListens(): Boolean =
+        SpeechRecognizer.isOnDeviceRecognitionAvailable(context) && phoneApp()?.let(::isEnabled) != false
+
+    /** The app behind the phone's own recognition, as Android's configuration names it. */
+    internal var phoneApp: () -> String? = {
+        @SuppressLint("DiscouragedApi")
+        val id =
+            Resources.getSystem()
+                .getIdentifier("config_defaultOnDeviceSpeechRecognitionService", "string", "android")
+        if (id == 0) null else ComponentName.unflattenFromString(Resources.getSystem().getString(id))?.packageName
+    }
+
+    /** One that Cupcake cannot see counts as enabled. */
+    private fun isEnabled(app: String): Boolean = try {
+        context.packageManager.getApplicationInfo(app, PackageManager.MATCH_DISABLED_COMPONENTS).enabled
+    } catch (_: PackageManager.NameNotFoundException) {
+        true
+    }
+
     private fun labelOf(service: ComponentName): String = context.packageManager.run {
         if (service.packageName == context.packageName) {
             getServiceInfo(service, 0).loadLabel(this)
@@ -81,7 +104,7 @@ constructor(@param:ApplicationContext private val context: Context) : SpeechInpu
     /** Null when the speech app is gone. */
     private fun create(recognizer: Recognizer): SpeechRecognizer? = when (recognizer) {
         Recognizer.OnPhone ->
-            if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            if (phoneListens()) {
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             } else {
                 null

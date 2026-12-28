@@ -238,6 +238,40 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun `what ends while the languages are open waits for them`() = test {
+        speak()
+        say(SpeechEvent.Ready, SpeechEvent.Partial("knee how"))
+        vm.showLanguages()
+        say(SpeechEvent.Heard("knee how"))
+        assertThat(state.run { heard to active }).isEqualTo(null to true)
+        // The same language again, or none: nothing is lost.
+        vm.hideLanguages()
+        runCurrent()
+        assertThat(state.run { heard to active }).isEqualTo("knee how" to false)
+        vm.onHeardTaken()
+
+        speak()
+        say(SpeechEvent.Ready)
+        vm.showLanguages()
+        say(SpeechEvent.Failed(SpeechError.NOTHING_HEARD))
+        vm.setLanguage("de-DE")
+        runCurrent()
+        vm.onPermission(MicrophoneAnswer.ALLOWED)
+        runCurrent()
+        assertThat(state.run { heard to problem }).isEqualTo(null to null)
+        assertThat(input.asked.last().second).isEqualTo("de-DE")
+
+        // Leaving with the list open keeps the text too.
+        say(SpeechEvent.Ready)
+        vm.showLanguages()
+        say(SpeechEvent.Heard("hallo"))
+        vm.stop()
+        assertThat(state.run { heard to active }).isEqualTo("hallo" to false)
+        vm.hideLanguages()
+        assertThat(state.heard).isEqualTo("hallo")
+    }
+
+    @Test
     fun `a language to load, or the app instead`() = test {
         input.recognizers = listOf(Recognizer.OnPhone, app)
         input.languages[Recognizer.OnPhone] = listOf(SpeechLanguage("en-US", State.LOADABLE))

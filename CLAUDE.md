@@ -239,7 +239,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   changing label, because TalkBack's words would get into the text. Losing the audio focus ends reading, not listening.
   Home stays composed under the drawer and the Tasks page: `LocalPageCovered` tells. Debug builds have a recognizer that
   needs no sound (`FakeRecognitionService`, an answer per language): `adb shell settings put secure
-  voice_recognition_service io.github.mirageyep.personalagent.debug/io.github.mirageyep.personalagent.FakeRecognitionService`.
+  voice_recognition_service io.github.mirageyep.personalagent.debug/io.github.mirageyep.personalagent.FakeRecognitionService`,
+  again after every force-stop, because Android then resets it.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.

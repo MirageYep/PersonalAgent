@@ -107,6 +107,10 @@ constructor(
     private var waiting: VoiceChoice.Listen? = null
     private var thenListen = false
 
+    /** The list of languages is open. What ends meanwhile waits in [ended], because another language drops it. */
+    private var choosing = false
+    private var ended: (() -> Unit)? = null
+
     init {
         viewModelScope.launch {
             settings.settings.collect { s -> _state.update { it.copy(on = s.voiceInput, chosen = s.voiceLanguage) } }
@@ -170,6 +174,7 @@ constructor(
 
     private fun begin(choice: VoiceChoice?) {
         job?.cancel()
+        forget()
         speaker.stop()
         thenListen = true
         _level.value = 0f
@@ -254,13 +259,23 @@ constructor(
 
                         is SpeechEvent.Heard -> {
                             _state.update { it.copy(partial = event.text) }
-                            end(null)
+                            unlessChoosing { end(null) }
                         }
 
-                        is SpeechEvent.Failed -> fail(listen, event.error)
+                        is SpeechEvent.Failed ->
+                            unlessChoosing { job = viewModelScope.launch { fail(listen, event.error) } }
                     }
                 }
             }
+    }
+
+    private fun unlessChoosing(end: () -> Unit) {
+        if (choosing) ended = end else end()
+    }
+
+    private fun forget() {
+        choosing = false
+        ended = null
     }
 
     private suspend fun fail(listen: VoiceChoice.Listen, error: SpeechError) {
@@ -303,6 +318,7 @@ constructor(
     /** The cross: what was said is dropped. */
     fun cancel() {
         job?.cancel()
+        forget()
         _state.update { it.copy(phase = VoicePhase.IDLE, partial = "", asksPermission = false) }
     }
 
@@ -311,6 +327,7 @@ constructor(
         speaker.stop()
         if (!_state.value.active || _state.value.asksPermission) return
         job?.cancel()
+        forget()
         end(null)
     }
 
@@ -347,10 +364,18 @@ constructor(
 
     /** What is known already: a recognizer that listens is not asked. */
     fun showLanguages() {
+        choosing = true
         viewModelScope.launch {
             val languages = setup.languages(ask = false)
             _state.update { it.copy(languages = languages) }
         }
+    }
+
+    /** The list is closed. After another language nothing is left to end. */
+    fun hideLanguages() {
+        val end = ended
+        forget()
+        end?.invoke()
     }
 
     /** While it listens, it begins anew: what was heard in the wrong language is worth nothing. */
