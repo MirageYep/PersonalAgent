@@ -241,7 +241,8 @@ private fun ScheduleRows(schedule: ScheduleDraft, onChange: (ScheduleDraft) -> U
                     ChoiceChip(
                         dayName(day, locale),
                         selected = day in schedule.days,
-                        onClick = { onChange(schedule.toggle(day)) }
+                        onClick = { onChange(schedule.toggle(day)) },
+                        several = true
                     )
                 }
             }

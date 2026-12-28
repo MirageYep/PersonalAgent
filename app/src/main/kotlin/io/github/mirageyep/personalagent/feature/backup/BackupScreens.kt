@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -47,11 +46,10 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SectionHead
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.dateTime
 import io.github.mirageyep.personalagent.domain.backup.BackupError
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
 fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
@@ -224,7 +222,6 @@ fun RestoreContent(
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault()
 ) {
-    val locale = LocalConfiguration.current.locales[0]
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl)) {
         Column(
             Modifier.padding(horizontal = Spacing.l),
@@ -236,8 +233,7 @@ fun RestoreContent(
                 modifier = Modifier.semantics { heading() }
             )
             if (preview.exportedAt != null) {
-                val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                val date = format.withLocale(locale).withZone(zone).format(preview.exportedAt)
+                val date = dateTime(LocalContext.current, preview.exportedAt.toEpochMilli(), zone)
                 Text(
                     stringResource(R.string.restore_date, date),
                     style = MaterialTheme.typography.bodyMedium,

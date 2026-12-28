@@ -9,8 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
@@ -25,6 +29,7 @@ import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
+import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceRow
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
@@ -116,6 +121,22 @@ class ComponentsTest {
         assertThat(selected()).isEqualTo("33")
         rule.onNodeWithText("What it does").assertDoesNotExist()
         rule.onNodeWithText("Model 33 · Second").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a chip says whether one or several can be chosen`() {
+        rule.setContent {
+            CupcakeTheme {
+                Column {
+                    ChoiceChip("Every day", selected = true, onClick = {})
+                    ChoiceChip("Mon", selected = false, onClick = {}, several = true)
+                }
+            }
+        }
+        fun role(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsProperties.Role]
+        assertThat(role("Every day") to role("Mon")).isEqualTo(Role.RadioButton to Role.Checkbox)
+        rule.onNodeWithText("Every day").assertIsSelected()
+        rule.onNodeWithText("Mon").assertIsNotSelected()
     }
 
     @Test

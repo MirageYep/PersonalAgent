@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -61,7 +62,9 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.dateTime
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
+import io.github.mirageyep.personalagent.core.ui.weekdayTime
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
@@ -486,7 +489,9 @@ private fun outcomeStatus(tool: ToolUi, cards: ToolCardState): Pair<Status, Stri
                 else ->
                     Status.Ok to
                         (
-                            (cards.reminders[tool.itemId]?.dueAt ?: tool.dueAt)?.let { shortTime(it) }
+                            (cards.reminders[tool.itemId]?.dueAt ?: tool.dueAt)?.let {
+                                weekdayTime(LocalContext.current, it)
+                            }
                                 ?: stringResource(R.string.tool_done)
                             )
             }
@@ -494,11 +499,6 @@ private fun outcomeStatus(tool: ToolUi, cards: ToolCardState): Pair<Status, Stri
         else -> null
     }
 }
-
-/** "Tue 18:00" in the phone's zone. */
-private fun shortTime(atMillis: Long): String =
-    java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.getDefault())
-        .format(java.time.Instant.ofEpochMilli(atMillis).atZone(java.time.ZoneId.systemDefault()))
 
 @Composable
 private fun doneStatus(tool: ToolUi): Pair<Status, String> = when (tool.status) {
@@ -756,17 +756,14 @@ private fun Risks(risks: Set<CommandRisk>) {
     }
 }
 
-/** "Tue 24 Dec, 18:00" in the phone's zone, with the zone the reminder was set in when it differs. */
+/** "Dec 24, 2026, 6:00 PM" in the phone's zone, with the zone the reminder was set in when it differs. */
+@Composable
 internal fun reminderTime(dueAt: Long, zone: String): String {
+    val context = LocalContext.current
     val here = java.time.ZoneId.systemDefault()
-    val format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(
-        java.time.format.FormatStyle.MEDIUM,
-        java.time.format.FormatStyle.SHORT
-    )
-    val instant = java.time.Instant.ofEpochMilli(dueAt)
-    val local = format.format(instant.atZone(here))
+    val local = dateTime(context, dueAt, here)
     val other = runCatching { java.time.ZoneId.of(zone) }.getOrNull()?.takeIf { it.rules != here.rules }
-    return if (other == null) local else "$local (${format.format(instant.atZone(other))}, ${other.id})"
+    return if (other == null) local else "$local (${dateTime(context, dueAt, other)}, ${other.id})"
 }
 
 @Composable

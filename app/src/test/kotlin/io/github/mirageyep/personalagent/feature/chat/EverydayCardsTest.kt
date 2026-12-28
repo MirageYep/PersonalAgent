@@ -141,7 +141,7 @@ class EverydayCardsTest {
         )
         rule.onNodeWithText("Set reminder · Every week").assertExists()
         // It was set for a Friday and is on Thursdays now.
-        rule.onNodeWithText("Thu 08:00").assertExists()
+        rule.onNodeWithText("Thu 8:00\u202fAM").assertExists()
     }
 
     @Test
