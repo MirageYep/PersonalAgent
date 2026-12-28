@@ -1507,9 +1507,9 @@ name while the microphone is open.
 **What `api36` has:** recognition of its own (English; Chinese can be downloaded), Google's speech app, and Google's voices:
 one for English that works without the internet, none for Chinese.
 
-**On the emulator** (debug build with the test service, minified build with the real ones): the thirteen points of the plan,
-apart from the upgrade from the published version, whose key differs from that of a local build, and 360 dp, which
-only the goldens show. The emulator has no sound, so no real speech was written down.
+**On the emulator** (debug build with the test service, minified build with the real ones): the thirteen points of the plan.
+The upgrade began at 1.6.1 and went through a build of 12b; every row was kept. 360 dp is only in the goldens. The
+emulator has no sound, so no real speech was written down.
 
 **Before the release, on a real phone:** the list in PLAN §9.6.4 ("On a real phone"), first of all TalkBack while Cupcake
 listens.

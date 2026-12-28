@@ -138,6 +138,9 @@ class VoiceScreenTest {
         assertThat(draft.selection).isEqualTo(TextRange(23))
         assertThat(voice.heard).isNull()
         rule.onNodeWithContentDescription("Added to your message: water the plants").assertExists()
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Added to your message: water the plants").assertDoesNotExist()
         // In place of what is selected.
         draft.edit { selection = TextRange(7, 23) }
         voice = voice.copy(heard = "call")
