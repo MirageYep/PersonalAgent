@@ -11,6 +11,8 @@ import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
+import io.github.mirageyep.personalagent.data.db.entity.LifePageEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEmbeddingEntity
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
@@ -20,6 +22,7 @@ import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
+import io.github.mirageyep.personalagent.domain.model.MemorySource
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -217,7 +220,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 12 runs every migration`() = runTest {
+    fun `1 to 13 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -670,7 +673,7 @@ class MigrationTest {
                 )
             }
         }
-        val db = open(MIGRATION_11_12)
+        val db = open(MIGRATION_11_12, MIGRATION_12_13)
         assertThreadKept(db)
         val marks = listOf("m1", "prompt", "found", "thanks").map { db.messageDao().get(it)!!.toDomain().taskId }
         assertThat(marks).containsExactly(null, "news", null, null).inOrder()
@@ -684,6 +687,59 @@ class MigrationTest {
 
         for (day in listOf("2026-12-28", "2026-12-29")) db.briefDao().save(BriefEntity(day, "Calm.", "[]", "m", 1))
         assertThat(db.briefDao().observe().first()!!.day).isEqualTo("2026-12-29")
+        db.close()
+    }
+
+    @Test
+    fun `12 to 13 marks edited memories, clears links left behind and keeps the rest`() = runTest {
+        create(version = 12) {
+            addThread()
+            fun memory(id: String, status: String, next: String? = null) = add(
+                "memories",
+                "id" to id,
+                "content" to "Memory $id",
+                "type" to "FACT",
+                "importance" to 3,
+                "status" to status,
+                "pinned" to 0,
+                "sensitive" to 0,
+                "source" to "EXTRACTED",
+                "superseded_by_id" to next,
+                "created_at" to 1,
+                "updated_at" to 1,
+                "use_count" to 0
+            )
+            fun changed(id: String, chat: String?) = add(
+                "memory_events",
+                "id" to "e-$id",
+                "memory_id" to id,
+                "action" to "UPDATED",
+                "conversation_id" to chat,
+                "at" to 1
+            )
+            memory("newer", "ACTIVE")
+            memory("proposal", "PENDING")
+            memory("again", "ACTIVE", "newer")
+            memory("waiting", "ACTIVE", "proposal")
+            memory("archived", "ARCHIVED", "newer")
+            changed("newer", null)
+            changed("again", "c1")
+        }
+        val db = open(MIGRATION_12_13)
+        assertThreadKept(db)
+        val dao = db.memoryDao()
+        val links = listOf("again", "waiting", "archived").map { dao.get(it)!!.supersededById }
+        assertThat(links).containsExactly(null, "proposal", "newer").inOrder()
+        val sources = listOf("newer", "again", "archived").map { dao.get(it)!!.source }
+        assertThat(sources)
+            .containsExactly(MemorySource.USER, MemorySource.EXTRACTED, MemorySource.EXTRACTED).inOrder()
+        assertThat(dao.events("newer").single().runId).isNull()
+
+        dao.saveEmbeddings(listOf("newer", "gone").map { MemoryEmbeddingEntity(it, "s", 1, byteArrayOf(1, 2)) })
+        assertThat(dao.embeddings("s").map { it.memoryId }).containsExactly("newer")
+        db.lifeMapDao().replace(listOf(LifePageEntity("WORK", "[]", null, 1)))
+        db.lifeMapDao().replace(listOf(LifePageEntity("PLANS", "[]", "m", 2)))
+        assertThat(db.lifeMapDao().observe().first().map { it.topic }).containsExactly("PLANS")
         db.close()
     }
 

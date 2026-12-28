@@ -235,7 +235,7 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
 
     override suspend fun getMemory(id: String) = dao.get(id)?.toDomain()
 
-    override suspend fun saveMemory(memory: Memory) = dao.upsert(memory.toEntity())
+    override suspend fun saveMemory(memory: Memory) = dao.save(memory.toEntity())
 
     override suspend fun deleteMemory(id: String) = dao.delete(id)
 

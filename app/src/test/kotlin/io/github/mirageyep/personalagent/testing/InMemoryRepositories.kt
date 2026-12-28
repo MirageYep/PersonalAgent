@@ -398,10 +398,15 @@ class MemMemories(vararg initial: Memory) : MemoryRepository {
 
     override suspend fun getMemory(id: String) = rows.value[id]
 
-    override suspend fun saveMemory(memory: Memory) = rows.update { it + (memory.id to memory) }
+    /** Links behave as in the database: one to a memory that is gone is null. */
+    override suspend fun saveMemory(memory: Memory) = rows.update { r ->
+        r + (memory.id to memory.copy(supersededById = memory.supersededById?.takeIf { it in r }))
+    }
 
     override suspend fun deleteMemory(id: String) {
-        rows.update { it - id }
+        rows.update { r ->
+            (r - id).mapValues { (_, m) -> if (m.supersededById == id) m.copy(supersededById = null) else m }
+        }
         events.update { e -> e.filter { it.memoryId != id } }
     }
 

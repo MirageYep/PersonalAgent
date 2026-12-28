@@ -220,7 +220,7 @@ The user can also add models by hand.
 - **Injection (MVP, no embeddings):**
   - Always include: profile, pinned items, `INSTRUCTION` items.
   - Rank the rest with `score = 2.0·pinned + 0.6·importance/5 + 0.8·keywordOverlap + 0.4·exp(-ageDays/30) + 0.2·min(useCount,10)/10`.
-    - `keywordOverlap` compares the latest user message and thread title against the memory. Tokenization: lowercase, split on non-alphanumerics, drop stopwords, use CJK character bigrams.
+    - `keywordOverlap` compares the latest user message and thread title against the memory. Tokenization: lowercase, split on non-alphanumerics, drop stopwords, use CJK character bigrams. From Phase 11c, with an embedding model, the larger of it and closeness in meaning counts, for the first question of a chat only (§9.5.4).
   - Fill up to a token budget (default 800 tokens; setting 200–3000).
   - Ties break deterministically by id.
   - The injected ids are stored on the assistant message, which shows a "Used 4 memories" link that opens the list.
@@ -297,6 +297,7 @@ All opt-in:
 - a card "My day" on Home with today's reminders, results of tasks and one goal, and if wanted a few sentences by the helper model (11b);
 - a journal: one chat for all days, with rolling summaries; check-in answers go there, and tasks can write there (11b);
 - weekly reflection (11a);
+- tidying up memories once a week, after a chat (11c);
 - "On this day": what the user wrote on this date months or years ago (11b);
 - scheduled tasks: a prompt that runs by itself at set times and only reads; repeating reminders and snooze (11a).
 
@@ -304,7 +305,7 @@ All opt-in:
 - **Appearance:** theme System/Light/Dark, wallpaper colors toggle, chat text size 85–130%, density.
 - **Chat:** Enter to send, show thinking, show usage footer, default persona, default effort.
 - **Models:** link to Providers, utility model, usage and prices (9d), modes (9e).
-- **Memory:** Learning on/off, review mode, budget, profile, forget all.
+- **Memory:** Learning on/off, review mode, tidying up (now or weekly, 11c), find by meaning (11c), budget, profile, forget all.
 - **Check-ins and quiet hours** (11a): daily check-in, weekly reflection, quiet hours.
 - **Today and journal** (11b): My day and its sentences, On this day, journal.
 - **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), clear attachments cache.
@@ -518,6 +519,7 @@ interface LlmGateway {
     suspend fun complete(target: ResolvedTarget, request: ChatRequest, purpose: CallPurpose): CompletionResult
     suspend fun listModels(provider: ResolvedProvider): List<RemoteModel>
     suspend fun testConnection(provider: ResolvedProvider, probeModelId: String?): ConnectionTestResult
+    suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest, inputPerMTok: Double?): EmbeddingResult // 11c
 }
 ```
 `LlmGatewayImpl` selects the adapter by `apiFormat`, applies `UrlPolicy` and the retry policy, maps errors, and records `usage_events` for non-CHAT purposes (CHAT usage is recorded by the coordinator).
@@ -770,7 +772,7 @@ All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are st
 | `messages` | id PK, conversation_id, parent_id, seq, role, status (PENDING/STREAMING/COMPLETE/CANCELLED/ERROR/INTERRUPTED), provider_id, model_ref, model_id_snapshot, provider_name_snapshot, persona_id_snapshot, created_at, completed_at, ttft_ms, duration_ms, in_tokens, out_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, stop_reason, error_code, error_message, memory_ids_used (CSV), task_id (11b) | FK conversation_id CASCADE; parent_id → messages CASCADE; provider_id/model_ref SET NULL; idx(conversation_id, seq), idx(parent_id), idx(created_at) |
 | `message_parts` | id PK, message_id, idx, type (TEXT/THINKING/IMAGE/TOOL_CALL/TOOL_RESULT), text, mime_type, local_path, width, height, tool_call_id, tool_name, tool_args_json, tool_result_json, is_error, signature, replay_format, replay_model_id, replay_json | FK message_id CASCADE; UNIQUE(message_id, idx) |
 | `memories` | id PK, content, type, importance, status, pinned, sensitive, source (EXTRACTED/USER/IMPORTED), source_conversation_id, source_message_id, superseded_by_id, created_at, updated_at, last_used_at, use_count | FKs SET NULL; idx(status, type), idx(updated_at) |
-| `memory_events` | id PK, memory_id, action (CREATED/UPDATED/DELETED/APPROVED/REJECTED/RESTORED), old_content, new_content, conversation_id, at | FK memory_id CASCADE |
+| `memory_events` | id PK, memory_id, action (CREATED/UPDATED/DELETED/APPROVED/REJECTED/RESTORED), old_content, new_content, conversation_id, at, run_id (11c) | FK memory_id CASCADE, idx(run_id) |
 | `usage_events` | id PK, at, purpose, provider_id, model_id_snapshot, conversation_id, in/out/cache_read/cache_write/reasoning tokens, cost_usd | idx(at) |
 
 Version 13 (Phase 11c) adds `memory_events.run_id`, the tables `memory_embeddings(memory_id PK, space, content_hash, vector BLOB)` and `life_pages(topic PK, sentences, model, created_at)` (neither in backups), and the DataStore keys `memoryTidy`, `memoryTidiedAt`, `memoryTidiedUntil`, `meaning` and `lifeMapAuto`; see §9.5.4.

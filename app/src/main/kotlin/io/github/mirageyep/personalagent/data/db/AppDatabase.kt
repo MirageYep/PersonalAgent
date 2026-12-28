@@ -6,6 +6,7 @@ import androidx.room.TypeConverters
 import io.github.mirageyep.personalagent.data.db.dao.BackupDao
 import io.github.mirageyep.personalagent.data.db.dao.BriefDao
 import io.github.mirageyep.personalagent.data.db.dao.ConversationDao
+import io.github.mirageyep.personalagent.data.db.dao.LifeMapDao
 import io.github.mirageyep.personalagent.data.db.dao.MemoryDao
 import io.github.mirageyep.personalagent.data.db.dao.MessageDao
 import io.github.mirageyep.personalagent.data.db.dao.ModeDao
@@ -18,6 +19,8 @@ import io.github.mirageyep.personalagent.data.db.dao.TaskDao
 import io.github.mirageyep.personalagent.data.db.dao.UsageDao
 import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
 import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
+import io.github.mirageyep.personalagent.data.db.entity.LifePageEntity
+import io.github.mirageyep.personalagent.data.db.entity.MemoryEmbeddingEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
 import io.github.mirageyep.personalagent.data.db.entity.MessageEntity
@@ -32,7 +35,7 @@ import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 
 @Database(
-    version = 12,
+    version = 13,
     exportSchema = true,
     entities = [
         ProviderEntity::class,
@@ -48,7 +51,9 @@ import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
         ReminderEntity::class,
         ModeEntity::class,
         ScheduledTaskEntity::class,
-        BriefEntity::class
+        BriefEntity::class,
+        MemoryEmbeddingEntity::class,
+        LifePageEntity::class
     ]
 )
 @TypeConverters(Converters::class)
@@ -78,6 +83,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
 
     abstract fun briefDao(): BriefDao
+
+    abstract fun lifeMapDao(): LifeMapDao
 
     companion object {
         const val NAME = "cupcake.db"

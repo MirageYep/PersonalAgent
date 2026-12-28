@@ -299,6 +299,34 @@ val MIGRATION_11_12 =
         }
     }
 
+/** Runs of tidying up, vectors and the Life map (PLAN §9.5.4). */
+val MIGRATION_12_13 =
+    object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE memory_events ADD COLUMN run_id TEXT")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_events_run_id` ON `memory_events` (`run_id`)")
+            // Only an edit by the user left an UPDATED event without a chat.
+            db.execSQL(
+                "UPDATE memories SET source = 'USER' WHERE id IN " +
+                    "(SELECT memory_id FROM memory_events WHERE action = 'UPDATED' AND conversation_id IS NULL)"
+            )
+            // "Use again" left links behind. An ACTIVE memory links only to a proposal that waits.
+            db.execSQL(
+                "UPDATE memories SET superseded_by_id = NULL WHERE status = 'ACTIVE' " +
+                    "AND superseded_by_id NOT IN (SELECT id FROM memories WHERE status = 'PENDING')"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `memory_embeddings` (`memory_id` TEXT NOT NULL, `space` TEXT NOT NULL, " +
+                    "`content_hash` INTEGER NOT NULL, `vector` BLOB NOT NULL, PRIMARY KEY(`memory_id`), " +
+                    "FOREIGN KEY(`memory_id`) REFERENCES `memories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `life_pages` (`topic` TEXT NOT NULL, `sentences` TEXT NOT NULL, " +
+                    "`model` TEXT, `created_at` INTEGER NOT NULL, PRIMARY KEY(`topic`))"
+            )
+        }
+    }
+
 /** Every migration, oldest first. */
 val ALL_MIGRATIONS =
     arrayOf(
@@ -312,5 +340,6 @@ val ALL_MIGRATIONS =
         MIGRATION_8_9,
         MIGRATION_9_10,
         MIGRATION_10_11,
-        MIGRATION_11_12
+        MIGRATION_11_12,
+        MIGRATION_12_13
     )
