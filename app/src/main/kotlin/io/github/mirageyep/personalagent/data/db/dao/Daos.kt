@@ -166,6 +166,14 @@ interface ConversationDao {
                (SELECT m.id FROM messages m WHERE m.conversation_id = conversations.id ORDER BY m.seq DESC LIMIT 1)"""
     )
     suspend fun markAllLearned()
+
+    /** The task's own prompt has `seq` 0. */
+    @Query(
+        """UPDATE conversations SET archived = 1
+           WHERE task_id = :taskId AND id != :keep AND archived = 0 AND pinned = 0 AND NOT EXISTS (
+               SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id AND m.role = 'USER' AND m.seq > 0)"""
+    )
+    suspend fun archiveUnanswered(taskId: String, keep: String)
 }
 
 data class MessageHitRow(

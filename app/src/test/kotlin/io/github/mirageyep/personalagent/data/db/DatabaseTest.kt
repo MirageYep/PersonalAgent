@@ -399,6 +399,43 @@ class DatabaseTest {
     }
 
     @Test
+    fun `chats of a task go to the archive unless they are pinned or the user answered`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        suspend fun chat(id: String, task: String? = "t1", pinned: Boolean = false, vararg roles: MessageRole) {
+            repo.saveConversation(testConversation(id, 1).copy(taskId = task, pinned = pinned))
+            roles.forEachIndexed { i, role ->
+                repo.saveMessage(
+                    Message(
+                        "$id-$i",
+                        id,
+                        if (i ==
+                            0
+                        ) {
+                            null
+                        } else {
+                            "$id-${i - 1}"
+                        },
+                        i,
+                        role,
+                        MessageStatus.COMPLETE,
+                        createdAt = 1
+                    )
+                )
+            }
+        }
+        val run = arrayOf(MessageRole.USER, MessageRole.ASSISTANT)
+        chat("newest", roles = run)
+        chat("unread", roles = run)
+        chat("empty")
+        chat("pinned", pinned = true, roles = run)
+        chat("answered", roles = run + run)
+        chat("other task", task = "t2", roles = run)
+        chat("own", task = null, roles = run)
+        repo.archiveUnanswered("t1", keep = "newest")
+        assertThat(repo.observeConversations(archived = true).first().map { it.id }).containsExactly("unread", "empty")
+    }
+
+    @Test
     fun `modes keep the user's order and outlive their persona and model`() = runTest {
         db.providerDao().upsert(provider().toEntity())
         db.modelDao().upsertAll(listOf(model().toEntity()))

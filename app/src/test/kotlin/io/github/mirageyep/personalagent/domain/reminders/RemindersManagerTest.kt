@@ -110,7 +110,7 @@ class RemindersManagerTest {
         assertThat(alarms.alarms).containsExactly(key(future.id), future.dueAt)
         assertThat(rows.get(past.id)!!.status).isEqualTo(ReminderStatus.FIRED)
         assertThat(notifier.reminders.single().first.id).isEqualTo(past.id)
-        manager.cancelAllAlarms()
+        manager.cancelAll()
         assertThat(alarms.alarms).isEmpty()
     }
 

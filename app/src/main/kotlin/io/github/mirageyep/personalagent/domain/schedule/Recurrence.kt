@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.domain.schedule
 
 import java.time.DateTimeException
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -63,7 +64,29 @@ sealed interface Recurrence {
     /** The moment on [date]. A time that the clocks skip moves forward; one that comes twice counts the first time. */
     fun on(date: LocalDate, zone: ZoneId): Instant = ZonedDateTime.ofLocal(date.atTime(time), zone, null).toInstant()
 
+    /** Until when what is due on [date] may still start: 6 hours later for something daily, at most 24 for the rest. */
+    fun latest(date: LocalDate, zone: ZoneId): Instant {
+        val due = on(date, zone)
+        return due + minOf(Duration.between(due, next(due, zone)).dividedBy(4), MAX_LATE)
+    }
+
+    /**
+     * What is to be done [now], when everything up to [since] was dealt with and [lastDay] has had its turn. Of
+     * several times that passed meanwhile only the newest counts.
+     */
+    fun slot(since: Instant, lastDay: LocalDate?, now: Instant, zone: ZoneId): Slot {
+        val next = next(now, zone, notOn = lastDay)
+        val from = since.atZone(zone).toLocalDate().minusDays(1)
+        val day =
+            generateSequence(now.atZone(zone).toLocalDate().plusDays(1)) { it.minusDays(1) }
+                .takeWhile { it >= from }
+                .firstOrNull { isOn(it) && it != lastDay && on(it, zone) > since && on(it, zone) <= now }
+                ?: return Slot.Wait(next)
+        return if (now <= latest(day, zone)) Slot.Due(day, on(day, zone)) else Slot.Missed(next)
+    }
+
     companion object {
+        private val MAX_LATE = Duration.ofHours(24)
         private val HOUR = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
         private val DAY = DateTimeFormatter.ofPattern("MM-dd", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
 
@@ -87,4 +110,16 @@ sealed interface Recurrence {
             null
         }
     }
+}
+
+/** What a [Recurrence] asks for at a moment. */
+sealed interface Slot {
+    /** Nothing before [at]. */
+    data class Wait(val at: Instant) : Slot
+
+    /** Its time on [day] has come: [at]. */
+    data class Due(val day: LocalDate, val at: Instant) : Slot
+
+    /** It is too late for its last time. */
+    data class Missed(val next: Instant) : Slot
 }

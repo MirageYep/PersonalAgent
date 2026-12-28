@@ -3,9 +3,24 @@ package io.github.mirageyep.personalagent.domain.notify
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 
+/** What became of a run of a scheduled task. */
+data class TaskNotice(
+    val taskId: String,
+    val name: String,
+    /** A tap opens it, or the Tasks page when there is none. */
+    val chatId: String?,
+    /** The first lines of the answer; null for an incognito chat. */
+    val text: String? = null,
+    val failed: Boolean = false,
+    /** It failed several times in a row and does not run any more. */
+    val paused: Boolean = false,
+    /** The user started it. Then nothing is shown while Cupcake is on screen. */
+    val byHand: Boolean = false
+)
+
 /**
- * Notifications (PLAN §9.3.8), behind an interface so the domain stays free of Android. Channels: reminders now,
- * approvals next, and a `tasks` channel kept free for scheduled tasks.
+ * Notifications (PLAN §9.3.8), behind an interface so the domain stays free of Android. Channels: reminders, approvals
+ * and the results of scheduled tasks.
  */
 interface Notifier {
     /** Creates or renames the channels in the current language. */
@@ -17,6 +32,9 @@ interface Notifier {
     fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean)
 
     fun cancelReminder(id: String)
+
+    /** Replaces an older one of the same task. */
+    fun showTask(notice: TaskNotice)
 
     /**
      * A chat waits for the user to allow [callId]. Shown at once when Cupcake is in the background, otherwise as soon

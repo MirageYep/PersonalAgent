@@ -15,6 +15,9 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.schedule.BackgroundWork
+import io.github.mirageyep.personalagent.domain.schedule.TaskManager
+import io.github.mirageyep.personalagent.domain.schedule.TaskRunner
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import kotlinx.coroutines.CoroutineScope
 
@@ -30,6 +33,25 @@ class FakeMemoryScheduler : MemoryScheduler {
     override fun cancelAll() {
         cancelled++
         scheduled.clear()
+    }
+}
+
+/** Keeps the network unless [allowed] says otherwise. */
+class FakeBackgroundWork : BackgroundWork {
+    var allowed = true
+
+    /** The ids it is kept for right now. */
+    val kept = mutableListOf<String>()
+
+    override suspend fun keep(id: String, block: suspend () -> Unit): Boolean {
+        if (!allowed) return false
+        kept += id
+        try {
+            block()
+        } finally {
+            kept -= id
+        }
+        return true
     }
 }
 
@@ -51,8 +73,11 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val shell = FakeShellRunner()
     val web = FakeWebPageFetcher()
     val reminderRows = MemReminders()
+    val taskRows = MemTasks()
     val alarms = FakeAlarmScheduler()
     val notifier = FakeNotifier()
+    val work = FakeBackgroundWork()
+    val startup = StartupGate().apply { open() }
     private var next = 0
     private val ids = IdGenerator { "id${next++}" }
     private val clock = Clock { now() }
@@ -86,10 +111,12 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
             testToolBox(shell, ids, clock, notes, manager, web, reminders),
             notifier,
-            StartupGate().apply { open() },
+            startup,
             clock,
             ids,
             scope
         )
     val threads = ThreadActions(conversations, coordinator, store, scope)
+    private val runner = TaskRunner(work, startup, coordinator, conversations)
+    val tasks = TaskManager(taskRows, alarms, { runner }, notifier, conversations, profile, clock, scope)
 }

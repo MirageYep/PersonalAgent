@@ -7,6 +7,8 @@ import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
+import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorViewModel
 import io.github.mirageyep.personalagent.feature.personas.PersonasViewModel
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
@@ -106,6 +108,36 @@ class MemoryViewModelsTest {
         assertThat(text).doesNotContain("Never mind")
         vm.forgetEverything {}
         assertThat(memories.rows.value).isEmpty()
+    }
+
+    @Test
+    fun `a new time zone in About you moves the alarms, other changes do not`() = runTest(dispatcher) {
+        val profile = MemProfile(UserProfile(timeZoneId = "Asia/Shanghai"))
+        var moved = 0
+        val alarms =
+            object : AlarmHandler {
+                override val kind = "test"
+
+                override suspend fun onAlarm(id: String) = Unit
+
+                override suspend fun rescheduleAll() {
+                    // The new zone is saved by then.
+                    assertThat(profile.profile.value.timeZoneId).isEqualTo("Europe/Berlin")
+                    moved++
+                }
+
+                override suspend fun cancelAll() = Unit
+            }
+        val vm = ProfileViewModel(profile, setOf(alarms))
+        fun about() = vm.profile.value!!
+        vm.change(about().copy(preferredName = "Alex"))
+        assertThat(moved).isEqualTo(0)
+        vm.change(about().copy(timeZoneId = "Europe/Berlin"))
+        assertThat(moved).isEqualTo(1)
+        vm.change(about().copy(location = "Lyon"))
+        assertThat(moved).isEqualTo(1)
+        assertThat(profile.profile.value)
+            .isEqualTo(UserProfile(preferredName = "Alex", location = "Lyon", timeZoneId = "Europe/Berlin"))
     }
 
     @Test

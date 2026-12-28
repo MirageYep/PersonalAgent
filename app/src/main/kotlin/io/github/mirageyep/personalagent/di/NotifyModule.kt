@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.schedule.BackgroundWork
+import io.github.mirageyep.personalagent.domain.schedule.TaskManager
 import javax.inject.Singleton
 
 /** Notifications and alarms; replaced in tests by fakes (`testing/TestModules.kt`). */
@@ -34,10 +35,13 @@ abstract class BackgroundModule {
     abstract fun work(impl: BackgroundReplies): BackgroundWork
 }
 
-/** One handler per alarm kind. Scheduled tasks add theirs here later. */
+/** One handler per alarm kind. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AlarmHandlersModule {
     @Binds @IntoSet
     abstract fun reminders(impl: RemindersManager): AlarmHandler
+
+    @Binds @IntoSet
+    abstract fun tasks(impl: TaskManager): AlarmHandler
 }

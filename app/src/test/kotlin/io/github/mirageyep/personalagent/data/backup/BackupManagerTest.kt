@@ -45,6 +45,7 @@ import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.schedule.TaskManager
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.FakeAlarmScheduler
 import io.github.mirageyep.personalagent.testing.FakeNotifier
@@ -103,6 +104,8 @@ class BackupManagerTest {
 
         // Over this device's database, as in the app, so a restore reaches the alarms.
         val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock) { "unused" }
+        val taskAlarms =
+            TaskManager(tasks, alarms, { error("unused") }, notifier, conversations, profile, clock, scope)
         val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
         val manager =
             BackupManager(
@@ -113,7 +116,7 @@ class BackupManagerTest {
                 FileAttachmentStore(app, { "new" }, Dispatchers.Unconfined),
                 world.coordinator,
                 world.scheduler,
-                reminders,
+                setOf(reminders, taskAlarms),
                 notifier,
                 clock
             )
@@ -324,6 +327,26 @@ class BackupManagerTest {
             assertThat(new.notifier.cancelledAll).isEqualTo(1)
             assertThat(new.reminderRows.get("later")).isNull()
         }
+
+    @Test
+    fun `restored tasks wait for the user, and delete everything takes their alarms away`() = runTest {
+        val old = Device(this)
+        old.taskAlarms.save(testTask("news"))
+        val key = AlarmKey(TaskManager.KIND, "news")
+        assertThat(old.alarms.alarms.keys).containsExactly(key)
+        val file = old.export(images = false)
+
+        val new = Device(this)
+        new.restore(file)
+        assertThat(new.tasks.getTask("news")!!.enabled).isFalse()
+        assertThat(new.alarms.alarms).isEmpty()
+        new.taskAlarms.setEnabled("news", true)
+        assertThat(new.alarms.alarms.keys).containsExactly(key)
+
+        new.manager.deleteEverything()
+        assertThat(new.alarms.alarms).isEmpty()
+        assertThat(new.tasks.getTask("news")).isNull()
+    }
 
     @Test
     fun `a repeating reminder that came due gets its next date in the zone of the restored profile`() = runTest {

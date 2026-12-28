@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.feature.memory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Memory
@@ -10,6 +11,7 @@ import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -163,7 +165,10 @@ object MemoryExport {
 @HiltViewModel
 class ProfileViewModel
 @Inject
-constructor(private val repository: ProfileRepository) : ViewModel() {
+constructor(
+    private val repository: ProfileRepository,
+    private val alarms: Set<@JvmSuppressWildcards AlarmHandler>
+) : ViewModel() {
     private val _profile = MutableStateFlow<UserProfile?>(null)
 
     /** Null until loaded. */
@@ -175,7 +180,14 @@ constructor(private val repository: ProfileRepository) : ViewModel() {
 
     /** Saved on every change, so there is nothing to lose when leaving the screen. */
     fun change(new: UserProfile) {
+        val moved = _profile.value?.let { PromptBuilder.zone(it) != PromptBuilder.zone(new) } == true
         _profile.value = new
-        viewModelScope.launch { withContext(NonCancellable) { repository.update { new } } }
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repository.update { new }
+                // Tasks and repeating reminders come at a time of day.
+                if (moved) alarms.forEach { it.rescheduleAll() }
+            }
+        }
     }
 }

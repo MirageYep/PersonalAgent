@@ -121,6 +121,9 @@ interface ConversationRepository {
 
     /** Moves the memory cursor of every conversation to its newest message. */
     suspend fun markAllLearned()
+
+    /** Archives the chats of a scheduled task, except [keep], pinned ones and those the user answered. */
+    suspend fun archiveUnanswered(taskId: String, keep: String)
 }
 
 data class MessageHit(

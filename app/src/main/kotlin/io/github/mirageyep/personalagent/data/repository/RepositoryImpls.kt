@@ -209,6 +209,9 @@ constructor(
     )
 
     override suspend fun markAllLearned() = conversations.markAllLearned()
+
+    override suspend fun archiveUnanswered(taskId: String, keep: String) =
+        writes.withLock { conversations.archiveUnanswered(taskId, keep) }
 }
 
 class MemoryRepositoryImpl

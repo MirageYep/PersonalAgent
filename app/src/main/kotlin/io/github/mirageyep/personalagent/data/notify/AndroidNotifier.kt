@@ -18,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.notify.ApprovalKind
 import io.github.mirageyep.personalagent.domain.notify.ApprovalSummary
 import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import java.time.Instant
@@ -60,6 +61,12 @@ constructor(
             NotificationChannelCompat.Builder(CHANNEL_REMINDERS, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(context.getString(R.string.channel_reminders))
                 .setDescription(context.getString(R.string.channel_reminders_desc))
+                .build()
+        )
+        manager.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_TASKS, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(context.getString(R.string.channel_tasks))
+                .setDescription(context.getString(R.string.channel_tasks_desc))
                 .build()
         )
         manager.createNotificationChannel(
@@ -136,6 +143,38 @@ constructor(
     }
 
     override fun cancelReminder(id: String) = manager.cancel(REMINDER_TAG + id, 0)
+
+    override fun showTask(notice: TaskNotice) {
+        val onScreen = visibility.visible.value
+        if (onScreen && notice.byHand) return
+        val title = if (notice.failed) context.getString(R.string.notify_task_failed, notice.name) else notice.name
+        val text =
+            when {
+                notice.paused -> context.getString(R.string.notify_task_paused_text)
+                notice.failed -> context.getString(R.string.notify_task_failed_text)
+                else -> notice.text ?: context.getString(R.string.notify_task_done_text)
+            }
+        val public =
+            NotificationCompat.Builder(context, CHANNEL_TASKS)
+                .setSmallIcon(R.drawable.ic_stat_cupcake)
+                .setContentTitle(context.getString(R.string.notify_task_public))
+                .build()
+        val tag = TASK_TAG + notice.taskId
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_TASKS)
+                .setSmallIcon(R.drawable.ic_stat_cupcake)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setSilent(onScreen)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(public)
+                .setContentIntent(openIntent(notice.chatId, tag))
+                .build()
+        post(tag, notification)
+    }
 
     override fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview) {
         val w = Waiting(conversationId, callId, threadTitle, preview)
@@ -270,9 +309,11 @@ constructor(
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
+        const val CHANNEL_TASKS = "tasks"
         const val CHANNEL_APPROVALS = "approvals"
         const val CHANNEL_REPLIES = "replies"
         const val REMINDER_TAG = "reminder:"
+        const val TASK_TAG = "task:"
         const val APPROVAL_TAG = "approval:"
         private const val REPLYING_TAG = "replying"
     }

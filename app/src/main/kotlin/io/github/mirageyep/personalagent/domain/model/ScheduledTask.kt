@@ -45,17 +45,22 @@ data class ScheduledTask(
 data class TaskRun(
     /** The last moment that was dealt with. Times of the schedule up to here never run. */
     val since: Long = 0,
-    /** The attempt that is going on or waits for [retryAt], from 1; 0 between two runs. */
+    /**
+     * The number of the next attempt of the run that has started, from 2; 0 between two runs. It counts on when an
+     * attempt starts, so one that always ends with the process also comes to an end.
+     */
     val attempt: Int = 0,
-    /** When the next attempt starts, unless the one that is going on ends before. */
+    /** When the next attempt starts, unless the one that is going on ends before. Null between two runs. */
     val retryAt: Long? = null,
     /** The date in the schedule of the newest run. It gets no second one. */
     val lastDay: LocalDate? = null,
     /** Runs that failed one after another. */
     val failures: Int = 0,
+    /** When the newest run ended. This and what follows is empty from its start until then. */
     val lastAt: Long? = null,
     val lastResult: TaskResult? = null,
-    /** The chat of the newest run; it may have been deleted. */
+    /** The chat of the newest run, as soon as there is one; it may have been deleted. */
     val lastChatId: String? = null,
+    /** Null when it is not known. */
     val lastCostUsd: Double? = null
 )

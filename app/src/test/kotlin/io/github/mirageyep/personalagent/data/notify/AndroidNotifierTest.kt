@@ -5,12 +5,14 @@ import android.app.Activity
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +100,63 @@ class AndroidNotifierTest {
         assertThat(intents.map { it.getStringExtra(ReminderActionReceiver.EXTRA_ID) }).containsExactly("r1", "r1")
         assertThat(intents.map { it.getIntExtra(ReminderActionReceiver.EXTRA_MINUTES, 0) })
             .containsExactly(10, 60).inOrder()
+    }
+
+    private val news = TaskNotice("t1", "Morning news", "c1", "A cake was baked.")
+
+    private fun taskNotification() = shadowOf(system).getNotification("task:t1", 0)
+
+    private fun Notification.text(key: String) = extras.getCharSequence(key)?.toString()
+
+    @Test
+    fun `a finished task shows its first lines, opens its chat, and names nothing on the lock screen`() {
+        assertThat(system.getNotificationChannel(AndroidNotifier.CHANNEL_TASKS).name.toString())
+            .isEqualTo("Scheduled tasks")
+        notifier.showTask(news)
+        val n = taskNotification()
+        assertThat(n.channelId).isEqualTo("tasks")
+        assertThat(
+            listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT).map {
+                n.text(it)
+            }
+        )
+            .containsExactly("Morning news", "A cake was baked.", "A cake was baked.").inOrder()
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PRIVATE)
+        assertThat(n.publicVersion.text(Notification.EXTRA_TITLE)).isEqualTo("A scheduled task has finished")
+        assertThat(n.publicVersion.text(Notification.EXTRA_TEXT)).isNull()
+        val open = shadowOf(n.contentIntent).savedIntent
+        assertThat(open.action to open.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID))
+            .isEqualTo(AppIntents.ACTION_OPEN_CHAT to "c1")
+
+        // The next one replaces it. An incognito chat gives no text.
+        notifier.showTask(news.copy(chatId = "c2", text = null))
+        assertThat(shadowOf(system).size()).isEqualTo(1)
+        assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Tap to read the answer.")
+    }
+
+    @Test
+    fun `a failed task says so, also when it is paused or never had a chat`() {
+        notifier.showTask(news.copy(text = null, failed = true))
+        assertThat(taskNotification().run { text(Notification.EXTRA_TITLE) to text(Notification.EXTRA_TEXT) })
+            .isEqualTo("“Morning news” could not run" to "Tap to see why.")
+        notifier.showTask(news.copy(chatId = null, text = null, failed = true, paused = true))
+        assertThat(taskNotification().text(Notification.EXTRA_TEXT))
+            .isEqualTo("It failed three times in a row and is now paused.")
+        assertThat(shadowOf(taskNotification().contentIntent).savedIntent.action)
+            .isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+    }
+
+    @Test
+    fun `while Cupcake is on screen a task is silent, and one started by hand shows nothing`() {
+        notifier.showTask(news)
+        val loud = taskNotification()
+        visibility.onActivityStarted(Robolectric.buildActivity(Activity::class.java).setup().get())
+        notifier.showTask(news.copy(text = "Not shown", byHand = true))
+        assertThat(taskNotification()).isSameInstanceAs(loud)
+        notifier.showTask(news.copy(text = "Silent"))
+        assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Silent")
+        // How a notification of a channel with sound says that it makes none.
+        assertThat(loud.group to taskNotification().group).isEqualTo(null to NotificationCompat.GROUP_KEY_SILENT)
     }
 
     private val command = ToolPreview.Command("rm -rf build\necho done", "~/cupcake", 60, emptySet())

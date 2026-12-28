@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.testing
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
@@ -31,6 +32,12 @@ class FakeNotifier : Notifier {
 
     override fun cancelReminder(id: String) {
         cancelled += id
+    }
+
+    val tasks = mutableListOf<TaskNotice>()
+
+    override fun showTask(notice: TaskNotice) {
+        tasks += notice
     }
 
     override fun cancelAll() {

@@ -770,6 +770,13 @@
     <string name="notify_reminder_set_in_chat">在对话中设置</string>
     <string name="notify_reminder_late">本应在 %1$s 提醒</string>
     <string name="notify_reminder_public">提醒</string>
+    <string name="channel_tasks">定时任务</string>
+    <string name="channel_tasks_desc">自动运行的任务的结果</string>
+    <string name="notify_task_done_text">点按查看回答。</string>
+    <string name="notify_task_failed">“%1$s”未能运行</string>
+    <string name="notify_task_failed_text">点按查看原因。</string>
+    <string name="notify_task_paused_text">已连续失败三次，现已暂停。</string>
+    <string name="notify_task_public">一个定时任务已结束</string>
     <string name="channel_approvals">批准</string>
     <string name="channel_approvals_desc">对话等待你允许某个工具时</string>
     <string name="notify_approval_public_title">Cupcake 正在等你</string>

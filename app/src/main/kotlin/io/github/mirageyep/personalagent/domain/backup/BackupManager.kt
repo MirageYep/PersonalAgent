@@ -8,7 +8,7 @@ import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.notify.Notifier
-import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -59,7 +59,7 @@ constructor(
     private val attachments: AttachmentStore,
     private val coordinator: GenerationCoordinator,
     private val scheduler: MemoryScheduler,
-    private val reminders: RemindersManager,
+    private val alarms: Set<@JvmSuppressWildcards AlarmHandler>,
     private val notifier: Notifier,
     private val clock: Clock
 ) {
@@ -163,7 +163,7 @@ constructor(
         }
         profile.update(::about)
         if (opened.images > 0 && plan.images.isNotEmpty()) restoreImages(plan.images, reopen)
-        reminders.rescheduleAll()
+        alarms.forEach { it.rescheduleAll() }
         return plan
     }
 
@@ -187,9 +187,10 @@ constructor(
 
     /** Back to a fresh install: chats, memories, providers, keys, images, settings and profile. */
     suspend fun deleteEverything() {
+        // Tasks first: a reply that is stopped below would otherwise end as a run and set the next alarm.
+        alarms.forEach { it.cancelAll() }
         scheduler.cancelAll()
         coordinator.stopAll()
-        reminders.cancelAllAlarms()
         notifier.cancelAll()
         storage.deleteEverything()
         settings.update { AppSettings() }

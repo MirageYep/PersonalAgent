@@ -129,8 +129,7 @@ constructor(
         reminders.save(r.copy(status = ReminderStatus.CANCELLED, updatedAt = clock.now()))
     }
 
-    /** Before "Delete everything" empties the table. */
-    suspend fun cancelAllAlarms() = locked {
+    override suspend fun cancelAll() = locked {
         reminders.withStatus(ReminderStatus.PENDING).forEach { alarms.cancel(key(it.id)) }
     }
 

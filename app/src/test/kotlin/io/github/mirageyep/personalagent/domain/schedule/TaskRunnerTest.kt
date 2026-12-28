@@ -1,0 +1,282 @@
+package io.github.mirageyep.personalagent.domain.schedule
+
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.chat.StartupGate
+import io.github.mirageyep.personalagent.domain.chat.text
+import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
+import io.github.mirageyep.personalagent.domain.llm.LlmError
+import io.github.mirageyep.personalagent.domain.llm.LlmPart
+import io.github.mirageyep.personalagent.domain.llm.NetKind
+import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.StreamEvent
+import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
+import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.TaskResult
+import io.github.mirageyep.personalagent.testing.ChatWorld
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testTask
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+/** One attempt of a scheduled task (PLAN §9.5.2). */
+class TaskRunnerTest {
+    private lateinit var w: ChatWorld
+
+    private class Log : TaskRunner.Events {
+        val lines = mutableListOf<String>()
+        var end: RunEnd? = null
+
+        override fun up() {
+            lines += "up"
+        }
+
+        override suspend fun chat(id: String) {
+            lines += "chat"
+        }
+
+        override suspend fun ended(end: RunEnd) {
+            lines += "ended"
+            this.end = end
+        }
+    }
+
+    private fun runnerTest(block: suspend TestScope.() -> Unit) = runTest {
+        w = ChatWorld(this) { currentTime }
+        w.models.rows.value = listOf(testModel(pricing = null))
+        block()
+    }
+
+    private fun runner(startup: StartupGate = w.startup) = TaskRunner(w.work, startup, w.coordinator, w.conversations)
+
+    private suspend fun attempt(chatId: String? = null) =
+        Log().also { runner().run(testTask(), chatId, byHand = false, it) }.end!!
+
+    private fun answer(text: String) {
+        w.gateway.reply = {
+            emit(StreamEvent.TextDelta(text))
+            emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(inputTokens = 1_000, outputTokens = 100)))
+        }
+    }
+
+    private fun fail(error: LlmError) {
+        w.gateway.reply = { throw error }
+    }
+
+    @Test
+    fun `the prompt goes out in a chat named after the task, with its own persona, model and level`() = runnerTest {
+        val low = ModelCapabilities(reasoning = true, reasoningEfforts = listOf(ReasoningEffort.LOW))
+        val fast = testModel(id = "m2", modelId = "fast", capabilities = low, pricing = null)
+        w.models.rows.value = listOf(testModel(), fast)
+        val log = Log()
+        val task =
+            testTask().copy(personaId = BuiltinPersonas.COACH_ID, modelRef = "m2", effort = ReasoningEffort.LOW)
+        runner().run(task, null, byHand = false, log)
+
+        assertThat(log.lines).containsExactly("up", "chat", "ended").inOrder()
+        val chat = w.conversations.conversations.value.values.single()
+        assertThat(log.end).isEqualTo(RunEnd(TaskResult.DONE, chat.id, "Hello there."))
+        assertThat(listOf(chat.title, chat.taskId, chat.personaId, chat.modelOverrideRef, chat.effortOverride))
+            .containsExactly("Morning news", "task", BuiltinPersonas.COACH_ID, "m2", ReasoningEffort.LOW).inOrder()
+        val request = w.gateway.streamed.single().second
+        assertThat(request.modelId to request.reasoningEffort).isEqualTo("fast" to ReasoningEffort.LOW)
+        assertThat((request.messages.single().parts.single() as LlmPart.Text).text)
+            .endsWith("</scheduled_task>\nFind three good pieces of news.")
+        assertThat(w.work.kept).isEmpty()
+    }
+
+    @Test
+    fun `nothing is sent when Android refuses`() = runnerTest {
+        w.work.allowed = false
+        val log = Log()
+        runner().run(testTask(), null, byHand = false, log)
+        assertThat(log.lines).containsExactly("ended")
+        assertThat(log.end).isEqualTo(RunEnd(TaskResult.REFUSED, again = true))
+        assertThat(w.conversations.conversations.value).isEmpty()
+        assertThat(w.gateway.streamed).isEmpty()
+    }
+
+    @Test
+    fun `it ends while the network is still kept, and starts after the replies of the old process are marked`() =
+        runnerTest {
+            val gate = StartupGate()
+            var keptAtTheEnd: List<String>? = null
+            val events =
+                object : TaskRunner.Events {
+                    override fun up() = Unit
+
+                    override suspend fun chat(id: String) = Unit
+
+                    override suspend fun ended(end: RunEnd) {
+                        keptAtTheEnd = w.work.kept.toList()
+                    }
+                }
+            val job = launch { runner(gate).run(testTask(), null, byHand = false, events) }
+            runCurrent()
+            assertThat(w.gateway.streamed).isEmpty()
+            gate.open()
+            job.join()
+            assertThat(keptAtTheEnd).containsExactly("task")
+        }
+
+    @Test
+    fun `an error that passes is worth another attempt, any other is not`() = runnerTest {
+        val details = ErrorDetails(500)
+        val passing =
+            listOf(
+                LlmError.Network(NetKind.DNS),
+                LlmError.Network(NetKind.RESET),
+                LlmError.Timeout(lanHost = false),
+                LlmError.RateLimited(details, null),
+                LlmError.Overloaded(details, null),
+                LlmError.ServerError(details)
+            )
+        for (error in passing) {
+            fail(error)
+            assertThat(attempt().run { Triple(result, again, text) })
+                .isEqualTo(Triple(TaskResult.FAILED, true, null))
+        }
+        val lasting =
+            listOf(
+                LlmError.Unauthorized(details),
+                LlmError.InsufficientQuota(details),
+                LlmError.Network(NetKind.LAN_BLOCKED)
+            )
+        for (error in lasting) {
+            fail(error)
+            assertThat(attempt().run { result to again }).isEqualTo(TaskResult.FAILED to false)
+        }
+        answer("  ")
+        assertThat(attempt().run { Triple(result, again, text) }).isEqualTo(Triple(TaskResult.FAILED, false, null))
+    }
+
+    @Test
+    fun `another attempt answers in the same chat, and its cost counts both`() = runnerTest {
+        w.models.rows.value = listOf(testModel(pricing = ModelPricing(inputPerMTok = 1.0, outputPerMTok = 10.0)))
+        // The first one breaks off after its first step was paid for.
+        w.gateway.reply = {
+            emit(StreamEvent.TextDelta("One mom"))
+            emit(StreamEvent.UsageUpdate(TokenUsage(inputTokens = 1_000, outputTokens = 100)))
+            throw LlmError.Network(NetKind.RESET)
+        }
+        val first = attempt()
+        assertThat(first.result to first.costUsd).isEqualTo(TaskResult.FAILED to 0.002)
+        answer("The news.")
+        val second = attempt(first.chatId)
+        assertThat(second).isEqualTo(RunEnd(TaskResult.DONE, first.chatId, "The news.", costUsd = 0.004))
+        assertThat(w.conversations.conversations.value).hasSize(1)
+        val prompts = w.gateway.streamed.map { (_, r) -> (r.messages.single().parts.single() as LlmPart.Text).text }
+        assertThat(prompts.toSet()).hasSize(1)
+    }
+
+    @Test
+    fun `it does not go on where the user did, or where the chat is gone`() = runnerTest {
+        fail(LlmError.Network(NetKind.DNS))
+        val chat = attempt().chatId!!
+        answer("Hi!")
+        w.coordinator.send(chat, "Never mind, what is new?")
+        w.coordinator.awaitReply(chat)
+        assertThat(attempt(chat)).isEqualTo(RunEnd(TaskResult.STOPPED, chat))
+        w.conversations.deleteConversation(chat)
+        assertThat(attempt(chat).result).isEqualTo(TaskResult.STOPPED)
+        assertThat(w.gateway.streamed).hasSize(2)
+    }
+
+    @Test
+    fun `an answer that came just before the process died is the answer of the run`() = runnerTest {
+        answer("The news.")
+        val chat = attempt().chatId!!
+        assertThat(attempt(chat)).isEqualTo(RunEnd(TaskResult.DONE, chat, "The news."))
+        assertThat(w.gateway.streamed).hasSize(1)
+    }
+
+    @Test
+    fun `a reply that takes more than 20 minutes is stopped, and what came stays`() = runnerTest {
+        w.gateway.reply = {
+            emit(StreamEvent.TextDelta("Once upon a time"))
+            awaitCancellation()
+        }
+        val end = attempt()
+        assertThat(currentTime).isEqualTo(TaskRunner.LIMIT_MS)
+        assertThat(end.run { Triple(result, again, text) }).isEqualTo(Triple(TaskResult.FAILED, false, null))
+        val reply = w.conversations.messagesOf(end.chatId!!).last()
+        assertThat(reply.status to reply.text()).isEqualTo(MessageStatus.CANCELLED to "Once upon a time")
+    }
+
+    @Test
+    fun `a reply the user stops or whose chat they delete ends the run`() = runnerTest {
+        for (delete in listOf(false, true)) {
+            w.gateway.reply = { awaitCancellation() }
+            val log = Log()
+            val job = launch { runner().run(testTask(), null, byHand = false, log) }
+            runCurrent()
+            val chat = w.conversations.conversations.value.values.last()
+            w.coordinator.stop(chat.id)
+            if (delete) w.conversations.deleteConversation(chat.id)
+            job.join()
+            assertThat(log.end).isEqualTo(RunEnd(TaskResult.STOPPED, chat.id.takeUnless { delete }))
+        }
+    }
+
+    @Test
+    fun `a run that is cancelled stops its reply and tells nothing more`() = runnerTest {
+        w.gateway.reply = { awaitCancellation() }
+        val log = Log()
+        val job = launch { runner().run(testTask(), null, byHand = false, log) }
+        runCurrent()
+        job.cancel()
+        job.join()
+        assertThat(log.lines).containsExactly("up", "chat").inOrder()
+        val chat = w.conversations.conversations.value.values.single()
+        assertThat(w.conversations.messagesOf(chat.id).last().status).isEqualTo(MessageStatus.CANCELLED)
+        assertThat(w.work.kept).isEmpty()
+    }
+
+    @Test
+    fun `runs that start by themselves take turns, one started by hand does not wait`() = runnerTest {
+        w.gateway.reply = { awaitCancellation() }
+        val runner = runner()
+        val jobs =
+            listOf("a" to false, "b" to false, "c" to true).map { (id, byHand) ->
+                launch { runner.run(testTask(id), null, byHand, Log()) }.also { runCurrent() }
+            }
+        fun chats() = w.conversations.conversations.value.values.map { it.taskId }
+        assertThat(chats()).containsExactly("a", "c")
+        // All of them keep the network, also the one that waits.
+        assertThat(w.work.kept).containsExactly("a", "b", "c")
+        jobs[0].cancel()
+        runCurrent()
+        assertThat(chats()).containsExactly("a", "c", "b")
+        jobs.forEach { it.cancel() }
+    }
+
+    @Test
+    fun `the text for the notification is the answer, not what was said before the tools, and none in incognito`() =
+        runnerTest {
+            w.models.rows.value = listOf(testModel(capabilities = ModelCapabilities(tools = true), pricing = null))
+            var step = 0
+            w.gateway.reply = {
+                if (step++ % 2 == 0) {
+                    emit(StreamEvent.TextDelta("Let me look at the clock."))
+                    emit(StreamEvent.ToolCallStart(0, "call", EverydayTools.GET_TIME))
+                    emit(StreamEvent.ToolCallComplete(0, "call", EverydayTools.GET_TIME, "{}", null))
+                    emit(StreamEvent.Completed(StopReason.TOOL_USE, null))
+                } else {
+                    emit(StreamEvent.TextDelta("Good morning!"))
+                    emit(StreamEvent.Completed(StopReason.END_TURN, null))
+                }
+            }
+            assertThat(attempt().text).isEqualTo("Good morning!")
+            w.settings.update { it.copy(incognitoDefault = true) }
+            assertThat(attempt().run { result to text }).isEqualTo(TaskResult.DONE to null)
+        }
+}

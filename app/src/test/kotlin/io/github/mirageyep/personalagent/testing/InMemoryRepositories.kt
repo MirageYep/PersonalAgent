@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.domain.model.MemorySource
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelCatalog
@@ -122,6 +123,13 @@ class MemConversations : ConversationRepository {
     }
 
     override suspend fun markInterrupted(createdBefore: Long): Int = 0
+
+    override suspend fun archiveUnanswered(taskId: String, keep: String) = conversations.update { all ->
+        all.mapValues { (id, c) ->
+            val answered = messagesOf(id).any { it.role == MessageRole.USER && it.seq > 0 }
+            if (c.taskId != taskId || id == keep || c.pinned || answered) c else c.copy(archived = true)
+        }
+    }
 }
 
 class MemSettings(initial: AppSettings = AppSettings()) : SettingsRepository {
