@@ -217,14 +217,9 @@ class Handler(BaseHTTPRequestHandler):
             code = int(failure.group(1))
             return self.send_json(code, {"error": {"message": f"Simulated HTTP {code}", "code": "simulated"}})
 
-        if "title for this conversation" in system:
-            reply, delay, reasoning = "Fake server chat", 0.01, ""
-        elif system.startswith("You maintain long-term memory"):
-            reply, delay, reasoning = memory_operations(last_user), 0.01, ""
-        elif system.startswith(DAY_PROMPT):
-            reply, delay, reasoning = day_sentences(last_user), 0.01, ""
-        elif system.startswith(SUMMARY_PROMPT):
-            reply, delay, reasoning = journal_summary(last_user), 0.01, ""
+        helper = helper_reply(system, last_user)
+        if helper:
+            reply, delay, reasoning = helper[1], 0.01, ""
         else:
             if not body.get("tools"):
                 log("openai: 0 tools offered")
@@ -310,14 +305,9 @@ class Handler(BaseHTTPRequestHandler):
         last_user = user_text(messages[turn]) if turn >= 0 else ""
         words = own_words(last_user)
         prompt = words.lower()
-        if "title for this conversation" in system:
-            return self.stream_anthropic(model, [text_block("Fake server chat")], "end_turn", "title")
-        if system.startswith("You maintain long-term memory"):
-            return self.stream_anthropic(model, [text_block(memory_operations(last_user))], "end_turn", "memory")
-        if system.startswith(DAY_PROMPT):
-            return self.stream_anthropic(model, [text_block(day_sentences(last_user))], "end_turn", "day")
-        if system.startswith(SUMMARY_PROMPT):
-            return self.stream_anthropic(model, [text_block(journal_summary(last_user))], "end_turn", "summary")
+        helper = helper_reply(system, last_user)
+        if helper:
+            return self.stream_anthropic(model, [text_block(helper[1])], "end_turn", helper[0])
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
             code = int(failure.group(1))
@@ -500,17 +490,9 @@ class Handler(BaseHTTPRequestHandler):
             if reasoning.get("effort") != "none":
                 out.reasoning(list(texts) if summaries else [])
 
-        if "title for this conversation" in system:
-            out.message("Fake server chat", delay=0.01)
-            return out.finish(usage)
-        if system.startswith("You maintain long-term memory"):
-            out.message(memory_operations(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(DAY_PROMPT):
-            out.message(day_sentences(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(SUMMARY_PROMPT):
-            out.message(journal_summary(last_user), delay=0.01)
+        helper = helper_reply(system, last_user)
+        if helper:
+            out.message(helper[1], delay=0.01)
             return out.finish(usage)
 
         results = [i.get("output", "") for i in items[last + 1 :] if i.get("type") == "function_call_output"]
@@ -624,21 +606,10 @@ class Handler(BaseHTTPRequestHandler):
         out = InteractionsStream(self, body.get("model", GEMINI), config.get("thinking_summaries") == "auto")
         out.start()
 
-        if "title for this conversation" in system:
+        helper = helper_reply(system, last_user)
+        if helper:
             out.thought()
-            out.message("Fake server chat", delay=0.01)
-            return out.finish(usage)
-        if system.startswith("You maintain long-term memory"):
-            out.thought()
-            out.message(memory_operations(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(DAY_PROMPT):
-            out.thought()
-            out.message(day_sentences(last_user), delay=0.01)
-            return out.finish(usage)
-        if system.startswith(SUMMARY_PROMPT):
-            out.thought()
-            out.message(journal_summary(last_user), delay=0.01)
+            out.message(helper[1], delay=0.01)
             return out.finish(usage)
 
         if offered:
@@ -729,6 +700,21 @@ def plain_reply(prompt, system, last_user):
     return reply, delay, THINKING if prompt.startswith("think") else ""
 
 
+def helper_reply(system, last_user):
+    """(what for, answer) for the prompts of the helper model, None for all others."""
+    if "title for this conversation" in system:
+        return "title", "Fake server chat"
+    if system.startswith("You maintain long-term memory"):
+        return "memory", memory_operations(last_user)
+    if system.startswith(DAY_PROMPT):
+        return "day", day_sentences(last_user)
+    if system.startswith(SUMMARY_PROMPT):
+        return "summary", journal_summary(last_user)
+    if system.startswith(TIDY_PROMPT):
+        return "tidy", tidy_operations(last_user)
+    return None
+
+
 DAY_PROMPT = "You write the short text on the start page"
 
 
@@ -778,6 +764,29 @@ def memory_operations(request):
                 operations.append(
                     {"op": "ADD", "type": "FACT", "content": f"User lives in {rest}", "importance": 4, **evidence}
                 )
+    return json.dumps({"operations": operations})
+
+
+TIDY_PROMPT = "You tidy up what a personal assistant remembers"
+
+
+def tidy_operations(request):
+    """
+    Memories that begin with the same four words become the newest of them; "invent" in it adds a number that is not
+    there, and "slowly" anywhere makes the answer take a minute.
+    """
+    memories = json.loads(request)["memories"]
+    groups = {}
+    for m in memories:
+        groups.setdefault(" ".join(m["content"].lower().split()[:4]), []).append(m)
+    operations = []
+    for group in groups.values():
+        if len(group) > 1:
+            text = group[-1]["content"] + (" 77" if "invent" in group[-1]["content"] else "")
+            operations.append({"ids": [m["id"] for m in group[-6:]], "content": text})
+    log(f"tidy: {len(memories)} memories, {len(operations)} operations: " + " | ".join(m["content"] for m in memories)[:2000])
+    if "slowly" in request:
+        time.sleep(60)
     return json.dumps({"operations": operations})
 
 

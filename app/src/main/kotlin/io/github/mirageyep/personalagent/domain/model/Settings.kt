@@ -76,7 +76,10 @@ data class AppSettings(
     val dayText: Boolean = false,
     /** "On this day" (`Moments`), and the dates it leaves out. */
     val moments: Boolean = false,
-    val hiddenDays: Set<String> = emptySet()
+    val hiddenDays: Set<String> = emptySet(),
+    /** When tidying up memories last began, and which ones it looked at: those that changed until then. */
+    @Transient val memoryTidiedAt: Long? = null,
+    @Transient val memoryTidiedUntil: Long? = null
 ) {
     fun isJournal(conversationId: String) = journal && conversationId == journalId
 

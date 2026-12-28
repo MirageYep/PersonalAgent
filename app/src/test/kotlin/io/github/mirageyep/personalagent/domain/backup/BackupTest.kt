@@ -668,12 +668,14 @@ class BackupTest {
         val old = Json { ignoreUnknownKeys = true }
         val calls = old.parseToJsonElement(text).jsonObject.getValue("usage")
         val read = old.decodeFromJsonElement(ListSerializer(OldCall.serializer()), calls)
+        val later = UsagePurpose.entries.map { it.name } - OldPurpose.entries.map { it.name }.toSet()
+        assertThat(later).containsAtLeast("TASK", "BRIEF")
         assertThat(read.filter { it.id != it.purpose.name })
-            .containsExactly(OldCall("TASK", OldPurpose.CHAT), OldCall("BRIEF", OldPurpose.CHAT))
+            .containsExactlyElementsIn(later.map { OldCall(it, OldPurpose.CHAT) })
         assertThat(read).hasSize(UsagePurpose.entries.size)
         assertThat(decode(text).usage).isEqualTo(usage)
         // Files of those versions have no "kind"; calls they know are still written without one.
-        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(2)
+        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(later.size)
     }
 
     @Test

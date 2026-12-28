@@ -495,6 +495,28 @@
     <string name="memory_learning_summary">对话安静下来后，你的消息会发送给辅助模型，以找出值得记住的内容。密码、卡号和密钥会先被移除。关闭后，已有的记忆仍会使用。</string>
     <string name="memory_ask">记住前先询问</string>
     <string name="memory_ask_summary">新增和更改的记忆会等待你确认。</string>
+    <string name="memory_tidy_title">整理记忆</string>
+    <string name="memory_tidy_now">立即整理</string>
+    <string name="memory_tidy_running">正在整理…</string>
+    <string name="memory_tidy_none">没有需要整理的内容</string>
+    <string name="memory_tidy_failed">未能完成整理。点按重试。</string>
+    <plurals name="memory_tidy_done">
+        <item quantity="other">%1$d 处更改</item>
+    </plurals>
+    <plurals name="memory_tidy_waiting">
+        <item quantity="other">%1$d 条等待你确认</item>
+    </plurals>
+    <plurals name="memory_tidy_left">
+        <item quantity="other">%1$d 条留待下次整理</item>
+    </plurals>
+    <plurals name="memory_tidied">
+        <item quantity="other">%2$s整理：%1$d 处更改</item>
+    </plurals>
+    <string name="memory_tidy_sheet_about">这里的每条记忆都取代了其下方的记忆。被取代的记忆在归档中。</string>
+    <string name="memory_undo_all">全部撤销</string>
+    <plurals name="memory_undo_kept">
+        <item quantity="other">%1$d 处更改未撤销，因为相关记忆后来又有变动</item>
+    </plurals>
     <string name="memory_incognito_default">默认以无痕模式开始对话</string>
     <string name="memory_incognito_default_summary">无痕对话不使用也不添加记忆，并且不包含“关于你”。对话仍保存在此设备上。</string>
     <string name="memory_budget">每次对话的记忆量</string>

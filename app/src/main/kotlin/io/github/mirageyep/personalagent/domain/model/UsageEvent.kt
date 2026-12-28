@@ -13,7 +13,10 @@ enum class UsagePurpose {
     TASK,
 
     /** The sentences about the day on Home. */
-    BRIEF;
+    BRIEF,
+
+    /** Memories that become one (`MemoryTidier`). */
+    TIDY;
 
     /** A reply in a chat. `GenerationCoordinator` records these itself, step by step and with the chat's id. */
     val isReply: Boolean get() = this == CHAT || this == TASK

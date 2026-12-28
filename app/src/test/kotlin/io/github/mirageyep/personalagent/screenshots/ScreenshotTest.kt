@@ -25,6 +25,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheetContent
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.media.TextFile
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
@@ -74,6 +75,9 @@ import io.github.mirageyep.personalagent.feature.memory.MemorySettingsScreen
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.MemoryUiState
 import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
+import io.github.mirageyep.personalagent.feature.memory.TidiedChangeUi
+import io.github.mirageyep.personalagent.feature.memory.TidiedContent
+import io.github.mirageyep.personalagent.feature.memory.TidiedUi
 import io.github.mirageyep.personalagent.feature.modes.ModeEditorActions
 import io.github.mirageyep.personalagent.feature.modes.ModeEditorScreen
 import io.github.mirageyep.personalagent.feature.modes.ModeEditorState
@@ -250,6 +254,15 @@ class ScreenshotTest {
                 ),
             total = 4,
             archivedCount = 2
+        )
+    private val tidied =
+        TidiedUi(
+            "run",
+            "Dec 27, 2026",
+            listOf(
+                TidiedChangeUi("1", "User lives in Munich", listOf("User lives in Berlin")),
+                TidiedChangeUi("2", "User has a dog called Rex", listOf("User has a dog", "User's dog is called Rex"))
+            )
         )
     private val settings = SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0")
 
@@ -671,7 +684,25 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
-    fun memory_settings() = snap("memory_settings") { MemorySettingsScreen(AppSettings(), MemorySettingsActions()) }
+    fun memory_settings() = snap("memory_settings") {
+        MemorySettingsScreen(
+            AppSettings(),
+            MemorySettingsActions(),
+            tidying = MemoryTidier.State.Done(changes = 3, waiting = 1, left = 12)
+        )
+    }
+
+    @Test
+    fun memory_tidied() = snap("memory_tidied") { Memory(memories.copy(review = emptyList(), tidied = tidied)) }
+
+    @Test
+    fun memory_tidy_sheet() = snap("memory_tidy_sheet") { Surface { TidiedContent(tidied, {}) } }
+
+    @Test
+    fun memory_review_merge() = snap("memory_review_merge") {
+        val replaces = listOf("User has a dog", "User's dog is called Rex")
+        Memory(memories.copy(review = listOf(MemoryUi("r", "User has a dog called Rex", replaces = replaces))))
+    }
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")

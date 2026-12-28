@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.feature.memory
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.memory.DeletedMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.memory.MemoryMerge
 import io.github.mirageyep.personalagent.domain.memory.MemoryOp
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
@@ -12,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.feature.personas.PersonaEditorViewModel
 import io.github.mirageyep.personalagent.feature.personas.PersonasViewModel
+import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.FakeMemoryScheduler
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
@@ -47,8 +49,9 @@ class MemoryViewModelsTest {
             testMemory("old", "User had a cat", status = MemoryStatus.ARCHIVED)
         )
     private var next = 0
+    private var now = 10L
     private val manager =
-        MemoryManager(memories, MemConversations(), FakeMemoryScheduler(), { 10 }, { "n${next++}" })
+        MemoryManager(memories, MemConversations(), FakeMemoryScheduler(), { now }, { "n${next++}" })
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -56,7 +59,7 @@ class MemoryViewModelsTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, manager).also { vm ->
+    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, manager, { now }).also { vm ->
         backgroundScope.launch { vm.data.collect {} }
     }
 
@@ -95,9 +98,32 @@ class MemoryViewModelsTest {
     }
 
     @Test
+    fun `the last run can be undone for a week`() = runTest(dispatcher) {
+        memories.saveMemory(testMemory("c", "User moved to Lyon", at = 5))
+        val vm = memoryViewModel()
+        val merge = MemoryMerge(listOf("a", "c"), "User moved to Lyon")
+        manager.merge(listOf(merge), memories.active, MemoryReviewMode.AUTO, "run")
+        val run = vm.data.value.tidied!!
+        val change = run.changes.single()
+        assertThat(change.memory.content to change.replaced.map { it.content })
+            .isEqualTo("User moved to Lyon" to listOf("User lives in Berlin"))
+        now += 7 * 86_400_000L
+        vm.setFilter(MemoryFilter(query = "Lyon"))
+        assertThat(vm.data.value.tidied).isNull()
+        now = 11
+        vm.setFilter(MemoryFilter())
+        var kept = 0
+        vm.undoRun(run.id, change.memory.id) { kept = it }
+        assertThat(kept).isEqualTo(0)
+        assertThat(vm.data.value.tidied).isNull()
+        assertThat(vm.data.value.shown.map { it.id }).containsExactly("a", "b", "c")
+    }
+
+    @Test
     fun `settings are saved and the export leaves out rejected memories`() = runTest(dispatcher) {
         memories.saveMemory(testMemory("no", "Never mind", status = MemoryStatus.REJECTED))
-        val vm = MemorySettingsViewModel(settings, memories, manager)
+        val w = ChatWorld(backgroundScope) { now }
+        val vm = MemorySettingsViewModel(settings, memories, manager, w.tidier)
         vm.setAsk(true)
         vm.setBudget(1_000_000)
         assertThat(settings.settings.value.memoryReviewMode).isEqualTo(MemoryReviewMode.ASK)

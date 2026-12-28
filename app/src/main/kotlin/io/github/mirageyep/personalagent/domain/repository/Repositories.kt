@@ -169,6 +169,9 @@ interface MemoryRepository {
     /** Everything one run of tidying up changed, oldest first. */
     suspend fun eventsOfRun(runId: String): List<MemoryEvent>
 
+    /** The events of the run of tidying up that began last, oldest first. */
+    fun observeLastRun(): Flow<List<MemoryEvent>>
+
     /** Memories whose last change was that the user took a run's change back. */
     suspend fun takenBack(): Set<String>
 

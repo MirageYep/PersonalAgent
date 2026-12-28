@@ -505,6 +505,33 @@
     <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
     <string name="memory_ask">Ask before remembering</string>
     <string name="memory_ask_summary">New and changed memories wait for your review.</string>
+    <string name="memory_tidy_title">Tidying up memories</string>
+    <string name="memory_tidy_now">Tidy up now</string>
+    <string name="memory_tidy_running">Tidying up…</string>
+    <string name="memory_tidy_none">Nothing to tidy up</string>
+    <string name="memory_tidy_failed">Could not tidy up. Tap to try again.</string>
+    <plurals name="memory_tidy_done">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
+    <plurals name="memory_tidy_waiting">
+        <item quantity="one">%1$d waiting for your review</item>
+        <item quantity="other">%1$d waiting for your review</item>
+    </plurals>
+    <plurals name="memory_tidy_left">
+        <item quantity="one">%1$d left for the next run</item>
+        <item quantity="other">%1$d left for the next run</item>
+    </plurals>
+    <plurals name="memory_tidied">
+        <item quantity="one">Tidied up on %2$s: %1$d change</item>
+        <item quantity="other">Tidied up on %2$s: %1$d changes</item>
+    </plurals>
+    <string name="memory_tidy_sheet_about">Each memory here replaced the ones below it. They are in the archive.</string>
+    <string name="memory_undo_all">Undo all</string>
+    <plurals name="memory_undo_kept">
+        <item quantity="one">%1$d change stayed, because the memory has changed since</item>
+        <item quantity="other">%1$d changes stayed, because the memories have changed since</item>
+    </plurals>
     <string name="memory_incognito_default">Start chats in incognito</string>
     <string name="memory_incognito_default_summary">Incognito chats neither use nor add memories, and leave out “About you”. They are still saved on this device.</string>
     <string name="memory_budget">Memories per chat</string>

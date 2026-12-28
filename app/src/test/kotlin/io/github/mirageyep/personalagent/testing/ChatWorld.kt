@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
@@ -103,6 +104,20 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             gateway,
             manager,
             clock
+        )
+    val tidier =
+        MemoryTidier(
+            memories,
+            this.settings,
+            profile,
+            resolver,
+            utility,
+            gateway,
+            manager,
+            work,
+            clock,
+            ids,
+            scope
         )
     val coordinator =
         GenerationCoordinator(

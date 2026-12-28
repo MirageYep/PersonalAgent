@@ -359,10 +359,12 @@ constructor(
     /** One change of a run that still stands: [memory] took the place of [replaced]. [written]: by the run itself. */
     data class Change(val memory: Memory, val replaced: List<Memory>, val written: Boolean)
 
-    suspend fun changesOf(runId: String): List<Change> {
-        val events = memories.eventsOfRun(runId)
+    suspend fun changesOf(runId: String): List<Change> = changes(memories.eventsOfRun(runId), everything())
+
+    /** What the run with these [events] changed, as far as it still stands. */
+    fun changes(events: List<MemoryEvent>, memories: List<Memory>): List<Change> {
         val written = events.filter { it.action == MemoryAction.CREATED }.mapTo(HashSet()) { it.memoryId }
-        val all = everything().associateBy { it.id }
+        val all = memories.associateBy { it.id }
         return events.filter { it.action == MemoryAction.DELETED }.map { it.memoryId }.distinct()
             .mapNotNull { all[it]?.takeIf(::gaveWay) }
             .groupBy { it.supersededById!! }

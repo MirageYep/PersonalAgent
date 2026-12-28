@@ -250,6 +250,8 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
 
     override suspend fun eventsOfRun(runId: String) = dao.eventsOfRun(runId).map { it.toDomain() }
 
+    override fun observeLastRun() = dao.observeLastRun().map { rows -> rows.map { it.toDomain() } }
+
     override suspend fun takenBack() = dao.takenBack().toSet()
 
     override suspend fun search(query: String): List<Memory> {

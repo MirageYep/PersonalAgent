@@ -417,6 +417,11 @@ class MemMemories(vararg initial: Memory) : MemoryRepository {
 
     override suspend fun eventsOfRun(runId: String) = events.value.filter { it.runId == runId }
 
+    override fun observeLastRun() = events.map { all ->
+        val last = all.filter { it.runId != null }.distinctBy { it.runId }.maxByOrNull { it.at }
+        all.filter { last != null && it.runId == last.runId }
+    }
+
     override suspend fun takenBack() = events.value.groupBy { it.memoryId }
         .filterValues { it.last().action == MemoryAction.RESTORED && it.last().runId != null }.keys
 

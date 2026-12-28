@@ -398,6 +398,12 @@ interface MemoryDao {
     suspend fun eventsOfRun(runId: String): List<MemoryEventEntity>
 
     @Query(
+        """SELECT * FROM memory_events WHERE run_id = (SELECT run_id FROM memory_events WHERE run_id IS NOT NULL
+        GROUP BY run_id ORDER BY MIN(at) DESC, MIN(rowid) DESC LIMIT 1) ORDER BY at, rowid"""
+    )
+    fun observeLastRun(): Flow<List<MemoryEventEntity>>
+
+    @Query(
         """SELECT e.memory_id FROM memory_events e WHERE e.action = 'RESTORED' AND e.run_id IS NOT NULL AND NOT EXISTS
         (SELECT 1 FROM memory_events n WHERE n.memory_id = e.memory_id
         AND (n.at > e.at OR (n.at = e.at AND n.rowid > e.rowid)))"""

@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfir
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.UserProfile
@@ -51,6 +53,7 @@ class MemorySettingsActions(
     val onAsk: (Boolean) -> Unit = {},
     val onIncognitoDefault: (Boolean) -> Unit = {},
     val onBudget: (Int) -> Unit = {},
+    val onTidy: () -> Unit = {},
     val onExport: () -> Unit = {},
     val onForget: () -> Unit = {}
 )
@@ -58,6 +61,7 @@ class MemorySettingsActions(
 @Composable
 fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val tidying by viewModel.tidying.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val exported = stringResource(R.string.memory_exported)
@@ -69,6 +73,7 @@ fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel =
         }
     MemorySettingsScreen(
         settings = state ?: return,
+        tidying = tidying,
         snackbar = snackbar,
         actions =
             MemorySettingsActions(
@@ -77,6 +82,7 @@ fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel =
                 onAsk = { viewModel.setAsk(it) },
                 onIncognitoDefault = { viewModel.setIncognitoDefault(it) },
                 onBudget = { viewModel.setBudget(it) },
+                onTidy = viewModel::tidyUp,
                 onExport = { viewModel.export(export) },
                 onForget = { viewModel.forgetEverything { scope.launch { snackbar.showSnackbar(forgotten) } } }
             )
@@ -88,6 +94,7 @@ fun MemorySettingsScreen(
     settings: AppSettings,
     actions: MemorySettingsActions,
     modifier: Modifier = Modifier,
+    tidying: MemoryTidier.State = MemoryTidier.State.Idle,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var forgetting by rememberSaveable { mutableStateOf(false) }
@@ -116,6 +123,13 @@ fun MemorySettingsScreen(
                     supporting = stringResource(R.string.memory_incognito_default_summary),
                     checked = settings.incognitoDefault,
                     onChange = actions.onIncognitoDefault
+                )
+            }
+            RowGroup {
+                ListRow(
+                    title = stringResource(R.string.memory_tidy_now),
+                    supporting = tidyingText(tidying),
+                    onClick = actions.onTidy.takeIf { tidying != MemoryTidier.State.Running }
                 )
             }
             RowGroup { BudgetRow(settings.memoryBudgetTokens, actions.onBudget) }
@@ -147,6 +161,28 @@ fun MemorySettingsScreen(
             },
             onDismiss = { forgetting = false }
         )
+    }
+}
+
+/** What became of "Tidy up now"; null before it was tapped. */
+@Composable
+private fun tidyingText(state: MemoryTidier.State): String? = when (state) {
+    MemoryTidier.State.Idle -> null
+
+    MemoryTidier.State.Running -> stringResource(R.string.memory_tidy_running)
+
+    MemoryTidier.State.Failed -> stringResource(R.string.memory_tidy_failed)
+
+    is MemoryTidier.State.Done -> {
+        val changes = pluralStringResource(R.plurals.memory_tidy_done, state.changes, state.changes)
+        val waiting = pluralStringResource(R.plurals.memory_tidy_waiting, state.waiting, state.waiting)
+        val left = pluralStringResource(R.plurals.memory_tidy_left, state.left, state.left)
+        listOfNotNull(
+            changes.takeIf { state.changes > 0 },
+            waiting.takeIf { state.waiting > 0 },
+            stringResource(R.string.memory_tidy_none).takeIf { state.changes + state.waiting == 0 },
+            left.takeIf { state.left > 0 }
+        ).joinToString(" · ")
     }
 }
 

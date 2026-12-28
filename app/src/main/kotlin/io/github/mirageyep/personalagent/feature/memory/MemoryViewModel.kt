@@ -3,12 +3,15 @@ package io.github.mirageyep.personalagent.feature.memory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.memory.DeletedMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
+import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryEvent
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
@@ -44,21 +47,29 @@ data class MemoryData(
     val filter: MemoryFilter = MemoryFilter(),
     val shown: List<Memory> = emptyList(),
     val total: Int = 0,
-    val archivedCount: Int = 0
+    val archivedCount: Int = 0,
+    val tidied: TidiedRun? = null
 )
+
+/** The last run of tidying up, while its changes stand and it is not long ago. */
+data class TidiedRun(val id: String, val at: Long, val changes: List<MemoryManager.Change>)
 
 @HiltViewModel
 class MemoryViewModel
 @Inject
-constructor(memories: MemoryRepository, private val manager: MemoryManager) :
-    ViewModel() {
+constructor(
+    memories: MemoryRepository,
+    private val manager: MemoryManager,
+    private val clock: Clock
+) : ViewModel() {
     private val filter = MutableStateFlow(MemoryFilter())
 
     val data: StateFlow<MemoryData> =
         combine(
             memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.PENDING, MemoryStatus.ARCHIVED)),
-            filter
-        ) { all, f ->
+            filter,
+            memories.observeLastRun()
+        ) { all, f, run ->
             val active = all.filter { it.status == MemoryStatus.ACTIVE }
             val archived = all.filter { it.status == MemoryStatus.ARCHIVED }
             val replaced = active.filter { it.supersededById != null }.groupBy({ it.supersededById }, { it.content })
@@ -75,9 +86,21 @@ constructor(memories: MemoryRepository, private val manager: MemoryManager) :
                         it.content.contains(f.query.trim(), ignoreCase = true)
                     },
                 total = active.size,
-                archivedCount = archived.size
+                archivedCount = archived.size,
+                tidied = tidied(run, all)
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryData())
+
+    private fun tidied(run: List<MemoryEvent>, all: List<Memory>): TidiedRun? {
+        val first = run.firstOrNull()?.takeIf { clock.now() - it.at < TIDIED_SHOWN_MS } ?: return null
+        val changes = manager.changes(run, all).filter { it.memory.status == MemoryStatus.ACTIVE }
+        return TidiedRun(first.runId!!, first.at, changes).takeIf { changes.isNotEmpty() }
+    }
+
+    /** Takes one change of a run back, or all of them. [onKept] gets how many stayed. */
+    fun undoRun(runId: String, memoryId: String?, onKept: (Int) -> Unit) = viewModelScope.launch {
+        manager.undoRun(runId, memoryId).let { if (it > 0) onKept(it) }
+    }
 
     fun setFilter(new: MemoryFilter) {
         filter.value = new
@@ -104,6 +127,10 @@ constructor(memories: MemoryRepository, private val manager: MemoryManager) :
     fun approve(id: String) = viewModelScope.launch { manager.approve(id) }
 
     fun reject(id: String) = viewModelScope.launch { manager.reject(id) }
+
+    private companion object {
+        const val TIDIED_SHOWN_MS = 7 * 86_400_000L
+    }
 }
 
 @HiltViewModel
@@ -112,8 +139,13 @@ class MemorySettingsViewModel
 constructor(
     private val settings: SettingsRepository,
     private val memories: MemoryRepository,
-    private val manager: MemoryManager
+    private val manager: MemoryManager,
+    private val tidier: MemoryTidier
 ) : ViewModel() {
+    val tidying: StateFlow<MemoryTidier.State> = tidier.state
+
+    fun tidyUp() = tidier.runNow()
+
     val state: StateFlow<AppSettings?> =
         settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
