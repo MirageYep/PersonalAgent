@@ -19,12 +19,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 
-/** Calm empty state: a tonal icon disc, a serif title, one explanatory line and an optional action. */
+/** Calm empty state: a tonal icon disc, a serif title, an explanatory line and an action if there are any. */
 @Composable
 fun EmptyState(
     @DrawableRes icon: Int,
     title: String,
-    body: String,
+    body: String?,
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null
 ) {
@@ -48,12 +48,14 @@ fun EmptyState(
             }
         }
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Text(
-            body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        if (body != null) {
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
         action?.invoke()
     }
 }

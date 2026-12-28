@@ -258,12 +258,13 @@ constructor(
 
     private val thread =
         combine(
-            conversations.observeConversation(conversationId),
+            // Null at once when it is deleted, also from the list beside it.
+            threads.observeChat(conversationId),
             conversations.observeMessages(conversationId),
             memories.observeMemories(MemoryStatus.entries.toSet()),
             memories.observeEvents(conversationId)
         ) { c, all, known, e ->
-            if (c == null || threads.isPending(c.id)) return@combine Thread(null)
+            if (c == null) return@combine Thread(null)
             val path = ThreadPath.compute(all, c.activeLeafId)
             val byId = known.associateBy { it.id }
             events.value = e

@@ -19,6 +19,9 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
     val screens: List<NavKey>
         get() = listOf(HomeKey) + backStack.drop(1)
 
+    /** The page that was opened from [list]. */
+    fun above(list: NavKey): NavKey? = backStack.getOrNull(backStack.lastIndexOf(list) + 1).takeIf { list in backStack }
+
     val atHome: Boolean
         get() = backStack.size == 1
 

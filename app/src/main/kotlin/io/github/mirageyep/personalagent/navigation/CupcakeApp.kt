@@ -1,8 +1,10 @@
 package io.github.mirageyep.personalagent.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -12,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -23,10 +26,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideBack
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideOver
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
+import io.github.mirageyep.personalagent.core.ui.wideWindow
 import io.github.mirageyep.personalagent.feature.backup.DataRoute
 import io.github.mirageyep.personalagent.feature.chat.ChatRoute
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsRoute
@@ -163,12 +168,35 @@ fun CupcakeApp(
         }
         onRequestConsumed()
     }
+    /** The chats, in the drawer or in the left pane, never in both. */
+    @Composable
+    fun Chats(handlesBack: Boolean, selected: String? = null, onNewChat: (() -> Unit)? = null) = ThreadsRoute(
+        viewModel = chats,
+        listState = chatsPosition,
+        handlesBack = handlesBack,
+        selected = selected,
+        onNewChat = onNewChat,
+        onOpenChat = { id, messageId ->
+            openChat(id, messageId)
+            scope.launch { drawer.close() }
+        },
+        onOpenNote = {
+            navigator.openFrom(TodayKey, NotesKey(it))
+            scope.launch { drawer.close() }
+        },
+        // Over what is open: Back brings it again.
+        onOpenSettings = {
+            navigator.navigate(SettingsKey)
+            scope.launch { drawer.close() }
+        }
+    )
     // Not where leaving would lose unsaved changes.
     val canLeave = backStack.none { it.paneRole == PaneRole.INPUT }
-    OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave && !locked) {
+    fun newChat() {
         showHome()
         todayRequest = LaunchRequest.NewThread
     }
+    OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave && !locked) { newChat() }
     OnKeyShortcut(KeyShortcut.SwitchModel, enabled = canLeave && !locked) {
         showHome()
         todayRequest = LaunchRequest.SwitchModel
@@ -184,29 +212,13 @@ fun CupcakeApp(
                     rememberViewModelStoreNavEntryDecorator()
                 ),
             entryProvider =
-                entryProvider {
+                entryProvider<NavKey> {
                     entry<HomeKey> {
                         HomeHost(
                             drawerState = drawer,
                             tasksState = tasks,
                             drawer = {
-                                ThreadsRoute(
-                                    handlesBack = drawer.isOpen,
-                                    viewModel = chats,
-                                    listState = chatsPosition,
-                                    onOpenChat = { id, messageId ->
-                                        openChat(id, messageId)
-                                        scope.launch { drawer.close() }
-                                    },
-                                    onOpenNote = {
-                                        navigator.openFrom(TodayKey, NotesKey(it))
-                                        scope.launch { drawer.close() }
-                                    },
-                                    onOpenSettings = {
-                                        navigator.navigate(SettingsKey)
-                                        scope.launch { drawer.close() }
-                                    }
-                                )
+                                Chats(handlesBack = drawer.isOpen)
                             },
                             tasks = {
                                 TasksRoute(
@@ -266,7 +278,8 @@ fun CupcakeApp(
                             focusMessageId = key.messageId,
                             checkIn = journalRequest?.takeIf { it.first == key.conversationId }?.second,
                             onCheckInConsumed = { journalRequest = null },
-                            onBack = { navigator.back() },
+                            // By its key: a chat that was deleted closes itself, and may be leaving already.
+                            onBack = { navigator.leave(key) },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
@@ -315,7 +328,9 @@ fun CupcakeApp(
                     entry<SettingsKey> {
                         SettingsRoute(
                             onBack = { navigator.leave(SettingsKey) },
-                            onOpen = { navigator.openFrom(SettingsKey, it.key) }
+                            onOpen = { navigator.openFrom(SettingsKey, it.key) },
+                            selected =
+                                if (wideWindow()) navigator.above(SettingsKey)?.settingsPage else null
                         )
                     }
                     entry<UsageKey> {
@@ -390,8 +405,21 @@ fun CupcakeApp(
                         )
                     }
                     entry<GalleryKey> { GalleryScreen(onBack = { navigator.back() }) }
-                }
+                }.let { pages -> { key -> pages(key).withRole(key) } }
         )
+    val wide = wideWindow()
+    val slots =
+        remember(navigator) {
+            PaneSlots(
+                chats = {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        val open = navigator.screens.last() as? ChatKey
+                        Chats(handlesBack = false, selected = open?.conversationId, onNewChat = ::newChat)
+                    }
+                },
+                choose = { ChooseSetting() }
+            )
+        }
     // Behind the screens while they move.
     Surface(modifier.fillMaxSize()) {
         if (locked) {
@@ -399,11 +427,20 @@ fun CupcakeApp(
         } else {
             NavDisplay(
                 entries = entries,
+                sceneStrategies = remember(slots, wide) { listOf(TwoPanes(slots, wide)) },
                 onBack = { navigator.back() },
-                transitionSpec = { slideOver() },
-                popTransitionSpec = { slideBack() },
-                predictivePopTransitionSpec = { slideBack() }
+                transitionSpec = { if (samePage()) stay() else slideOver() },
+                popTransitionSpec = { if (samePage()) stay() else slideBack() },
+                predictivePopTransitionSpec = { if (samePage()) stay() else slideBack() }
             )
         }
+    }
+}
+
+/** Beside Settings, before anything was chosen. */
+@Composable
+internal fun ChooseSetting() = Surface {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        EmptyState(icon = R.drawable.ic_settings, title = stringResource(R.string.settings_choose), body = null)
     }
 }

@@ -94,6 +94,21 @@ class HomeHostTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun `in a wide window there is no drawer, and no swipe brings it`() {
+        launch()
+        rule.onNodeWithTag("drawer").assertDoesNotExist()
+        rule.onNodeWithTag("home").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertThat(drawer.isClosed).isTrue()
+        rule.onNodeWithTag("drawer").assertDoesNotExist()
+        // The tasks still come over Home.
+        rule.onNodeWithTag("home").performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assertThat(tasks.isOpen).isTrue()
+    }
+
+    @Test
     fun `a slow device's swipe, all in one move, still opens the tasks`() {
         launch()
         rule.onNodeWithTag("home").performTouchInput {

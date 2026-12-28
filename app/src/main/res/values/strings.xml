@@ -1477,4 +1477,8 @@
     <string name="widget_sample_plants">Water the plants</string>
     <string name="widget_sample_call">Call Mom</string>
     <string name="privacy_widgets_body">Your home screen app draws the widgets and can read what they show. “My day” shows today\'s reminders and how your tasks ended, and one of your goals only if you turn that on. If the app lock hides details, it shows only numbers and times. Nothing of this is sent anywhere.</string>
+
+    <!-- Two panes (PLAN §9.6.6) -->
+    <string name="settings_choose">Choose a setting</string>
+    <string name="life_map_choose">Tap a sentence to see here which memories it was made from.</string>
 </resources>
