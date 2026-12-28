@@ -50,6 +50,7 @@ import io.github.mirageyep.personalagent.feature.settings.ChatSettingsRoute
 import io.github.mirageyep.personalagent.feature.settings.LicensesRoute
 import io.github.mirageyep.personalagent.feature.settings.PrivacyScreen
 import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
+import io.github.mirageyep.personalagent.feature.tasks.TaskEditorRoute
 import io.github.mirageyep.personalagent.feature.tasks.TasksRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
 import io.github.mirageyep.personalagent.feature.tools.TermuxSetupRoute
@@ -171,6 +172,7 @@ fun CupcakeApp(
                             tasks = {
                                 TasksRoute(
                                     onOpenChat = { navigator.navigate(ChatKey(it)) },
+                                    onEditTask = { navigator.navigate(TaskEditorKey(it)) },
                                     onBack = { scope.launch { tasks.close() } }
                                 )
                             }
@@ -249,6 +251,9 @@ fun CupcakeApp(
                     }
                     entry<ModeEditorKey> { key ->
                         ModeEditorRoute(modeId = key.modeId, onClose = { navigator.back() })
+                    }
+                    entry<TaskEditorKey> { key ->
+                        TaskEditorRoute(taskId = key.taskId, onClose = { navigator.back() })
                     }
                     entry<SettingsKey> {
                         SettingsRoute(

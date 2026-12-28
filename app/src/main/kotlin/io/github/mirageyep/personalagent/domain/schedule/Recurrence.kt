@@ -25,6 +25,13 @@ sealed interface Recurrence {
     /** The text it is stored as; [parse] reads it. Backups contain it, so a form never changes. */
     fun encode(): String
 
+    /** The same days at another [time]. */
+    fun at(time: LocalTime): Recurrence = when (this) {
+        is Weekly -> copy(time = time)
+        is Monthly -> copy(time = time)
+        is Yearly -> copy(time = time)
+    }
+
     /** All seven [days] are every day. */
     data class Weekly(val days: Set<DayOfWeek>, override val time: LocalTime) : Recurrence {
         init {

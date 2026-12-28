@@ -256,7 +256,7 @@ class RemindersManagerTest {
     }
 
     @Test
-    fun `changing a pending or missed reminder sets it anew`() = runTest {
+    fun `changing a reminder sets it anew, unless it was cancelled`() = runTest {
         val r = create(60_000, chat = "c1")
         val berlin = ZoneId.of("Europe/Berlin")
         manager.update(
@@ -286,6 +286,16 @@ class RemindersManagerTest {
         assertThat(rows.get(r.id)!!.status).isEqualTo(ReminderStatus.MISSED)
         manager.update(r.id, "Call Dad", Instant.ofEpochMilli(now + 60_000), berlin, null)
         assertThat(rows.get(r.id)!!.status).isEqualTo(ReminderStatus.PENDING)
+
+        // It comes while the user is changing it.
+        notifier.allowed = true
+        now += 60_000
+        manager.onAlarm(r.id)
+        assertThat(rows.get(r.id)!!.status).isEqualTo(ReminderStatus.FIRED)
+        manager.update(r.id, "Call Dad", Instant.ofEpochMilli(now + 60_000), berlin, null)
+        assertThat(rows.get(r.id)!!.status).isEqualTo(ReminderStatus.PENDING)
+        assertThat(alarms.alarms).containsExactly(key(r.id), now + 60_000)
+        assertThat(notifier.cancelled).contains(r.id)
 
         manager.cancel(r.id)
         manager.update(r.id, "Too late", Instant.ofEpochMilli(now + 60_000), berlin, null)

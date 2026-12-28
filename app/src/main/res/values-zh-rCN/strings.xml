@@ -51,6 +51,7 @@
     <string name="action_move_up">上移</string>
     <string name="action_move_down">下移</string>
     <string name="action_save">保存</string>
+    <string name="action_ok">确定</string>
 
     <!-- Settings: models -->
     <string name="settings_section_models">模型</string>
@@ -540,7 +541,7 @@
     <string name="persona_reset_title">重置“%1$s”？</string>
     <string name="persona_reset_body">你对此角色的更改将会丢失。</string>
     <string name="persona_delete_title">删除“%1$s”？</string>
-    <string name="persona_delete_body">使用它的对话和模式将改用默认角色。</string>
+    <string name="persona_delete_body">使用它的对话、模式和任务将改用默认角色。</string>
     <string name="persona_discard_title">放弃更改？</string>
     <string name="persona_discard_body">此角色有尚未保存的更改。</string>
     <string name="persona_discard">放弃</string>
@@ -765,7 +766,7 @@
     <string name="tool_risk_sends_data">地址中带有数据</string>
     <string name="tool_risk_new_address">可能是模型编造的</string>
     <string name="channel_reminders">提醒</string>
-    <string name="channel_reminders_desc">在对话中设置的提醒</string>
+    <string name="channel_reminders_desc">你设置的提醒</string>
     <string name="notify_reminder_set_in">在“%1$s”中设置</string>
     <string name="notify_reminder_set_in_chat">在对话中设置</string>
     <string name="notify_reminder_late">本应在 %1$s 提醒</string>
@@ -915,7 +916,7 @@
     <string name="tools_about_web_fetch">Cupcake 会自己下载网页，因此网站能看到你的 IP 地址。网页文字会发送给对话所用的服务商。即使设为直接允许，对于可能由模型编造的地址，Cupcake 仍会询问。</string>
     <string name="tools_about_search_notes">找到的笔记会发送给对话所用的服务商。</string>
     <string name="tools_about_save_note">新建和修改的笔记会显示在对话中。可在“笔记”中编辑或删除。</string>
-    <string name="tools_about_create_reminder">到时会显示一条通知。可在对话或“任务”中取消。</string>
+    <string name="tools_about_create_reminder">到时会显示一条通知，可以重复。可在“任务”中更改或取消。</string>
     <string name="tools_about_remember">遵循你的记忆审核设置。可在对话中撤销。</string>
     <string name="tools_ask_after_web">对话读过网页（包括用 curl 等命令读取）或联网搜索之后，任何工具在保存或修改内容前，Cupcake 都会先询问，即使该工具设为直接允许。</string>
     <string name="tools_group_web">网页</string>
@@ -927,8 +928,8 @@
     <string name="tools_group_notifications">通知</string>
     <string name="tools_approval_notify">需要批准时通知我</string>
     <string name="tools_approval_notify_summary">Cupcake 在后台时，如果有对话在等你批准，就显示一条通知。</string>
-    <string name="tools_exact_alarms">准时提醒</string>
-    <string name="tools_exact_alarms_off">已关闭：提醒最多可能晚一个小时。点按即可允许。</string>
+    <string name="tools_exact_alarms">准时提醒与任务</string>
+    <string name="tools_exact_alarms_off">已关闭：提醒最多可能晚一个小时，定时任务无法开始。点按即可允许。</string>
     <string name="tools_group_coding">编程工具（终端模式）</string>
     <string name="termux_setup_intro">编程工具在 Termux（Android 上的 Linux 环境）中运行。Cupcake 向它发送命令；修改文件或运行命令之前都会先征得你的允许。</string>
     <string name="termux_step_install">从 F-Droid 或 GitHub 安装 Termux</string>
@@ -1030,10 +1031,10 @@
     </plurals>
     <string name="tasks_title">任务</string>
     <string name="tasks_empty_title">这里还没有内容</string>
-    <string name="tasks_empty_body">你在对话中设置的提醒、开启终端模式的对话，以及正在等你处理的对话都会显示在这里。</string>
+    <string name="tasks_empty_body">自动运行的任务、提醒、开启终端模式的对话，以及正在等你处理的对话都会显示在这里。</string>
     <string name="tasks_reminders">提醒</string>
     <string name="tasks_chats">对话</string>
-    <string name="tasks_notifications_off">通知已关闭，提醒无法弹出。</string>
+    <string name="tasks_notifications_off">通知已关闭，提醒和任务结果无法弹出。</string>
     <string name="tasks_waiting_tool">等待：%1$s</string>
     <plurals name="tasks_steps">
         <item quantity="other">%1$d 步</item>
@@ -1049,6 +1050,43 @@
     <string name="tasks_command_ok">成功</string>
     <string name="tasks_command_not_run">未运行</string>
     <string name="tasks_command_failed">失败</string>
+    <string name="tasks_scheduled">定时任务</string>
+    <string name="task_new">新建任务</string>
+    <string name="task_edit">编辑任务</string>
+    <string name="task_next">下次：%1$s</string>
+    <string name="task_paused">已暂停</string>
+    <string name="task_run_now">立即运行</string>
+    <string name="task_pause">暂停</string>
+    <string name="task_resume">继续</string>
+    <string name="task_open_last">打开上次的对话</string>
+    <string name="task_result_failed">上次运行失败</string>
+    <string name="task_result_skipped">上次已跳过</string>
+    <string name="task_result_refused">Android 未允许启动</string>
+    <string name="task_delete_body">它产生的对话会保留，正在进行的运行会停止。</string>
+    <string name="task_discard_body">此任务有尚未保存的更改。</string>
+    <string name="task_limit">最多可以有 20 个任务。删除一个后才能再添加。</string>
+    <string name="task_prompt">要做什么</string>
+    <string name="task_prompt_hint">例如：找三条好消息，每条用两句话概括。</string>
+    <string name="task_time">时间</string>
+    <string name="task_tools_about">它在你不在时运行，因此只会读取。它可以按“设置 → 工具”中的选择联网搜索、查找笔记，并打开你在上面写下的网址。它不会保存、更改或运行任何内容。</string>
+    <string name="task_no_search">使用此模型时，任务无法联网搜索。你在上面写下的网址仍可打开。</string>
+    <string name="task_no_tools">此模型不支持工具，因此任务无法联网搜索、查找笔记或打开网址。</string>
+    <string name="task_cost">使用此模型每次运行约 %1$s 至 %2$s，每月最多约 %3$s。</string>
+    <string name="task_cost_last">上次运行花费 %1$s。</string>
+    <string name="task_cost_unknown">此模型的价格未知，因此无法估算每次运行的费用。</string>
+    <string name="task_exact_off">Android 未允许 Cupcake 设置精确闹钟，此任务无法自动开始。点按即可允许。</string>
+    <string name="repeat_title">重复</string>
+    <string name="repeat_never">不重复</string>
+    <string name="repeat_days">选定的日子</string>
+    <string name="schedule_at">%1$s %2$s</string>
+    <string name="schedule_month_day">每月 %1$d 日</string>
+    <string name="schedule_month_short">天数较少的月份在最后一天。</string>
+    <string name="reminder_new">新建提醒</string>
+    <string name="reminder_edit">编辑提醒</string>
+    <string name="reminder_text">提醒内容</string>
+    <string name="reminder_date">日期</string>
+    <string name="reminder_past">这个时间已经过去了。</string>
+    <string name="reminder_limit">最多可以有 100 个提醒。取消一个后才能再添加。</string>
     <string name="settings_default_model">默认模型</string>
     <string name="settings_default_model_summary">新对话从它开始。在输入框中选择模型，或点按 Cupcake 的快捷设置图块，也会更改它。</string>
     <string name="profile_language">你的语言</string>

@@ -17,16 +17,18 @@ import androidx.compose.ui.platform.LocalContext
 /**
  * Asks for notifications (PLAN §9.3.6), only from a place that needs them: the system dialog while Android still shows
  * it, otherwise Cupcake's notification settings. [onResult] gets whether notifications are allowed now.
+ *
+ * With [settings] = false the settings stay closed, for a place where the user did something else than ask for them.
  */
 @Composable
-fun rememberNotificationPermissionRequest(onResult: (Boolean) -> Unit): () -> Unit {
+fun rememberNotificationPermissionRequest(settings: Boolean = true, onResult: (Boolean) -> Unit): () -> Unit {
     val context = LocalContext.current
     val currentOnResult = rememberUpdatedState(onResult)
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val activity = context.findActivity()
             // Denied for good: the dialog no longer appears, so the settings are the way.
-            if (!granted && activity != null &&
+            if (settings && !granted && activity != null &&
                 !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
             ) {
                 openNotificationSettings(context)
@@ -37,7 +39,11 @@ fun rememberNotificationPermissionRequest(onResult: (Boolean) -> Unit): () -> Un
         val granted =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context)
+        when {
+            !granted -> launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            settings -> openNotificationSettings(context)
+            else -> currentOnResult.value(true)
+        }
     }
 }
 

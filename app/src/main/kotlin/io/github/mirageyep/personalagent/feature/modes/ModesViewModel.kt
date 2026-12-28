@@ -8,6 +8,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.core.common.cutText
 import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -74,17 +75,8 @@ data class ModeEditorState(
 ) {
     val canSave: Boolean get() = draft != null && draft.name.isNotBlank()
 
-    /** The levels of the chosen model, or the common ones without a model, and always the one that is set. */
-    val efforts: List<ReasoningEffort>
-        get() {
-            val model = models.firstOrNull { it.ref == draft?.modelRef }
-            val offered = model?.capabilities?.offeredEfforts ?: ReasoningEffort.COMMON
-            return (offered + listOfNotNull(draft?.effort)).distinct()
-        }
+    val target get() = TargetChoice(draft?.personaId, draft?.modelRef, draft?.effort, personas, models)
 }
-
-/** What fits into the name of a mode, without cutting an emoji in half. */
-fun cutModeName(name: String): String = name.take(ChatMode.MAX_NAME_CHARS).dropLastWhile { it.isHighSurrogate() }
 
 @HiltViewModel(assistedFactory = ModeEditorViewModel.Factory::class)
 class ModeEditorViewModel
@@ -145,7 +137,7 @@ constructor(
         return ChatMode(ids.newId(), "", sortOrder = (last?.sortOrder ?: -1) + 1, createdAt = now, updatedAt = now)
     }
 
-    fun setName(name: String) = change { it.copy(name = cutModeName(name)) }
+    fun setName(name: String) = change { it.copy(name = cutText(name, ChatMode.MAX_NAME_CHARS)) }
 
     fun setPersona(id: String?) = change { it.copy(personaId = id) }
 

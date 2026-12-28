@@ -32,8 +32,13 @@ import io.github.mirageyep.personalagent.domain.model.PresetAuth
 import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
+import io.github.mirageyep.personalagent.domain.model.TaskResult
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
+import io.github.mirageyep.personalagent.domain.schedule.TaskCost
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
@@ -60,6 +65,7 @@ import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.modes.ModesActions
 import io.github.mirageyep.personalagent.feature.modes.ModesData
 import io.github.mirageyep.personalagent.feature.modes.ModesScreen
+import io.github.mirageyep.personalagent.feature.modes.TargetChoice
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingActions
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingScreen
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingStep
@@ -81,8 +87,15 @@ import io.github.mirageyep.personalagent.feature.settings.SettingsUiState
 import io.github.mirageyep.personalagent.feature.settings.ThirdParty
 import io.github.mirageyep.personalagent.feature.settings.promptCacheChoices
 import io.github.mirageyep.personalagent.feature.tasks.ReminderRowUi
+import io.github.mirageyep.personalagent.feature.tasks.ReminderSheetContent
+import io.github.mirageyep.personalagent.feature.tasks.ScheduleDraft
+import io.github.mirageyep.personalagent.feature.tasks.ScheduledUi
+import io.github.mirageyep.personalagent.feature.tasks.TaskEditorActions
+import io.github.mirageyep.personalagent.feature.tasks.TaskEditorScreen
+import io.github.mirageyep.personalagent.feature.tasks.TaskEditorState
 import io.github.mirageyep.personalagent.feature.tasks.TaskState
 import io.github.mirageyep.personalagent.feature.tasks.TaskUi
+import io.github.mirageyep.personalagent.feature.tasks.TasksActions
 import io.github.mirageyep.personalagent.feature.tasks.TasksScreen
 import io.github.mirageyep.personalagent.feature.tasks.TasksUiState
 import io.github.mirageyep.personalagent.feature.threads.HitUi
@@ -149,7 +162,7 @@ class ScreenshotTest {
     @Composable
     private fun Tasks(state: TasksUiState) = HomeHost(
         tasksState = remember { SidePageState(open = true) },
-        tasks = { TasksScreen(state, {}, onBack = {}) }
+        tasks = { TasksScreen(state, TasksActions(onBack = {})) }
     ) { TodayScreen(today) }
 
     @Composable
@@ -330,6 +343,101 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun tasks_reminders_zh() = snap("tasks_reminders_zh") { Tasks(withReminders) }
+
+    private val withScheduled =
+        withReminders.copy(
+            scheduled =
+                listOf(
+                    ScheduledUi(
+                        "s1",
+                        "Morning news",
+                        Recurrence.parse("weekly 1234567 07:30"),
+                        next = 1_798_443_000_000,
+                        zoneId = "UTC",
+                        chatId = "1"
+                    ),
+                    ScheduledUi(
+                        "s2",
+                        "Prices of flights to Lisbon",
+                        Recurrence.parse("weekly 25 18:00"),
+                        next = 1_798_567_200_000,
+                        zoneId = "UTC",
+                        problem = TaskResult.REFUSED
+                    ),
+                    ScheduledUi(
+                        "s3",
+                        "Weekly reflection",
+                        Recurrence.parse("weekly 7 18:00"),
+                        running = true,
+                        zoneId = "UTC"
+                    ),
+                    ScheduledUi(
+                        "s4",
+                        "月末总结",
+                        Recurrence.parse("monthly 31 20:00"),
+                        paused = true,
+                        zoneId = "UTC",
+                        problem = TaskResult.FAILED
+                    )
+                )
+        )
+
+    @Test
+    fun tasks_scheduled() = snap("tasks_scheduled") { Tasks(withScheduled) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun tasks_scheduled_dark() = snap("tasks_scheduled_dark", darkTheme = true) { Tasks(withScheduled) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun tasks_scheduled_zh() = snap("tasks_scheduled_zh") { Tasks(withScheduled) }
+
+    @Composable
+    private fun TaskEditor() = TaskEditorScreen(
+        TaskEditorState(
+            loading = false,
+            isNew = false,
+            draft =
+                ScheduledTask(
+                    "s2",
+                    "Prices of flights to Lisbon",
+                    "Look at https://flights.example.com/lisbon and tell me what a weekend in March costs.",
+                    "weekly 25 18:00",
+                    createdAt = 0,
+                    updatedAt = 0,
+                    run = TaskRun(lastCostUsd = 0.0213)
+                ),
+            schedule = ScheduleDraft.of(Recurrence.parse("weekly 25 18:00")),
+            target = TargetChoice(personas.first().id, null, null, personas),
+            cost = TaskCost(0.011, 0.11, 0.97)
+        ),
+        TaskEditorActions()
+    )
+
+    @Test
+    fun task_editor() = snap("task_editor") { TaskEditor() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun task_editor_zh() = snap("task_editor_zh") { TaskEditor() }
+
+    @Test
+    fun task_editor_fontScale2() = snap("task_editor_font2x", fontScale = 2f) { TaskEditor() }
+
+    @Test
+    fun reminder_sheet() = snap("reminder_sheet") {
+        Surface {
+            ReminderSheetContent(
+                withReminders.reminders.first().copy(repeat = Recurrence.parse("weekly 2 10:00")),
+                ZoneId.of("UTC"),
+                full = false,
+                onSave = { _, _, _ -> },
+                onOpenChat = {},
+                now = { Instant.ofEpochMilli(1_766_131_200_000) }
+            )
+        }
+    }
 
     @Test
     fun tasks_empty() = snap("tasks_empty") { Tasks(TasksUiState(loading = false)) }

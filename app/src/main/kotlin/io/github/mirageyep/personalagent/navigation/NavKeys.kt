@@ -109,6 +109,10 @@ data object ModesKey : NavKey
 @Serializable
 data class ModeEditorKey(val modeId: String? = null) : NavKey
 
+/** Editor of a scheduled task; null creates a new one. */
+@Serializable
+data class TaskEditorKey(val taskId: String? = null) : NavKey
+
 /** Coding tools: Termux, approvals and limits. */
 @Serializable
 data object ToolsSettingsKey : NavKey

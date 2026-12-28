@@ -78,10 +78,9 @@ constructor(
         Created(reminder, alarms.exactAllowed(), notifier.canNotify())
     }
 
-    /** Changes one that is pending or missed; either way it is pending then. */
+    /** Changes one; it is pending then, also when it was missed or came while the user was changing it. */
     suspend fun update(id: String, text: String, dueAt: Instant, zone: ZoneId, repeat: Recurrence?) = locked {
-        val r = reminders.get(id)?.takeIf { it.status == ReminderStatus.PENDING || it.status == ReminderStatus.MISSED }
-            ?: return@locked
+        val r = reminders.get(id)?.takeIf { it.status != ReminderStatus.CANCELLED } ?: return@locked
         val changed =
             r.copy(
                 text = text,
@@ -93,6 +92,7 @@ constructor(
             )
         reminders.save(changed)
         alarms.schedule(key(id), changed.dueAt)
+        if (r.status == ReminderStatus.FIRED) notifier.cancelReminder(id)
     }
 
     /**

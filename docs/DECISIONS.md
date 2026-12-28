@@ -1141,7 +1141,8 @@ per picture, the screen keeps its brightness, an import sets no default model, r
 ## DEC-029: Phase 11a things that happen at a time (in progress)
 
 11a is planned in PLAN §9.5.2. This entry grows with the branch `phase/11a-schedules` and is finished with commit 10 of
-the work breakdown. Commits 1 to 6 are done: tasks run at their times, but no screen makes or shows one yet.
+the work breakdown. Commits 1 to 7 are done: tasks and reminders are made, changed and shown on the Tasks page, and tasks
+run at their times. "Add my week" comes with commit 8.
 
 **Differences from the plan so far**
 - Phases go into `main` with a merge commit, not squashed (§10). Every phase before did.
@@ -1173,7 +1174,22 @@ the work breakdown. Commits 1 to 6 are done: tasks run at their times, but no sc
   run by hand does not count towards the pause after three.
 - REFUSED, SKIPPED and STOPPED neither count towards that pause nor end the row; only DONE does.
 
+**Screens** (`feature/tasks`, `TaskCost`)
+- The editor offers Every day, Monday to Friday, Chosen days and Every month. "Every week" is Chosen days with one day.
+- `TargetRows` (persona, model, effort) is one component for the mode editor and the task editor.
+- The schedule and the next run are two lines of a task's row, so a time never wraps away from its date.
+- The cost counts web pages and searches only when a run can use them: web search is on for this model, or the prompt
+  contains an address and **Read web page** may open it. Free models show no cost. Guesses are shown with two digits.
+- The first task and a reminder saved by hand ask for the notification permission, but never open Android's settings:
+  only the banner's button does.
+- The sheet of a repeating reminder shows "Next: …", because the chosen date may not be one of its days. The days of an
+  existing one stay until its date or its kind of repeat changes: the 28th of February may stand for the 31st.
+- `RemindersManager.update` also accepts a reminder that came while its sheet was open. It would be lost otherwise.
+- Strings that the plan did not have: `action_ok`, `task_no_tools`, `reminder_past`, `reminder_limit`.
+
 **Found on the way**
+- `StateRestorationTester` does not reach into sheets and dialogs, because they are windows of their own. Tests of what a
+  sheet keeps use its content (`ReminderSheetContent`).
 - `verifyRoborazziDebug` lets changes below 1 % of the pixels pass (`changeThreshold = 0.01f`), and one changed line of
   text is less. The new text of **Export everything** went through that way. So the goldens of every screen whose texts
   change are recorded again on purpose, also when the check calls them unchanged.

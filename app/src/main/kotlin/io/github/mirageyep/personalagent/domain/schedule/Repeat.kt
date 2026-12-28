@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.time.MonthDay
 import java.time.temporal.ChronoUnit
 
-/** The ways a reminder can come back. Its days and its time are those of its first date. */
+/** The ways something can come back. For a reminder the days and the time are those of its first date. */
 enum class Repeat {
     DAILY,
     WEEKDAYS,
@@ -18,7 +18,7 @@ enum class Repeat {
         val time = first.toLocalTime().truncatedTo(ChronoUnit.MINUTES)
         return when (this) {
             DAILY -> Recurrence.daily(time)
-            WEEKDAYS -> Recurrence.Weekly(weekdays, time)
+            WEEKDAYS -> Recurrence.Weekly(workdays, time)
             WEEKLY -> Recurrence.Weekly(setOf(first.dayOfWeek), time)
             MONTHLY -> Recurrence.Monthly(first.dayOfMonth, time)
             YEARLY -> Recurrence.Yearly(MonthDay.from(first), time)
@@ -26,7 +26,8 @@ enum class Repeat {
     }
 
     companion object {
-        private val weekdays = DayOfWeek.entries.filter { it <= DayOfWeek.FRIDAY }.toSet()
+        /** Monday to Friday. */
+        val workdays: Set<DayOfWeek> = DayOfWeek.entries.filter { it <= DayOfWeek.FRIDAY }.toSet()
 
         /** Null for chosen days of the week, which only tasks have. */
         fun of(recurrence: Recurrence): Repeat? = when (recurrence) {
@@ -37,7 +38,7 @@ enum class Repeat {
             is Recurrence.Weekly ->
                 when {
                     recurrence.days.size == DayOfWeek.entries.size -> DAILY
-                    recurrence.days == weekdays -> WEEKDAYS
+                    recurrence.days == workdays -> WEEKDAYS
                     recurrence.days.size == 1 -> WEEKLY
                     else -> null
                 }
