@@ -345,7 +345,14 @@ constructor(
         if (id !in ids) speaker.stop()
     }
 
-    override fun onCleared() = speaker.close()
+    /** Gets what was heard and not put into the field when the page is gone for good: the page itself stops before that. */
+    var onLeft: (String) -> Unit = {}
+
+    override fun onCleared() {
+        stop()
+        _state.value.heard?.let { onLeft(it) }
+        speaker.close()
+    }
 
     fun onHeardTaken() = _state.update { it.copy(heard = null) }
 

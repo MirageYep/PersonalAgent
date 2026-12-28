@@ -51,6 +51,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.speech.Dictation
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
@@ -234,6 +235,9 @@ constructor(
     val begunText: String get() = drafts.of(conversationId)
 
     fun keepDraft(text: String) = drafts.keep(conversationId, text)
+
+    /** The last words, spoken while the chat was being left. */
+    fun addToDraft(spoken: String) = keepDraft(begunText + Dictation.join(begunText, spoken, ""))
 
     @AssistedFactory
     interface Factory {
