@@ -4,18 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
-import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
-import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
-import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
-import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
-import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
-import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.today.BriefWriter
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.DayLists
 import io.github.mirageyep.personalagent.domain.today.Moment
 import io.github.mirageyep.personalagent.domain.today.Moments
 import java.time.Instant
@@ -50,10 +45,7 @@ data class BriefUi(val text: String? = null, val writing: Boolean = false, val f
 class DayViewModel
 @Inject
 constructor(
-    reminders: ReminderRepository,
-    tasks: TaskRepository,
-    memories: MemoryRepository,
-    profile: ProfileRepository,
+    days: DayLists,
     private val settings: SettingsRepository,
     private val conversations: ConversationRepository,
     briefs: BriefRepository,
@@ -63,21 +55,15 @@ constructor(
 ) : ViewModel() {
     /** While Home shows, it is made anew when it is no longer right, and at least once a minute: a clock can be set. */
     private val today: Flow<DayList> =
-        combine(
-            reminders.observeReminders(setOf(ReminderStatus.PENDING, ReminderStatus.MISSED, ReminderStatus.FIRED)),
-            tasks.observeTasks(),
-            memories.observeMemories(),
-            profile.profile.map { PromptBuilder.zone(it) }.distinctUntilChanged()
-        ) { due, runs, known, zone -> { now: Instant -> DayList.of(due, runs, known, now, zone) } }
-            .flatMapLatest { listAt ->
-                flow {
-                    while (true) {
-                        val list = listAt(Instant.ofEpochMilli(clock.now()))
-                        emit(list)
-                        delay((list.until - clock.now()).coerceIn(1, LONGEST_WAIT_MS))
-                    }
+        days.at.flatMapLatest { listAt ->
+            flow {
+                while (true) {
+                    val list = listAt(Instant.ofEpochMilli(clock.now()))
+                    emit(list)
+                    delay((list.until - clock.now()).coerceIn(1, LONGEST_WAIT_MS))
                 }
             }
+        }
 
     private val shown: Flow<DayList?> =
         settings.settings.map { it.dayCard to it.dayClosedOn }.distinctUntilChanged()

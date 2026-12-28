@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.today.DayLine
+import io.github.mirageyep.personalagent.domain.today.DayLists
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,10 +42,7 @@ class DayViewModelTest {
             w.reminderRows.save(Reminder(id, id, at, "UTC", createdAt = 0, updatedAt = 0))
         }
         return DayViewModel(
-            w.reminderRows,
-            w.taskRows,
-            w.memories,
-            w.profile,
+            DayLists(w.reminderRows, w.taskRows, w.memories, w.profile),
             w.settings,
             w.conversations,
             w.briefs,

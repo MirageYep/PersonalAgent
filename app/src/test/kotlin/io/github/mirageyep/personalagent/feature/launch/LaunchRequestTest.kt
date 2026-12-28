@@ -67,7 +67,8 @@ class LaunchRequestTest {
         val link = "personalagent://import?v=1&data=abc"
         assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
             .isEqualTo(LaunchRequest.ImportProviders(link))
-        assertThat(LaunchRequest.of(Intent(LaunchRequest.ACTION_NEW_THREAD))).isEqualTo(LaunchRequest.NewThread)
+        assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_NEW_THREAD))).isEqualTo(LaunchRequest.NewThread)
+        assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_OPEN_HOME))).isEqualTo(LaunchRequest.OpenHome)
         assertThat(LaunchRequest.of(Intent(AppIntents.ACTION_SWITCH_MODEL))).isEqualTo(LaunchRequest.SwitchModel)
     }
 
@@ -132,7 +133,7 @@ class LaunchRequestTest {
         assertThat(
             file("debug").replace("targetPackage=\"$id.debug\"", "targetPackage=\"$id\"")
         ).isEqualTo(file("main"))
-        assertThat(file("main")).contains(LaunchRequest.ACTION_NEW_THREAD)
+        assertThat(file("main")).contains(AppIntents.ACTION_NEW_THREAD)
         assertThat(file("main")).contains(AppIntents.ACTION_SWITCH_MODEL)
     }
 

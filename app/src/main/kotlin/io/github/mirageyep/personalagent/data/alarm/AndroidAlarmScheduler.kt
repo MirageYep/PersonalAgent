@@ -36,6 +36,11 @@ constructor(@param:ApplicationContext private val context: Context) :
         }
     }
 
+    override fun scheduleQuietly(key: AlarmKey, atMillis: Long) {
+        val pending = pendingIntent(key, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        manager.setWindow(AlarmManager.RTC, atMillis, QUIET_WINDOW_MS, pending)
+    }
+
     override fun cancel(key: AlarmKey) {
         val pending = pendingIntent(key, PendingIntent.FLAG_NO_CREATE) ?: return
         manager.cancel(pending)
@@ -52,4 +57,9 @@ constructor(@param:ApplicationContext private val context: Context) :
             .putExtra(AlarmReceiver.EXTRA_ID, key.id),
         PendingIntent.FLAG_IMMUTABLE or flags
     )
+
+    private companion object {
+        /** The shortest that Android keeps. */
+        const val QUIET_WINDOW_MS = 10 * 60_000L
+    }
 }

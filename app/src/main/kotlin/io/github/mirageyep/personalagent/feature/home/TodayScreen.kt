@@ -212,7 +212,7 @@ fun TodayRoute(
         when (request) {
             // Handled by the app shell.
             null, is LaunchRequest.ImportProviders, is LaunchRequest.OpenChat, LaunchRequest.OpenTasks,
-            LaunchRequest.OpenSettings ->
+            LaunchRequest.OpenHome, LaunchRequest.OpenSettings ->
                 return@LaunchedEffect
 
             LaunchRequest.NewThread -> focus.requestFocus()
