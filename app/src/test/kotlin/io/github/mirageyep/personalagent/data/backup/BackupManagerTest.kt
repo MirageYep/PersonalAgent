@@ -310,7 +310,9 @@ class BackupManagerTest {
         for (images in listOf(true, false)) {
             val old = Device(this).apply { fill() }
             val file = old.exportEncrypted(images)
-            assertThat(String(file, Charsets.ISO_8859_1)).doesNotContainMatch("Berlin|personalagent|backup.json|pic.jpg")
+            assertThat(
+                String(file, Charsets.ISO_8859_1)
+            ).doesNotContainMatch("Berlin|personalagent|backup.json|pic.jpg")
             val new = Device(this)
             new.personas.ensureBuiltins()
             assertThat(new.openWith(file, null)).isEqualTo(OpenResult.Locked(wrong = false))

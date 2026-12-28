@@ -77,7 +77,7 @@ class BackupViewModelTest {
                 { 1 },
                 TinkBackupCipher(iterations = 1_000)
             )
-        return BackupViewModel(manager, providers, w.conversations, dispatcher)
+        return BackupViewModel(manager, providers, w.conversations, w.settings, dispatcher)
     }
 
     @Test
@@ -106,6 +106,88 @@ class BackupViewModelTest {
         assertThat(vm.state.value.preview!!.replaceSettings).isFalse()
         vm.dismissRestore()
         assertThat(vm.state.value.preview).isNull()
+    }
+
+    private val words = "four random words"
+
+    private fun BackupViewModel.encrypted(out: ByteArrayOutputStream): ByteArray {
+        askNewPassphrase()
+        usePassphrase(words)
+        placeAsked()
+        exportEncrypted(false, "0.1.0", delete = { error("not empty") }) { out }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `an encrypted export asks for the passphrase, then for the place, once`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setEncrypt(true)
+        assertThat(vm.state.value).isEqualTo(BackupUiState(encrypt = true))
+        vm.eventFlow.test {
+            vm.askNewPassphrase()
+            assertThat(vm.state.value.asking).isEqualTo(PassphraseAsk.NEW)
+            vm.usePassphrase(words)
+            assertThat(vm.state.value).isEqualTo(BackupUiState(encrypt = true, choosePlace = true))
+            vm.placeAsked()
+            assertThat(vm.state.value.choosePlace).isFalse()
+            val out = ByteArrayOutputStream()
+            vm.exportEncrypted(false, "0.1.0", delete = { error("not empty") }) { out }
+            assertThat(awaitItem()).isEqualTo(BackupEvent.Exported)
+            assertThat(out.toString()).startsWith("CUPCAKE")
+            assertThat(out.toString()).doesNotContain("personalagent")
+        }
+    }
+
+    @Test
+    fun `without its key an export writes nothing and removes the empty file`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.eventFlow.test {
+            // The sheet was closed: there is no key, and no file dialog.
+            vm.askNewPassphrase()
+            vm.dismissPassphrase()
+            vm.usePassphrase(words)
+            assertThat(vm.state.value).isEqualTo(BackupUiState())
+            // The file dialog was closed, or Android ended Cupcake behind it.
+            vm.askNewPassphrase()
+            vm.usePassphrase(words)
+            vm.dropKey()
+            var removed = 0
+            vm.exportEncrypted(false, "0.1.0", delete = { removed++ }) { error("must not be opened") }
+            assertThat(awaitItem()).isEqualTo(BackupEvent.NotSaved)
+            assertThat(removed).isEqualTo(1)
+            // One key is for one file.
+            vm.encrypted(ByteArrayOutputStream())
+            assertThat(awaitItem()).isEqualTo(BackupEvent.Exported)
+            vm.exportEncrypted(false, "0.1.0", delete = { removed++ }) { error("must not be opened") }
+            assertThat(awaitItem()).isEqualTo(BackupEvent.NotSaved)
+        }
+    }
+
+    @Test
+    fun `an encrypted file asks until the passphrase is right, then shows what is in it`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.eventFlow.test {
+            val file = vm.encrypted(ByteArrayOutputStream())
+            assertThat(awaitItem()).isEqualTo(BackupEvent.Exported)
+            vm.open { file.inputStream() }
+            assertThat(vm.state.value.asking).isEqualTo(PassphraseAsk.OPEN)
+            vm.usePassphrase("three random words")
+            assertThat(vm.state.value).isEqualTo(BackupUiState(asking = PassphraseAsk.OPEN_WRONG))
+            vm.usePassphrase(words)
+            assertThat(vm.state.value.asking).isNull()
+            assertThat(vm.state.value.preview!!.threads).isEqualTo(0)
+            vm.restore()
+            assertThat(awaitItem()).isEqualTo(BackupEvent.Restored(threads = 0, memories = 0))
+
+            vm.open { file.inputStream() }
+            vm.dismissPassphrase()
+            vm.usePassphrase(words)
+            assertThat(vm.state.value).isEqualTo(BackupUiState())
+            vm.open { file.copyOf(file.size - 1).inputStream() }
+            vm.usePassphrase(words)
+            assertThat(awaitItem()).isEqualTo(BackupEvent.OpenFailed(BackupError.DAMAGED))
+            assertThat(vm.state.value).isEqualTo(BackupUiState())
+        }
     }
 
     @Test

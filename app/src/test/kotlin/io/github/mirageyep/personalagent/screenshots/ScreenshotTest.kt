@@ -60,6 +60,8 @@ import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.FileContent
 import io.github.mirageyep.personalagent.feature.attachments.SentFiles
 import io.github.mirageyep.personalagent.feature.backup.DataScreen
+import io.github.mirageyep.personalagent.feature.backup.PassphraseAsk
+import io.github.mirageyep.personalagent.feature.backup.PassphraseContent
 import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
 import io.github.mirageyep.personalagent.feature.chat.SummaryContent
@@ -988,7 +990,42 @@ class ScreenshotTest {
     fun prompt_cache_sheet_zh() = snap("prompt_cache_sheet_zh") { PromptCacheSheet() }
 
     @Test
-    fun data_light() = snap("data_light") { DataScreen(false, true, {}, {}, {}, {}, {}) }
+    fun data_light() = snap("data_light") { DataScreen(false, true, {}, true, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun passphrase_new() = snap("passphrase_new") { NewPassphrase() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun passphrase_new_zh() = snap("passphrase_new_zh") { NewPassphrase(repeat = "four random word") }
+
+    @Test
+    fun passphrase_new_fontScale2() = snap("passphrase_new_font2x", fontScale = 2f) { NewPassphrase(repeat = "five") }
+
+    @Composable
+    private fun NewPassphrase(repeat: String = "four random words") = Surface {
+        PassphraseContent(
+            PassphraseAsk.NEW,
+            busy = false,
+            onSubmit = {},
+            onCancel = {},
+            initialText = "four random words",
+            initialRepeat = repeat
+        )
+    }
+
+    @Test
+    fun passphrase_open_wrong() = snap("passphrase_open_wrong") {
+        Surface {
+            PassphraseContent(
+                PassphraseAsk.OPEN_WRONG,
+                busy = false,
+                onSubmit = {},
+                onCancel = {},
+                initialText = "four random words"
+            )
+        }
+    }
 
     private val backup =
         RestorePreview(

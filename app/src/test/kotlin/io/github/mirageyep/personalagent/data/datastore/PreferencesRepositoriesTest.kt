@@ -165,6 +165,8 @@ class PreferencesRepositoriesTest {
         assertThat(repo.settings.first().run { moments to hiddenDays })
             .isEqualTo(true to setOf("2025-12-28", "2024-12-28"))
 
+        repo.update { it.copy(encryptBackups = true, lockNotifications = false) }
+        assertThat(repo.settings.first().run { encryptBackups to lockNotifications }).isEqualTo(true to false)
         repo.update { it.copy(appLock = true, appLockAfter = 15) }
         assertThat(repo.settings.first().run { appLock to appLockAfter }).isEqualTo(true to 15)
         // Not one of the times to choose from.

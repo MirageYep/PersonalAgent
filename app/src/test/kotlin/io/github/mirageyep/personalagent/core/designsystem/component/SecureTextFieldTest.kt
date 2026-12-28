@@ -3,7 +3,6 @@ package io.github.mirageyep.personalagent.core.designsystem.component
 import android.app.Application
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
@@ -17,6 +16,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.testing.textOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,14 +49,5 @@ class SecureTextFieldTest {
         // The other field shows that the test would see it.
         assertThat(saved).contains("My relay")
         assertThat(saved).doesNotContain("sk-test-typed")
-    }
-
-    /** Everything in the saved state; its containers do not print what is in them. */
-    private fun textOf(value: Any?): String = when (value) {
-        is Map<*, *> -> value.entries.joinToString { "${textOf(it.key)}=${textOf(it.value)}" }
-        is Iterable<*> -> value.joinToString { textOf(it) }
-        is Array<*> -> value.joinToString { textOf(it) }
-        is State<*> -> textOf(value.value)
-        else -> value.toString()
     }
 }

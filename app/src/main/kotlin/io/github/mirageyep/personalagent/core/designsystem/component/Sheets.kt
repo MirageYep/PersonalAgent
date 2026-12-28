@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -30,21 +31,34 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.SecureFlagPolicy
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import kotlinx.coroutines.launch
 
 /**
  * A bottom sheet that opens fully, with no stop at half height. To leave from inside, call `close`: the sheet slides
- * away before [onDismiss] runs, the same as when it is swiped down.
+ * away before [onDismiss] runs, the same as when it is swiped down. A [secure] sheet is in no screenshot.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CupcakeSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+fun CupcakeSheet(
+    onDismiss: () -> Unit,
+    secure: Boolean = false,
+    content: @Composable ColumnScope.(close: () -> Unit) -> Unit
+) {
     val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     // Below the status bar even when it is long, so that it still looks like a sheet.
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding(), sheetState = state) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.statusBarsPadding(),
+        sheetState = state,
+        properties =
+            ModalBottomSheetProperties(
+                securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+            )
+    ) {
         content { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
     }
 }

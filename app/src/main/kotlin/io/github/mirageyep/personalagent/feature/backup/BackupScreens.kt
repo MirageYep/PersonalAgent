@@ -47,6 +47,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.dateTime
+import io.github.mirageyep.personalagent.core.ui.deleteDocument
 import io.github.mirageyep.personalagent.domain.backup.BackupError
 import java.time.LocalDate
 import java.time.ZoneId
@@ -54,7 +55,8 @@ import java.time.ZoneId
 @Composable
 fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val resolver = LocalContext.current.applicationContext.contentResolver
+    val context = LocalContext.current.applicationContext
+    val resolver = context.contentResolver
     val snackbar = remember { SnackbarHostState() }
     var withImages by rememberSaveable { mutableStateOf(false) }
     val jsonExport =
@@ -69,14 +71,37 @@ fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) 
                 viewModel.export(true, BuildConfig.VERSION_NAME) { resolver.openOutputStream(uri, "wt") }
             }
         }
+    val encryptedExport =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            if (uri == null) {
+                viewModel.dropKey()
+            } else {
+                viewModel.exportEncrypted(
+                    withImages,
+                    BuildConfig.VERSION_NAME,
+                    delete = { context.deleteDocument(uri) }
+                ) { resolver.openOutputStream(uri, "wt") }
+            }
+        }
+    LaunchedEffect(state.choosePlace) {
+        if (state.choosePlace) {
+            viewModel.placeAsked()
+            encryptedExport.launch("${backupName()}.cupcake")
+        }
+    }
     val pick = restoreFlow(viewModel, snackbar)
     DataScreen(
         busy = state.busy,
         withImages = withImages,
         onWithImages = { withImages = it },
+        encrypt = state.encrypt,
+        onEncrypt = viewModel::setEncrypt,
         onExport = {
-            val name = "cupcake-backup-${LocalDate.now()}"
-            if (withImages) zipExport.launch("$name.zip") else jsonExport.launch("$name.json")
+            when {
+                state.encrypt -> viewModel.askNewPassphrase()
+                withImages -> zipExport.launch("${backupName()}.zip")
+                else -> jsonExport.launch("${backupName()}.json")
+            }
         },
         onImport = pick,
         onDelete = { viewModel.deleteEverything() },
@@ -85,8 +110,10 @@ fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) 
     )
 }
 
+private fun backupName() = "cupcake-backup-${LocalDate.now()}"
+
 /**
- * Picks a backup, shows what is in it and restores it after a confirmation. Returns the function that starts this.
+ * Picks a backup, asks for its passphrase if it has one, shows what is in it and restores it after a confirmation. Returns the function that starts this.
  * Results are announced in [snackbar].
  */
 @Composable
@@ -103,6 +130,11 @@ fun restoreFlow(viewModel: BackupViewModel, snackbar: SnackbarHostState, onResto
         viewModel.eventFlow.collect { event ->
             if (event is BackupEvent.Restored) currentOnRestored()
             snackbar.showSnackbar(event.message(resources))
+        }
+    }
+    state.asking?.let { ask ->
+        CupcakeSheet(onDismiss = viewModel::dismissPassphrase, secure = true) { close ->
+            PassphraseContent(ask, state.busy, onSubmit = viewModel::usePassphrase, onCancel = close)
         }
     }
     state.preview?.let { preview ->
@@ -123,6 +155,8 @@ private fun BackupEvent.message(resources: Resources): String = when (this) {
     BackupEvent.Exported -> resources.getString(R.string.backup_exported)
 
     BackupEvent.ExportFailed -> resources.getString(R.string.thread_export_failed)
+
+    BackupEvent.NotSaved -> resources.getString(R.string.backup_not_saved)
 
     is BackupEvent.Restored -> {
         val threads = resources.getQuantityString(R.plurals.backup_threads, threads, threads)
@@ -149,6 +183,8 @@ fun DataScreen(
     busy: Boolean,
     withImages: Boolean,
     onWithImages: (Boolean) -> Unit,
+    encrypt: Boolean,
+    onEncrypt: (Boolean) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
     onDelete: () -> Unit,
@@ -170,16 +206,27 @@ fun DataScreen(
             RowGroup(title = stringResource(R.string.data_backup)) {
                 ListRow(
                     title = stringResource(R.string.data_export),
-                    supporting = stringResource(R.string.data_export_summary),
+                    supporting = stringResource(
+                        if (encrypt) R.string.data_export_summary_encrypted else R.string.data_export_summary
+                    ),
                     leadingIcon = R.drawable.ic_upload,
                     onClick = { if (!busy) onExport() }
                 )
                 SwitchRow(
                     title = stringResource(R.string.data_images),
-                    supporting = stringResource(R.string.data_images_summary),
+                    supporting = stringResource(
+                        if (encrypt) R.string.data_images_summary_encrypted else R.string.data_images_summary
+                    ),
                     leadingIcon = R.drawable.ic_image,
                     checked = withImages,
                     onChange = onWithImages
+                )
+                SwitchRow(
+                    title = stringResource(R.string.data_encrypt),
+                    supporting = stringResource(R.string.data_encrypt_summary),
+                    leadingIcon = R.drawable.ic_lock,
+                    checked = encrypt,
+                    onChange = onEncrypt
                 )
                 ListRow(
                     title = stringResource(R.string.data_import),
