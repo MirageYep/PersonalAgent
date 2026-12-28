@@ -251,7 +251,11 @@ class BackupTest {
                     webSearch = false,
                     webSearchMaxUses = 10,
                     approvalNotifications = false,
-                    promptCache = PromptCacheMode.FIVE_MINUTES
+                    promptCache = PromptCacheMode.FIVE_MINUTES,
+                    checkIn = true,
+                    checkInAt = 1_290,
+                    quietFrom = 60,
+                    quietTo = 480
                 ),
             notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
             reminders =
@@ -531,6 +535,7 @@ class BackupTest {
         assertThat(unknown.sourceConversationId to unknown.sourceMessageId).isEqualTo(null to null)
         assertThat(plan.settings.webFetchLocalNetwork).isFalse()
         assertThat(plan.settings.webSearchMaxUses).isEqualTo(10)
+        assertThat(plan.settings).isEqualTo(plan.settings.copy(checkIn = false, checkInAt = 1_290, quietTo = 480))
 
         // Restoring again adds nothing.
         val device = StoredData(notes = plan.add.notes, reminders = plan.add.reminders)
@@ -605,6 +610,11 @@ class BackupTest {
         val text = BackupCodec.encode(everydaySample.copy(tasks = listOf(ran)))
         assertThat(decode(text)).isEqualTo(everydaySample)
         assertThat(text).doesNotContain("lastChatId")
+
+        val asked = everydaySample.settings.copy(checkInShownAt = 5, checkInUnanswered = 2)
+        val settings = BackupCodec.encode(everydaySample.copy(settings = asked))
+        assertThat(decode(settings)).isEqualTo(everydaySample)
+        assertThat(settings).doesNotContain("checkInUnanswered")
     }
 
     @Test

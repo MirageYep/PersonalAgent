@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -53,7 +54,17 @@ data class AppSettings(
     /** A notification when a chat waits for an approval while Cupcake is in the background. */
     val approvalNotifications: Boolean = true,
     /** Prompt caching for Claude; tool steps always keep it for 5 minutes. */
-    val promptCache: PromptCacheMode = PromptCacheMode.ONE_HOUR
+    val promptCache: PromptCacheMode = PromptCacheMode.ONE_HOUR,
+    /** One question a day (`CheckIns`). Never turned on by a backup. */
+    val checkIn: Boolean = false,
+    /** Times of the day are in minutes. */
+    val checkInAt: Int = 20 * 60,
+    /** What became of the last questions is not part of a backup. */
+    @Transient val checkInShownAt: Long? = null,
+    @Transient val checkInUnanswered: Int = 0,
+    /** Quiet hours (`QuietHours`), also across midnight; the same time twice means none. */
+    val quietFrom: Int = 22 * 60,
+    val quietTo: Int = 7 * 60
 ) {
     /** Makes [ref] the default model and moves it to the front of the recents. */
     fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
@@ -75,5 +86,6 @@ data class AppSettings(
         val TOOL_MAX_STEPS = listOf(6, 12, 24, 48)
         val TOOL_TIMEOUTS_SEC = listOf(30, 60, 120, 300, 600)
         val WEB_SEARCH_MAX_USES = listOf(3, 5, 10)
+        val MINUTES_OF_DAY = 0 until 24 * 60
     }
 }

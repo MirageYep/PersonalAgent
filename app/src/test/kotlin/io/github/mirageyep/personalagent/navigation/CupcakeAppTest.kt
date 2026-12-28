@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -155,6 +156,24 @@ class CupcakeAppTest {
         request = LaunchRequest.SwitchModel
         composeRule.waitForIdle()
         await("No models to switch to")
+    }
+
+    @Test
+    fun `a check-in puts its question into the composer and sends nothing`() {
+        hilt.inject()
+        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.CheckIn(0))
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+        await("> How are you today?\n\n")
+        assertThat(request).isNull()
+        // A question without an answer makes room for the next one, what the user wrote does not.
+        request = LaunchRequest.CheckIn(1)
+        await("> What is on your mind?\n\n")
+        composeRule.onNodeWithText("> What is on your mind?\n\n").assertIsFocused().performTextInput("Cake")
+        request = LaunchRequest.CheckIn(2)
+        await("> What is on your mind?\n\nCake\n\n> What went well lately?\n\n")
+        assertThat(gateway.streamed).isEmpty()
     }
 
     private fun openLink(link: String) {

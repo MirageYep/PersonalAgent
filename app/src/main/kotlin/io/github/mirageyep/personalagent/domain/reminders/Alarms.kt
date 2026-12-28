@@ -14,8 +14,8 @@ interface AlarmScheduler {
 }
 
 /**
- * What runs when an alarm of one kind goes off: reminders and scheduled tasks. A new kind needs no new scheduler or
- * receiver, only its place in `AlarmHandlersModule`.
+ * What runs when an alarm of one kind goes off: reminders, scheduled tasks and the daily check-in. A new kind needs no
+ * new scheduler or receiver, only its place in `AlarmHandlersModule`.
  */
 interface AlarmHandler {
     val kind: String

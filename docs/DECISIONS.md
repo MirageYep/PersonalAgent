@@ -1141,8 +1141,8 @@ per picture, the screen keeps its brightness, an import sets no default model, r
 ## DEC-029: Phase 11a things that happen at a time (in progress)
 
 11a is planned in PLAN §9.5.2. This entry grows with the branch `phase/11a-schedules` and is finished with commit 10 of
-the work breakdown. Commits 1 to 8 are done: tasks and reminders are made, changed and shown on the Tasks page, tasks
-run at their times, and the weekly reflection is one of them. The daily check-in and quiet hours come with commit 9.
+the work breakdown. Commits 1 to 9 are done, so the app does everything that was planned. What is missing are the
+documents and the acceptance on the emulator.
 
 **Differences from the plan so far**
 - Phases go into `main` with a merge commit, not squashed (§10). Every phase before did.
@@ -1200,6 +1200,21 @@ run at their times, and the weekly reflection is one of them. The daily check-in
 - With the week the editor says what a run may do in other words (`task_tools_about_week`), because the usual ones
   promise the web.
 - A sent file opens line by line (`FileContent`), exactly as the model gets it. This works for every file in a chat.
+
+**Daily check-in and quiet hours** (`CheckIns`, `QuietHours`)
+- The question belongs to the day of its time, so one at 23:30 that comes after midnight is still that of the day before.
+- "Not twice a day" is a gap of 12 hours instead of a look at the date, which changes with the zone. The gap also covers
+  a clock that was set back. A last question that lies in the future came while the clock was wrong and does not count.
+- `lastWrittenAt` looks only up to the present. One message from a wrong year would silence the check-in until then.
+- Turning it on again or choosing another time starts over: a new time can bring a question on the same day, and after
+  three without an answer.
+- What became of the last questions is `@Transient` in `AppSettings`, so it is in no backup, like `ScheduledTask.run`.
+- The channel has normal importance: a question makes a sound and does not cover what is on screen.
+- On Home a question takes the place of an earlier one without an answer. Text and files that wait there stay. If there
+  are none, Home starts over, so the answer goes to the default persona and not to one that was chosen hours ago.
+- A run that was started by hand in quiet hours is silent too.
+- Texts: `quiet_about` also says how to have no quiet hours, because nobody would guess it. The page shows when
+  notifications are off. `settings_checkins_summary` is one word shorter in English and fits on one line.
 
 **Found on the way**
 - `StateRestorationTester` does not reach into sheets and dialogs, because they are windows of their own. Tests of what

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -66,9 +67,17 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             webSearchMaxUses = (this[Keys.webSearchMaxUses] ?: d.webSearchMaxUses)
                 .takeIf { it in AppSettings.WEB_SEARCH_MAX_USES } ?: d.webSearchMaxUses,
             approvalNotifications = this[Keys.approvalNotifications] ?: d.approvalNotifications,
-            promptCache = enumOr(this[Keys.promptCache], d.promptCache)
+            promptCache = enumOr(this[Keys.promptCache], d.promptCache),
+            checkIn = this[Keys.checkIn] ?: d.checkIn,
+            checkInAt = minutes(this[Keys.checkInAt], d.checkInAt),
+            checkInShownAt = this[Keys.checkInShownAt],
+            checkInUnanswered = this[Keys.checkInUnanswered] ?: d.checkInUnanswered,
+            quietFrom = minutes(this[Keys.quietFrom], d.quietFrom),
+            quietTo = minutes(this[Keys.quietTo], d.quietTo)
         )
     }
+
+    private fun minutes(stored: Int?, default: Int) = stored?.takeIf { it in AppSettings.MINUTES_OF_DAY } ?: default
 
     private fun MutablePreferences.write(s: AppSettings) {
         setOrRemove(Keys.activeModelRef, s.activeModelRef)
@@ -98,6 +107,12 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.webSearchMaxUses] = s.webSearchMaxUses
         this[Keys.approvalNotifications] = s.approvalNotifications
         this[Keys.promptCache] = s.promptCache.name
+        this[Keys.checkIn] = s.checkIn
+        this[Keys.checkInAt] = s.checkInAt
+        setOrRemove(Keys.checkInShownAt, s.checkInShownAt)
+        this[Keys.checkInUnanswered] = s.checkInUnanswered
+        this[Keys.quietFrom] = s.quietFrom
+        this[Keys.quietTo] = s.quietTo
     }
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
@@ -113,7 +128,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         if (name.isEmpty() || policy == null) null else name to policy
     }.toMap()
 
-    private fun MutablePreferences.setOrRemove(key: Preferences.Key<String>, value: String?) {
+    private fun <T> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
         if (value == null) remove(key) else this[key] = value
     }
 
@@ -149,6 +164,12 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val webSearchMaxUses = intPreferencesKey("webSearchMaxUses")
         val approvalNotifications = booleanPreferencesKey("approvalNotifications")
         val promptCache = stringPreferencesKey("promptCache")
+        val checkIn = booleanPreferencesKey("checkIn")
+        val checkInAt = intPreferencesKey("checkInAt")
+        val checkInShownAt = longPreferencesKey("checkInShownAt")
+        val checkInUnanswered = intPreferencesKey("checkInUnanswered")
+        val quietFrom = intPreferencesKey("quietFrom")
+        val quietTo = intPreferencesKey("quietTo")
     }
 
     companion object {

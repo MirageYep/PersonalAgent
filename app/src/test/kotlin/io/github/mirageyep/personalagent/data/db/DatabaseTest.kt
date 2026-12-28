@@ -433,7 +433,7 @@ class DatabaseTest {
         chat("incognito", "secret" to 20) { it.copy(incognito = true) }
         chat("code", "no memory" to 20) { it.copy(personaId = BuiltinPersonas.CODER_ID) }
         chat("coach", "with memory" to 25) { it.copy(personaId = BuiltinPersonas.COACH_ID, archived = true) }
-        chat("task", "the prompt" to 20, "an answer" to 40) { it.copy(taskId = "t") }
+        chat("task", "the prompt" to 22, "an answer" to 40) { it.copy(taskId = "t") }
         // The user wrote "second" anew, which made another branch.
         val anew = "talk-anew"
         repo.saveMessage(
@@ -459,6 +459,10 @@ class DatabaseTest {
             .containsExactly("first", "with memory", "second, better", "an answer").inOrder()
         assertThat(written.last().run { conversationId to at }).isEqualTo("task" to 40L)
         assertThat(repo.writtenSince(41)).isEmpty()
+
+        // For the check-in every chat counts, but still not what a task asked.
+        assertThat(listOf(4L, 22L, 24L, 39L, 99L).map { repo.lastWrittenAt(it) })
+            .containsExactly(null, 20L, 20L, 35L, 40L).inOrder()
     }
 
     @Test

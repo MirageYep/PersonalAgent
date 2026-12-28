@@ -15,12 +15,14 @@ data class TaskNotice(
     /** It failed several times in a row and does not run any more. */
     val paused: Boolean = false,
     /** The user started it. Then nothing is shown while Cupcake is on screen. */
-    val byHand: Boolean = false
+    val byHand: Boolean = false,
+    /** It came in quiet hours. */
+    val silent: Boolean = false
 )
 
 /**
- * Notifications (PLAN §9.3.8), behind an interface so the domain stays free of Android. Channels: reminders, approvals
- * and the results of scheduled tasks.
+ * Notifications (PLAN §9.3.8), behind an interface so the domain stays free of Android. Channels: reminders, approvals,
+ * the results of scheduled tasks and the daily check-in.
  */
 interface Notifier {
     /** Creates or renames the channels in the current language. */
@@ -35,6 +37,12 @@ interface Notifier {
 
     /** Replaces an older one of the same task. */
     fun showTask(notice: TaskNotice)
+
+    /**
+     * The daily check-in with this question of `R.array.check_in_questions`. False when it was not shown, because Cupcake
+     * is on screen or must not notify.
+     */
+    fun showCheckIn(question: Int): Boolean
 
     /**
      * A chat waits for the user to allow [callId]. Shown at once when Cupcake is in the background, otherwise as soon

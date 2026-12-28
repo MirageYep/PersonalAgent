@@ -70,6 +70,12 @@ constructor(
                 .build()
         )
         manager.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_CHECK_INS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName(context.getString(R.string.channel_checkins))
+                .setDescription(context.getString(R.string.channel_checkins_desc))
+                .build()
+        )
+        manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_APPROVALS, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(context.getString(R.string.channel_approvals))
                 .setDescription(context.getString(R.string.channel_approvals_desc))
@@ -84,8 +90,11 @@ constructor(
         )
     }
 
-    override fun canNotify(): Boolean = allowed() &&
-        manager.getNotificationChannelCompat(CHANNEL_REMINDERS)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+    override fun canNotify(): Boolean = allowed(CHANNEL_REMINDERS)
+
+    /** Also when the user has not turned this channel off. */
+    private fun allowed(channel: String): Boolean = allowed() &&
+        manager.getNotificationChannelCompat(channel)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
 
     private fun allowed(): Boolean = manager.areNotificationsEnabled() &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -168,12 +177,34 @@ constructor(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
-                .setSilent(onScreen)
+                .setSilent(onScreen || notice.silent)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(public)
                 .setContentIntent(openIntent(notice.chatId, tag))
                 .build()
         post(tag, notification)
+    }
+
+    override fun showCheckIn(question: Int): Boolean {
+        if (visibility.visible.value || !allowed(CHANNEL_CHECK_INS)) return false
+        val public =
+            NotificationCompat.Builder(context, CHANNEL_CHECK_INS)
+                .setSmallIcon(R.drawable.ic_stat_cupcake)
+                .setContentTitle(context.getString(R.string.notify_checkin_public))
+                .build()
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_CHECK_INS)
+                .setSmallIcon(R.drawable.ic_stat_cupcake)
+                .setContentTitle(context.resources.getStringArray(R.array.check_in_questions)[question])
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(public)
+                .setContentIntent(
+                    open(AppIntents.ACTION_CHECK_IN, CHECK_IN_TAG) { putExtra(AppIntents.EXTRA_QUESTION, question) }
+                )
+                .build()
+        post(CHECK_IN_TAG, notification)
+        return true
     }
 
     override fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview) {
@@ -194,12 +225,7 @@ constructor(
     }
 
     private fun postApproval(w: Waiting) {
-        if (!allowed() ||
-            manager.getNotificationChannelCompat(CHANNEL_APPROVALS)?.importance ==
-            NotificationManagerCompat.IMPORTANCE_NONE
-        ) {
-            return
-        }
+        if (!allowed(CHANNEL_APPROVALS)) return
         val tag = APPROVAL_TAG + w.conversationId
         val public =
             NotificationCompat.Builder(context, CHANNEL_APPROVALS)
@@ -285,16 +311,22 @@ constructor(
     }
 
     /** Opens the chat, or the Tasks page when there is none (any more). */
-    private fun openIntent(conversationId: String?, tag: String): PendingIntent {
+    private fun openIntent(conversationId: String?, tag: String): PendingIntent = if (conversationId == null) {
+        open(AppIntents.ACTION_OPEN_TASKS, tag)
+    } else {
+        open(AppIntents.ACTION_OPEN_CHAT, tag) { putExtra(AppIntents.EXTRA_CONVERSATION_ID, conversationId) }
+    }
+
+    private fun open(action: String, tag: String, extras: Intent.() -> Unit = {}): PendingIntent {
         val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val intent =
             Intent()
                 .setComponent(launcher?.component)
                 .setPackage(context.packageName)
-                .setAction(if (conversationId != null) AppIntents.ACTION_OPEN_CHAT else AppIntents.ACTION_OPEN_TASKS)
+                .setAction(action)
                 .setIdentifier("open/$tag")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        conversationId?.let { intent.putExtra(AppIntents.EXTRA_CONVERSATION_ID, it) }
+                .apply(extras)
         return PendingIntent.getActivity(
             context,
             0,
@@ -310,10 +342,12 @@ constructor(
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
         const val CHANNEL_TASKS = "tasks"
+        const val CHANNEL_CHECK_INS = "checkins"
         const val CHANNEL_APPROVALS = "approvals"
         const val CHANNEL_REPLIES = "replies"
         const val REMINDER_TAG = "reminder:"
         const val TASK_TAG = "task:"
+        const val CHECK_IN_TAG = "checkin"
         const val APPROVAL_TAG = "approval:"
         private const val REPLYING_TAG = "replying"
     }

@@ -107,6 +107,10 @@ class MemConversations : ConversationRepository {
 
     override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
 
+    override suspend fun lastWrittenAt(until: Long): Long? = conversations.value.values.flatMap { c ->
+        messagesOf(c.id).filter { it.role == MessageRole.USER && (c.taskId == null || it.seq > 0) }
+    }.map { it.createdAt }.filter { it <= until }.maxOrNull()
+
     /** It does not know what memory a persona uses. */
     override suspend fun writtenSince(since: Long): List<MessageHit> =
         conversations.value.values.filter { !it.incognito }.flatMap { c ->

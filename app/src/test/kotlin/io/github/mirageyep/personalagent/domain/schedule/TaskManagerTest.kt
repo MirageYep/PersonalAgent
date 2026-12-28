@@ -201,6 +201,16 @@ class TaskManagerTest {
     }
 
     @Test
+    fun `in quiet hours a result makes no sound`() = taskTest {
+        w.tasks.save(testTask())
+        w.settings.update { it.copy(quietFrom = 7 * 60, quietTo = 8 * 60) }
+        ring()
+        w.settings.update { it.copy(quietTo = 7 * 60) }
+        ring()
+        assertThat(notices.map { it.silent }).containsExactly(true, false).inOrder()
+    }
+
+    @Test
     fun `a week without a word from the user is skipped for good and in silence`() = taskTest {
         w.tasks.save(testTask().copy(withWeek = true))
         ring()
@@ -318,6 +328,7 @@ class TaskManagerTest {
         w.notifier,
         w.conversations,
         w.profile,
+        w.settings,
         Clock { now },
         scope
     )
@@ -384,7 +395,9 @@ class TaskManagerTest {
         go.complete(Unit)
         runCurrent()
         assertThat(state).isEqualTo(before.copy(lastAt = now, lastResult = TaskResult.DONE, lastChatId = chat))
-        assertThat(notices).containsExactly(TaskNotice("task", "Morning news", chat, "The news.", byHand = true))
+        // It is 06:00, in quiet hours.
+        assertThat(notices)
+            .containsExactly(TaskNotice("task", "Morning news", chat, "The news.", byHand = true, silent = true))
         assertThat(alarm()).isEqualTo("2026-12-28T07:30")
 
         fail()

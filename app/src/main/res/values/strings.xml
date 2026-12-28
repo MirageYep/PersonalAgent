@@ -788,11 +788,14 @@
     <string name="notify_reminder_public">Reminder</string>
     <string name="channel_tasks">Scheduled tasks</string>
     <string name="channel_tasks_desc">Results of tasks that ran by themselves</string>
+    <string name="channel_checkins">Check-ins</string>
+    <string name="channel_checkins_desc">One question a day, if you turned it on</string>
     <string name="notify_task_done_text">Tap to read the answer.</string>
     <string name="notify_task_failed">“%1$s” could not run</string>
     <string name="notify_task_failed_text">Tap to see why.</string>
     <string name="notify_task_paused_text">It failed three times in a row and is now paused.</string>
     <string name="notify_task_public">A scheduled task has finished</string>
+    <string name="notify_checkin_public">Cupcake is checking in</string>
     <string name="channel_approvals">Approvals</string>
     <string name="channel_approvals_desc">When a chat waits for you to allow a tool</string>
     <string name="notify_approval_public_title">Cupcake is waiting for you</string>
@@ -1235,6 +1238,26 @@
 
     <!-- Check-ins and quiet hours -->
     <string name="checkins_title">Check-ins and quiet hours</string>
+    <string name="checkin_title">Daily check-in</string>
+    <string name="checkin_about">One short question a day, from a fixed list: nothing is sent, and it costs nothing. It stays silent when you have already written that day, and after three days without an answer until you write again.</string>
+    <string name="checkin_quiet">This time is within your quiet hours, so no question will come.</string>
+    <string name="quiet_title">Quiet hours</string>
+    <string name="quiet_from">From</string>
+    <string name="quiet_to">To</string>
+    <string name="quiet_about">No check-ins, and task results come without a sound. Reminders you set still ring. For no quiet hours, set both to the same time.</string>
+    <!-- One a day in turn. CheckIns.QUESTIONS says how many there are. -->
+    <string-array name="check_in_questions">
+        <item>How are you today?</item>
+        <item>What is on your mind?</item>
+        <item>What went well lately?</item>
+        <item>What has been harder than expected?</item>
+        <item>What are you looking forward to?</item>
+        <item>What would you like to remember about today?</item>
+        <item>What gives you energy at the moment?</item>
+        <item>Who have you enjoyed talking to lately?</item>
+        <item>Is there something you would like to let go of?</item>
+        <item>What is one small thing you could do for yourself?</item>
+    </string-array>
     <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
     <string name="reflection_title">Weekly reflection</string>
     <string name="reflection_about">A scheduled task that looks back on your week with you. It asks the model once a week.</string>

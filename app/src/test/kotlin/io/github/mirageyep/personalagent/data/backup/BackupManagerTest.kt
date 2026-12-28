@@ -45,7 +45,9 @@ import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.schedule.CheckIns
 import io.github.mirageyep.personalagent.domain.schedule.TaskManager
+import io.github.mirageyep.personalagent.domain.schedule.checkInTime
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.FakeAlarmScheduler
 import io.github.mirageyep.personalagent.testing.FakeNotifier
@@ -62,6 +64,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +108,8 @@ class BackupManagerTest {
         // Over this device's database, as in the app, so a restore reaches the alarms.
         val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock) { "unused" }
         val taskAlarms =
-            TaskManager(tasks, alarms, { error("unused") }, notifier, conversations, profile, clock, scope)
+            TaskManager(tasks, alarms, { error("unused") }, notifier, conversations, profile, settings, clock, scope)
+        val checkIns = CheckIns(settings, conversations, profile, alarms, notifier, clock)
         val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
         val manager =
             BackupManager(
@@ -116,7 +120,7 @@ class BackupManagerTest {
                 FileAttachmentStore(app, { "new" }, Dispatchers.Unconfined),
                 world.coordinator,
                 world.scheduler,
-                setOf(reminders, taskAlarms),
+                setOf(reminders, taskAlarms, checkIns),
                 notifier,
                 clock
             )
@@ -310,6 +314,8 @@ class BackupManagerTest {
     fun `restored reminders get their alarms back, past ones are missed, and delete everything cancels them`() =
         runTest {
             val old = Device(this).apply { fill() }
+            old.checkIns.setTime(LocalTime.of(21, 30))
+            old.checkIns.setOn(true)
             fun reminder(id: String, dueAt: Long) =
                 Reminder(id, "Call $id", dueAt, "UTC", sourceConversationId = "c1", createdAt = 1, updatedAt = 1)
             old.reminderRows.save(reminder("later", 900_000))
@@ -321,6 +327,14 @@ class BackupManagerTest {
             new.restore(file)
             assertThat(new.alarms.alarms).containsExactly(AlarmKey(RemindersManager.KIND, "later"), 900_000L)
             assertThat(new.reminderRows.get("gone")!!.status).isEqualTo(ReminderStatus.MISSED)
+            // Nothing happens by itself on another phone until the user wants it there too.
+            assertThat(
+                new.settings.settings.value.run {
+                    checkIn to checkInTime
+                }
+            ).isEqualTo(false to LocalTime.of(21, 30))
+            new.checkIns.setOn(true)
+            assertThat(new.alarms.alarms).hasSize(2)
 
             new.manager.deleteEverything()
             assertThat(new.alarms.alarms).isEmpty()

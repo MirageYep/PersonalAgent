@@ -229,6 +229,8 @@ object BackupMerge {
                     toolPolicies = importedPolicies(s.toolPolicies),
                     // Reaching this phone's network is allowed on this device only.
                     webFetchLocalNetwork = false,
+                    // So is what Cupcake does by itself.
+                    checkIn = false,
                     onboardingDone = true
                 )
         )

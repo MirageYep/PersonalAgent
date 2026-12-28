@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.schedule.BackgroundWork
+import io.github.mirageyep.personalagent.domain.schedule.CheckIns
 import io.github.mirageyep.personalagent.domain.schedule.TaskManager
 import javax.inject.Singleton
 
@@ -44,4 +45,7 @@ abstract class AlarmHandlersModule {
 
     @Binds @IntoSet
     abstract fun tasks(impl: TaskManager): AlarmHandler
+
+    @Binds @IntoSet
+    abstract fun checkIns(impl: CheckIns): AlarmHandler
 }

@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Before
@@ -157,6 +158,48 @@ class AndroidNotifierTest {
         assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Silent")
         // How a notification of a channel with sound says that it makes none.
         assertThat(loud.group to taskNotification().group).isEqualTo(null to NotificationCompat.GROUP_KEY_SILENT)
+    }
+
+    @Test
+    fun `in quiet hours a task is silent too`() {
+        notifier.showTask(news.copy(silent = true))
+        assertThat(taskNotification().group).isEqualTo(NotificationCompat.GROUP_KEY_SILENT)
+    }
+
+    private fun checkIn() = shadowOf(system).getNotification("checkin", 0)
+
+    @Test
+    fun `a check-in asks its question, opens Home with it, and names nothing on the lock screen`() {
+        assertThat(notifier.showCheckIn(9)).isTrue()
+        val n = checkIn()
+        assertThat(n.channelId).isEqualTo("checkins")
+        assertThat(n.text(Notification.EXTRA_TITLE)).isEqualTo("What is one small thing you could do for yourself?")
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PRIVATE)
+        assertThat(n.publicVersion.text(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is checking in")
+        val open = shadowOf(n.contentIntent).savedIntent
+        assertThat(LaunchRequest.of(open)).isEqualTo(LaunchRequest.CheckIn(9))
+        assertThat(open.extras!!.keySet()).containsExactly(AppIntents.EXTRA_QUESTION)
+
+        // The next one replaces it.
+        assertThat(notifier.showCheckIn(0)).isTrue()
+        assertThat(shadowOf(system).size()).isEqualTo(1)
+        assertThat(LaunchRequest.of(shadowOf(checkIn().contentIntent).savedIntent)).isEqualTo(LaunchRequest.CheckIn(0))
+    }
+
+    @Test
+    fun `no check-in while Cupcake is on screen, or when its channel or all notifications are off`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        visibility.onActivityStarted(activity)
+        assertThat(notifier.showCheckIn(1)).isFalse()
+        visibility.onActivityStopped(activity)
+        val channel = system.getNotificationChannel(AndroidNotifier.CHANNEL_CHECK_INS)
+        assertThat(channel.importance).isEqualTo(NotificationManager.IMPORTANCE_DEFAULT)
+        channel.importance = NotificationManager.IMPORTANCE_NONE
+        assertThat(notifier.showCheckIn(1)).isFalse()
+        channel.importance = NotificationManager.IMPORTANCE_DEFAULT
+        shadowOf(system).setNotificationsEnabled(false)
+        assertThat(notifier.showCheckIn(1)).isFalse()
+        assertThat(checkIn()).isNull()
     }
 
     private val command = ToolPreview.Command("rm -rf build\necho done", "~/cupcake", 60, emptySet())

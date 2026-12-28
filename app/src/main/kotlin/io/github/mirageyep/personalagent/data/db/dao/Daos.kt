@@ -161,6 +161,12 @@ interface ConversationDao {
     )
     suspend fun writtenSince(since: Long): List<MessageHitRow>
 
+    @Query(
+        """SELECT MAX(m.created_at) FROM messages m JOIN conversations c ON c.id = m.conversation_id
+           WHERE m.role = 'USER' AND m.created_at <= :until AND (c.task_id IS NULL OR m.seq > 0)"""
+    )
+    suspend fun lastWrittenAt(until: Long): Long?
+
     /** Text of the active leaf; a failed or empty reply falls back to the message before it. */
     @Query(
         """SELECT c.id AS conversationId, COALESCE(

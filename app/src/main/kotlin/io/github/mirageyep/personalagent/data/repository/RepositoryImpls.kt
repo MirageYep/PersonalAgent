@@ -196,6 +196,8 @@ constructor(
 
     override suspend fun writtenSince(since: Long) = conversations.writtenSince(since).map(::hit)
 
+    override suspend fun lastWrittenAt(until: Long) = conversations.lastWrittenAt(until)
+
     private fun hit(row: MessageHitRow) =
         MessageHit(row.conversationId, row.messageId, row.conversationTitle, row.archived, row.text.orEmpty(), row.at)
 

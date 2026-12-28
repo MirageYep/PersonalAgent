@@ -145,6 +145,18 @@ class PreferencesRepositoriesTest {
     }
 
     @Test
+    fun `check-ins and quiet hours round-trip, and a number that is no time reads as the default`() = runTest {
+        val repo = SettingsRepositoryImpl(store("settings_checkins"))
+        assertThat(repo.settings.first().checkIn).isFalse()
+        val asked = AppSettings(checkIn = true, checkInAt = 1_439, checkInShownAt = 5, checkInUnanswered = 2)
+        repo.update { asked.copy(quietFrom = 0, quietTo = 60) }
+        assertThat(repo.settings.first()).isEqualTo(asked.copy(quietFrom = 0, quietTo = 60))
+
+        repo.update { AppSettings(checkInAt = 1_440, quietFrom = -1, quietTo = 9_999) }
+        assertThat(repo.settings.first()).isEqualTo(AppSettings())
+    }
+
+    @Test
     fun `the prompt cache setting round-trips and an unknown name reads as the default`() = runTest {
         val ds = store("settings_cache")
         val repo = SettingsRepositoryImpl(ds)

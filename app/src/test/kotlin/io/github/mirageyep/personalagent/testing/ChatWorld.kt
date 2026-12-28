@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.schedule.BackgroundWork
+import io.github.mirageyep.personalagent.domain.schedule.CheckIns
 import io.github.mirageyep.personalagent.domain.schedule.TaskManager
 import io.github.mirageyep.personalagent.domain.schedule.TaskRunner
 import io.github.mirageyep.personalagent.domain.schedule.WeekDigest
@@ -120,5 +121,6 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     val threads = ThreadActions(conversations, coordinator, store, scope)
     val week = WeekDigest(conversations, memories, reminderRows, notes, profile, clock)
     private val runner = TaskRunner(work, startup, coordinator, conversations, week)
-    val tasks = TaskManager(taskRows, alarms, { runner }, notifier, conversations, profile, clock, scope)
+    val tasks = TaskManager(taskRows, alarms, { runner }, notifier, conversations, profile, this.settings, clock, scope)
+    val checkIns = CheckIns(this.settings, conversations, profile, alarms, notifier, clock)
 }

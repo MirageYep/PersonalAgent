@@ -40,6 +40,15 @@ class FakeNotifier : Notifier {
         tasks += notice
     }
 
+    /** The numbers of the check-ins that were shown. */
+    val questions = mutableListOf<Int>()
+    var onScreen = false
+
+    override fun showCheckIn(question: Int): Boolean {
+        if (onScreen || !allowed) return false
+        return questions.add(question)
+    }
+
     override fun cancelAll() {
         cancelledAll++
     }

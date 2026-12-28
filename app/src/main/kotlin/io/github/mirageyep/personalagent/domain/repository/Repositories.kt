@@ -113,6 +113,9 @@ interface ConversationRepository {
      */
     suspend fun writtenSince(since: Long): List<MessageHit>
 
+    /** When the user wrote last, in any chat, up to [until]. The prompts of scheduled tasks do not count. */
+    suspend fun lastWrittenAt(until: Long): Long?
+
     /** Conversation id → start of the newest text on its active branch. */
     fun observePreviews(): Flow<Map<String, String>>
 

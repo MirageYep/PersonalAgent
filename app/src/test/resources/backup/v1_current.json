@@ -310,7 +310,11 @@
         "webSearch": false,
         "webSearchMaxUses": 10,
         "approvalNotifications": false,
-        "promptCache": "FIVE_MINUTES"
+        "promptCache": "FIVE_MINUTES",
+        "checkIn": true,
+        "checkInAt": 1290,
+        "quietFrom": 60,
+        "quietTo": 480
     },
     "notes": [
         {

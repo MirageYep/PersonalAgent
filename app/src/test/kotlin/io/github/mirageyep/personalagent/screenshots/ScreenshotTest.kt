@@ -54,6 +54,7 @@ import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
 import io.github.mirageyep.personalagent.feature.chat.ToolState
 import io.github.mirageyep.personalagent.feature.chat.ToolUi
+import io.github.mirageyep.personalagent.feature.checkins.CheckInsActions
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsScreen
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsState
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
@@ -116,6 +117,7 @@ import io.github.mirageyep.personalagent.navigation.HomeHost
 import io.github.mirageyep.personalagent.navigation.SidePageState
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.Rule
 import org.junit.Test
@@ -435,22 +437,23 @@ class ScreenshotTest {
     @Test
     fun task_editor_fontScale2() = snap("task_editor_font2x", fontScale = 2f) { TaskEditor() }
 
-    @Composable
-    private fun CheckIns() = CheckInsScreen(
+    private val checkIns =
         CheckInsState(
             loading = false,
+            checkIn = true,
             reflection = ScheduledTask("r", "", "", "weekly 7 18:00", createdAt = 0, updatedAt = 0)
-        ),
-        onBack = {},
-        onReflection = {}
-    )
+        )
 
     @Test
-    fun checkins() = snap("checkins") { CheckIns() }
+    fun checkins() = snap("checkins") { CheckInsScreen(checkIns, CheckInsActions()) }
 
+    /** Before there is a reflection, and when no question can come. */
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun checkins_zh() = snap("checkins_zh") { CheckIns() }
+    fun checkins_zh() = snap("checkins_zh") {
+        val late = checkIns.copy(checkInAt = LocalTime.of(22, 30), reflection = null, notificationsOn = false)
+        CheckInsScreen(late, CheckInsActions())
+    }
 
     @Test
     fun sent_file() = snap("sent_file") {

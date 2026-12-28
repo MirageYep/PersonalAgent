@@ -773,11 +773,14 @@
     <string name="notify_reminder_public">提醒</string>
     <string name="channel_tasks">定时任务</string>
     <string name="channel_tasks_desc">自动运行的任务的结果</string>
+    <string name="channel_checkins">每日问候</string>
+    <string name="channel_checkins_desc">开启后每天一个问题</string>
     <string name="notify_task_done_text">点按查看回答。</string>
     <string name="notify_task_failed">“%1$s”未能运行</string>
     <string name="notify_task_failed_text">点按查看原因。</string>
     <string name="notify_task_paused_text">已连续失败三次，现已暂停。</string>
     <string name="notify_task_public">一个定时任务已结束</string>
+    <string name="notify_checkin_public">Cupcake 来问候你</string>
     <string name="channel_approvals">批准</string>
     <string name="channel_approvals_desc">对话等待你允许某个工具时</string>
     <string name="notify_approval_public_title">Cupcake 正在等你</string>
@@ -1200,6 +1203,25 @@
 
     <!-- Check-ins and quiet hours -->
     <string name="checkins_title">问候与免打扰</string>
+    <string name="checkin_title">每日问候</string>
+    <string name="checkin_about">每天一个简短的问题，来自固定列表：不会发送任何内容，也没有费用。当天你已经写过消息时不会出现；连续三天没有回应后会保持安静，直到你再次发消息。</string>
+    <string name="checkin_quiet">此时间在免打扰时段内，不会收到问候。</string>
+    <string name="quiet_title">免打扰时段</string>
+    <string name="quiet_from">开始</string>
+    <string name="quiet_to">结束</string>
+    <string name="quiet_about">期间没有问候，任务结果不发出声音。你设置的提醒仍会响铃。将两个时间设为相同，即可不使用免打扰。</string>
+    <string-array name="check_in_questions">
+        <item>今天感觉怎么样？</item>
+        <item>最近在想些什么？</item>
+        <item>最近有什么顺利的事？</item>
+        <item>最近有什么事比预想的难？</item>
+        <item>最近在期待什么？</item>
+        <item>今天有什么想记下来的？</item>
+        <item>最近什么事让你有精神？</item>
+        <item>最近和谁聊得开心？</item>
+        <item>有什么想放下的事吗？</item>
+        <item>可以为自己做件什么小事？</item>
+    </string-array>
     <string name="settings_checkins_summary">每日问候、每周回顾、免打扰时段</string>
     <string name="reflection_title">每周回顾</string>
     <string name="reflection_about">一个和你一起回顾这一周的定时任务，每周调用一次模型。</string>

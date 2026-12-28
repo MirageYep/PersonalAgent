@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
+import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import java.time.Instant
@@ -53,6 +54,7 @@ constructor(
     private val notifier: Notifier,
     private val conversations: ConversationRepository,
     private val profile: ProfileRepository,
+    private val settings: SettingsRepository,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope
 ) : AlarmHandler {
@@ -347,7 +349,8 @@ constructor(
                     text = end.text?.let(::excerpt),
                     failed = !done,
                     paused = task.enabled && !after.enabled,
-                    byHand = run.byHand
+                    byHand = run.byHand,
+                    silent = now.instant().atZone(zone).toLocalTime() in settings.settings.first().quietHours
                 )
             )
         }
