@@ -151,6 +151,11 @@ class PreferencesRepositoriesTest {
         val asked = AppSettings(checkIn = true, checkInAt = 1_439, checkInShownAt = 5, checkInUnanswered = 2)
         repo.update { asked.copy(quietFrom = 0, quietTo = 60) }
         assertThat(repo.settings.first()).isEqualTo(asked.copy(quietFrom = 0, quietTo = 60))
+        repo.update { it.copy(journal = true, journalId = "j") }
+        assertThat(repo.settings.first().isJournal("j")).isTrue()
+        repo.update { it.copy(journalId = null) }
+        assertThat(repo.settings.first().journalId).isNull()
+        repo.update { it.copy(journal = false) }
 
         repo.update { AppSettings(checkInAt = 1_440, quietFrom = -1, quietTo = 9_999) }
         assertThat(repo.settings.first()).isEqualTo(AppSettings())

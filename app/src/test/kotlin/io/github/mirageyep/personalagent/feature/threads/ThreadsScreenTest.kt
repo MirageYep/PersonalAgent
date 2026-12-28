@@ -109,4 +109,28 @@ class ThreadsScreenTest {
         state = ThreadsUiState(archived = true)
         rule.onNodeWithText("Nothing archived").assertIsDisplayed()
     }
+
+    @Test
+    fun `the journal is always first, with a short menu`() {
+        val actions = ThreadsActions(onOpenJournal = { log += "journal" }, onDelete = { log += "delete $it" })
+        state = ThreadsUiState(journal = JournalRowUi("Journal"))
+        rule.setContent { CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions) } }
+        // Its chat was deleted; a tap makes a new one.
+        rule.onNodeWithText("Journal").performTouchInput { longClick() }
+        rule.onNodeWithText("Delete").assertDoesNotExist()
+        rule.onNodeWithText("Journal").performClick()
+
+        state = ThreadsUiState(journal = JournalRowUi("Journal", ThreadRowUi("j", "Journal", "21:40", "A good day")))
+        rule.onNodeWithText("A good day").performTouchInput { longClick() }
+        rule.onNodeWithText("Rename").assertIsDisplayed()
+        rule.onNodeWithText("Export as Markdown").assertIsDisplayed()
+        rule.onNodeWithText("Pin").assertDoesNotExist()
+        rule.onNodeWithText("Archive").assertDoesNotExist()
+        rule.onNodeWithText("Delete").performClick()
+        assertThat(log.filterNot { it == "journal" }).containsExactly("delete j")
+        assertThat(log).contains("journal")
+
+        state = state.copy(archived = true)
+        rule.onNodeWithText("Journal").assertDoesNotExist()
+    }
 }

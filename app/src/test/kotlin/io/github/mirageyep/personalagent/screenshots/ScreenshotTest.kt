@@ -109,10 +109,14 @@ import io.github.mirageyep.personalagent.feature.tasks.TasksActions
 import io.github.mirageyep.personalagent.feature.tasks.TasksScreen
 import io.github.mirageyep.personalagent.feature.tasks.TasksUiState
 import io.github.mirageyep.personalagent.feature.threads.HitUi
+import io.github.mirageyep.personalagent.feature.threads.JournalRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsActions
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsScreen
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsState
 import io.github.mirageyep.personalagent.navigation.HomeHost
 import io.github.mirageyep.personalagent.navigation.SidePageState
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
@@ -199,6 +203,7 @@ class ScreenshotTest {
                         )
                 )
         )
+    private val todaySettings = TodaySettingsState(loading = false, journal = true)
     private val memories =
         MemoryUiState(
             review =
@@ -509,6 +514,19 @@ class ScreenshotTest {
 
     @Test
     fun threads_light() = snap("threads_light") { Threads(ThreadsUiState()) }
+
+    @Test
+    fun threads_journal() = snap("threads_journal") {
+        val chat = ThreadRowUi("j", "Journal", "21:52", "Mia called. We will bake together on Sunday.")
+        Threads(threadList.copy(journal = JournalRowUi("Journal", chat)))
+    }
+
+    @Test
+    fun today_settings() = snap("today_settings") { TodaySettingsScreen(todaySettings, TodaySettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_settings_zh() = snap("today_settings_zh") { TodaySettingsScreen(todaySettings, TodaySettingsActions()) }
 
     @Test
     fun threads_list() = snap("threads_list") { Threads(threadList) }

@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.feature.threads
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -91,6 +92,9 @@ data class ThreadRowUi(
     val archived: Boolean = false
 )
 
+/** The journal's own row. [chat] is null when the next tap makes it. */
+data class JournalRowUi(val title: String, val chat: ThreadRowUi? = null)
+
 data class HitUi(
     val conversationId: String,
     val messageId: String,
@@ -103,6 +107,8 @@ data class ThreadsUiState(
     val loading: Boolean = false,
     val archived: Boolean = false,
     val query: String = "",
+    /** Null while there is no journal. */
+    val journal: JournalRowUi? = null,
     val groups: List<Pair<ThreadGroup, List<ThreadRowUi>>> = emptyList(),
     /** Null until a search has finished. */
     val foundThreads: List<ThreadRowUi>? = null,
@@ -111,6 +117,7 @@ data class ThreadsUiState(
 
 class ThreadsActions(
     val onOpen: (conversationId: String, messageId: String?) -> Unit = { _, _ -> },
+    val onOpenJournal: () -> Unit = {},
     val onSearch: (String) -> Unit = {},
     val onShowArchived: (Boolean) -> Unit = {},
     val onRename: (id: String, title: String) -> Unit = { _, _ -> },
@@ -167,6 +174,7 @@ fun ThreadsRoute(
     val deletedText = stringResource(R.string.thread_deleted)
     val archivedText = stringResource(R.string.thread_archived)
     val unarchivedText = stringResource(R.string.thread_unarchived)
+    val journalTitle = stringResource(R.string.journal_title)
     val exported = stringResource(R.string.thread_exported)
     val exportFailed = stringResource(R.string.thread_export_failed)
 
@@ -182,11 +190,16 @@ fun ThreadsRoute(
             scope.launch { snackbar.showSnackbar(if (ok) exported else exportFailed) }
         }
     val state =
-        remember(data, query, archived, context) {
+        remember(data, query, archived, context, journalTitle) {
             ThreadsUiState(
                 loading = data.loading,
                 archived = archived,
                 query = query,
+                journal =
+                    data.journal.takeIf { it.on }?.let { j ->
+                        val row = j.chat?.toRow(context, data.previews[j.chat.id])
+                        JournalRowUi(j.chat?.title?.takeIf { it.isNotBlank() } ?: journalTitle, row)
+                    },
                 groups = data.groups.map { g -> g.group to g.threads.map { it.toRow(context, data.previews[it.id]) } },
                 foundThreads = data.results?.threads?.map { it.toRow(context) },
                 foundMessages = data.results?.messages.orEmpty().map { it.toUi(context, query) }
@@ -199,6 +212,7 @@ fun ThreadsRoute(
         actions =
             ThreadsActions(
                 onOpen = onOpenChat,
+                onOpenJournal = { viewModel.openJournal(journalTitle) { onOpenChat(it, null) } },
                 onSearch = viewModel::search,
                 onShowArchived = viewModel::showArchived,
                 onRename = { id, title -> viewModel.rename(id, title) },
@@ -250,6 +264,8 @@ fun ThreadsScreen(
                     Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs)
                 )
             }
+            val journal = state.journal?.takeIf { !state.archived && state.query.isBlank() && !state.loading }
+            journal?.let { JournalItem(it, actions, onRename = { row -> renaming = row }) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.loading -> Unit
@@ -357,6 +373,54 @@ private fun ThreadGroup.labelRes() = when (this) {
     ThreadGroup.YESTERDAY -> R.string.threads_yesterday
     ThreadGroup.LAST_7_DAYS -> R.string.threads_last_week
     ThreadGroup.OLDER -> R.string.threads_older
+}
+
+/** Always first in the drawer. It is neither pinned nor archived, so its menu is short. */
+@Composable
+private fun JournalItem(journal: JournalRowUi, actions: ThreadsActions, onRename: (ThreadRowUi) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val chat = journal.chat
+    val deleteLabel = stringResource(R.string.action_delete)
+    Box(
+        Modifier.semantics {
+            if (chat != null) {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(deleteLabel) {
+                            actions.onDelete(chat.id)
+                            true
+                        }
+                    )
+            }
+        }
+    ) {
+        ThreadRow(
+            // Without a message there is no time worth showing.
+            row = chat?.copy(timeText = if (chat.snippet == null) "" else chat.timeText)
+                ?: ThreadRowUi("", journal.title, ""),
+            onClick = actions.onOpenJournal,
+            inset = Spacing.l,
+            onLongClick = if (chat == null) null else ({ menu = true }),
+            icon = R.drawable.ic_menu_book
+        )
+        if (chat != null) {
+            ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.l, 0.dp)) {
+                @Composable
+                fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+                    label = label,
+                    onClick = {
+                        menu = false
+                        onClick()
+                    },
+                    icon = icon,
+                    destructive = destructive
+                )
+                item(stringResource(R.string.thread_rename), R.drawable.ic_edit) { onRename(chat) }
+                item(stringResource(R.string.thread_export), R.drawable.ic_download) { actions.onExport(chat) }
+                item(deleteLabel, R.drawable.ic_delete, destructive = true) { actions.onDelete(chat.id) }
+            }
+        }
+    }
 }
 
 /** Tap to open; long press for everything else, which screen readers also offer as actions. */
@@ -474,7 +538,8 @@ fun ThreadRow(
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
     highlight: String = "",
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    @DrawableRes icon: Int? = null
 ) {
     val at = if (highlight.isBlank()) -1 else row.title.indexOf(highlight.trim(), ignoreCase = true)
     ListTextRow(
@@ -502,6 +567,7 @@ fun ThreadRow(
         onClick = onClick,
         onLongClick = onLongClick,
         inset = inset,
+        icon = icon,
         modifier = modifier
     )
 }
@@ -514,7 +580,8 @@ private fun ListTextRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    @DrawableRes icon: Int? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -530,6 +597,14 @@ private fun ListTextRow(
                 .heightIn(min = 56.dp)
                 .padding(horizontal = inset, vertical = Spacing.s)
     ) {
+        icon?.let {
+            Icon(
+                painterResource(it),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
+        }
         Column(Modifier.weight(1f)) {
             title()
             subtitle?.invoke()

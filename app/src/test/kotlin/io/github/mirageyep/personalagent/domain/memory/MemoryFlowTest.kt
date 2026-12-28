@@ -317,4 +317,30 @@ class MemoryFlowTest {
         assertThat(w.conversations.getConversation(id)!!.memoryCursorMessageId).isEqualTo(path(id).last().id)
         assertThat(w.extractor.run(id)).isEqualTo(MemoryExtractor.Outcome.SKIPPED)
     }
+
+    @Test
+    fun `after a pause the journal picks its memories anew, and an ordinary chat does not`() = memoryTest {
+        w.memories.saveMemory(testMemory("tea", "User likes green tea"))
+        w.journal.setOn(true, "Journal")
+        val journal = checkNotNull(w.journal.open("Journal"))
+        say("Good morning, some tea", journal)
+        assertThat(lastRequest.system).contains("User likes green tea")
+        w.memories.saveMemory(testMemory("cake", "User bakes on Sunday"))
+        say("And again", journal)
+        // Not about the question, so a later one does not bring it.
+        assertThat(lastRequest.toString()).doesNotContain("User bakes on Sunday")
+
+        testScheduler.advanceTimeBy(7 * 60 * 60 * 1000L)
+        say("Good evening", journal)
+        assertThat(lastRequest.system).contains("User bakes on Sunday")
+        val evening = lastRequest.system
+        say("Good night", journal)
+        assertThat(lastRequest.system).isEqualTo(evening)
+
+        w.journal.setOn(false, "Journal")
+        testScheduler.advanceTimeBy(7 * 60 * 60 * 1000L)
+        w.memories.saveMemory(testMemory("dog", "User has a dog"))
+        say("Hello", journal)
+        assertThat(lastRequest.toString()).doesNotContain("User has a dog")
+    }
 }

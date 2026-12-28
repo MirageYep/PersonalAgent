@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -80,6 +81,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
+import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
@@ -102,6 +104,7 @@ import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.checkins.quoteCheckIn
 import io.github.mirageyep.personalagent.feature.memory.MemoryEditorSheet
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
@@ -172,6 +175,9 @@ fun ChatRoute(
     onOpenModes: () -> Unit,
     onOpenMemory: () -> Unit,
     focusMessageId: String? = null,
+    /** The question of a check-in for the composer, once. */
+    checkIn: Int? = null,
+    onCheckInConsumed: () -> Unit = {},
     onOpenToolSettings: () -> Unit = {},
     onSetUpTermux: () -> Unit = {},
     onOpenNote: ((String) -> Unit)? = null,
@@ -229,6 +235,8 @@ fun ChatRoute(
         state = state,
         snackbar = snackbar,
         focusMessageId = focusMessageId,
+        checkIn = checkIn,
+        onCheckInConsumed = onCheckInConsumed,
         models = models,
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
@@ -349,6 +357,8 @@ fun ChatScreen(
     draft: TextFieldState = rememberTextFieldState(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     focusMessageId: String? = null,
+    checkIn: Int? = null,
+    onCheckInConsumed: () -> Unit = {},
     /** Every model there is to choose from, and this thread's choice. */
     models: SwitcherUiState = SwitcherUiState(),
     modelMenuOpen: Boolean = false,
@@ -385,6 +395,15 @@ fun ChatScreen(
     BackHandler(enabled = editing != null) { stopEditing() }
     val composerFocus = remember { FocusRequester() }
     LaunchedEffect(editing) { if (editing != null) composerFocus.requestFocus() }
+    val questions = stringArrayResource(R.array.check_in_questions)
+    LaunchedEffect(checkIn) {
+        if (checkIn == null) return@LaunchedEffect
+        // The field may hold a sent message that is being changed; the question belongs to a new one.
+        if (editing != null) stopEditing()
+        draft.quoteCheckIn(questions, checkIn)
+        composerFocus.requestFocus()
+        onCheckInConsumed()
+    }
 
     Scaffold(
         modifier = modifier,
@@ -673,10 +692,13 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
         }
         ActionMenu(open, { open = false }) {
             item(R.string.thread_rename, R.drawable.ic_edit) { renaming = true }
-            if (state.pinned) {
-                item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
-            } else {
-                item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
+            when {
+                // It has a place of its own in the drawer.
+                state.journal -> Unit
+
+                state.pinned -> item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
+
+                else -> item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
             }
             item(
                 if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
@@ -771,6 +793,14 @@ private fun MessageList(
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (state.journal && !state.loading && state.messages.isEmpty()) {
+            EmptyState(
+                icon = R.drawable.ic_menu_book,
+                title = stringResource(R.string.journal_empty_title),
+                body = stringResource(R.string.journal_empty_body),
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().nestedScroll(detachOnScrollUp),
@@ -785,6 +815,7 @@ private fun MessageList(
                         .fillMaxWidth()
                         .highlightOnce(message.id == focusMessageId)
                 ) {
+                    message.day?.let { DayLine(it, Modifier.padding(bottom = Spacing.l)) }
                     if (message.id == state.windowStartId) WindowDivider(Modifier.padding(bottom = Spacing.l))
                     if (message.fromUser) {
                         UserMessage(

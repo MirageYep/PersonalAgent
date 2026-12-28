@@ -10,6 +10,7 @@ import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.feature.providers.ImportInbox
 import io.github.mirageyep.personalagent.navigation.AppViewModel
+import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.MemCatalog
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemModels
@@ -111,7 +112,10 @@ class OnboardingViewModelTest {
 
     @Test
     fun `the steps are offered only when nothing is set up`() = runTest(dispatcher) {
-        fun fresh() = AppViewModel(settings, providers, conversations, ImportInbox { "id" }).state.value!!.fresh
+        val journal = ChatWorld(backgroundScope) { 0 }.journal
+
+        fun fresh() =
+            AppViewModel(settings, providers, conversations, ImportInbox { "id" }, journal).state.value!!.fresh
         assertThat(fresh()).isTrue()
         conversations.saveConversation(testConversation("c", 1).copy(archived = true))
         assertThat(fresh()).isFalse()

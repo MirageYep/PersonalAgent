@@ -46,8 +46,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
@@ -59,6 +61,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
 import io.github.mirageyep.personalagent.core.ui.compactTokens
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
+import io.github.mirageyep.personalagent.core.ui.mediumDate
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
@@ -70,6 +73,7 @@ import io.github.mirageyep.personalagent.feature.attachments.Thumbnail
 import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.RememberedItems
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.max
 
@@ -551,6 +555,15 @@ private fun Note(text: String) {
         modifier = Modifier.padding(top = Spacing.xs)
     )
 }
+
+@Composable
+internal fun DayLine(day: LocalDate, modifier: Modifier = Modifier) = Text(
+    mediumDate(day),
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = TextAlign.Center,
+    modifier = modifier.fillMaxWidth().semantics { heading() }
+)
 
 @Composable
 internal fun WindowDivider(modifier: Modifier = Modifier) {

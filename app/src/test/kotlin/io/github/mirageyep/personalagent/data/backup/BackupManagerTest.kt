@@ -400,4 +400,49 @@ class BackupManagerTest {
         assertThat(device.profile.profile.first()).isEqualTo(UserProfile())
         assertThat(folder.list()!!.toList()).isEmpty()
     }
+
+    private suspend fun Device.journal(id: String, written: Boolean) {
+        personas.ensureBuiltins()
+        conversations.saveConversation(testConversation(id, 1).copy(title = id))
+        if (written) {
+            val part = MessagePart("$id-p", "$id-m", 0, PartType.TEXT, text = "A day")
+            conversations.saveMessage(
+                message("$id-m", null, 0, part).copy(conversationId = id, providerId = null, modelRef = null)
+            )
+        }
+        settings.update { it.copy(journal = true, journalId = id) }
+    }
+
+    private suspend fun Device.chats() = storage.read().threads.map { it.id }
+
+    @Test
+    fun `the journal of a file is taken when there is none here, and the switch only with the settings`() = runTest {
+        val file = Device(this).apply { journal("theirs", written = true) }.export(images = false)
+        val whole = Device(this).apply { restore(file) }
+        assertThat(whole.settings.settings.value.journal).isTrue()
+        assertThat(whole.settings.settings.value.journalId).isEqualTo("theirs")
+        val chats = Device(this).apply { restore(file, replaceSettings = false) }
+        assertThat(chats.settings.settings.value.journal).isFalse()
+        assertThat(chats.settings.settings.value.journalId).isEqualTo("theirs")
+    }
+
+    @Test
+    fun `a journal with entries here stays, an empty one gives way`() = runTest {
+        val file = Device(this).apply { journal("theirs", written = true) }.export(images = false)
+        for (replace in listOf(true, false)) {
+            val written = Device(this).apply { journal("own", written = true) }
+            written.restore(file, replace)
+            assertThat(written.settings.settings.value.journalId).isEqualTo("own")
+            assertThat(written.chats()).containsExactly("own", "theirs")
+            val empty = Device(this).apply { journal("own", written = false) }
+            empty.restore(file, replace)
+            assertThat(empty.settings.settings.value.journalId).isEqualTo("theirs")
+            assertThat(empty.chats()).containsExactly("theirs")
+        }
+        val without = Device(this).apply { fill() }.export(images = false)
+        val empty = Device(this).apply { journal("own", written = false) }
+        empty.restore(without)
+        assertThat(empty.settings.settings.value.journalId).isEqualTo("own")
+        assertThat(empty.chats()).containsExactly("own", "c1")
+    }
 }

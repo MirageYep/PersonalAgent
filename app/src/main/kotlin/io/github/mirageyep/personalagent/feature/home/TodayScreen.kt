@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -70,6 +69,7 @@ import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.checkins.quoteCheckIn
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
@@ -109,12 +109,15 @@ data class TodayUiState(
     val personaGreeting: String? = null,
     val incognito: Boolean = false,
     val terminal: Boolean = false,
-    val modes: List<ModeUi> = emptyList()
+    val modes: List<ModeUi> = emptyList(),
+    /** There is a journal, with a button of its own. */
+    val journal: Boolean = false
 )
 
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodayActions(
     val onOpenSessions: () -> Unit = {},
+    val onOpenJournal: () -> Unit = {},
     val onOpenNotes: () -> Unit = {},
     val onOpenMemory: () -> Unit = {},
     val onNewChat: () -> Unit = {},
@@ -164,6 +167,7 @@ fun TodayRoute(
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val questions = stringArrayResource(R.array.check_in_questions)
+    val journalTitle = stringResource(R.string.journal_title)
     LaunchedEffect(request) {
         when (request) {
             // Handled by the app shell.
@@ -185,18 +189,9 @@ fun TodayRoute(
             }
 
             is LaunchRequest.CheckIn -> {
-                val quotes = questions.map { "> $it" }
-                // An earlier question without an answer makes room, and the answer is an ordinary chat.
-                val unused = text.text.trim().toString()
-                if (unused.isEmpty() || unused in quotes) {
-                    text.clearText()
-                    if (images.isEmpty && files.isEmpty) viewModel.reset()
-                }
-                text.edit {
-                    if (length > 0) append("\n\n")
-                    append(quotes[request.question] + "\n\n")
-                    placeCursorAtEnd()
-                }
+                // The answer is an ordinary chat.
+                val unused = text.quoteCheckIn(questions, request.question)
+                if (unused && images.isEmpty && files.isEmpty) viewModel.reset()
                 focus.requestFocus()
             }
         }
@@ -222,7 +217,8 @@ fun TodayRoute(
                 personaGreeting = data.persona?.greeting,
                 incognito = data.incognito,
                 terminal = data.terminal,
-                modes = data.modes
+                modes = data.modes,
+                journal = data.journal
             ),
         actions =
             TodayActions(
@@ -231,6 +227,7 @@ fun TodayRoute(
                     onOpenSessions()
                 },
                 onOpenMemory = onOpenMemory,
+                onOpenJournal = { viewModel.openJournal(journalTitle) },
                 onOpenNotes = onOpenNotes,
                 onNewChat = {
                     text.clearText()
@@ -276,7 +273,7 @@ fun TodayRoute(
 
 /**
  * Home: a short greeting in the middle, and the composer at the bottom. The chats are in the drawer behind the menu
- * button; at the top end are Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
+ * button; at the top end are the journal, Notes, Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
  */
 @Composable
 fun TodayScreen(
@@ -290,7 +287,7 @@ fun TodayScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { HomeTopBar(actions) },
+        topBar = { HomeTopBar(state.journal, actions) },
         // The keyboard is handled below, so the composer rides on it.
         contentWindowInsets =
             WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -341,7 +338,7 @@ fun TodayScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(actions: TodayActions) {
+private fun HomeTopBar(journal: Boolean, actions: TodayActions) {
     TopAppBar(
         title = {},
         navigationIcon = {
@@ -350,6 +347,14 @@ private fun HomeTopBar(actions: TodayActions) {
             }
         },
         actions = {
+            if (journal) {
+                IconButton(onClick = actions.onOpenJournal) {
+                    Icon(
+                        painterResource(R.drawable.ic_menu_book),
+                        contentDescription = stringResource(R.string.journal_title)
+                    )
+                }
+            }
             IconButton(onClick = actions.onOpenNotes) {
                 Icon(
                     painterResource(R.drawable.ic_sticky_note_2),

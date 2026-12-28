@@ -33,6 +33,7 @@ import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
+import java.time.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -409,5 +410,41 @@ class ChatScreenshotTest {
             )
         }
         capture("chat_memory")
+    }
+
+    private val journal = conversation.copy(title = "Journal", journal = true, messages = emptyList())
+
+    @Test
+    fun journal_empty() {
+        show { Chat(journal) }
+        capture("journal_empty")
+    }
+
+    @Test
+    fun journal() {
+        show {
+            Chat(
+                journal.copy(
+                    messages =
+                        listOf(
+                            ChatMessageUi(
+                                "1",
+                                fromUser = true,
+                                text = "Mia called. We will bake together on Sunday.",
+                                day = LocalDate.of(2026, 12, 23)
+                            ),
+                            ChatMessageUi("2", fromUser = false, text = "That sounds lovely. What will you bake?"),
+                            ChatMessageUi(
+                                "3",
+                                fromUser = true,
+                                text = "Cinnamon rolls! They came out a little dark.",
+                                day = LocalDate.of(2026, 12, 27)
+                            ),
+                            ChatMessageUi("4", fromUser = false, text = "The dark ones are often the best.")
+                        )
+                )
+            )
+        }
+        capture("journal")
     }
 }

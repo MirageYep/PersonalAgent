@@ -66,4 +66,14 @@ class TopLevelNavigatorTest {
         nav.replace(ProvidersKey)
         assertThat(stack).containsExactly(TodayKey, ProvidersKey).inOrder()
     }
+
+    @Test
+    fun `an open chat comes back as it was, another one opens over Home`() {
+        nav.navigate(ChatKey("c1", "m"))
+        nav.navigate(MemoryKey)
+        nav.showChat("c1")
+        assertThat(stack).containsExactly(TodayKey, ChatKey("c1", "m")).inOrder()
+        nav.showChat("c2")
+        assertThat(stack).containsExactly(TodayKey, ChatKey("c2")).inOrder()
+    }
 }

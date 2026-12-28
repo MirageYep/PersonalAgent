@@ -67,6 +67,9 @@ import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.modes.modeCatalog
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -120,7 +123,10 @@ data class ChatMessageUi(
     /** A tool of this reply changed files or ran a command; regenerating does not undo that. */
     val changedThings: Boolean = false,
     /** Input tokens read from the prompt cache. */
-    val cachedTokens: Int? = null
+    val cachedTokens: Int? = null,
+    val sentAt: Long = 0,
+    /** In the journal, on the first message of a day. */
+    val day: LocalDate? = null
 ) {
     val streaming: Boolean get() = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
 }
@@ -147,6 +153,8 @@ data class ChatUiState(
     val title: String = "",
     val pinned: Boolean = false,
     val incognito: Boolean = false,
+    /** The chat for all days, which shows dates and cannot be pinned. */
+    val journal: Boolean = false,
     val persona: Persona? = null,
     val personas: List<Persona> = emptyList(),
     val modes: List<ModeUi> = emptyList(),
@@ -277,6 +285,7 @@ constructor(
                 title = conversation.title.orEmpty(),
                 pinned = conversation.pinned,
                 incognito = conversation.incognito,
+                journal = s.isJournal(conversationId),
                 persona = persona,
                 personas = c.personas,
                 modes = c.rows(s, now = next),
@@ -319,12 +328,23 @@ constructor(
                 workspaceDir = conversation.workspaceDir,
                 toolGrants = conversation.toolGrants
             )
-        }.combine(chatReminders) { state, (byId, on) ->
-            if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
-        }.combine(taskNames) { state, names ->
-            if (state.messages.none { it.taskId != null }) return@combine state
-            state.copy(messages = state.messages.map { m -> m.taskId?.let { m.copy(taskName = names[it]) } ?: m })
-        }.flowOn(dispatcher)
+        }.map { state -> if (state.journal) state.copy(messages = state.messages.withDays()) else state }
+            .combine(chatReminders) { state, (byId, on) ->
+                if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
+            }.combine(taskNames) { state, names ->
+                if (state.messages.none { it.taskId != null }) return@combine state
+                state.copy(messages = state.messages.map { m -> m.taskId?.let { m.copy(taskName = names[it]) } ?: m })
+            }.flowOn(dispatcher)
+
+    /** Marks the first message of each day of the phone's calendar. */
+    private fun List<ChatMessageUi>.withDays(): List<ChatMessageUi> {
+        val zone = ZoneId.systemDefault()
+        var before: LocalDate? = null
+        return map { m ->
+            val day = Instant.ofEpochMilli(m.sentAt).atZone(zone).toLocalDate()
+            if (day == before) m else m.copy(day = day).also { before = day }
+        }
+    }
 
     private fun toolBlock(model: ModelConfig?, provider: Provider?, s: AppSettings, shell: ShellStatus?): ToolBlock? =
         when {
@@ -498,6 +518,7 @@ constructor(
         id = id,
         fromUser = role == MessageRole.USER,
         text = text(),
+        sentAt = createdAt,
         status = status,
         thinking =
             parts.filter { it.type == PartType.THINKING && !it.text.isNullOrBlank() }

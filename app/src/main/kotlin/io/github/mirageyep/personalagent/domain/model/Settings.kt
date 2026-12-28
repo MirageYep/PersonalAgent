@@ -64,8 +64,13 @@ data class AppSettings(
     @Transient val checkInUnanswered: Int = 0,
     /** Quiet hours (`QuietHours`), also across midnight; the same time twice means none. */
     val quietFrom: Int = 22 * 60,
-    val quietTo: Int = 7 * 60
+    val quietTo: Int = 7 * 60,
+    /** One chat for all days (`Journal`), and which one it is, or was before it was turned off. */
+    val journal: Boolean = false,
+    val journalId: String? = null
 ) {
+    fun isJournal(conversationId: String) = journal && conversationId == journalId
+
     /** Makes [ref] the default model and moves it to the front of the recents. */
     fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
 

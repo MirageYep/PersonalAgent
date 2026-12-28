@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.domain.journal.Journal
+import io.github.mirageyep.personalagent.domain.journal.JournalState
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
@@ -37,6 +39,8 @@ data class SearchResults(val threads: List<Conversation> = emptyList(), val mess
 
 data class ThreadsData(
     val loading: Boolean = true,
+    val journal: JournalState = JournalState(),
+    /** Without the journal. */
     val groups: List<ThreadGroupUi> = emptyList(),
     /** Conversation id → plain text of its last message. */
     val previews: Map<String, String> = emptyMap(),
@@ -51,6 +55,7 @@ class ThreadsViewModel
 constructor(
     private val conversations: ConversationRepository,
     private val actions: ThreadActions,
+    private val journal: Journal,
     private val clock: Clock
 ) : ViewModel() {
     private val _archived = MutableStateFlow(false)
@@ -60,8 +65,14 @@ constructor(
     val query: StateFlow<String> = _query.asStateFlow()
 
     private val groups =
-        _archived.flatMapLatest { actions.observe(it) }.map { list ->
-            ThreadGroups.of(list, clock.now(), ZoneId.systemDefault()).map { (g, c) -> ThreadGroupUi(g, c) }
+        combine(_archived.flatMapLatest { actions.observe(it) }, journal.state) { list, j ->
+            ThreadGroups.of(
+                list.filter {
+                    it.id != j.chat?.id
+                },
+                clock.now(),
+                ZoneId.systemDefault()
+            ).map { (g, c) -> ThreadGroupUi(g, c) }
         }
 
     private val results: Flow<SearchResults?> =
@@ -82,8 +93,8 @@ constructor(
         }
 
     val state: StateFlow<ThreadsData> =
-        combine(groups, conversations.observePreviews(), results) { g, previews, r ->
-            ThreadsData(false, g, previews.mapValues { Snippets.plain(it.value) }, r)
+        combine(groups, conversations.observePreviews(), results, journal.state) { g, previews, r, j ->
+            ThreadsData(false, j, g, previews.mapValues { Snippets.plain(it.value) }, r)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadsData())
 
     fun search(text: String) {
@@ -92,6 +103,11 @@ constructor(
 
     fun showArchived(show: Boolean) {
         _archived.value = show
+    }
+
+    /** [title] is for a journal that has to be made first. */
+    fun openJournal(title: String, onReady: (id: String) -> Unit) = viewModelScope.launch {
+        journal.open(title)?.let(onReady)
     }
 
     fun rename(id: String, title: String) = viewModelScope.launch { actions.rename(id, title) }

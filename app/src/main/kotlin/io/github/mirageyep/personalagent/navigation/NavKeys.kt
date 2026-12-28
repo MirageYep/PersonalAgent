@@ -98,6 +98,10 @@ data object ProfileKey : NavKey
 @Serializable
 data object MemorySettingsKey : NavKey
 
+/** What Home shows of the day, and the journal. */
+@Serializable
+data object TodaySettingsKey : NavKey
+
 @Serializable
 data object PersonasKey : NavKey
 

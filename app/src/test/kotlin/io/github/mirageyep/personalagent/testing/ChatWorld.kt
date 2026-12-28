@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
+import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
@@ -119,6 +120,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             scope
         )
     val threads = ThreadActions(conversations, coordinator, store, scope)
+    val journal = Journal(this.settings, conversations, threads, clock, ids)
     val week = WeekDigest(conversations, memories, reminderRows, notes, profile, clock)
     private val runner = TaskRunner(work, startup, coordinator, conversations, week)
     val tasks = TaskManager(taskRows, alarms, { runner }, notifier, conversations, profile, this.settings, clock, scope)

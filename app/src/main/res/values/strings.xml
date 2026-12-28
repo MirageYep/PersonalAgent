@@ -1261,6 +1261,12 @@
         <item>What is one small thing you could do for yourself?</item>
     </string-array>
     <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
+    <string name="today_settings_title">Today and journal</string>
+    <string name="settings_today_summary">Your day on Home, journal</string>
+    <string name="journal_title">Journal</string>
+    <string name="journal_about">One chat for all your days, with a button on Home. Answers to check-ins go there, and tasks can write there. Turned off, it is an ordinary chat.</string>
+    <string name="journal_empty_title">What was today like?</string>
+    <string name="journal_empty_body">Write a line or two, whenever you like.</string>
     <string name="reflection_title">Weekly reflection</string>
     <string name="reflection_about">A scheduled task that looks back on your week with you. It asks the model once a week.</string>
     <string name="reflection_prompt">Look back on my week with me. Say in a few sentences what it was about, what went well and what was hard, and how it fits my goals. Then ask me one question to think about. Use only what is in the file, and say so when there is little in it.</string>

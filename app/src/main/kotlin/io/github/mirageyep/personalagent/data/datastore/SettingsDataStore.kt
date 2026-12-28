@@ -73,7 +73,9 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             checkInShownAt = this[Keys.checkInShownAt],
             checkInUnanswered = this[Keys.checkInUnanswered] ?: d.checkInUnanswered,
             quietFrom = minutes(this[Keys.quietFrom], d.quietFrom),
-            quietTo = minutes(this[Keys.quietTo], d.quietTo)
+            quietTo = minutes(this[Keys.quietTo], d.quietTo),
+            journal = this[Keys.journal] ?: d.journal,
+            journalId = this[Keys.journalId]
         )
     }
 
@@ -113,6 +115,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.checkInUnanswered] = s.checkInUnanswered
         this[Keys.quietFrom] = s.quietFrom
         this[Keys.quietTo] = s.quietTo
+        this[Keys.journal] = s.journal
+        setOrRemove(Keys.journalId, s.journalId)
     }
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
@@ -170,6 +174,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val checkInUnanswered = intPreferencesKey("checkInUnanswered")
         val quietFrom = intPreferencesKey("quietFrom")
         val quietTo = intPreferencesKey("quietTo")
+        val journal = booleanPreferencesKey("journal")
+        val journalId = stringPreferencesKey("journalId")
     }
 
     companion object {

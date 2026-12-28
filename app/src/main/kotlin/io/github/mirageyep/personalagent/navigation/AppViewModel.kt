@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -33,7 +34,8 @@ constructor(
     settings: SettingsRepository,
     providers: ProviderRepository,
     conversations: ConversationRepository,
-    private val inbox: ImportInbox
+    private val inbox: ImportInbox,
+    private val journal: Journal
 ) : ViewModel() {
     /** Null until read; the splash screen stays up until then. */
     val state: StateFlow<AppUiState?> =
@@ -50,6 +52,9 @@ constructor(
                 fresh = !s.onboardingDone && ps.isEmpty() && active.isEmpty() && archived.isEmpty()
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The journal's chat, which takes the answers to check-ins. Null while there is no journal. */
+    suspend fun journal(title: String): String? = journal.open(title)
 
     /** Takes in [text] for the import page: a link, a file's contents or a paste. */
     fun receive(text: String): ImportKey = ImportKey(inbox.put(text))

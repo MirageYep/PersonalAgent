@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.defaultFor
+import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -57,6 +58,7 @@ data class TodayData(
     val modes: List<ModeUi> = emptyList(),
     /** What to call the user, from "About you". */
     val userName: String? = null,
+    val journal: Boolean = false,
     val loading: Boolean = true
 )
 
@@ -72,7 +74,8 @@ constructor(
     private val settings: SettingsRepository,
     private val attachments: AttachmentStore,
     textFiles: TextFileReader,
-    private val coordinator: GenerationCoordinator
+    private val coordinator: GenerationCoordinator,
+    private val journal: Journal
 ) : ViewModel() {
     /** Choices for the next thread only; null follows the persona and the settings. */
     private data class Choice(
@@ -178,14 +181,18 @@ constructor(
                 terminal = c.terminal ?: (persona?.toolsEnabled == true),
                 modes = all.rows(s, now = all.next(c.personaId, modelRef, c.effort, s)),
                 userName = about.preferredName?.trim()?.takeIf { it.isNotEmpty() },
+                journal = s.journal,
                 loading = false
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayData())
 
     private val started = Channel<String>(Channel.BUFFERED)
 
-    /** Ids of threads created by [start], to navigate to. */
+    /** Ids of chats to open: those created by [start], and the journal. */
     val startedFlow = started.receiveAsFlow()
+
+    /** [title] is for a journal that has to be made first. */
+    fun openJournal(title: String) = viewModelScope.launch { journal.open(title)?.let { started.send(it) } }
 
     private var starting = false
     private val images = AttachmentDraft(attachments, viewModelScope)
