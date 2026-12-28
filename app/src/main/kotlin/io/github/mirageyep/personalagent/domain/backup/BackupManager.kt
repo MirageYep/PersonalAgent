@@ -37,17 +37,21 @@ interface BackupStorage {
 }
 
 /** A file the user picked, read and checked but not applied. */
-data class OpenedBackup(val backup: Backup, val images: Int)
+data class OpenedBackup(val backup: Backup, val images: Int, val key: BackupKey? = null)
 
 sealed interface OpenResult {
     data class Ok(val opened: OpenedBackup) : OpenResult
 
     data class Failed(val error: BackupError) : OpenResult
+
+    /** Encrypted: it needs a passphrase, or another one if the one given was [wrong]. */
+    data class Locked(val wrong: Boolean) : OpenResult
 }
 
 /**
  * Full export and import. Without images the file is plain JSON. With images it is a ZIP holding the same JSON as
- * `backup.json`, then `images/<name>`, so pictures never have to fit in memory.
+ * `backup.json`, then `images/<name>`, so pictures never have to fit in memory. With a passphrase either of them lies in
+ * an encrypted container (`CipherHeader`).
  */
 class BackupManager
 @Inject
@@ -61,10 +65,22 @@ constructor(
     private val scheduler: MemoryScheduler,
     private val alarms: Set<@JvmSuppressWildcards AlarmHandler>,
     private val notifier: Notifier,
-    private val clock: Clock
+    private val clock: Clock,
+    private val cipher: BackupCipher
 ) {
-    /** Writes to [out] and closes it. */
-    suspend fun export(out: OutputStream, withImages: Boolean, appVersion: String) = out.use { target ->
+    /** Takes seconds. For one [export]. */
+    fun newKey(passphrase: Passphrase): BackupKey = cipher.newKey(passphrase)
+
+    /** Writes to [out] and closes it, encrypted when there is a [key]. */
+    suspend fun export(out: OutputStream, withImages: Boolean, appVersion: String, key: BackupKey? = null) =
+        out.use { file ->
+            val target = if (key == null) file else cipher.encrypt(file, key)
+            write(target, withImages, appVersion)
+            // Not when something fails: closing is what makes an encrypted file whole.
+            target.close()
+        }
+
+    private suspend fun write(target: OutputStream, withImages: Boolean, appVersion: String) {
         val data = storage.read()
         val backup =
             Backup(
@@ -87,34 +103,55 @@ constructor(
         val json = BackupCodec.encode(backup).toByteArray()
         if (!withImages) {
             target.write(json)
-            return@use
+            return
         }
-        ZipOutputStream(target).use { zip ->
-            zip.putNextEntry(ZipEntry(JSON_ENTRY))
-            zip.write(json)
+        val zip = ZipOutputStream(target)
+        zip.putNextEntry(ZipEntry(JSON_ENTRY))
+        zip.write(json)
+        zip.closeEntry()
+        zip.setLevel(0) // JPEG does not get smaller
+        for (path in data.messages.flatMap { m -> m.parts.mapNotNull { it.localPath } }.distinct()) {
+            zip.putNextEntry(ZipEntry(IMAGE_FOLDER + path))
+            attachments.copyTo(path, zip)
             zip.closeEntry()
-            zip.setLevel(0) // JPEG does not get smaller
-            for (path in data.messages.flatMap { m -> m.parts.mapNotNull { it.localPath } }.distinct()) {
-                zip.putNextEntry(ZipEntry(IMAGE_FOLDER + path))
-                attachments.copyTo(path, zip)
-                zip.closeEntry()
-            }
         }
+        zip.close()
     }
 
     /** Reads and checks a backup without changing anything. Closes [input]. */
-    fun open(input: InputStream): OpenResult = try {
-        input.use { read(BufferedInputStream(it)) }
-    } catch (e: IOException) {
-        OpenResult.Failed(BackupError.UNREADABLE)
-    } catch (e: IllegalArgumentException) { // ZipInputStream, on a broken entry name
-        OpenResult.Failed(BackupError.DAMAGED)
+    fun open(input: InputStream, passphrase: Passphrase? = null): OpenResult {
+        val source = WatchedStream(input)
+        return try {
+            source.use { read(BufferedInputStream(it), passphrase) }
+        } catch (e: IOException) {
+            // A file that ends too early or was changed fails in the same way as a broken disk.
+            OpenResult.Failed(if (source.failed) BackupError.UNREADABLE else BackupError.DAMAGED)
+        } catch (e: IllegalArgumentException) { // ZipInputStream, on a broken entry name
+            OpenResult.Failed(BackupError.DAMAGED)
+        }
     }
 
-    private fun read(input: InputStream): OpenResult {
+    private fun read(input: InputStream, passphrase: Passphrase?): OpenResult {
+        if (!input.startsWith(CipherHeader.MAGIC)) return readPlain(input)
+        val header =
+            when (val decoded = CipherHeader.decode(input.readUpTo(CipherHeader.SIZE))) {
+                is CipherHeader.Decoded.Ok -> decoded.header
+                is CipherHeader.Decoded.Failed -> return OpenResult.Failed(decoded.error)
+            }
+        val key = cipher.keyFor(header, passphrase ?: return OpenResult.Locked(wrong = false))
+        if (key == null) return OpenResult.Locked(wrong = true)
+        val plain = BufferedInputStream(cipher.decrypt(input, key))
+        val result = readPlain(plain)
+        // Only the last segment proves that nothing is missing, and a ZIP reader stops before it.
+        val rest = ByteArray(64 * 1024)
+        while (plain.read(rest) >= 0) Unit
+        return if (result is OpenResult.Ok) OpenResult.Ok(result.opened.copy(key = key)) else result
+    }
+
+    private fun readPlain(input: InputStream): OpenResult {
         var images = 0
         val text =
-            if (input.isZip()) {
+            if (input.startsWith(ZIP_START)) {
                 var json: String? = null
                 val zip = ZipInputStream(input)
                 while (true) {
@@ -176,16 +213,25 @@ constructor(
             }
         }
         profile.update(::about)
-        if (opened.images > 0 && plan.images.isNotEmpty()) restoreImages(plan.images, reopen)
+        if (opened.images > 0 && plan.images.isNotEmpty()) restoreImages(plan.images, opened.key, reopen)
         alarms.forEach { it.rescheduleAll() }
         return plan
     }
 
     /** A picture that cannot be read is left out; the message then says that it is missing. */
-    private suspend fun restoreImages(wanted: Set<String>, reopen: () -> InputStream?) {
+    private suspend fun restoreImages(wanted: Set<String>, key: BackupKey?, reopen: () -> InputStream?) {
         try {
-            val input = reopen() ?: return
-            ZipInputStream(BufferedInputStream(input)).use { zip ->
+            val file = BufferedInputStream(reopen() ?: return)
+            val input =
+                if (key == null) {
+                    file
+                } else {
+                    // Another file may be there by now.
+                    val same = file.readUpTo(CipherHeader.SIZE).contentEquals(key.header)
+                    if (!same) return file.close()
+                    cipher.decrypt(file, key)
+                }
+            ZipInputStream(input).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name.removePrefix(IMAGE_FOLDER)
@@ -213,11 +259,42 @@ constructor(
         personas.ensureBuiltins()
     }
 
-    private fun InputStream.isZip(): Boolean {
-        mark(2)
-        val zip = read() == 'P'.code && read() == 'K'.code
+    private fun InputStream.startsWith(start: ByteArray): Boolean {
+        mark(start.size)
+        val found = readUpTo(start.size)
         reset()
-        return zip
+        return found.contentEquals(start)
+    }
+
+    /** `InputStream.readNBytes` came with Android 13. */
+    private fun InputStream.readUpTo(count: Int): ByteArray {
+        val bytes = ByteArray(count)
+        var size = 0
+        while (size < count) {
+            val n = read(bytes, size, count - size)
+            if (n < 0) break
+            size += n
+        }
+        return bytes.copyOf(size)
+    }
+
+    /** Remembers whether reading [source] itself failed. */
+    private class WatchedStream(private val source: InputStream) : InputStream() {
+        var failed = false
+            private set
+
+        override fun read(): Int = watch { source.read() }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = watch { source.read(b, off, len) }
+
+        override fun close() = source.close()
+
+        private fun watch(read: () -> Int): Int = try {
+            read()
+        } catch (e: IOException) {
+            failed = true
+            throw e
+        }
     }
 
     /** Null when there is more than [MAX_JSON_BYTES], so a manipulated file cannot fill the memory. */
@@ -235,6 +312,7 @@ constructor(
     companion object {
         const val JSON_ENTRY = "backup.json"
         const val IMAGE_FOLDER = "images/"
+        private val ZIP_START = "PK".toByteArray()
         const val MAX_JSON_BYTES = 64 * 1024 * 1024
         const val MAX_IMAGE_BYTES = 20L * 1024 * 1024
     }

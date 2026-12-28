@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.security.TinkBackupCipher
 import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
@@ -19,11 +20,14 @@ import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.backup.Backup
+import io.github.mirageyep.personalagent.domain.backup.BackupCodec
 import io.github.mirageyep.personalagent.domain.backup.BackupError
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
 import io.github.mirageyep.personalagent.domain.backup.BackupMerge
+import io.github.mirageyep.personalagent.domain.backup.BackupResult
 import io.github.mirageyep.personalagent.domain.backup.OpenResult
 import io.github.mirageyep.personalagent.domain.backup.OpenedBackup
+import io.github.mirageyep.personalagent.domain.backup.Passphrase
 import io.github.mirageyep.personalagent.domain.backup.StoredData
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -64,6 +68,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.time.LocalTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -72,6 +77,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -122,7 +128,8 @@ class BackupManagerTest {
                 world.scheduler,
                 setOf(reminders, taskAlarms, checkIns),
                 notifier,
-                clock
+                clock,
+                TinkBackupCipher(iterations = 1_000)
             )
 
         init {
@@ -288,6 +295,92 @@ class BackupManagerTest {
             }
         }.also { assertThat(it.isFailure).isTrue() }
         assertThat(device.providers.observeProviders().first()).isEmpty()
+    }
+
+    private val passphrase = Passphrase.of("four random words here")
+
+    private suspend fun Device.exportEncrypted(images: Boolean) = ByteArrayOutputStream()
+        .also { manager.export(it, images, "0.1.0", manager.newKey(passphrase)) }.toByteArray()
+
+    private fun Device.openWith(file: ByteArray, passphrase: Passphrase? = this@BackupManagerTest.passphrase) =
+        manager.open(ByteArrayInputStream(file), passphrase)
+
+    @Test
+    fun `an encrypted backup needs its passphrase, and then holds the same`() = runTest {
+        for (images in listOf(true, false)) {
+            val old = Device(this).apply { fill() }
+            val file = old.exportEncrypted(images)
+            assertThat(String(file, Charsets.ISO_8859_1)).doesNotContainMatch("Berlin|personalagent|backup.json|pic.jpg")
+            val new = Device(this)
+            new.personas.ensureBuiltins()
+            assertThat(new.openWith(file, null)).isEqualTo(OpenResult.Locked(wrong = false))
+            assertThat(
+                new.openWith(file, Passphrase.of("four random words"))
+            ).isEqualTo(OpenResult.Locked(wrong = true))
+            assertThat(new.storage.read().threads).isEmpty()
+
+            File(folder, "pic.jpg").delete()
+            val opened = (new.openWith(file) as OpenResult.Ok).opened
+            assertThat(opened.images).isEqualTo(if (images) 1 else 0)
+            new.manager.restore(opened, replaceSettings = true) { ByteArrayInputStream(file) }
+            assertThat(new.storage.read()).isEqualTo(old.storage.read().exported())
+            assertThat(File(folder, "pic.jpg").exists()).isEqualTo(images)
+        }
+    }
+
+    @Test
+    fun `pictures of another file are left out`() = runTest {
+        val old = Device(this).apply { fill() }
+        val file = old.exportEncrypted(images = true)
+        val other = old.exportEncrypted(images = true)
+        File(folder, "pic.jpg").delete()
+        val new = Device(this)
+        val opened = (new.openWith(file) as OpenResult.Ok).opened
+        new.manager.restore(opened, replaceSettings = true) { ByteArrayInputStream(other) }
+        assertThat(new.storage.read().threads).hasSize(1)
+        assertThat(File(folder, "pic.jpg").exists()).isFalse()
+    }
+
+    @Test
+    fun `a file that was changed or cut off is damaged, one that cannot be read is not`() = runTest {
+        val device = Device(this).apply { fill() }
+
+        fun error(bytes: ByteArray) = (device.openWith(bytes) as OpenResult.Failed).error
+        for (images in listOf(true, false)) {
+            val file = device.exportEncrypted(images)
+            for (size in listOf(8, 20, 46, 100, file.size - 1)) {
+                assertThat(error(file.copyOf(size))).isEqualTo(BackupError.DAMAGED)
+            }
+            val changed = file.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+            assertThat(error(changed)).isEqualTo(BackupError.DAMAGED)
+            assertThat(error(file + 0)).isEqualTo(BackupError.DAMAGED)
+            // Fewer than the first eight bytes are no Cupcake file.
+            assertThat(error(file.copyOf(7))).isEqualTo(BackupError.NOT_A_BACKUP)
+
+            val broken = SequenceInputStream(ByteArrayInputStream(file.copyOf(300)), failingStream())
+            assertThat(device.manager.open(broken, passphrase)).isEqualTo(OpenResult.Failed(BackupError.UNREADABLE))
+        }
+        // A plain one with pictures, too.
+        assertThat(error(device.export(images = true).copyOf(2_000))).isEqualTo(BackupError.DAMAGED)
+    }
+
+    private fun failingStream() = object : InputStream() {
+        override fun read(): Int = throw IOException("disk")
+    }
+
+    /** Written once, with the real number of iterations and Chinese letters in the passphrase. Never write it again. */
+    @Test
+    fun `an encrypted file of the first version still opens`() = runTest {
+        val file = File("src/test/resources/backup/v1.cupcake")
+        val words = Passphrase.of("四个 随机 的词 cupcake")
+        val plain = File("src/test/resources/backup/v1.json").readBytes()
+        if (!file.exists()) {
+            val cipher = TinkBackupCipher()
+            file.outputStream().use { out -> cipher.encrypt(out, cipher.newKey(words)).use { it.write(plain) } }
+            fail("Wrote ${file.path}; run again.")
+        }
+        val opened = (Device(this).openWith(file.readBytes(), words) as OpenResult.Ok).opened
+        assertThat(BackupResult.Ok(opened.backup)).isEqualTo(BackupCodec.decode(plain.decodeToString()))
     }
 
     @Test

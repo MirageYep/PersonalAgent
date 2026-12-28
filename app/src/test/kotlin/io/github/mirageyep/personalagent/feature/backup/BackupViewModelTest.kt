@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.feature.backup
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.security.TinkBackupCipher
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupCodec
 import io.github.mirageyep.personalagent.domain.backup.BackupError
@@ -73,7 +74,8 @@ class BackupViewModelTest {
                 w.scheduler,
                 setOf(w.reminders, w.tasks),
                 w.notifier,
-                { 1 }
+                { 1 },
+                TinkBackupCipher(iterations = 1_000)
             )
         return BackupViewModel(manager, providers, w.conversations, dispatcher)
     }

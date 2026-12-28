@@ -100,6 +100,9 @@ constructor(
         when (result) {
             is OpenResult.Failed -> events.send(BackupEvent.OpenFailed(result.error))
 
+            // The page asks for the passphrase in the next commit.
+            is OpenResult.Locked -> events.send(BackupEvent.OpenFailed(BackupError.NEWER_VERSION))
+
             is OpenResult.Ok -> {
                 pending = Pending(result.opened, source)
                 val b = result.opened.backup
