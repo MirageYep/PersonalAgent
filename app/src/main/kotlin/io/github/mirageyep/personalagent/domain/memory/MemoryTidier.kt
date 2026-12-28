@@ -54,6 +54,7 @@ constructor(
     private val manager: MemoryManager,
     private val work: BackgroundWork,
     private val scheduler: MemoryScheduler,
+    private val vectors: MemoryVectors,
     private val clock: Clock,
     private val ids: IdGenerator,
     @param:ApplicationScope private val scope: CoroutineScope
@@ -122,7 +123,9 @@ constructor(
             val since = settings.settings.first().memoryTidiedUntil
             try {
                 val target = utility.targetFor(resolver.defaultTarget().target)
-                val call = TidyGroups.next(eligible(), since, perCall(target.model)) ?: break
+                val eligible = eligible()
+                val call =
+                    TidyGroups.next(eligible, since, perCall(target.model), vectors.current(eligible)) ?: break
                 calls++
                 val answer =
                     withTimeout(LIMIT_MS) {

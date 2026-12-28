@@ -64,11 +64,12 @@ object MemoryRanker {
     /** Memories are included whatever the question is. */
     fun isAlways(m: Memory) = m.pinned || m.type == MemoryType.INSTRUCTION
 
-    fun score(m: Memory, query: Set<String>, now: Long): Double {
+    /** [meaning]: how close each memory is to the question, 0–1 by id (`MemoryVectors`). */
+    fun score(m: Memory, query: Set<String>, now: Long, meaning: Map<String, Double> = emptyMap()): Double {
         val ageDays = ((now - m.updatedAt) / DAY_MS).coerceAtLeast(0.0)
         return (if (m.pinned) 2.0 else 0.0) +
             0.6 * m.importance / 5 +
-            0.8 * overlap(m, query) +
+            0.8 * maxOf(overlap(m, query), meaning[m.id] ?: 0.0) +
             0.4 * exp(-ageDays / 30) +
             0.2 * m.useCount.coerceAtMost(10) / 10
     }
@@ -80,9 +81,14 @@ object MemoryRanker {
         return words.count { it in query }.toDouble() / minOf(words.size, query.size)
     }
 
-    fun ranked(memories: List<Memory>, query: String, now: Long): List<Memory> {
+    fun ranked(
+        memories: List<Memory>,
+        query: String,
+        now: Long,
+        meaning: Map<String, Double> = emptyMap()
+    ): List<Memory> {
         val words = MemoryTokenizer.tokens(query)
-        return memories.map { it to score(it, words, now) }
+        return memories.map { it to score(it, words, now, meaning) }
             .sortedWith(compareByDescending<Pair<Memory, Double>> { it.second }.thenBy { it.first.id })
             .map { it.first }
     }
@@ -96,10 +102,11 @@ object MemoryRanker {
         query: String,
         now: Long,
         budgetTokens: Int,
-        onlyRelevant: Boolean = false
+        onlyRelevant: Boolean = false,
+        meaning: Map<String, Double> = emptyMap()
     ): List<Memory> {
         val words = MemoryTokenizer.tokens(query)
-        val (always, others) = ranked(memories, query, now).partition(::isAlways)
+        val (always, others) = ranked(memories, query, now, meaning).partition(::isAlways)
         var spent = 0
         val out = ArrayList<Memory>()
 

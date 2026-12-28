@@ -413,6 +413,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_embeddings WHERE space = :space")
     suspend fun embeddings(space: String): List<MemoryEmbeddingEntity>
 
+    @Query("SELECT memory_id, content_hash FROM memory_embeddings WHERE space = :space")
+    fun observeHashes(space: String): Flow<List<EmbeddingHashRow>>
+
     @Upsert
     suspend fun upsertEmbedding(embedding: MemoryEmbeddingEntity)
 
@@ -424,6 +427,11 @@ interface MemoryDao {
     @Query("DELETE FROM memory_embeddings")
     suspend fun clearEmbeddings()
 }
+
+data class EmbeddingHashRow(
+    @ColumnInfo(name = "memory_id") val memoryId: String,
+    @ColumnInfo(name = "content_hash") val contentHash: Int
+)
 
 @Dao
 interface LifeMapDao {

@@ -9,6 +9,22 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 /** AUTO applies memory changes and shows "Remembered" chips with Undo; ASK puts them in the review inbox. */
 enum class MemoryReviewMode { AUTO, ASK }
 
+/**
+ * An embedding model as it was tested when it was chosen (PLAN §9.5.4). [near] and [far] are what its test measured
+ * for texts that belong together and that do not. [space] is new with each choice: vectors of two cannot be compared.
+ */
+@Serializable
+data class MeaningModel(
+    val providerId: String,
+    val baseUrl: String,
+    val modelId: String,
+    val dimensions: Int? = null,
+    val inputPerMTok: Double? = null,
+    val near: Double,
+    val far: Double,
+    val space: String
+)
+
 /** How long Claude keeps a chat's start in Anthropic's prompt cache (PLAN §9.4). Stored by name: never rename. */
 enum class PromptCacheMode { OFF, FIVE_MINUTES, ONE_HOUR }
 
@@ -81,7 +97,9 @@ data class AppSettings(
     val memoryTidy: Boolean = false,
     /** When it last began, and which ones it looked at: those that changed until then. */
     @Transient val memoryTidiedAt: Long? = null,
-    @Transient val memoryTidiedUntil: Long? = null
+    @Transient val memoryTidiedUntil: Long? = null,
+    /** The model that finds memories by meaning (`MemoryVectors`); null while words alone decide. */
+    @Transient val meaning: MeaningModel? = null
 ) {
     fun isJournal(conversationId: String) = journal && conversationId == journalId
 

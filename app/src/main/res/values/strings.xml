@@ -539,6 +539,17 @@
     <string name="memory_budget">Memories per chat</string>
     <string name="memory_budget_summary">Token limit: about %1$d. More context, higher cost.</string>
     <string name="meaning_title">Find by meaning</string>
+    <string name="meaning_off">Off</string>
+    <string name="meaning_about">When your memories do not all fit into a chat, its first question decides which ones are sent. An embedding model also finds those that use other words. For that, your memories and the first question of each chat go to the provider of the model you tap here. Sensitive memories and incognito chats are never sent.</string>
+    <string name="meaning_cost">About %1$s for 1,000 new chats. Preparing your memories costs less.</string>
+    <string name="meaning_other">Another model</string>
+    <string name="meaning_other_hint">The exact ID of an embedding model, for example one on your Ollama or LM Studio server. Chat models do not work.</string>
+    <string name="meaning_use">Test and use</string>
+    <string name="meaning_testing">Testing…</string>
+    <string name="meaning_weak">This model did not find the right memories in the test. Nothing was changed.</string>
+    <string name="meaning_ready">Memories ready: %1$d / %2$d</string>
+    <string name="meaning_gone">Its provider was changed or deleted. Until you choose a model again, memories are found by their words.</string>
+    <string name="meaning_none">None of your providers has embedding models. Anthropic has none of its own.</string>
     <string name="memory_export">Export memories</string>
     <string name="memory_export_summary">Saves a readable JSON file.</string>
     <string name="memory_exported">Memories exported</string>

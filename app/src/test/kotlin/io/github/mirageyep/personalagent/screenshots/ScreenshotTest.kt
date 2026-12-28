@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheet
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.media.TextFile
+import io.github.mirageyep.personalagent.domain.memory.MeaningTest
 import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -69,6 +70,10 @@ import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.memory.MeaningOption
+import io.github.mirageyep.personalagent.feature.memory.MeaningProvider
+import io.github.mirageyep.personalagent.feature.memory.MeaningScreen
+import io.github.mirageyep.personalagent.feature.memory.MeaningState
 import io.github.mirageyep.personalagent.feature.memory.MemoryActions
 import io.github.mirageyep.personalagent.feature.memory.MemoryScreen
 import io.github.mirageyep.personalagent.feature.memory.MemorySettingsActions
@@ -682,6 +687,39 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun memory_empty_zh() = snap("memory_empty_zh") { Memory(MemoryUiState()) }
+
+    @Test
+    fun meaning() = snap("meaning") { Meaning() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun meaning_zh() = snap("meaning_zh") { Meaning() }
+
+    @Composable
+    private fun Meaning() = MeaningScreen(
+        MeaningState(
+            loading = false,
+            providers =
+                listOf(
+                    MeaningProvider(
+                        "p",
+                        "OpenAI",
+                        listOf(
+                            MeaningOption("p", "text-embedding-3-small", "text-embedding-3-small", 0.002),
+                            MeaningOption("p", "text-embedding-3-large", "text-embedding-3-large", 0.013)
+                        )
+                    ),
+                    MeaningProvider("o", "Ollama", listOf(MeaningOption("o", "embeddinggemma", "EmbeddingGemma", 0.0)))
+                ),
+            chosen = "p" to "text-embedding-3-small",
+            ready = 41 to 42,
+            tested = "o" to "embeddinggemma",
+            problem = MeaningTest.Weak
+        ),
+        {},
+        { _, _ -> },
+        {}
+    )
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")

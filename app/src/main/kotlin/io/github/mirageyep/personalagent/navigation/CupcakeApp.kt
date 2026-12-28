@@ -32,6 +32,7 @@ import io.github.mirageyep.personalagent.feature.checkins.CheckInsRoute
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
+import io.github.mirageyep.personalagent.feature.memory.MeaningRoute
 import io.github.mirageyep.personalagent.feature.memory.MemoryRoute
 import io.github.mirageyep.personalagent.feature.memory.MemorySettingsRoute
 import io.github.mirageyep.personalagent.feature.memory.ProfileRoute
@@ -258,7 +259,13 @@ fun CupcakeApp(
                     }
                     entry<TermuxSetupKey> { TermuxSetupRoute(onBack = { navigator.back() }) }
                     entry<ProfileKey> { ProfileRoute(onBack = { navigator.back() }) }
-                    entry<MemorySettingsKey> { MemorySettingsRoute(onBack = { navigator.back() }) }
+                    entry<MemorySettingsKey> {
+                        MemorySettingsRoute(
+                            onBack = { navigator.back() },
+                            onOpenMeaning = { navigator.navigate(MeaningKey) }
+                        )
+                    }
+                    entry<MeaningKey> { MeaningRoute(onBack = { navigator.back() }) }
                     entry<PersonasKey> {
                         PersonasRoute(
                             onBack = { navigator.back() },

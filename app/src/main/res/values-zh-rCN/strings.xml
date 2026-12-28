@@ -524,6 +524,17 @@
     <string name="memory_budget">每次对话的记忆量</string>
     <string name="memory_budget_summary">最多约 %1$d 个 token。内容越多，费用越高。</string>
     <string name="meaning_title">按含义查找</string>
+    <string name="meaning_off">关闭</string>
+    <string name="meaning_about">当记忆太多、无法全部放入对话时，由第一个问题决定发送哪些记忆。嵌入模型还能找到用词不同的相关记忆。为此，你的记忆和每个对话的第一个问题会发送给你在此选择的模型的服务商。敏感记忆和无痕对话绝不会发送。</string>
+    <string name="meaning_cost">每 1,000 个新对话约 %1$s。准备记忆的费用更低。</string>
+    <string name="meaning_other">其他模型</string>
+    <string name="meaning_other_hint">嵌入模型的准确 ID，例如你的 Ollama 或 LM Studio 服务器上的模型。聊天模型不适用。</string>
+    <string name="meaning_use">测试并使用</string>
+    <string name="meaning_testing">正在测试…</string>
+    <string name="meaning_weak">此模型在测试中未能找到正确的记忆。未作任何更改。</string>
+    <string name="meaning_ready">已准备的记忆：%1$d / %2$d</string>
+    <string name="meaning_gone">其服务商已更改或删除。在你重新选择模型之前，将按字词查找记忆。</string>
+    <string name="meaning_none">你的服务商都不提供嵌入模型。Anthropic 没有自己的嵌入模型。</string>
     <string name="memory_export">导出记忆</string>
     <string name="memory_export_summary">保存为可读的 JSON 文件。</string>
     <string name="memory_exported">记忆已导出</string>

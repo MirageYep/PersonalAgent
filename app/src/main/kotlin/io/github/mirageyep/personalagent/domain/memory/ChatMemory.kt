@@ -41,6 +41,7 @@ constructor(
     private val personas: PersonaRepository,
     private val settings: SettingsRepository,
     private val scheduler: MemoryScheduler,
+    private val vectors: MemoryVectors,
     private val clock: Clock
 ) {
     /** [whole] ends with the question to answer. */
@@ -79,14 +80,21 @@ constructor(
             } else {
                 minOf(s.memoryBudgetTokens / 4, s.memoryBudgetTokens * 2 - spent).coerceAtLeast(0)
             }
-        val added =
-            MemoryRanker.select(
-                memories = all.values.filter { it.status == MemoryStatus.ACTIVE && it.id !in seen },
-                query = question?.text().orEmpty() + " " + conversation.title.orEmpty(),
-                now = clock.now(),
-                budgetTokens = budget,
-                onlyRelevant = !opening
-            )
+        val candidates = all.values.filter { it.status == MemoryStatus.ACTIVE && it.id !in seen }
+
+        fun pick(meaning: Map<String, Double> = emptyMap()) = MemoryRanker.select(
+            memories = candidates,
+            query = question?.text().orEmpty() + " " + conversation.title.orEmpty(),
+            now = clock.now(),
+            budgetTokens = budget,
+            onlyRelevant = !opening,
+            meaning = meaning
+        )
+        var added = pick()
+        // Only a first question is compared by meaning, and only when there is something to choose (PLAN §9.5.4).
+        if (opening && added.size < candidates.size) {
+            vectors.meaning(question?.text().orEmpty(), candidates)?.let { added = pick(it) }
+        }
         place(question?.id, added)
         return MemoryPlan(system, turns, s.memoryEnabled, added)
     }

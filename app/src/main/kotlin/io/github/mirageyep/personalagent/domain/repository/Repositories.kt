@@ -186,6 +186,22 @@ interface MemoryRepository {
     suspend fun deleteAll()
 }
 
+/** What a memory means, as numbers, for its text with [contentHash]. Not a data class: arrays have no equality. */
+class MemoryVector(val memoryId: String, val contentHash: Int, val vector: FloatArray)
+
+/** The vectors of one `MeaningModel.space` at a time. They go with their memory. */
+interface VectorRepository {
+    /** Memory id → hash of the text its vector was made from. */
+    fun observeHashes(space: String): Flow<Map<String, Int>>
+
+    suspend fun load(space: String): List<MemoryVector>
+
+    /** Leaves out memories that were deleted meanwhile. */
+    suspend fun save(space: String, vectors: List<MemoryVector>)
+
+    suspend fun clear()
+}
+
 interface PersonaRepository {
     fun observePersonas(): Flow<List<Persona>>
 

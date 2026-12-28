@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.MeaningModel
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
@@ -85,7 +86,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays,
             memoryTidy = this[Keys.memoryTidy] ?: d.memoryTidy,
             memoryTidiedAt = this[Keys.memoryTidiedAt],
-            memoryTidiedUntil = this[Keys.memoryTidiedUntil]
+            memoryTidiedUntil = this[Keys.memoryTidiedUntil],
+            meaning = this[Keys.meaning]?.let { runCatching { Json.decodeFromString<MeaningModel>(it) }.getOrNull() }
         )
     }
 
@@ -134,6 +136,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.memoryTidy] = s.memoryTidy
         setOrRemove(Keys.memoryTidiedAt, s.memoryTidiedAt)
         setOrRemove(Keys.memoryTidiedUntil, s.memoryTidiedUntil)
+        setOrRemove(Keys.meaning, s.meaning?.let { Json.encodeToString(it) })
         setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
     }
 
@@ -201,6 +204,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val memoryTidy = booleanPreferencesKey("memoryTidy")
         val memoryTidiedAt = longPreferencesKey("memoryTidiedAt")
         val memoryTidiedUntil = longPreferencesKey("memoryTidiedUntil")
+        val meaning = stringPreferencesKey("meaning")
         val dayClosedOn = stringPreferencesKey("dayClosedOn")
     }
 

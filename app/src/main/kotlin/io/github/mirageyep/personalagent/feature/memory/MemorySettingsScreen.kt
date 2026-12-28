@@ -57,12 +57,17 @@ class MemorySettingsActions(
     val onBudget: (Int) -> Unit = {},
     val onTidyWeekly: (Boolean) -> Unit = {},
     val onTidy: () -> Unit = {},
+    val onOpenMeaning: () -> Unit = {},
     val onExport: () -> Unit = {},
     val onForget: () -> Unit = {}
 )
 
 @Composable
-fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel = hiltViewModel()) {
+fun MemorySettingsRoute(
+    onBack: () -> Unit,
+    onOpenMeaning: () -> Unit,
+    viewModel: MemorySettingsViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tidying by viewModel.tidying.collectAsStateWithLifecycle()
     val helper by viewModel.helper.collectAsStateWithLifecycle()
@@ -89,6 +94,7 @@ fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel =
                 onBudget = { viewModel.setBudget(it) },
                 onTidyWeekly = { viewModel.setTidyWeekly(it) },
                 onTidy = viewModel::tidyUp,
+                onOpenMeaning = onOpenMeaning,
                 onExport = { viewModel.export(export) },
                 onForget = { viewModel.forgetEverything { scope.launch { snackbar.showSnackbar(forgotten) } } }
             )
@@ -153,7 +159,14 @@ fun MemorySettingsScreen(
                     onClick = actions.onTidy.takeIf { tidying != MemoryTidier.State.Running }
                 )
             }
-            RowGroup { BudgetRow(settings.memoryBudgetTokens, actions.onBudget) }
+            RowGroup {
+                BudgetRow(settings.memoryBudgetTokens, actions.onBudget)
+                ListRow(
+                    title = stringResource(R.string.meaning_title),
+                    supporting = settings.meaning?.modelId ?: stringResource(R.string.meaning_off),
+                    onClick = actions.onOpenMeaning
+                )
+            }
             RowGroup {
                 ListRow(
                     title = stringResource(R.string.memory_export),

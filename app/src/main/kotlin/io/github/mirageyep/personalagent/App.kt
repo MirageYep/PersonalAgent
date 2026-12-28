@@ -10,6 +10,7 @@ import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.data.background.BackgroundReplies
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
 import io.github.mirageyep.personalagent.data.tile.ModelTile
+import io.github.mirageyep.personalagent.domain.memory.MemoryVectors
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,8 @@ class App :
 
     @Inject lateinit var modelTile: Lazy<ModelTile>
 
+    @Inject lateinit var memoryVectors: Lazy<MemoryVectors>
+
     override fun onCreate() {
         super.onCreate()
         visibility.register(this)
@@ -47,5 +50,6 @@ class App :
         appScope.launch { startupTasks.run() }
         appScope.launch { backgroundReplies.get().watch() }
         appScope.launch { modelTile.get().watch() }
+        appScope.launch { memoryVectors.get().watch() }
     }
 }

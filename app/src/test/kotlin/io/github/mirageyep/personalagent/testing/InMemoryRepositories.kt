@@ -39,6 +39,7 @@ import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.MemoryVector
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.ModeRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
@@ -48,6 +49,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.repository.VectorRepository
 import io.github.mirageyep.personalagent.domain.today.Brief
 import java.io.InputStream
 import java.io.OutputStream
@@ -386,6 +388,28 @@ fun testConversation(id: String, at: Long, title: String? = id) = Conversation(
     updatedAt = at,
     lastMessageAt = at
 )
+
+/** With [memories], vectors go with their memory as in the database. */
+class MemVectors(private val memories: MemMemories? = null) : VectorRepository {
+    val rows = MutableStateFlow<Map<String, List<MemoryVector>>>(emptyMap())
+
+    private fun of(all: Map<String, List<MemoryVector>>, space: String) =
+        all[space].orEmpty().filter { memories == null || it.memoryId in memories.rows.value }
+
+    override fun observeHashes(space: String) =
+        rows.map { all -> of(all, space).associate { it.memoryId to it.contentHash } }
+
+    override suspend fun load(space: String) = of(rows.value, space)
+
+    override suspend fun save(space: String, vectors: List<MemoryVector>) = rows.update { all ->
+        val ids = vectors.map { it.memoryId }
+        all + (space to all[space].orEmpty().filter { it.memoryId !in ids } + vectors)
+    }
+
+    override suspend fun clear() {
+        rows.value = emptyMap()
+    }
+}
 
 class MemMemories(vararg initial: Memory) : MemoryRepository {
     val rows = MutableStateFlow(initial.associateBy { it.id })

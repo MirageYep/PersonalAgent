@@ -35,6 +35,7 @@ import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.VectorRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
@@ -54,6 +55,7 @@ import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
+import io.github.mirageyep.personalagent.domain.repository.VectorRepository
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -165,6 +167,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun conversations(impl: ConversationRepositoryImpl): ConversationRepository
+
+    @Binds @Singleton
+    abstract fun vectors(impl: VectorRepositoryImpl): VectorRepository
 
     @Binds @Singleton
     abstract fun memories(impl: MemoryRepositoryImpl): MemoryRepository

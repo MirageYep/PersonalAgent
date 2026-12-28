@@ -75,6 +75,8 @@ fun OptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    enabled: Boolean = true,
+    supportingLines: Int = 2,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -85,7 +87,7 @@ fun OptionRow(
             .padding(horizontal = Spacing.s)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) colors.secondaryContainer else Color.Transparent)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = Spacing.s, vertical = Spacing.s), // the text lines up with the sheet's title
         verticalAlignment = Alignment.CenterVertically,
@@ -105,7 +107,7 @@ fun OptionRow(
                     supporting,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = supportingLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }

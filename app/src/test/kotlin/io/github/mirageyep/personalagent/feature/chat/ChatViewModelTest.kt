@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.memory.ChatMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryOp
+import io.github.mirageyep.personalagent.domain.memory.MemoryVectors
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
@@ -48,6 +49,7 @@ import io.github.mirageyep.personalagent.testing.MemReminders
 import io.github.mirageyep.personalagent.testing.MemSettings
 import io.github.mirageyep.personalagent.testing.MemTasks
 import io.github.mirageyep.personalagent.testing.MemUsage
+import io.github.mirageyep.personalagent.testing.MemVectors
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testMode
 import io.github.mirageyep.personalagent.testing.testModel
@@ -99,6 +101,7 @@ class ChatViewModelTest {
     private fun TestScope.coordinator(): GenerationCoordinator {
         var next = 0
         val ids = IdGenerator { "id${next++}" }
+        val vectors = MemoryVectors(MemVectors(), memories, settings, providers, MemCatalog(), gateway, ids, this)
         return GenerationCoordinator(
             conversations,
             settings,
@@ -109,7 +112,7 @@ class ChatViewModelTest {
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, MemCatalog())),
             ThreadSummarizer(gateway, UtilityModel(providers, models, settings, MemCatalog()), MemProfile()),
             store,
-            ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
+            ChatMemory(memories, conversations, personas, settings, scheduler, vectors, Clock { currentTime }),
             testToolBox(FakeShellRunner(), ids, Clock { currentTime }),
             FakeNotifier(),
             StartupGate().apply { open() },
