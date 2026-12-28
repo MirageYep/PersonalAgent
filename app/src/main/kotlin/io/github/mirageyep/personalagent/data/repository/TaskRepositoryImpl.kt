@@ -16,7 +16,7 @@ constructor(private val dao: TaskDao) : TaskRepository {
 
     override suspend fun getTask(id: String) = dao.get(id)?.toDomain()
 
-    override suspend fun saveTask(task: ScheduledTask) = dao.upsert(task.toEntity())
+    override suspend fun saveTask(task: ScheduledTask) = dao.save(task.toEntity())
 
     override suspend fun deleteTask(id: String) = dao.delete(id)
 }

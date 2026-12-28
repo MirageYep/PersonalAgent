@@ -86,8 +86,21 @@ interface ModelDao {
     suspend fun setFavorite(id: String, favorite: Boolean, at: Long)
 }
 
+/**
+ * The personas and models that other rows point to. An open editor or a task that waits may still name one that was
+ * deleted meanwhile, and SQLite refuses such a row. So the `save` functions leave it out, as deleting it does in the
+ * rows that are stored.
+ */
+interface TargetDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM personas WHERE id = :id)")
+    suspend fun hasPersona(id: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM models WHERE id = :id)")
+    suspend fun hasModel(id: String): Boolean
+}
+
 @Dao
-interface PersonaDao {
+interface PersonaDao : TargetDao {
     @Query("SELECT * FROM personas ORDER BY sort_order, created_at")
     fun observeAll(): Flow<List<PersonaEntity>>
 
@@ -96,6 +109,10 @@ interface PersonaDao {
 
     @Upsert
     suspend fun upsert(persona: PersonaEntity)
+
+    @Transaction
+    suspend fun save(persona: PersonaEntity) =
+        upsert(persona.copy(preferredModelRef = persona.preferredModelRef?.takeIf { hasModel(it) }))
 
     /** Seeding: existing rows (possibly edited by the user) are kept. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -106,7 +123,7 @@ interface PersonaDao {
 }
 
 @Dao
-interface ConversationDao {
+interface ConversationDao : TargetDao {
     @Query(
         """SELECT * FROM conversations WHERE archived = :archived
            ORDER BY pinned DESC, COALESCE(last_message_at, created_at) DESC"""
@@ -121,6 +138,14 @@ interface ConversationDao {
 
     @Upsert
     suspend fun upsert(conversation: ConversationEntity)
+
+    @Transaction
+    suspend fun save(conversation: ConversationEntity) = upsert(
+        conversation.copy(
+            personaId = conversation.personaId?.takeIf { hasPersona(it) },
+            modelOverrideRef = conversation.modelOverrideRef?.takeIf { hasModel(it) }
+        )
+    )
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: String)
@@ -337,7 +362,7 @@ data class UsageSumRow(
 )
 
 @Dao
-interface ModeDao {
+interface ModeDao : TargetDao {
     @Query("SELECT * FROM modes ORDER BY sort_order, created_at")
     fun observeAll(): Flow<List<ModeEntity>>
 
@@ -346,6 +371,17 @@ interface ModeDao {
 
     @Upsert
     suspend fun upsertAll(modes: List<ModeEntity>)
+
+    /** What was deleted since a mode was read becomes the default, as in the stored ones. */
+    @Transaction
+    suspend fun save(modes: List<ModeEntity>) = upsertAll(
+        modes.map { mode ->
+            mode.copy(
+                personaId = mode.personaId?.takeIf { hasPersona(it) },
+                modelRef = mode.modelRef?.takeIf { hasModel(it) }
+            )
+        }
+    )
 
     @Query("DELETE FROM modes WHERE id = :id")
     suspend fun delete(id: String)
@@ -407,7 +443,7 @@ interface ReminderDao {
 }
 
 @Dao
-interface TaskDao {
+interface TaskDao : TargetDao {
     @Query("SELECT * FROM scheduled_tasks ORDER BY created_at, rowid")
     fun observeAll(): Flow<List<ScheduledTaskEntity>>
 
@@ -416,6 +452,15 @@ interface TaskDao {
 
     @Upsert
     suspend fun upsert(task: ScheduledTaskEntity)
+
+    /** What was deleted since [task] was read becomes the default, as in the stored ones. */
+    @Transaction
+    suspend fun save(task: ScheduledTaskEntity) = upsert(
+        task.copy(
+            personaId = task.personaId?.takeIf { hasPersona(it) },
+            modelRef = task.modelRef?.takeIf { hasModel(it) }
+        )
+    )
 
     @Query("DELETE FROM scheduled_tasks WHERE id = :id")
     suspend fun delete(id: String)

@@ -533,6 +533,42 @@ class DatabaseTest {
     }
 
     @Test
+    fun `a row saved after its persona and model were deleted gets the defaults`() = runTest {
+        db.providerDao().upsert(provider().toEntity())
+        db.modelDao().upsertAll(listOf(model().toEntity()))
+        PersonaRepositoryImpl(db.personaDao(), clock).ensureBuiltins()
+        val personas = PersonaRepositoryImpl(db.personaDao(), clock)
+        val chats = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        val tasks = TaskRepositoryImpl(db.taskDao())
+        val modes = ModeRepositoryImpl(db.modeDao())
+        val task = testTask("news").copy(personaId = BuiltinPersonas.COACH_ID, modelRef = "m1")
+        val mode =
+            ChatMode("deep", "Deep", BuiltinPersonas.COACH_ID, "m1", sortOrder = 0, createdAt = 1, updatedAt = 1)
+        val chat = conversation("c1").copy(personaId = BuiltinPersonas.COACH_ID, modelOverrideRef = "m1")
+        val gardener = checkNotNull(personas.getPersona(BuiltinPersonas.COACH_ID)).copy(id = "own", isBuiltin = false)
+        personas.savePersona(gardener.copy(preferredModelRef = "m1"))
+        assertThat(personas.getPersona("own")?.preferredModelRef).isEqualTo("m1")
+        tasks.saveTask(task)
+        modes.saveModes(listOf(mode))
+        assertThat(tasks.getTask("news")).isEqualTo(task)
+        assertThat(modes.getMode("deep")).isEqualTo(mode)
+
+        db.personaDao().delete(BuiltinPersonas.COACH_ID)
+        db.providerDao().delete("p1") // and its models
+        // As an editor does that was open meanwhile.
+        tasks.saveTask(task.copy(name = "Morning news"))
+        modes.saveModes(listOf(mode.copy(name = "Deeper")))
+        assertThat(tasks.getTask("news"))
+            .isEqualTo(task.copy(name = "Morning news", personaId = null, modelRef = null))
+        assertThat(modes.getMode("deep")).isEqualTo(mode.copy(name = "Deeper", personaId = null, modelRef = null))
+        personas.savePersona(gardener.copy(name = "Gardener", preferredModelRef = "m1"))
+        assertThat(personas.getPersona("own")).isEqualTo(gardener.copy(name = "Gardener", preferredModelRef = null))
+        // As a task does that has waited for its turn.
+        chats.saveConversation(chat)
+        assertThat(chats.getConversation("c1")).isEqualTo(chat.copy(personaId = null, modelOverrideRef = null))
+    }
+
+    @Test
     fun `memories filter by status, keep their audit trail, and search literally`() = runTest {
         val repo = MemoryRepositoryImpl(db.memoryDao())
         fun mem(id: String, content: String, status: MemoryStatus) = Memory(

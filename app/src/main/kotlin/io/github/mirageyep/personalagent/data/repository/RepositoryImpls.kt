@@ -169,7 +169,7 @@ constructor(
 
     private suspend fun write(conversation: Conversation) {
         val existing = conversations.get(conversation.id)
-        conversations.upsert(conversation.toEntity(existing?.summary, existing?.summaryThroughId))
+        conversations.save(conversation.toEntity(existing?.summary, existing?.summaryThroughId))
     }
 
     override suspend fun deleteConversation(id: String) = conversations.delete(id)
@@ -259,7 +259,7 @@ constructor(private val dao: PersonaDao, private val clock: Clock) :
 
     override suspend fun getPersona(id: String) = dao.get(id)?.toDomain()
 
-    override suspend fun savePersona(persona: Persona) = dao.upsert(persona.toEntity())
+    override suspend fun savePersona(persona: Persona) = dao.save(persona.toEntity())
 
     override suspend fun deletePersona(id: String) = dao.delete(id)
 
