@@ -90,8 +90,8 @@ class ChatLogicTest {
     @Test
     fun `a persona chosen in the middle of a chat says what it takes the place of`() {
         val first =
-            "The user has chosen another persona in the app. From now on you are Ada. This takes the place of what was " +
-                "said before about who you are and how you talk. Everything else still holds."
+            "The user has chosen another persona in the app. From now on you are Ada. This takes the place of what " +
+                "was said before about who you are and how you talk. Everything else still holds."
         val ada = companion.copy(name = " Ada ", systemPrompt = "Dry humour. Short sentences.\n")
         assertThat(PromptBuilder.personaNotice(ada)).isEqualTo("$first\nDry humour. Short sentences.")
         assertThat(PromptBuilder.personaNotice(ada.copy(systemPrompt = " "))).isEqualTo(first)

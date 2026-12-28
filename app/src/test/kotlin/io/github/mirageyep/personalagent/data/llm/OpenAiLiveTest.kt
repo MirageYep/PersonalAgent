@@ -1,18 +1,24 @@
 package io.github.mirageyep.personalagent.data.llm
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.data.catalog.CatalogParser
 import io.github.mirageyep.personalagent.data.llm.openai.OpenAiResponsesAdapter
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.ChatStart
+import io.github.mirageyep.personalagent.domain.llm.LlmError
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.ToolSpec
+import io.github.mirageyep.personalagent.domain.llm.ToolSupport
+import io.github.mirageyep.personalagent.domain.llm.TurnSettings
 import io.github.mirageyep.personalagent.domain.llm.WebSearchSpec
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import java.io.File
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -79,6 +85,47 @@ class OpenAiLiveTest {
         assertThat(events.filterIsInstance<StreamEvent.ServerToolResult>()).isNotEmpty()
         assertThat(events.filterIsInstance<StreamEvent.TextBlockEnd>().flatMap { it.citations }).isNotEmpty()
         assertThat((events.last() as StreamEvent.Completed).usage!!.webSearchRequests).isAtLeast(1)
+    }
+
+    /**
+     * Settles the VERIFY items of PLAN §9.6.7 for every GPT-6 model of the catalog. The API gives the cache time to
+     * settle no promise, so a miss is reported by model; one that never hits leaves `MidChat`.
+     */
+    @Test
+    fun `a new level and persona read the chat so far from the cache`() = runBlocking {
+        val models =
+            CatalogParser.models(File("src/main/assets/catalog/models.json").readText()).models.map { it.modelId }
+                .filter(ToolSupport::isGpt6).distinct()
+        val first = TurnSettings(ReasoningEffort.MEDIUM, "From now on you are Cupcake.")
+        val ada = TurnSettings(ReasoningEffort.HIGH, "From now on you are Ada, no longer Cupcake.")
+        val problems =
+            models.mapNotNull { id ->
+                val system = "You are Cupcake. Answer in one word. Chat ${System.nanoTime()}."
+                val question = "Keep this text: " + "lorem ipsum dolor sit amet ".repeat(400)
+                val chat =
+                    listOf(
+                        LlmMessage.user(question).copy(settings = first),
+                        LlmMessage.assistant("Done."),
+                        LlmMessage.user("What is your name?").copy(settings = ada)
+                    )
+                val start = ChatStart(first, system, null)
+                val to =
+                    LlmTestSupport.target(
+                        LlmTestSupport.provider(ApiFormat.OPENAI_RESPONSES),
+                        LlmTestSupport.model(id, caps),
+                        key
+                    )
+                try {
+                    adapter().stream(to, ChatRequest(id, system, chat.take(1), 2_000, start = start)).toList()
+                    val events = adapter().stream(to, ChatRequest(id, system, chat, 2_000, start = start)).toList()
+                    val read = events.filterIsInstance<StreamEvent.Completed>().single().usage?.cacheReadTokens ?: 0
+                    val text = events.filterIsInstance<StreamEvent.TextDelta>().joinToString("") { it.text }
+                    "$id: read $read, said $text".takeIf { read < 1_500 || "Ada" !in text }
+                } catch (e: LlmError) {
+                    "$id: ${e.details?.providerMessage ?: e}"
+                }
+            }
+        assertThat(problems).isEmpty()
     }
 
     @Test
