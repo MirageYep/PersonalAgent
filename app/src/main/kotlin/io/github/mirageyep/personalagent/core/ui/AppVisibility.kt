@@ -26,8 +26,10 @@ constructor() : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStopped(activity: Activity) {
-        if (activity.isChangingConfigurations) return
         started = (started - 1).coerceAtLeast(0)
+        // After a rotation the next screen starts at once, so this is not leaving. It still counts as stopped, because
+        // the new screen is counted when it starts.
+        if (started == 0 && activity.isChangingConfigurations) return
         _visible.value = started > 0
     }
 
