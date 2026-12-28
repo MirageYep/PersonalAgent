@@ -44,7 +44,7 @@ object PromptBuilder {
     private val sentAtFormat = DateTimeFormatter.ofPattern("EEE, d MMM yyyy HH:mm", Locale.ENGLISH)
 
     fun system(context: PromptContext): String = buildString {
-        val name = context.persona?.name?.trim().orEmpty().ifEmpty { FALLBACK_PERSONA }
+        val name = nameOf(context.persona)
         val user = context.profile.preferredName?.trim().orEmpty().takeIf { it.isNotEmpty() && !context.incognito }
         appendLine("You are $name, ${user?.let { "$it's" } ?: "the user's"} personal AI companion in the Cupcake app.")
         context.persona?.systemPrompt?.trim()?.takeIf { it.isNotEmpty() }?.let(::appendLine)
@@ -92,6 +92,19 @@ object PromptBuilder {
                 "comparisons and fenced code blocks with a language tag for code. Keep a short conversational reply " +
                 "as a sentence or two."
         )
+    }
+
+    private fun nameOf(persona: Persona?) = persona?.name?.trim().orEmpty().ifEmpty { FALLBACK_PERSONA }
+
+    /**
+     * Makes the model another persona in the middle of a chat (PLAN §9.6.7). The one before stays in the system prompt,
+     * so the first sentences say what they take the place of.
+     */
+    fun personaNotice(persona: Persona?): String {
+        val first =
+            "The user has chosen another persona in the app. From now on you are ${nameOf(persona)}. This takes the " +
+                "place of what was said before about who you are and how you talk. Everything else still holds."
+        return listOfNotNull(first, persona?.systemPrompt?.trim()?.takeIf { it.isNotEmpty() }).joinToString("\n")
     }
 
     /** How to use the everyday tools (PLAN §9.3.10). Fixed text. */
