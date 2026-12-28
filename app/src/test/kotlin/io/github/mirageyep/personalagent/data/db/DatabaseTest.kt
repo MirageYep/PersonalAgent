@@ -946,4 +946,50 @@ class DatabaseTest {
             ).use { c -> generateSequence { if (c.moveToNext()) c.getString(3) else null }.toList() }
         assertThat(plan.first()).contains("index_messages_created_at")
     }
+
+    /** SQLite follows links between rows only 1,000 levels deep, and every message links to the one before it. */
+    private suspend fun longChat(repo: ConversationRepositoryImpl, id: String) {
+        repo.saveConversation(testConversation(id, 1))
+        for (i in 0 until 1_200) {
+            repo.saveMessage(
+                Message(
+                    "$id-$i",
+                    id,
+                    if (i == 0) null else "$id-${i - 1}",
+                    i,
+                    if (i % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
+                    MessageStatus.COMPLETE,
+                    createdAt = i.toLong(),
+                    parts = listOf(MessagePart("$id-$i-p", "$id-$i", 0, PartType.TEXT, "text"))
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `a very long chat can be deleted, from one message on or as a whole`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        longChat(repo, "long")
+        longChat(repo, "other")
+        repo.deleteMessage("long-10")
+        assertThat(
+            repo.observeMessages("long").first().map {
+                it.id
+            }
+        ).containsExactlyElementsIn((0 until 10).map { "long-$it" })
+        assertThat(repo.observeMessages("other").first()).hasSize(1_200)
+        assertThat(repo.observeMessages("other").first().count { it.parentId == null }).isEqualTo(1)
+
+        repo.deleteConversation("other")
+        assertThat(repo.getConversation("other")).isNull()
+        assertThat(repo.observeMessages("other").first()).isEmpty()
+        assertThat(repo.observeMessages("long").first()).hasSize(10)
+        val parts = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM message_parts")
+        assertThat(
+            parts.use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+        ).isEqualTo(10)
+    }
 }

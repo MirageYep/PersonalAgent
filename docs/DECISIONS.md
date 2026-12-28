@@ -1341,3 +1341,10 @@ model, and everything is off until the user turns it on.
 - *The sentences* (`BriefWriter`): the model gets the lines of the card and the date. An answer with a number that is
   not in them, a web address or more than 500 characters is thrown away. The text shows only while every line it was
   made from is still true.
+
+**Found on the emulator**
+- Deleting a journal of 3,000 messages closed the app, and so did deleting any chat of more than about 1,000 messages in
+  every older version. `messages.parent_id` deletes in a cascade, and SQLite stops at 1,000 levels. Now the messages are
+  unlinked first, in the same transaction, so the schema stays as it is.
+- With 3,000 messages the journal opens in about a second, and typing while a reply is written takes as long as in an
+  empty chat. So all messages are loaded, and the plan's limit of 500 was not needed.

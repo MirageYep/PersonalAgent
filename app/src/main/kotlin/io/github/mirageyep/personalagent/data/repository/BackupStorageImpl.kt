@@ -64,6 +64,7 @@ constructor(
     }
 
     override suspend fun deleteEverything() = withContext(io) {
+        db.conversationDao().unlinkAllMessages()
         db.clearAllTables()
         secrets.observeNames().first().forEach { secrets.remove(it) }
     }

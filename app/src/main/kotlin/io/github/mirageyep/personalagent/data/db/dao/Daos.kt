@@ -148,8 +148,26 @@ interface ConversationDao : TargetDao {
         )
     )
 
+    /** With its messages. See [unlinkMessages]. */
+    @Transaction
+    suspend fun delete(id: String) {
+        unlinkMessages(id)
+        deleteUnlinked(id)
+    }
+
+    /**
+     * Every message links to the one before it, and deleting one deletes what follows. SQLite follows such links only
+     * 1,000 levels deep and then fails, so before a long chat goes its messages forget each other.
+     */
+    @Query("UPDATE messages SET parent_id = NULL WHERE conversation_id = :id AND parent_id IS NOT NULL")
+    suspend fun unlinkMessages(id: String)
+
+    /** The same for all chats. */
+    @Query("UPDATE messages SET parent_id = NULL WHERE parent_id IS NOT NULL")
+    suspend fun unlinkAllMessages()
+
     @Query("DELETE FROM conversations WHERE id = :id")
-    suspend fun delete(id: String)
+    suspend fun deleteUnlinked(id: String)
 
     @Query(
         """SELECT * FROM conversations WHERE title LIKE :pattern ESCAPE '\'
@@ -292,8 +310,28 @@ interface MessageDao {
         if (parts.isNotEmpty()) insertParts(parts)
     }
 
-    @Query("DELETE FROM messages WHERE id = :id")
-    suspend fun delete(id: String)
+    /** A message and all that follow it, in every branch. In parts, see [ConversationDao.unlinkMessages]. */
+    @Transaction
+    suspend fun delete(id: String) {
+        val parts = withFollowing(id).chunked(500)
+        parts.forEach { unlink(it) }
+        parts.forEach { deleteUnlinked(it) }
+    }
+
+    @Query(
+        """WITH RECURSIVE sub(id) AS (
+               SELECT id FROM messages WHERE id = :id
+               UNION ALL
+               SELECT m.id FROM sub JOIN messages m ON m.parent_id = sub.id)
+           SELECT id FROM sub"""
+    )
+    suspend fun withFollowing(id: String): List<String>
+
+    @Query("UPDATE messages SET parent_id = NULL WHERE id IN (:ids)")
+    suspend fun unlink(ids: List<String>)
+
+    @Query("DELETE FROM messages WHERE id IN (:ids)")
+    suspend fun deleteUnlinked(ids: List<String>)
 
     @Query("SELECT COALESCE(MAX(seq), -1) + 1 FROM messages WHERE conversation_id = :conversationId")
     suspend fun nextSeq(conversationId: String): Int

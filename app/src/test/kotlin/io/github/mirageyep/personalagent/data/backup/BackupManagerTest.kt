@@ -389,6 +389,21 @@ class BackupManagerTest {
     @Test
     fun `delete everything leaves a fresh app`() = runTest {
         val device = Device(this).apply { fill() }
+        // Longer than SQLite follows links from one message to the next.
+        for (i in 0 until 1_200) {
+            device.conversations.saveMessage(
+                Message(
+                    "long-$i",
+                    "c1",
+                    if (i == 0) null else "long-${i - 1}",
+                    100 + i,
+                    MessageRole.USER,
+                    MessageStatus.COMPLETE,
+                    createdAt = i.toLong(),
+                    parts = emptyList()
+                )
+            )
+        }
         device.manager.deleteEverything()
         val left = device.storage.read()
         assertThat(left.copy(personas = emptyList()))

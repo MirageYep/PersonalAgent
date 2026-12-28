@@ -50,6 +50,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - What a scheduled task sent shows as a small card in its chat, and search no longer finds it.
 
 ### Fixed
+- Deleting a chat of more than about 1,000 messages no longer closes Cupcake, and neither does **Delete everything** when
+  there is such a chat.
 - Text that you import is kept in memory only. Before, it was also part of the state that Android saves for the app,
   including whatever was on the clipboard when you tapped **Paste a link or JSON**.
 - Every reminder makes a sound on Android 16. Before, it came in silence while an older notification of Cupcake was still
