@@ -539,7 +539,7 @@ interface LlmGateway {
   - Headers: `x-api-key`, `anthropic-version: <options.anthropicVersion>` (default `2026-10-21`), `content-type: application/json`, `accept: text/event-stream`.
   - Body: `model`, `max_tokens` (required; default `min(model.maxOutput ?: 16000, 32000)`; since DEC-023 the model's limit, at most a quarter of the context), `system` (string), `messages`, `stream: true`.
   - Content blocks: `text`; `image {source:{type:"base64", media_type, data}}`; `tool_use`/`tool_result`; and replayed `thinking`/`redacted_thinking` blocks when the replay rule allows.
-  - Effort: `output_config: {effort: "low|medium|high|xhigh|max"}`, only if set and listed in capabilities.
+  - Effort: `output_config: {effort: "low|medium|high|xhigh|max"}`, only if set and listed in capabilities. A new level in the middle of a chat goes into a `system` message after the question (12f, §9.6.7).
   - Thinking display: `thinking: {type:"adaptive", display:"summarized"}` when `includeThinking`.
   - Turning reasoning off: Effort = NONE maps to `thinking:{type:"disabled"}` only if `canDisableReasoning`. Some current models reject "disabled", for example Opus 5.5.
   - **Never send `temperature`/`top_p`/`top_k` with version `2026-10-21`.** They were removed and cause a 400. Send temperature only if the version is `2023-06-01` and the model allows it.
@@ -590,7 +590,7 @@ interface LlmGateway {
 - Note: OpenAI GPT-6.x works with Chat Completions for plain chat. Tool calling on GPT-6 **requires the Responses API** (OpenAI's guides, checked 2026-12-21). Cupcake offers no GPT-6 model on OpenAI's API tools over Chat Completions (§9.4.10, widened in 9b); from 9b on, GPT-6 uses Responses.
 
 **C. OpenAI Responses (`OPENAI_RESPONSES`, Phase 9b; full mapping in §9.4.20)**
-- `POST {baseUrl}/responses`; the system prompt is the first `developer` input message (not `instructions`); `store: false`; `max_output_tokens`; `reasoning: {effort, summary:"auto"}`; function tools with `strict: false`; `stream: true`.
+- `POST {baseUrl}/responses`; the system prompt is the first `developer` input message (not `instructions`); `store: false`; `max_output_tokens`; `reasoning: {effort, summary:"auto"}`; function tools with `strict: false`; `stream: true`. A new level in the middle of a chat is a `configuration_update` item before the question, a new persona a second `developer` message (12f, §9.6.7).
 - Output items (`reasoning` with `encrypted_content`, `message`, `function_call`, `web_search_call`) are kept as received and replayed raw only under the replay rule; otherwise the history is flat.
 - Events: `response.created`, `response.output_item.added/done`, `response.output_text.delta`, `response.reasoning_summary_text.delta`, `response.function_call_arguments.delta`, `response.completed`/`incomplete`/`failed`, `error`. Usage: `input_tokens` (total), `input_tokens_details.cached_tokens` and `.cache_write_tokens`, `output_tokens_details.reasoning_tokens`.
 - `include: ["reasoning.encrypted_content"]` is legacy but accepted; `reasoning.context` is not sent.
@@ -730,7 +730,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
 - **Phase 9f** (§9.4.24): the same link as a QR code (at most 1,732 characters), read with the camera (CameraX, ZXing) or from a picture, and provider links of CC Switch. No Play services (D2).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
-System prompt order: base + persona, then time context, then `<about_user>`, then `<memories>`, then style.
+System prompt order: base + persona, then time context, then `<about_user>`, then `<memories>`, then style. A persona chosen in the middle of a chat comes as a fixed text with the question where that is possible (12f, §9.6.7).
 ```
 You are {persona.name}, {userName}'s personal AI companion in the Cupcake app.
 {persona.systemPrompt}
@@ -4109,9 +4109,9 @@ Tool step 2 (golden `anthropic_cache_tool_step.json`, messages only):
 What still costs a cache miss. This is accepted, and DEC-021 and the README record it.
 - The first message on another model (caches are per model).
 - A change to the tools.
-- A change to the system prompt: the persona, a setting, or a memory in the system prompt that is edited or updated by learning.
+- A change to the system prompt: the persona, a setting, or a memory in the system prompt that is edited or updated by learning. Since 12f not the persona, where the change can be said in the chat (§9.6.7).
 - A change to an earlier message, for example an edited memory that was sent with an earlier turn.
-- A change of thinking level, or of "Show thinking" (`display`; **VERIFY** whether it counts).
+- A change of thinking level. Since 12f only to or from Off, or where a new level cannot be said in the chat (§9.6.7). "Show thinking" (`display`) costs nothing (documented, checked 2026-12-28).
 - Web search turned on or off.
 - The oldest images beyond the newest 20 being replaced by a note (DEC-009).
 - A chat longer than the context window. While the window slides, only M1 hits. When memories of cut turns move into the system prompt, M1 misses on those requests too.

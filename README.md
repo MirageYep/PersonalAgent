@@ -106,9 +106,11 @@ Ollama or LM Studio and enter its address.
   the messages so far) in Anthropic's prompt cache, so later messages and tool steps cost less and start sooner. Reading
   from the cache costs a tenth of the input price or less; saving to it costs 2× the input price for 1 hour (the
   default) or 1.25× for 5 minutes. Settings → Chat → Prompt caching changes how long, or turns it off. A reply's usage
-  line says how many input tokens came from the cache. A new model, a changed persona or memory, a different thinking
-  level or web search turned on or off starts the cache over. For other Anthropic-compatible servers, turn it on in
-  the provider's Advanced section.
+  line says how many input tokens came from the cache. A new model, a changed memory, thinking turned
+  off or on, or web search turned on or off starts the cache over. Another thinking level or persona does not: with
+  current Claude models, and with GPT-6 on OpenAI's API, the change goes along with your next question, and the chat
+  before it is still read from the cache. Until the cache has run out, the text of the persona before stays at the start
+  of the chat. For other Anthropic-compatible servers, turn caching on in the provider's Advanced section.
 
 ## Everyday tools
 
