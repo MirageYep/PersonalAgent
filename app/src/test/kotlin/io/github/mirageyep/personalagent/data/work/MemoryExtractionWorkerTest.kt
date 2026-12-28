@@ -16,6 +16,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.testing.ChatWorld
+import io.github.mirageyep.personalagent.testing.testMemory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
@@ -32,7 +33,11 @@ class MemoryExtractionWorkerTest {
 
     private fun factory(world: ChatWorld) = object : WorkerFactory() {
         override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
-            MemoryExtractionWorker(appContext, workerParameters, world.extractor)
+            if (workerClassName == MemoryTidyWorker::class.java.name) {
+                MemoryTidyWorker(appContext, workerParameters, world.tidier)
+            } else {
+                MemoryExtractionWorker(appContext, workerParameters, world.extractor, world.tidier)
+            }
     }
 
     private fun worker(world: ChatWorld, id: String?, attempt: Int = 0) =
@@ -67,6 +72,31 @@ class MemoryExtractionWorkerTest {
     }
 
     @Test
+    fun `after learning, the weekly run tidies up and tries again a few times`() = runTest {
+        testScheduler.advanceTimeBy(1_000)
+        val world = ChatWorld(this) { currentTime }
+        world.settings.update { it.copy(memoryTidy = true) }
+        val id = world.coordinator.startConversation("I like tea")
+        advanceUntilIdle()
+        world.memories.saveMemory(testMemory("a", "User likes tea", at = 1))
+        world.memories.saveMemory(testMemory("b", "User likes tea a lot", at = 2))
+        world.gateway.completion = """{"operations":[]}"""
+        worker(world, id).doWork()
+        assertThat(world.scheduler.tidying).isEqualTo(1)
+
+        fun tidy(attempt: Int = 0) = TestListenableWorkerBuilder<MemoryTidyWorker>(context)
+            .setRunAttemptCount(attempt).setWorkerFactory(factory(world)).build()
+        world.gateway.completion = null
+        assertThat(tidy().doWork()).isEqualTo(ListenableWorker.Result.retry())
+        assertThat(tidy(MemoryTidyWorker.MAX_RETRIES).doWork()).isEqualTo(ListenableWorker.Result.failure())
+        world.gateway.completion = """{"operations":[{"ids":["k1","k2"],"content":"User likes tea a lot"}]}"""
+        val last = tidy()
+        assertThat(last.doWork()).isEqualTo(ListenableWorker.Result.success())
+        assertThat(world.memories.active.map { it.id }).containsExactly("b")
+        assertThat(world.memories.eventsOfRun(last.id.toString())).hasSize(1)
+    }
+
+    @Test
     fun `a newer message restarts the wait and everything can be cancelled`() {
         val config = Configuration.Builder().setExecutor(SynchronousExecutor()).build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
@@ -80,8 +110,12 @@ class MemoryExtractionWorkerTest {
         scheduler.schedule("c2")
         val second = manager.getWorkInfosForUniqueWork("memory:c1").get().single()
         assertThat(second.id).isNotEqualTo(first.id)
+        scheduler.scheduleTidy()
+        val tidy = manager.getWorkInfosForUniqueWork("memory-tidy").get().single()
+        assertThat(tidy.tags).contains("memory")
         scheduler.cancelAll()
-        val left = listOf("c1", "c2").flatMap { manager.getWorkInfosForUniqueWork("memory:$it").get() }
+        val left =
+            listOf("memory:c1", "memory:c2", "memory-tidy").flatMap { manager.getWorkInfosForUniqueWork(it).get() }
         assertThat(left.filterNot { it.state.isFinished }).isEmpty()
     }
 }

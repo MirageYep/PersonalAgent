@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.testing
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.HelperCosts
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
 import io.github.mirageyep.personalagent.domain.chat.ThreadSummarizer
@@ -32,9 +33,14 @@ import kotlinx.coroutines.CoroutineScope
 class FakeMemoryScheduler : MemoryScheduler {
     val scheduled = mutableListOf<String>()
     var cancelled = 0
+    var tidying = 0
 
     override fun schedule(conversationId: String) {
         scheduled += conversationId
+    }
+
+    override fun scheduleTidy() {
+        tidying++
     }
 
     override fun cancelAll() {
@@ -90,6 +96,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
     private val clock = Clock { now() }
     private val resolver = TargetResolver(providers, models, personas, this.settings)
     private val utility = UtilityModel(providers, models, this.settings, MemCatalog())
+    val costs = HelperCosts(resolver, utility)
     val manager = MemoryManager(memories, conversations, scheduler, clock, ids)
     val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock, ids)
     val extractor =
@@ -115,6 +122,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             gateway,
             manager,
             work,
+            scheduler,
             clock,
             ids,
             scope

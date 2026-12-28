@@ -30,6 +30,7 @@ class MemoryTidyTest {
         testScheduler.advanceTimeBy(100_000)
         w = ChatWorld(this) { currentTime }
         w.profile.update { UserProfile(language = "English", timeZoneId = "UTC") }
+        w.settings.update { it.copy(memoryTidy = true) }
         block()
     }
 
@@ -180,6 +181,42 @@ class MemoryTidyTest {
         assertThat(currentTime).isEqualTo(100_000 + MemoryTidier.LIMIT_MS)
         w.settings.update { it.copy(activeModelRef = null) }
         assertThat(w.tidier.run("run")).isEqualTo(Outcome.FAILED)
+    }
+
+    @Test
+    fun `the weekly run comes after a chat, when it is time and something changed`() = tidyTest {
+        suspend fun plans(): Boolean {
+            val before = w.scheduler.tidying
+            w.tidier.afterLearning()
+            return w.scheduler.tidying > before
+        }
+        assertThat(plans()).isFalse() // nothing to compare
+        save(testMemory("a", "User likes tea", at = 1), testMemory("b", "User likes green tea", at = 2))
+        assertThat(plans()).isTrue()
+        answer()
+        w.tidier.run("run")
+        testScheduler.advanceTimeBy(MemoryTidier.WEEK_MS - 1)
+        save(testMemory("c", "User likes milk", at = 3))
+        assertThat(plans()).isFalse()
+        testScheduler.advanceTimeBy(1)
+        assertThat(plans()).isTrue()
+        w.settings.update { it.copy(memoryTidy = false) }
+        assertThat(plans()).isFalse()
+        assertThat(w.tidier.run("run")).isEqualTo(Outcome.SKIPPED)
+        w.settings.update { it.copy(memoryTidy = true, memoryEnabled = false) }
+        assertThat(plans()).isFalse()
+        w.settings.update { it.copy(memoryEnabled = true) }
+        w.memories.deleteMemory("c")
+        assertThat(plans()).isFalse() // nothing new since
+    }
+
+    @Test
+    fun `a run that failed for good waits a week, too`() = tidyTest {
+        save(testMemory("a", "User likes tea", at = 1), testMemory("b", "User likes green tea", at = 2))
+        w.settings.update { it.copy(activeModelRef = null) }
+        assertThat(w.tidier.run("run")).isEqualTo(Outcome.FAILED)
+        w.tidier.afterLearning()
+        assertThat(w.scheduler.tidying).isEqualTo(0)
     }
 
     @Test

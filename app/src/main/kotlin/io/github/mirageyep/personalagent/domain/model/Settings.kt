@@ -77,7 +77,9 @@ data class AppSettings(
     /** "On this day" (`Moments`), and the dates it leaves out. */
     val moments: Boolean = false,
     val hiddenDays: Set<String> = emptySet(),
-    /** When tidying up memories last began, and which ones it looked at: those that changed until then. */
+    /** Tidying up memories once a week, after a chat (`MemoryTidier`). Never turned on by a backup. */
+    val memoryTidy: Boolean = false,
+    /** When it last began, and which ones it looked at: those that changed until then. */
     @Transient val memoryTidiedAt: Long? = null,
     @Transient val memoryTidiedUntil: Long? = null
 ) {

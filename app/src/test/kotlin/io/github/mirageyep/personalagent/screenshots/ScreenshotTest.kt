@@ -24,6 +24,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceSheetContent
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
@@ -686,8 +687,9 @@ class ScreenshotTest {
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
     fun memory_settings() = snap("memory_settings") {
         MemorySettingsScreen(
-            AppSettings(),
+            AppSettings(memoryTidy = true),
             MemorySettingsActions(),
+            helper = HelperCost("Claude Haiku 5.5", 0.0024),
             tidying = MemoryTidier.State.Done(changes = 3, waiting = 1, left = 12)
         )
     }

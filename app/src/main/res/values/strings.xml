@@ -505,6 +505,8 @@
     <string name="memory_learning_summary">When a chat goes quiet, your messages are sent to the helper model to find things worth remembering. Passwords, card numbers and keys are removed first. When this is off, existing memories are still used.</string>
     <string name="memory_ask">Ask before remembering</string>
     <string name="memory_ask_summary">New and changed memories wait for your review.</string>
+    <string name="memory_tidy">Tidy up once a week</string>
+    <string name="memory_tidy_about">After a chat, at most once a week, the helper model (%1$s) gets your memories and joins those that repeat or contradict each other. Sensitive ones are never sent. Rules, and what you wrote, edited or pinned, change only after your review.</string>
     <string name="memory_tidy_title">Tidying up memories</string>
     <string name="memory_tidy_now">Tidy up now</string>
     <string name="memory_tidy_running">Tidying up…</string>
@@ -621,11 +623,11 @@
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">You and your companion</string>
     <string name="settings_personas_summary">Tone, instructions and preferred model</string>
-    <string name="settings_memory_summary">Learning, review, export, forgetting</string>
+    <string name="settings_memory_summary">Learning, tidying up, export, forgetting</string>
     <string name="helper_title">Helper model</string>
     <string name="helper_automatic">Automatic</string>
     <string name="helper_automatic_summary">A small model from the provider each chat uses</string>
-    <string name="helper_summary">Names threads, finds things to remember, and writes the journal\'s summary and the sentences about your day. A model you choose here receives text from all chats.</string>
+    <string name="helper_summary">Names threads, finds things to remember and keeps them tidy, and writes the journal\'s summary, the sentences about your day and the Life map. A model you choose here receives text from all chats.</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">New thread</string>
@@ -704,11 +706,11 @@
     <string name="privacy_local_title">On this device</string>
     <string name="privacy_local_body">Cupcake has no account and no server of its own. Chats, images, memories and settings are stored only on this device and are left out of Android\'s cloud backup and device transfer.</string>
     <string name="privacy_sent_title">What is sent</string>
-    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads, finds things to remember and, if you use them, writes the journal\'s summary and the sentences about your day; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
+    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads, finds things to remember and, if you use them, tidies up your memories and writes the journal\'s summary, the sentences about your day and the Life map; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
     <string name="privacy_keys_title">API keys</string>
     <string name="privacy_keys_body">Keys are encrypted with a key held by Android\'s keystore. They are sent only to the provider they belong to and are never part of an export.</string>
     <string name="privacy_memory_title">Memory</string>
-    <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them.</string>
+    <string name="privacy_memory_body">You can see, edit and delete everything Cupcake remembers, or turn learning off. Incognito threads neither use memories nor create them. They are still sent to the provider and stored on this device until you delete them. Tidying up and the Life map send your memories, except sensitive ones, to the helper model, which belongs to your default model\'s provider unless you choose one. “Find by meaning” sends them, and the first question of each chat (in the journal also the first after a long pause), to the provider you pick there.</string>
     <string name="privacy_images_title">Images</string>
     <string name="privacy_images_body">Pictures you attach are made smaller and lose their location and camera details before they are stored or sent.</string>
     <string name="privacy_camera_title">Camera</string>

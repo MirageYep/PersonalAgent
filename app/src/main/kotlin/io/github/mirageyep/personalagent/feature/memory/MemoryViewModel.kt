@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.domain.chat.HelperCost
+import io.github.mirageyep.personalagent.domain.chat.HelperCosts
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.memory.DeletedMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
@@ -18,7 +20,9 @@ import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
+import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
+import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable
@@ -140,8 +144,17 @@ constructor(
     private val settings: SettingsRepository,
     private val memories: MemoryRepository,
     private val manager: MemoryManager,
-    private val tidier: MemoryTidier
+    private val tidier: MemoryTidier,
+    costs: HelperCosts,
+    models: ModelRepository,
+    providers: ProviderRepository
 ) : ViewModel() {
+    /** What the weekly run costs in a month; asked again whenever a model, a provider or a choice changes. */
+    val helper: StateFlow<HelperCost?> =
+        combine(settings.settings, models.observeModels(), providers.observeProviders()) { _, _, _ ->
+            costs.of(RUNS_A_MONTH * MemoryTidier.TYPICAL_INPUT, RUNS_A_MONTH * MemoryTidier.TYPICAL_OUTPUT)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val tidying: StateFlow<MemoryTidier.State> = tidier.state
 
     fun tidyUp() = tidier.runNow()
@@ -155,6 +168,8 @@ constructor(
 
     fun setAsk(on: Boolean) =
         change { it.copy(memoryReviewMode = if (on) MemoryReviewMode.ASK else MemoryReviewMode.AUTO) }
+
+    fun setTidyWeekly(on: Boolean) = change { it.copy(memoryTidy = on) }
 
     fun setIncognitoDefault(on: Boolean) = change { it.copy(incognitoDefault = on) }
 
@@ -173,6 +188,10 @@ constructor(
     fun export(onReady: (fileName: String, text: String) -> Unit) = viewModelScope.launch {
         val all = memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.ARCHIVED)).first()
         onReady("cupcake-memories.json", MemoryExport.encode(all))
+    }
+
+    private companion object {
+        const val RUNS_A_MONTH = 4
     }
 }
 

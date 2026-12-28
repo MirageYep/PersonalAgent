@@ -507,5 +507,8 @@ interface MemoryScheduler {
     /** Starts the waiting time again when one is already running. */
     fun schedule(conversationId: String)
 
+    /** Tidies up soon, unless that is planned or under way already. */
+    fun scheduleTidy()
+
     fun cancelAll()
 }

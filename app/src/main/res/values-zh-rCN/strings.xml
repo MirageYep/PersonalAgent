@@ -495,6 +495,8 @@
     <string name="memory_learning_summary">对话安静下来后，你的消息会发送给辅助模型，以找出值得记住的内容。密码、卡号和密钥会先被移除。关闭后，已有的记忆仍会使用。</string>
     <string name="memory_ask">记住前先询问</string>
     <string name="memory_ask_summary">新增和更改的记忆会等待你确认。</string>
+    <string name="memory_tidy">每周整理一次</string>
+    <string name="memory_tidy_about">聊天之后，最多每周一次，辅助模型（%1$s）会收到你的记忆，并合并重复或相互矛盾的内容。敏感记忆绝不会发送。规则以及你写下、修改或置顶的记忆，只有经你确认才会改变。</string>
     <string name="memory_tidy_title">整理记忆</string>
     <string name="memory_tidy_now">立即整理</string>
     <string name="memory_tidy_running">正在整理…</string>
@@ -606,11 +608,11 @@
     <!-- Settings: you, helper model -->
     <string name="settings_section_you">你和你的伙伴</string>
     <string name="settings_personas_summary">语气、指令和首选模型</string>
-    <string name="settings_memory_summary">学习、确认、导出、忘记一切</string>
+    <string name="settings_memory_summary">学习、整理、导出、忘记一切</string>
     <string name="helper_title">辅助模型</string>
     <string name="helper_automatic">自动</string>
     <string name="helper_automatic_summary">使用各对话所用服务商的小模型</string>
-    <string name="helper_summary">为对话命名、找出要记住的内容，并撰写日记的摘要和“我的一天”中的几句话。在此选择的模型会收到所有对话的文字。</string>
+    <string name="helper_summary">为对话命名、找出并整理要记住的内容，还会撰写日记的摘要、“我的一天”中的几句话和人生地图。在此选择的模型会收到所有对话的文字。</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">新对话</string>
@@ -689,11 +691,11 @@
     <string name="privacy_local_title">保存在此设备上</string>
     <string name="privacy_local_body">Cupcake 没有账号，也没有自己的服务器。对话、图片、记忆和设置只保存在此设备上，并且不会包含在 Android 的云端备份和设备迁移中。</string>
     <string name="privacy_sent_title">会发送的内容</string>
-    <string name="privacy_sent_body">消息会发送给你所选模型的服务商，同时包含该对话此前的内容、角色、“关于你”以及相关的记忆。辅助模型负责为对话命名、找出要记住的内容，并在你使用相应功能时撰写日记的摘要和关于你一天的几句话；除非你另行选择，它来自同一服务商。服务商如何处理这些内容，以其隐私政策为准。Cupcake 不含统计分析、广告或崩溃报告。</string>
+    <string name="privacy_sent_body">消息会发送给你所选模型的服务商，同时包含该对话此前的内容、角色、“关于你”以及相关的记忆。辅助模型负责为对话命名、找出要记住的内容，并在你使用相应功能时整理记忆，撰写日记的摘要、关于你一天的几句话和人生地图；除非你另行选择，它来自同一服务商。服务商如何处理这些内容，以其隐私政策为准。Cupcake 不含统计分析、广告或崩溃报告。</string>
     <string name="privacy_keys_title">API 密钥</string>
     <string name="privacy_keys_body">密钥使用 Android 密钥库中的密钥加密保存，只会发送给其所属的服务商，并且绝不会包含在导出文件中。</string>
     <string name="privacy_memory_title">记忆</string>
-    <string name="privacy_memory_body">你可以查看、修改和删除 Cupcake 记住的所有内容，也可以关闭学习。无痕对话既不使用记忆，也不产生记忆；但它们仍会发送给服务商，并保存在此设备上，直到你删除。</string>
+    <string name="privacy_memory_body">你可以查看、修改和删除 Cupcake 记住的所有内容，也可以关闭学习。无痕对话既不使用记忆，也不产生记忆；但它们仍会发送给服务商，并保存在此设备上，直到你删除。整理记忆和人生地图会把敏感记忆以外的记忆发送给辅助模型；除非你另行选择，它来自默认模型的服务商。“按含义查找”会把这些记忆以及每个对话的第一个问题（在日记中还包括长时间停顿后的第一个问题）发送给你在那里选择的服务商。</string>
     <string name="privacy_images_title">图片</string>
     <string name="privacy_images_body">你附加的图片在保存或发送之前会被缩小，并去除位置和相机信息。</string>
     <string name="privacy_camera_title">相机</string>

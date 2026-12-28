@@ -53,6 +53,7 @@ constructor(
     private val gateway: LlmGateway,
     private val manager: MemoryManager,
     private val work: BackgroundWork,
+    private val scheduler: MemoryScheduler,
     private val clock: Clock,
     private val ids: IdGenerator,
     @param:ApplicationScope private val scope: CoroutineScope
@@ -96,7 +97,20 @@ constructor(
     }
 
     /** One attempt of a run by itself. [runId] is the same for all attempts, so they can be undone together. */
-    suspend fun run(runId: String): Outcome = tidy(runId).outcome
+    suspend fun run(runId: String): Outcome = if (isOn()) tidy(runId).outcome else Outcome.SKIPPED
+
+    private suspend fun isOn() = settings.settings.first().let { it.memoryTidy && it.memoryEnabled }
+
+    /** Memories may just have changed: plans the weekly run when it is time. Without chats there is none. */
+    suspend fun afterLearning() {
+        val s = settings.settings.first()
+        val now = clock.now()
+        // A time in the future comes from a clock that was set back.
+        val early = s.memoryTidiedAt?.let { now - it in 0 until WEEK_MS } == true
+        if (isOn() && !early && TidyGroups.next(eligible(), s.memoryTidiedUntil, PER_CALL) != null) {
+            scheduler.scheduleTidy()
+        }
+    }
 
     private data class Result(val outcome: Outcome, val merged: Merged = Merged(), val left: Int = 0)
 
@@ -154,6 +168,7 @@ constructor(
         const val MAX_CALLS = 3
         const val MAX_CHANGES = 20
         const val LIMIT_MS = 120_000L
+        const val WEEK_MS = 7 * 86_400_000L
         private const val MAX_OUTPUT = 4_096
         private const val MAX_JOINED = 6
 

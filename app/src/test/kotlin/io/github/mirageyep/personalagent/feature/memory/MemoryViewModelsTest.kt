@@ -123,9 +123,11 @@ class MemoryViewModelsTest {
     fun `settings are saved and the export leaves out rejected memories`() = runTest(dispatcher) {
         memories.saveMemory(testMemory("no", "Never mind", status = MemoryStatus.REJECTED))
         val w = ChatWorld(backgroundScope) { now }
-        val vm = MemorySettingsViewModel(settings, memories, manager, w.tidier)
+        val vm = MemorySettingsViewModel(settings, memories, manager, w.tidier, w.costs, w.models, w.providers)
         vm.setAsk(true)
         vm.setBudget(1_000_000)
+        vm.setTidyWeekly(true)
+        assertThat(settings.settings.value.memoryTidy).isTrue()
         assertThat(settings.settings.value.memoryReviewMode).isEqualTo(MemoryReviewMode.ASK)
         assertThat(settings.settings.value.memoryBudgetTokens).isLessThan(10_000)
         var text = ""

@@ -38,6 +38,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
+import io.github.mirageyep.personalagent.core.ui.withCost
+import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.memory.MemoryTidier
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -53,6 +55,7 @@ class MemorySettingsActions(
     val onAsk: (Boolean) -> Unit = {},
     val onIncognitoDefault: (Boolean) -> Unit = {},
     val onBudget: (Int) -> Unit = {},
+    val onTidyWeekly: (Boolean) -> Unit = {},
     val onTidy: () -> Unit = {},
     val onExport: () -> Unit = {},
     val onForget: () -> Unit = {}
@@ -62,6 +65,7 @@ class MemorySettingsActions(
 fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tidying by viewModel.tidying.collectAsStateWithLifecycle()
+    val helper by viewModel.helper.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val exported = stringResource(R.string.memory_exported)
@@ -74,6 +78,7 @@ fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel =
     MemorySettingsScreen(
         settings = state ?: return,
         tidying = tidying,
+        helper = helper,
         snackbar = snackbar,
         actions =
             MemorySettingsActions(
@@ -82,6 +87,7 @@ fun MemorySettingsRoute(onBack: () -> Unit, viewModel: MemorySettingsViewModel =
                 onAsk = { viewModel.setAsk(it) },
                 onIncognitoDefault = { viewModel.setIncognitoDefault(it) },
                 onBudget = { viewModel.setBudget(it) },
+                onTidyWeekly = { viewModel.setTidyWeekly(it) },
                 onTidy = viewModel::tidyUp,
                 onExport = { viewModel.export(export) },
                 onForget = { viewModel.forgetEverything { scope.launch { snackbar.showSnackbar(forgotten) } } }
@@ -95,6 +101,7 @@ fun MemorySettingsScreen(
     actions: MemorySettingsActions,
     modifier: Modifier = Modifier,
     tidying: MemoryTidier.State = MemoryTidier.State.Idle,
+    helper: HelperCost? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var forgetting by rememberSaveable { mutableStateOf(false) }
@@ -126,6 +133,20 @@ fun MemorySettingsScreen(
                 )
             }
             RowGroup {
+                if (helper != null) {
+                    SwitchRow(
+                        title = stringResource(R.string.memory_tidy),
+                        supporting =
+                            withCost(
+                                stringResource(R.string.memory_tidy_about, helper.model),
+                                R.string.brief_cost,
+                                helper.cost
+                            ),
+                        checked = settings.memoryTidy,
+                        onChange = actions.onTidyWeekly,
+                        enabled = settings.memoryEnabled
+                    )
+                }
                 ListRow(
                     title = stringResource(R.string.memory_tidy_now),
                     supporting = tidyingText(tidying),

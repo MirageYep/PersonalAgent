@@ -83,6 +83,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             dayText = this[Keys.dayText] ?: d.dayText,
             moments = this[Keys.moments] ?: d.moments,
             hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays,
+            memoryTidy = this[Keys.memoryTidy] ?: d.memoryTidy,
             memoryTidiedAt = this[Keys.memoryTidiedAt],
             memoryTidiedUntil = this[Keys.memoryTidiedUntil]
         )
@@ -130,6 +131,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.dayText] = s.dayText
         this[Keys.moments] = s.moments
         this[Keys.hiddenDays] = s.hiddenDays
+        this[Keys.memoryTidy] = s.memoryTidy
         setOrRemove(Keys.memoryTidiedAt, s.memoryTidiedAt)
         setOrRemove(Keys.memoryTidiedUntil, s.memoryTidiedUntil)
         setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
@@ -196,6 +198,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val dayText = booleanPreferencesKey("dayText")
         val moments = booleanPreferencesKey("moments")
         val hiddenDays = stringSetPreferencesKey("hiddenDays")
+        val memoryTidy = booleanPreferencesKey("memoryTidy")
         val memoryTidiedAt = longPreferencesKey("memoryTidiedAt")
         val memoryTidiedUntil = longPreferencesKey("memoryTidiedUntil")
         val dayClosedOn = stringPreferencesKey("dayClosedOn")
