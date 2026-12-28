@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Note
@@ -118,9 +119,12 @@ object BackupMerge {
             for (m in messagesByThread[t.id].orEmpty().sortedBy { it.seq }) {
                 if (m.id in messageIds || (m.parentId != null && m.parentId !in kept)) continue
                 messageIds += m.id
-                kept[m.id] = clean(m, providerIds, refs)
+                // Before 1.12.0 only the place in the chat said that a task had sent a message.
+                val task = t.taskId.takeIf { m.seq == 0 && m.role == MessageRole.USER }
+                kept[m.id] = clean(m, providerIds, refs).copy(taskId = m.taskId ?: task)
             }
             val newest = kept.keys.lastOrNull()
+            val summed = t.summaryThroughId?.takeIf { it in kept }
             threads +=
                 t.copy(
                     personaId = t.personaId?.takeIf { it in personaIds },
@@ -129,7 +133,9 @@ object BackupMerge {
                     // Permission to skip approvals is given on this device only.
                     toolGrants = emptyList(),
                     // A cursor that is gone must not make old messages look unread.
-                    memoryCursorMessageId = t.memoryCursorMessageId?.let { if (it in kept) it else newest }
+                    memoryCursorMessageId = t.memoryCursorMessageId?.let { if (it in kept) it else newest },
+                    summary = t.summary.takeIf { summed != null },
+                    summaryThroughId = summed
                 )
             messages += kept.values
         }

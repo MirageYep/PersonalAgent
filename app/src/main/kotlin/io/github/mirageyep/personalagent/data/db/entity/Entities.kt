@@ -149,7 +149,6 @@ data class ConversationEntity(
     @ColumnInfo(name = "total_in_tokens") val totalInTokens: Long,
     @ColumnInfo(name = "total_out_tokens") val totalOutTokens: Long,
     @ColumnInfo(name = "total_cost_usd") val totalCostUsd: Double,
-    /** Post-MVP rolling summary. */
     val summary: String?,
     @ColumnInfo(name = "summary_through_id") val summaryThroughId: String?,
     @ColumnInfo(name = "tools_enabled", defaultValue = "0") val toolsEnabled: Boolean = false,
@@ -172,7 +171,7 @@ data class ConversationEntity(
         Index(
             "conversation_id",
             "seq"
-        ), Index("parent_id"), Index("provider_id"), Index("model_ref"), Index("status")
+        ), Index("parent_id"), Index("provider_id"), Index("model_ref"), Index("status"), Index("created_at")
     ]
 )
 data class MessageEntity(
@@ -204,7 +203,9 @@ data class MessageEntity(
     /** CSV of memory ids injected for this reply. */
     @ColumnInfo(name = "memory_ids_used") val memoryIdsUsed: String,
     @ColumnInfo(name = "web_search_requests") val webSearchRequests: Int? = null,
-    @ColumnInfo(name = "cache_write_1h_tokens") val cacheWrite1hTokens: Int? = null
+    @ColumnInfo(name = "cache_write_1h_tokens") val cacheWrite1hTokens: Int? = null,
+    /** The scheduled task that sent it (schema 12). No foreign key, as in the conversation. */
+    @ColumnInfo(name = "task_id") val taskId: String? = null
 )
 
 @Entity(
@@ -402,5 +403,19 @@ data class ScheduledTaskEntity(
     @ColumnInfo(name = "last_at") val lastAt: Long?,
     @ColumnInfo(name = "last_result") val lastResult: TaskResult?,
     @ColumnInfo(name = "last_chat_id") val lastChatId: String?,
-    @ColumnInfo(name = "last_cost_usd") val lastCostUsd: Double?
+    @ColumnInfo(name = "last_cost_usd") val lastCostUsd: Double?,
+    @ColumnInfo(name = "in_journal", defaultValue = "0") val inJournal: Boolean = false,
+    @ColumnInfo(name = "last_message_id") val lastMessageId: String? = null
+)
+
+/** The sentences about a day on Home (PLAN §9.5.3). Only the newest is kept, and no backup has it. */
+@Entity(tableName = "briefs")
+data class BriefEntity(
+    /** An ISO date. */
+    @PrimaryKey val day: String,
+    val text: String,
+    /** The lines it was written from. */
+    @ColumnInfo(name = "made_from") val madeFrom: String,
+    val model: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long
 )

@@ -135,6 +135,36 @@ class ChatScreenshotTest {
     }
 
     @Test
+    fun chat_task() {
+        show {
+            Chat(
+                conversation.copy(
+                    title = "Morning news",
+                    messages =
+                        listOf(
+                            ChatMessageUi(
+                                "0",
+                                fromUser = true,
+                                text = "Find one good piece of news.",
+                                taskId = "news",
+                                taskName = "Morning news"
+                            ),
+                            ChatMessageUi("1", fromUser = false, text = "A lost dog in Oslo is home again."),
+                            ChatMessageUi("2", fromUser = true, text = "Where had it been?"),
+                            ChatMessageUi("3", fromUser = false, text = "With a baker, three streets away."),
+                            ChatMessageUi("4", fromUser = true, text = "Say good evening.", taskId = "gone")
+                        )
+                )
+            )
+        }
+        composeRule.onNodeWithText("Find one good piece of news.").assertDoesNotExist()
+        composeRule.onNodeWithText("Sent by the task “Morning news”").performClick()
+        composeRule.onNodeWithText("Find one good piece of news.").assertExists()
+        composeRule.onNodeWithText("Sent by a scheduled task").assertExists()
+        capture("chat_task")
+    }
+
+    @Test
     fun chat_usage_cached() {
         show {
             Chat(

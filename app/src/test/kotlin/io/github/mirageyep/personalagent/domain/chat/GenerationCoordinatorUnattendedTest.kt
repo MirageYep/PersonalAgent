@@ -196,7 +196,8 @@ class GenerationCoordinatorUnattendedTest {
             val chat = w.conversations.getConversation(id)!!
             assertThat(Triple(chat.title, chat.titleSource, chat.taskId))
                 .isEqualTo(Triple("Morning news", TitleSource.USER, "t1"))
-            assertThat(chat.memoryCursorMessageId).isEqualTo(reply.id)
+            assertThat(chat.memoryCursorMessageId).isNull()
+            assertThat(w.conversations.messagesOf(id).map { it.taskId }).containsExactly("t1", null).inOrder()
             assertThat(w.scheduler.scheduled).isEmpty()
             // No title, no memories.
             assertThat(w.gateway.completed).isEmpty()
@@ -244,7 +245,7 @@ class GenerationCoordinatorUnattendedTest {
         assertThat(reply.text()).isEqualTo("Good morning.")
         assertThat(requests.last().toolNames()).containsExactly(EverydayTools.GET_TIME, EverydayTools.SEARCH_NOTES)
         assertThat(w.usage.events.map { it.purpose }.toSet()).containsExactly(UsagePurpose.TASK)
-        assertThat(w.conversations.getConversation(id)!!.memoryCursorMessageId).isEqualTo(reply.id)
+        assertThat(w.scheduler.scheduled).isEmpty()
         // The empty one is gone.
         assertThat(w.conversations.observeMessages(id).first()).hasSize(2)
     }

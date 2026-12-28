@@ -69,12 +69,15 @@ constructor(
                 it.seq > cursor && it.status != MessageStatus.STREAMING && it.status != MessageStatus.PENDING
             }
         val last = fresh.maxOfOrNull { it.seq } ?: return Outcome.SKIPPED
-        val said = fresh.filter { it.role == MessageRole.USER }.joinToString(" ") { it.text() }
+        // What a scheduled task asked and found is not from the user.
+        val runs = all.filter { it.taskId != null }.mapTo(HashSet()) { it.id }
+        val talk = fresh.filter { it.id !in runs && it.parentId !in runs }
+        val said = talk.filter { it.role == MessageRole.USER }.joinToString(" ") { it.text() }
         if (said.count { it.isLetterOrDigit() } < MIN_CHARS) {
             advance(conversationId, all, last)
             return Outcome.SKIPPED
         }
-        val recent = fresh.filter { it.text().isNotBlank() }.takeLast(MAX_MESSAGES)
+        val recent = talk.filter { it.text().isNotBlank() }.takeLast(MAX_MESSAGES)
         val known =
             MemoryRanker.ranked(
                 memories.observeMemories(setOf(MemoryStatus.ACTIVE, MemoryStatus.PENDING)).first(),

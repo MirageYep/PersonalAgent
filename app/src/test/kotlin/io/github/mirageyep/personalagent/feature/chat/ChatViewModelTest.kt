@@ -45,11 +45,13 @@ import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemProviders
 import io.github.mirageyep.personalagent.testing.MemReminders
 import io.github.mirageyep.personalagent.testing.MemSettings
+import io.github.mirageyep.personalagent.testing.MemTasks
 import io.github.mirageyep.personalagent.testing.MemUsage
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testMode
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testTask
 import io.github.mirageyep.personalagent.testing.testToolBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -139,6 +141,7 @@ class ChatViewModelTest {
             { currentTime },
             { "r" }
         ),
+        MemTasks(testTask("news").copy(name = "Morning news")),
         FakeNotifier(),
         dispatcher
     )
@@ -326,6 +329,26 @@ class ChatViewModelTest {
             val focused = awaitUntil { it.messages.last().id == first }.messages.last()
             assertThat(focused.variants.nextId).isEqualTo(second.id)
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `what a task sent says so, also when the task is gone`() = runTest(dispatcher) {
+        val c = coordinator()
+        val id = c.startConversation("Find good news.", taskId = "news")
+        c.awaitReply(id)
+        c.send(id, "Thanks")
+        c.awaitReply(id)
+        chat(id, c).state.test {
+            val shown = awaitUntil { it.messages.size == 4 && it.messages.first().taskName != null }.messages
+            assertThat(shown.map { it.taskId to it.taskName })
+                .containsExactly("news" to "Morning news", null to null, null to null, null to null).inOrder()
+        }
+        val other = c.startConversation("Find good news.", taskId = "gone")
+        c.awaitReply(other)
+        chat(other, c).state.test {
+            val first = awaitUntil { it.messages.isNotEmpty() }.messages.first()
+            assertThat(first.taskId to first.taskName).isEqualTo("gone" to null)
         }
     }
 

@@ -410,6 +410,8 @@
 
     <!-- Message actions -->
     <string name="message_more">More actions</string>
+    <string name="message_from_task">Sent by the task “%1$s”</string>
+    <string name="message_from_task_gone">Sent by a scheduled task</string>
     <string name="message_copy">Copy</string>
     <string name="message_copy_markdown">Copy as Markdown</string>
     <string name="message_share">Share</string>

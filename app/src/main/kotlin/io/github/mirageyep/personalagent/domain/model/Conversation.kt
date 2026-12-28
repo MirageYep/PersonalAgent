@@ -33,5 +33,8 @@ data class Conversation(
     /** Tools the user allowed without asking in this thread. Never restored from a backup. */
     val toolGrants: List<String> = emptyList(),
     /** The scheduled task that started it. The task may be gone. */
-    val taskId: String? = null
+    val taskId: String? = null,
+    /** What the messages up to [summaryThroughId] say; the model gets it in their place (PLAN §9.5.3). */
+    val summary: String? = null,
+    val summaryThroughId: String? = null
 )

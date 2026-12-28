@@ -421,7 +421,8 @@ class DatabaseTest {
                             role,
                             MessageStatus.COMPLETE,
                             createdAt = at,
-                            parts = listOf(MessagePart("$message-p", message, 0, PartType.TEXT, text = text))
+                            parts = listOf(MessagePart("$message-p", message, 0, PartType.TEXT, text = text)),
+                            taskId = "t".takeIf { id == "task" && i == 0 && n == 0 }
                         )
                     )
                     parent = message
@@ -460,6 +461,12 @@ class DatabaseTest {
         assertThat(written.last().run { conversationId to at }).isEqualTo("task" to 40L)
         assertThat(repo.writtenSince(41)).isEmpty()
 
+        // Search finds the reply to a task and what the user said there, but not the prompt.
+        // (Replies here repeat what was said.)
+        assertThat(repo.searchMessages("the prompt").map { it.messageId }).containsExactly("task-0-1")
+        assertThat(repo.searchMessages("an answer").map { it.messageId })
+            .containsExactly("task-1-0", "task-1-1")
+
         // For the check-in every chat counts, but still not what a task asked.
         assertThat(listOf(4L, 22L, 24L, 39L, 99L).map { repo.lastWrittenAt(it) })
             .containsExactly(null, 20L, 20L, 35L, 40L).inOrder()
@@ -485,7 +492,8 @@ class DatabaseTest {
                         i,
                         role,
                         MessageStatus.COMPLETE,
-                        createdAt = 1
+                        createdAt = 1,
+                        taskId = task.takeIf { i == 0 }
                     )
                 )
             }

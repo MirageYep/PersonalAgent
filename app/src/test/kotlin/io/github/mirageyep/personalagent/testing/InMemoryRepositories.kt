@@ -108,14 +108,14 @@ class MemConversations : ConversationRepository {
     override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
 
     override suspend fun lastWrittenAt(until: Long): Long? = conversations.value.values.flatMap { c ->
-        messagesOf(c.id).filter { it.role == MessageRole.USER && (c.taskId == null || it.seq > 0) }
+        messagesOf(c.id).filter { it.role == MessageRole.USER && it.taskId == null }
     }.map { it.createdAt }.filter { it <= until }.maxOrNull()
 
     /** It does not know what memory a persona uses. */
     override suspend fun writtenSince(since: Long): List<MessageHit> =
         conversations.value.values.filter { !it.incognito }.flatMap { c ->
             ThreadPath.compute(messagesOf(c.id), c.activeLeafId)
-                .filter { it.role == MessageRole.USER && it.createdAt >= since && (c.taskId == null || it.seq > 0) }
+                .filter { it.role == MessageRole.USER && it.createdAt >= since && it.taskId == null }
                 .map { MessageHit(c.id, it.id, c.title, c.archived, it.text(), it.createdAt) }
         }.sortedBy { it.at }
 
@@ -139,7 +139,7 @@ class MemConversations : ConversationRepository {
 
     override suspend fun archiveUnanswered(taskId: String, keep: String) = conversations.update { all ->
         all.mapValues { (id, c) ->
-            val answered = messagesOf(id).any { it.role == MessageRole.USER && it.seq > 0 }
+            val answered = messagesOf(id).any { it.role == MessageRole.USER && it.taskId == null }
             if (c.taskId != taskId || id == keep || c.pinned || answered) c else c.copy(archived = true)
         }
     }

@@ -196,7 +196,7 @@ class BackupTest {
             messages =
                 toolSample.messages.map { m ->
                     if (m.id != "b") {
-                        m
+                        m.copy(taskId = "t1".takeIf { m.role == MessageRole.USER })
                     } else {
                         val replay = { json: String ->
                             MessagePart(
@@ -272,7 +272,9 @@ class BackupTest {
                         repeat = "weekly 7 18:00"
                     )
                 ),
-            threads = toolSample.threads.map { it.copy(taskId = "t1") },
+            threads = toolSample.threads.map {
+                it.copy(taskId = "t1", summary = "They talked about tea.", summaryThroughId = "b")
+            },
             models =
                 toolSample.models.map {
                     it.copy(
@@ -308,6 +310,7 @@ class BackupTest {
                         modelRef = "m1",
                         effort = ReasoningEffort.HIGH,
                         withWeek = true,
+                        inJournal = true,
                         run = TaskRun()
                     )
                 )
@@ -505,6 +508,20 @@ class BackupTest {
         val memory: Memory = plan.add.memories.single()
         assertThat(listOf(memory.id, memory.sourceMessageId, memory.supersededById)).containsExactly("k1", null, null)
         assertThat(plan.settings.activeModelRef).isNull()
+    }
+
+    @Test
+    fun `the prompt of a task in an older file is marked, and a summary needs its last message`() {
+        val answered = listOf(message("a", null, 0), message("b", "a", 1), message("c", "b", 2))
+        val run = sample.threads.single().copy(taskId = "news", summary = "Before.", summaryThroughId = "b")
+        val plan = BackupMerge.plan(sample.copy(threads = listOf(run), messages = answered), StoredData(), NOW)
+        assertThat(plan.add.messages.map { it.taskId }).containsExactly("news", null, null).inOrder()
+        assertThat(plan.add.threads.single()).isEqualTo(run)
+
+        val own = sample.copy(threads = listOf(run.copy(taskId = null)), messages = answered.take(1))
+        val torn = BackupMerge.plan(own, StoredData(), NOW).add
+        assertThat(torn.messages.single().taskId).isNull()
+        assertThat(torn.threads.single().run { summary to summaryThroughId }).isEqualTo(null to null)
     }
 
     @Test

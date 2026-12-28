@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.memory
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.chat.RunLimits
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
@@ -10,6 +11,9 @@ import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessagePart
+import io.github.mirageyep.personalagent.domain.model.MessageRole
+import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testMemory
@@ -111,6 +115,38 @@ class MemoryFlowTest {
             }
         ).containsExactly("User likes tea", "User likes coffee")
     }
+
+    @Test
+    fun `what a task sent and found is passed over, and words around it are still read`() = memoryTest {
+        val id = say("I like green tea")
+        w.conversations.updateConversation(id) { it.copy(memoryCursorMessageId = null) }
+        val limits = RunLimits(web = true)
+        val run = w.coordinator.startConversation("Find news about coffee shops.", taskId = "t", limits = limits)
+        advanceUntilIdle()
+        assertThat(w.extractor.run(run)).isEqualTo(MemoryExtractor.Outcome.SKIPPED)
+        assertThat(w.gateway.completed.filter { "new_messages" in it.second.toString() }).isEmpty()
+        assertThat(w.conversations.getConversation(run)!!.memoryCursorMessageId).isEqualTo(path(run).last().id)
+
+        // The same prompt between two messages of the user, as in a journal.
+        val seq = w.conversations.nextSeq(id)
+        val last = path(id).last()
+        val prompt = last.copy(id = "p", parentId = last.id, seq = seq, role = MessageRole.USER, taskId = "t")
+        w.conversations.saveMessage(prompt.copy(parts = listOf(testText("p", "Find news about coffee shops."))))
+        val found = last.copy(id = "f", parentId = "p", seq = seq + 1)
+        w.conversations.saveMessage(found.copy(parts = listOf(testText("f", "A new cafe has opened."))))
+        w.conversations.updateConversation(id) { it.copy(activeLeafId = "f") }
+        say("My sister Ana visits on Friday", id)
+        answer()
+        assertThat(w.extractor.run(id)).isEqualTo(MemoryExtractor.Outcome.DONE)
+        assertThat(extractionInput()).contains("I like green tea")
+        assertThat(extractionInput()).contains("My sister Ana")
+        assertThat(extractionInput()).doesNotContain("coffee shops")
+        assertThat(extractionInput()).doesNotContain("cafe")
+        assertThat(w.conversations.getConversation(id)!!.memoryCursorMessageId).isEqualTo(path(id).last().id)
+    }
+
+    private fun testText(message: String, text: String) =
+        MessagePart("$message-t", message, 0, PartType.TEXT, text = text)
 
     @Test
     fun `trivial messages cost nothing`() = memoryTest {

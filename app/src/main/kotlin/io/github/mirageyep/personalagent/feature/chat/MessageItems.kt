@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.feature.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,14 @@ import io.github.mirageyep.personalagent.feature.memory.RememberedItems
 import java.util.Locale
 import kotlin.math.max
 
+@Composable
+private fun customActions(actions: List<MessageAction>, onAction: (MessageAction) -> Unit) = actions.map { a ->
+    CustomAccessibilityAction(stringResource(a.labelRes())) {
+        onAction(a)
+        true
+    }
+}
+
 /** Long press opens the menu; screen readers get the same actions as custom actions. */
 @Composable
 private fun Modifier.messageActions(
@@ -81,12 +90,7 @@ private fun Modifier.messageActions(
 ): Modifier {
     val haptics = LocalHapticFeedback.current
     val currentOnLongPress by rememberUpdatedState(onLongPress)
-    val custom = actions.map { a ->
-        CustomAccessibilityAction(stringResource(a.labelRes())) {
-            onAction(a)
-            true
-        }
-    }
+    val custom = customActions(actions, onAction)
     return this
         .semantics { customActions = custom }
         .pointerInput(Unit) {
@@ -123,7 +127,9 @@ internal fun UserMessage(
             if (message.images.isNotEmpty()) UserImages(message.images, maxBubble, onImage)
             SentFiles(message.files, onFile)
             Box {
-                if (message.text.isNotBlank()) {
+                if (message.taskId != null && message.text.isNotBlank()) {
+                    TaskMessage(message, textScale, customActions(actions, onAction)) { menu = true }
+                } else if (message.text.isNotBlank()) {
                     Surface(
                         shape = UserBubbleShape,
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -154,6 +160,70 @@ internal fun UserMessage(
                 MessageMenu(menu, actions, { menu = false }, onAction)
             }
             VariantSwitcher(message.variants, enabled = !generating, onVariant = onVariant)
+        }
+    }
+}
+
+/** What a scheduled task sent: a quiet card, because the user did not say it. A tap shows the text. */
+@Composable
+private fun TaskMessage(
+    message: ChatMessageUi,
+    textScale: Float,
+    custom: List<CustomAccessibilityAction>,
+    onMenu: () -> Unit
+) {
+    var open by rememberSaveable(message.id) { mutableStateOf(false) }
+    val openState = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MessageTextStyle
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = quiet
+    ) {
+        Column(
+            Modifier
+                .semantics {
+                    stateDescription = openState
+                    customActions = custom
+                }
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = stringResource(R.string.message_more),
+                    onLongClick = onMenu,
+                    onClick = { open = !open }
+                )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier =
+                    Modifier.fillMaxWidth().heightIn(min = Spacing.minTouchTarget).padding(horizontal = Spacing.m)
+            ) {
+                Icon(painterResource(R.drawable.ic_schedule), contentDescription = null, Modifier.size(18.dp))
+                Text(
+                    message.taskName?.let { stringResource(R.string.message_from_task, it) }
+                        ?: stringResource(R.string.message_from_task_gone),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp).rotate(if (open) 90f else 0f)
+                )
+            }
+            if (open) {
+                Text(
+                    message.text,
+                    style =
+                        style.copy(
+                            fontSize = style.fontSize * textScale,
+                            lineHeight = style.lineHeight * textScale
+                        ),
+                    modifier = Modifier.padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.m)
+                )
+            }
         }
     }
 }

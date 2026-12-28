@@ -196,7 +196,7 @@ constructor(
                 taskId = taskId
             )
         conversations.saveConversation(conversation)
-        ask(conversation.id, text, images, files, limits)
+        ask(conversation.id, text, images, files, taskId, limits)
         conversation.id
     }
 
@@ -206,13 +206,15 @@ constructor(
         text: String,
         images: List<Attachment> = emptyList(),
         files: List<TextFile> = emptyList()
-    ): Boolean = ask(conversationId, text, images, files, null)
+    ): Boolean = ask(conversationId, text, images, files, null, null)
 
     private suspend fun ask(
         conversationId: String,
         text: String,
         images: List<Attachment>,
         files: List<TextFile>,
+        /** The scheduled task that sends [text], in place of the user. */
+        taskId: String?,
         limits: RunLimits?
     ): Boolean {
         if (text.isBlank() && images.isEmpty() && files.isEmpty()) return false
@@ -227,7 +229,8 @@ constructor(
                     role = MessageRole.USER,
                     status = MessageStatus.COMPLETE,
                     createdAt = clock.now(),
-                    parts = userParts(id, text, images, files)
+                    parts = userParts(id, text, images, files),
+                    taskId = taskId
                 )
             )
             Turn(parentId = id)
@@ -798,8 +801,7 @@ constructor(
                                         m.createdAt,
                                         zone,
                                         known.turns[m.id].orEmpty(),
-                                        // A question the user edits there is one of their own.
-                                        scheduled = conversation.taskId != null && m.seq == 0
+                                        scheduled = m.taskId != null
                                     ),
                                     model
                                 )
@@ -984,12 +986,9 @@ constructor(
             _live.update { it + (conversationId to message) }
             _toolActivity.update { it - conversationId }
             conversations.updateConversation(conversationId) { it.copy(lastMessageAt = now, updatedAt = now) }
-            // What a task asked for and found is not something the user said.
-            if (limits != null) {
-                memory.skip(conversationId, message.id)
-            } else {
-                memory.afterReply(conversationId, message.id)
-            }
+            // What a task asked for and found is not something the user said. It is passed over when their next words
+            // are read, and those from before the run are still read.
+            if (limits == null) memory.afterReply(conversationId, message.id)
             val reply = message.text()
             if (status == MessageStatus.COMPLETE && firstExchange && target != null && reply.isNotBlank()) {
                 scope.launch { titles.generate(conversationId, target, userText, reply) }

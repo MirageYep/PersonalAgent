@@ -100,7 +100,7 @@ constructor(
     }
 
     /** Marks everything up to this reply as not to be learned from. */
-    suspend fun skip(conversationId: String, replyId: String) {
+    private suspend fun skip(conversationId: String, replyId: String) {
         conversations.updateConversation(conversationId) { it.copy(memoryCursorMessageId = replyId) }
     }
 

@@ -33,7 +33,9 @@ data class Message(
     val errorCode: String? = null,
     val errorMessage: String? = null,
     val memoryIdsUsed: List<String> = emptyList(),
-    val parts: List<MessagePart> = emptyList()
+    val parts: List<MessagePart> = emptyList(),
+    /** The scheduled task that sent this message, not the user. The task may be gone. */
+    val taskId: String? = null
 )
 
 /**

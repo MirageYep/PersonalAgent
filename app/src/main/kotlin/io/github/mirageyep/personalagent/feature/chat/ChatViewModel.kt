@@ -49,6 +49,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -97,6 +99,10 @@ data class ChatMessageUi(
     val images: List<ImageUi> = emptyList(),
     /** The text files sent with a user message. */
     val files: List<TextFile> = emptyList(),
+    /** The scheduled task that sent it, not the user. */
+    val taskId: String? = null,
+    /** Its name; null when the task is gone. */
+    val taskName: String? = null,
     val variants: Variants = Variants(),
     /** Replies only. */
     val details: MessageDetails? = null,
@@ -195,6 +201,7 @@ constructor(
     private val tools: ToolExecutor,
     reminderRows: ReminderRepository,
     private val reminders: RemindersManager,
+    tasks: TaskRepository,
     private val notifier: Notifier,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
@@ -246,6 +253,8 @@ constructor(
         combine(reminderRows.observeForConversation(conversationId), notificationsOn) { list, on ->
             list.associateBy { it.id } to on
         }
+
+    private val taskNames = tasks.observeTasks().map { all -> all.associate { it.id to it.name } }
 
     private val chat =
         combine(thread, replies, coordinator.windowStart, catalog, settings.settings) {
@@ -312,6 +321,9 @@ constructor(
             )
         }.combine(chatReminders) { state, (byId, on) ->
             if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
+        }.combine(taskNames) { state, names ->
+            if (state.messages.none { it.taskId != null }) return@combine state
+            state.copy(messages = state.messages.map { m -> m.taskId?.let { m.copy(taskName = names[it]) } ?: m })
         }.flowOn(dispatcher)
 
     private fun toolBlock(model: ModelConfig?, provider: Provider?, s: AppSettings, shell: ShellStatus?): ToolBlock? =
@@ -503,6 +515,7 @@ constructor(
         errorMessage = errorMessage,
         images = images().map { it.toUi(attachments) },
         files = files(),
+        taskId = taskId,
         variants = variants,
         details =
             if (role == MessageRole.USER) {

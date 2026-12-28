@@ -167,10 +167,7 @@ constructor(
     override suspend fun updateConversation(id: String, transform: (Conversation) -> Conversation): Conversation? =
         writes.withLock { getConversation(id)?.let(transform)?.also { write(it) } }
 
-    private suspend fun write(conversation: Conversation) {
-        val existing = conversations.get(conversation.id)
-        conversations.save(conversation.toEntity(existing?.summary, existing?.summaryThroughId))
-    }
+    private suspend fun write(conversation: Conversation) = conversations.save(conversation.toEntity())
 
     override suspend fun deleteConversation(id: String) = conversations.delete(id)
 

@@ -125,7 +125,9 @@
             "toolGrants": [
                 "run_shell"
             ],
-            "taskId": "t1"
+            "taskId": "t1",
+            "summary": "They talked about tea.",
+            "summaryThroughId": "b"
         }
     ],
     "messages": [
@@ -159,7 +161,8 @@
                     "height": 3,
                     "isError": false
                 }
-            ]
+            ],
+            "taskId": "t1"
         },
         {
             "id": "b",
@@ -412,7 +415,8 @@
             "withWeek": true,
             "enabled": true,
             "createdAt": 1,
-            "updatedAt": 1
+            "updatedAt": 1,
+            "inJournal": true
         }
     ]
 }

@@ -120,7 +120,7 @@ constructor(
     private suspend fun lastReply(chatId: String): Message? {
         val chat = conversations.getConversation(chatId) ?: return null
         val all = conversations.observeMessages(chatId).first()
-        if (all.any { it.role == MessageRole.USER && it.seq > 0 }) return null
+        if (all.any { it.role == MessageRole.USER && it.taskId == null }) return null
         return ThreadPath.compute(all, chat.activeLeafId).lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }
     }
 
