@@ -308,8 +308,8 @@ All opt-in:
 - **Memory:** Learning on/off, review mode, tidying up (now or weekly, 11c), find by meaning (11c), budget, profile, forget all.
 - **Check-ins and quiet hours** (11a): daily check-in, weekly reflection, quiet hours.
 - **Today and journal** (11b): My day and its sentences, On this day, journal.
-- **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), clear attachments cache.
-- **Data:** export all / import / delete all.
+- **Privacy:** incognito by default, secure screen (FLAG_SECURE everywhere), app lock and notifications without details (12a), clear attachments cache.
+- **Data:** export all, with a passphrase if wanted (12a) / import / delete all.
 - **About:** version, open-source licenses, privacy statement.
 
 ### 2.9 Privacy and security
@@ -323,6 +323,8 @@ All opt-in:
 - With prompt caching (Phase 9a), Anthropic keeps a processed copy of the start of a chat in memory for up to an hour.
 - The camera is used only while the page for scanning a QR code is open (Phase 9f). Its picture is read on the device and neither stored nor sent.
 - A key that comes with a CC Switch link stays in memory until the user imports it, then goes to the SecretStore only.
+- With the app lock (Phase 12a), Cupcake opens only after Android has checked a fingerprint, a face or the phone's screen lock. Cupcake learns only the result. While it is on, reminders, task results and approvals name no content, also on an unlocked phone. The lock is a door: it does not encrypt the database (§9.6.2).
+- A backup can be encrypted with a passphrase (Phase 12a), on the phone, with PBKDF2 and Tink's streaming AES-GCM. The passphrase is stored nowhere and cannot be reset. API keys are in no backup, encrypted or not.
 
 ---
 
@@ -364,7 +366,7 @@ Planned extraction once build times grow: `:core:llm` as a pure JVM module, then
   - `LenientJson { isLenient=true; ignoreUnknownKeys=true }` for JSON produced by the LLM.
 - **Persistence:**
   - Room 2.8.5 with the default framework SQLite (no driver): Robolectric-friendly and mature.
-  - **Room 3.0.3 (`androidx.room3`) is current, but we defer it.** It became stable in July 2026 and still had deadlock and regression fixes through 3.0.3. To keep the later migration mechanical: DAOs use only suspend/Flow, and there is no `SupportSQLite` or `Cursor` usage.
+  - **Room 3.0.3 (`androidx.room3`) is current, but we defer it.** It became stable in July 2026 and still had deadlock and regression fixes through 3.0.3. To keep the later migration mechanical: DAOs use only suspend/Flow, and there is no `SupportSQLite` or `Cursor` usage. Phase 12 postpones it again (§9.6.1).
   - DataStore Preferences holds settings, profile and secrets ciphertext.
 - **Secrets:** Tink `AndroidKeysetManager`:
   - keyset in its own SharedPreferences file `pa_secret_prefs`;
@@ -719,6 +721,7 @@ data class ConnectionTestResult(val status: Status /* OK, AUTH_FAILED, UNREACHAB
   - Secret header values are omitted.
   - Base URLs over `http://` on non-LAN hosts are flagged.
 - **Full backup** (Phase 8) uses `type: "personalagent.backup"`: providers (no keys), models, personas, threads, messages, parts (images optional and off by default), memories, profile, settings, usage (from 1.8.0), modes (from 1.9.0) and scheduled tasks (from 1.11.0; restored as paused).
+- **Phase 12a** (§9.6.2): with a passphrase the same file, with or without images, lies in an encrypted container (`.cupcake`). `version` stays 1, and plain files stay readable.
 - **Phase 9f** (§9.4.24): the same link as a QR code (at most 1,732 characters), read with the camera (CameraX, ZXing) or from a picture, and provider links of CC Switch. No Play services (D2).
 
 ### 4.11 Prompt templates (`domain/chat/PromptBuilder`, golden-tested)
@@ -797,7 +800,7 @@ Later tables: `briefs(day, text, made_from, model, created_at)` (version 12, not
 3. Never use `fallbackToDestructiveMigration` in release builds. In debug it is allowed only before v0.1.0.
 4. DataStore keeps a `schemaVersion` key and runs migration functions on read.
 5. The JSON backup format is versioned separately and works as a portable migration path.
-6. The later move to Room 3 (`androidx.room3`) is its own chore phase: imports, `@ColumnTypeConverter`, `setDriver(AndroidSQLiteDriver())`, and suspend `Migration.migrate(SQLiteConnection)`.
+6. The later move to Room 3 (`androidx.room3`) is its own chore phase: imports, `@ColumnTypeConverter`, `setDriver(AndroidSQLiteDriver())`, and suspend `Migration.migrate(SQLiteConnection)`. Postponed until 3.1 is stable (§9.6.1).
 
 ---
 
@@ -984,7 +987,6 @@ coil = "3.6.3"
 markdownRenderer = "0.46.0"
 zxing = "3.6.0"                    # Phase 9f (QR; no Play services, see D2)
 camerax = "1.7.0"                  # Phase 9f
-biometric = "1.4.0"                # Phase 12
 junit4 = "4.13.2"
 robolectric = "4.18.1"
 turbine = "1.2.1"
@@ -1045,7 +1047,6 @@ androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
-androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 junit = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
@@ -1318,7 +1319,7 @@ PersonalAgent/
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
 - **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity**, in three releases (§9.5): 11a scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders and snooze (1.11.0, schema 11); 11b My day and On this day on Home, journal with rolling summaries (1.12.0, schema 12); 11c tidying up memories, finding them by meaning, Life map (1.13.0, schema 13).
-- **Phase 12, platform polish:** list-detail on large screens (`adaptive-navigation3`), Glance widgets, voice input/TTS, biometric app lock, passphrase-encrypted backups, FTS4 search, Room 3 migration, localization, baseline profiles. What 11c leaves for it is in §9.5.4. (Localization beyond en/zh-CN only; those two ship in the MVP per D1.)
+- **Phase 12, platform polish**, in seven releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0, schema 14); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0, schema 15); 12g a baseline profile (1.20.0). Room 3 and more languages are postponed (§9.6.1).
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
 
 ### 9.1 CI workflow (`.github/workflows/ci.yml`)
@@ -3910,8 +3911,8 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
   - With 9a, earlier search results are read from cache at 5% of the input price, so the token saving shrinks.
   - The client `web_fetch` (§9.3.4) already covers fetching, with stricter local guards.
 - **OpenRouter's `cache_control` for Claude models** (in Chat Completions content parts): not in 9a or 9b; later.
-- **OpenAI's cache controls** (`prompt_cache_options`, `prompt_cache_key`), an explicit `reasoning.context`, and `configuration_update` items: not in 9b (`configuration_update` comes with Phase 12).
-- **Mid-conversation system messages and per-message effort**, which would keep the cache when a setting or the effort changes: later (Phase 12).
+- **OpenAI's cache controls** (`prompt_cache_options`, `prompt_cache_key`), an explicit `reasoning.context`, and `configuration_update` items: not in 9b (`configuration_update` comes with Phase 12f, §9.6.1).
+- **Mid-conversation system messages and per-message effort**, which would keep the cache when a setting or the effort changes: later (Phase 12f, §9.6.1).
 - **Gemini explicit context caching:** out. 9c reports implicit cache reads.
 
 #### 9.4.2 Phase 9a: prompt caching and honest cache costs
@@ -3931,7 +3932,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 **Not in scope**
 - Caching on other formats. OpenAI, DeepSeek and Gemini cache on their own and already report cached tokens. OpenAI's `prompt_cache_key` comes with 9b.
 - The top-level automatic `cache_control` field, cache pre-warming (`max_tokens: 0`) and cache diagnostics.
-- Mid-conversation system messages and per-message effort (keeping the cache across a settings change).
+- Mid-conversation system messages and per-message effort (keeping the cache across a settings change). Now Phase 12f (§9.6.1).
 - Caching titles, memory extraction and connection tests: their prompts are short or never repeat.
 - A change to the thinking replay rule (current turn only, §9.3.10).
 - Haiku 5.5's higher price for prompts over 100,000 tokens (DEC-006).
@@ -4587,7 +4588,7 @@ The release commit (`chore(release): 1.5.0`) follows separately, as in earlier r
 **Not in scope**
 - Stateful API features: `previous_response_id`, conversations, background mode, WebSocket mode, compaction.
 - Setting `reasoning.context` explicitly, `reasoning.mode: "pro"`, persistent reasoning.
-- `configuration_update` items (changing effort without a cache miss). These come in Phase 12, with mid-conversation system messages.
+- `configuration_update` items (changing effort without a cache miss). These come in Phase 12f (§9.6.1), with mid-conversation system messages.
 - OpenAI cache controls: `prompt_cache_options` (explicit breakpoints, the 12-hour lifetime, turning caching off), `prompt_cache_key`, cache diagnostics, prewarming. The Prompt caching setting stays Claude's.
 - Strict function schemas, `allowed_tools`, tool search, async tools, custom tools.
 - OpenAI's other built-in tools (file search, code interpreter, image generation, computer use, MCP, shell).
@@ -6958,7 +6959,7 @@ The release commit follows separately.
 - Hourly and one-time tasks, conditions ("when it rains"), calendar access: out. Reminders and **Run now** cover one-time wishes.
 - Tasks that save, change or run something, and a tool with which a model creates tasks: out (§9.5.2, decisions 5 and 11).
 - Embeddings computed on the phone: out. They need a model file and a native runtime in the APK. A local server (Ollama, LM Studio) does the same.
-- Home screen widgets for Today: Phase 12.
+- Home screen widgets for Today: Phase 12d (§9.6.1).
 
 #### 9.5.2 Phase 11a: things that happen at a time
 
@@ -7903,6 +7904,471 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 - Android: [background starts of foreground services](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), [service types](https://developer.android.com/develop/background-work/services/fgs/service-types), [service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout), [alarms](https://developer.android.com/develop/background-work/services/alarms), [work requests](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work), Android 17 changes for [all apps](https://developer.android.com/about/versions/17/behavior-changes-all) and for [apps that target it](https://developer.android.com/about/versions/17/behavior-changes-17).
 - Embeddings, for 11c: the providers' own pages on embeddings and prices (OpenAI, Gemini, OpenRouter, Ollama, LM Studio, Anthropic). They were read on 2026-12-27: [OpenAI](https://developers.openai.com/api/reference/resources/embeddings/methods/create), [Gemini](https://aistudio.google.com/docs/embeddings), [Gemini's OpenAI compatibility](https://aistudio.google.com/docs/openai), [OpenRouter](https://openrouter.ai/docs/api/api-reference/embeddings/submit-an-embedding-request), [Anthropic](https://platform.claude.com/docs/en/build-with-claude/embeddings).
 
+### 9.6 Phase 12: platform polish
+
+**Goal.** Cupcake protects what it knows and makes better use of the phone it runs on:
+- it can be locked, and a backup can be encrypted;
+- old chats and notes are found at once, in Chinese too;
+- the user can speak instead of type, and have an answer read aloud;
+- widgets on the home screen, two panes on tablets and unfolded phones;
+- a new level or persona in the middle of a chat no longer costs the prompt cache;
+- it starts faster.
+
+**Rules for all steps** (§1.2, §2.7, §2.9)
+- What sends data, listens, or shows something outside of Cupcake is off until the user turns it on. A text says before what goes to whom.
+- The app lock (12a) counts everywhere. Every later step says what it shows and does while Cupcake is locked.
+- No Google Play services. A permission is asked for only when the user taps what needs it. English and Simplified Chinese.
+- Each step can be released by itself, with its migration, both locales, goldens and a check on `api36`.
+
+**Why it is split.** The roadmap left nine items to this phase, and 9b a tenth. They touch different parts (the app shell, the database, the wire formats, other processes) and hardly share code. So each group has its own branch, PR and release and meets the Definition of Done (§9). 12a is specified in full in §9.6.2. The other steps follow in §9.6.3 to §9.6.8, each before its work starts.
+
+#### 9.6.1 Sub-milestones and order
+
+| Step | Branch | Proposed release | Scope | Size | Room |
+|---|---|---|---|---|---|
+| 12a | `phase/12a-lock-backups` | 1.14.0 | App lock; notifications without details; backups with a passphrase | M–L, 9 commits | 13 |
+| 12b | `phase/12b-search` | 1.15.0 | Search with FTS4: several words, Chinese, notes as well | M–L | 14 |
+| 12c | `phase/12c-voice` | 1.16.0 | Speaking instead of typing; reading answers aloud | M | 14 |
+| 12d | `phase/12d-widgets` | 1.17.0 | Two widgets: write, My day | M | 14 |
+| 12e | `phase/12e-large-screens` | 1.18.0 | Two panes from 840 dp: chats, settings, Life map | L | 14 |
+| 12f | `phase/12f-settings-in-chat` | 1.19.0 | Level and persona changes without a cache miss (Anthropic, OpenAI) | M–L | 15 |
+| 12g | `phase/12g-startup` | 1.20.0 | Baseline profile | S–M | 15 |
+
+These are versionCodes 19 to 25. The owner decides about every release.
+
+**Why this order**
+1. **12a first: the lock and the backups.** The lock decides what notifications and widgets may show, so 12d needs it. And a backup that may leave the phone should exist before 12b changes the database again. 12a itself needs no new schema.
+2. **12b next: search.** It is the largest change of the database in this phase, and comes while all screens are still as they are.
+3. **12c before 12e.** It changes the composer and the message menu. 12e then moves finished parts around.
+4. **12d after the lock.** It is small and stands outside of the app's screens.
+5. **12e late.** It changes the app shell and most goldens. 12a has already taken the screens' state out of `NavDisplay`, which makes it smaller.
+6. **12f later still.** Anthropic's part is a beta and may change, and nothing waits for it.
+7. **12g last,** because a profile is recorded from the finished screens.
+
+Three things are fixed: 12a before 12d, 12c before 12e, 12g last. The rest can change places.
+
+**Postponed, as questions with a default**
+- **Room 3** [not in this phase]. `androidx.room3` 3.0.3 is stable, but 3.1.0-rc01 of 2026-12-18 still repairs cached statements, bindings and missed updates. WorkManager 2.12.0 brings Room 2 along, so both would be in the APK. All migrations and their tests would be rewritten, and the user would see nothing. What tempts is FTS5 with a tokenizer for Chinese; 12b gets there without it. Room 3 stays a chore of its own, once 3.1 is stable.
+- **More languages** [none for now]. D1 names English and Simplified Chinese. More than 1,100 strings need somebody who speaks the language and stays, because every later PR adds some. A translation that nobody here can check is worse than English.
+
+**Cut or deferred**
+- Finding notes and messages by meaning (left open in §9.5.4): out. It would send far more than memories do, and needs a switch and a price of its own.
+- Widgets on the lock screen: out. Lock screens show no content (§2.9).
+- Speech recognition or voices of a provider: out. The phone does both.
+- Adding or removing tools in the middle of a chat without a cache miss: out. Anthropic's way is another beta. Turning tools on or off stays a cache miss.
+- Sync: Phase 13.
+
+**Questions for the whole phase (defaults in brackets)**
+1. Room 3 in this phase? [No]
+2. More languages? [No, until somebody can check them]
+3. A search by meaning over notes and messages? [No]
+4. The order of the table? [Yes]
+5. 12g as 1.20.0, or as a patch release because nobody sees it? [1.20.0]
+
+#### 9.6.2 Phase 12a: app lock and encrypted backups
+
+**Goal.** What Cupcake knows stays with its user, also when the phone or a file is in other hands:
+- an **app lock:** Cupcake opens only after a fingerprint, a face or the phone's screen lock;
+- **notifications without details** while the app lock is on;
+- **backups with a passphrase,** so that a file in a cloud folder or on a USB stick tells nobody anything.
+
+**Scope**
+- One gate in front of all screens, with Android's own prompt. A page "App lock" in Settings → Privacy and data.
+- Reminders, task results and approvals without content while the lock is on.
+- An encrypted container around today's backup file, and a passphrase for exporting, importing and the first-run steps.
+- Two bugs the lock would run into: `AppVisibility` miscounts after a rotation, and typed API keys are in the saved state.
+
+**Not in scope**
+- Encrypting the database or the pictures on the phone; a PIN of Cupcake's own; a lock for single chats or only for Memory; a second check before an export.
+- API keys in a backup, with or without a passphrase; encrypting the other exports (a chat, memories, usage, providers).
+- Backups at set times; opening a `.cupcake` file from a file manager; a new passphrase for an old file.
+- Widgets (12d).
+
+Branch `phase/12a-lock-backups`, from `main` with 11c merged. One PR. No new commit scope, no new dependency. Size M–L, 9 commits. Room stays 13. Proposed release **1.14.0** (versionCode 19); the owner decides.
+
+**Changed from the roadmap:** Android's own prompt instead of `androidx.biometric`. The library's unused entry leaves the version catalog.
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **The prompt.** `android.hardware.biometrics.BiometricPrompt` takes `setAllowedAuthenticators` from API 30. `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` lets in a fingerprint, a face, or the PIN, pattern or password. It needs `USE_BIOMETRIC`, which Android grants without asking. `androidx.biometric` 1.4.0 does the same and brings Fragment and AppCompat.
+- **Identity Check,** if the user turned it on in Android, wants a biometric outside of trusted places, in other apps too. There the PIN does not open Cupcake.
+- **Android's own app lock** is in the beta of Android 17 QPR3, planned for the first quarter of 2027. This is from press reports; Google's developer pages do not describe it yet. It hides the text of notifications and removes the app's widgets and shortcuts. Some makers already have one.
+- `KeyguardManager.isDeviceSecure()` says whether the phone has a PIN, pattern or password. `Settings.ACTION_BIOMETRIC_ENROLL` leads to the page that sets one up.
+- `Activity.setRecentsScreenshotEnabled(false)` (API 33) keeps Cupcake's picture out of Recents and still allows screenshots. On Android 12 only `FLAG_SECURE` does that.
+- **Navigation 3.** `rememberDecoratedNavEntries` keeps the state of entries that are not shown, until the back stack drops them. Android's recipe for several back stacks relies on it.
+- **Key derivation.** OWASP recommends PBKDF2-HMAC-SHA256 with 600,000 iterations. It prefers Argon2id, but neither Android nor Tink 1.24.0 has it. `PBKDF2withHmacSHA256` is in Android from API 26.
+- **Passphrases.** RFC 8265: every other kind of space becomes an ordinary one (a Chinese keyboard types U+3000), then NFC. Fullwidth letters stay as they are.
+- **Rotation.** Android stops the old activity with `isChangingConfigurations` set, destroys it, and then starts the new one.
+
+**Our code and the libraries** (read; nothing was run)
+- `AppVisibility.onActivityStopped` returns early for a rotation. So the old activity is never counted down, while the new one is counted up. After one rotation, or a change of theme or language, `visible` stays true until the process ends. Replies then get no foreground service, approvals and check-ins do not show, and a lock would never close.
+- In lifecycle 2.11.1 the view models of **all** entries are cleared when the decorators leave the composition while the activity lives on. So the gate has to stand below them.
+- `rememberLinkedTextFieldState` uses `rememberTextFieldState`, which is saveable. An API key that was typed but not saved is therefore in the state that Android writes to disk.
+- `MainActivity.request` is a plain field. A rotation before it was handled loses it.
+- What a picker gives back goes to a view model, except in `rememberTextExport` (`core/ui/Sharing.kt`; chats and memories) and in `ProvidersScreen` (save and open). Those run in a scope of the composition.
+- `BackupManager.restore` with the file's settings takes `secureScreen` from the file, so it can turn "Hide screen contents" off. `@Transient` settings go back to their defaults.
+- Tink-android 1.24.0 has `AesGcmHkdfStreaming` and `Hkdf` (`com.google.crypto.tink.subtle`), both public. The stream checks each segment before it gives it out. A changed or cut-off file comes as an `IOException`, just like a broken disk.
+- The picker for backups already accepts `application/octet-stream`.
+
+**Assumed (VERIFY)**
+- **No frame of the old page shows on return,** because `AppLock` decides in `onActivityStarted`, before the first drawing. Check: acceptance 9. If one shows, the content view is made invisible in `onStop` while the lock is on, and visible again after the first composition.
+- **A picked file always arrives.** Android hands over the result between start and resume, while the old page is still composed. After the process died, it waits in the activity's registry until the launcher is there again. Check: acceptance 8. If not, leaving for a launcher of our own does not start the time.
+- **The prompt lies over the activity and does not stop it.** If it does on some phone, decision 6 covers it.
+- **The derivation takes 1 to 3 seconds on a phone.** Measure it on `api36`, and on the owner's phone if possible. If it takes more than 5, `PBKDF2withHmacSHA512` with OWASP's 220,000 iterations becomes key derivation 2.
+- **Android and the JVM turn a passphrase with Chinese letters into the same bytes** (UTF-8). Check: `v1.cupcake` from the tests opens on `api36`. If not, our own loop runs over `Mac` with UTF-8 bytes.
+- **`CreateDocument` with `application/octet-stream` keeps the ending `.cupcake`.** If not, nothing breaks: the reader looks only at the first bytes.
+- **`api36` has a fingerprint sensor** (`adb emu finger touch 1`). If not, only the PIN is tried, and DEC-032 says so.
+
+##### Decisions
+1. **The lock is a door, not a safe.** It keeps out somebody who holds the unlocked phone. The data stay as they are, inside Android's own encryption, and the texts say so. No key depends on a finger, so a new or deleted one loses nothing.
+2. **Android checks, and Cupcake learns only the result.** A PIN of our own could be forgotten or guessed. The phone's screen lock is always the second way.
+3. **The screens go, their state stays.** While Cupcake is locked, no screen is composed. So nothing can shine through, be read by TalkBack or stand in an open sheet. View models, drafts and running work stay, as under a page that covers another.
+4. **Time counts from leaving, by a clock that nobody can set** (`elapsedRealtime`): at once, 1 (default), 5 or 15 minutes. A new process always asks. Android may end Cupcake at any time, so it can ask sooner than set, but never later.
+5. **What comes from outside waits.** A shared text or a tapped notification leads to its place after the check. The lock screen does not say that something waits. What Cupcake does by itself goes on.
+6. **A check that passes counts as coming in,** whatever the activity did meanwhile. Otherwise "at once" could ask forever on a phone whose prompt stops the app.
+7. **Turning it on needs a check, and so does turning it off.** The first proves that it works. Without the second, whoever holds the open app could turn it off for good.
+8. **Hidden details come with the lock.** Their switch is on from the start: a leak that nobody notices is worse than a notification that says little.
+9. **A restored backup never makes the phone less safe.** The lock's settings belong to the phone and are in no file. A file can turn "Hide screen contents" on, but not off.
+10. **The container is new, the backup in it is not.** `personalagent.backup` stays at version 1, so all old files stay readable.
+11. **Only known parts:** PBKDF2, HKDF and Tink's streaming AES-GCM. The header says how the key was made, so the numbers can grow.
+12. **First the passphrase, then the place.** The key is ready before the file dialog opens. So the passphrase is not kept while another app is in front, and a cancelled export leaves no empty file. A plain file never takes the place of an encrypted one.
+13. **A forgotten passphrase is a lost file.** There is no hint and no back door. The sheet says so before and asks twice. The data on the phone are not affected.
+14. **API keys stay out.** Whoever has a file can try passphrases for years, while typing a key again takes a minute.
+
+##### Noticing that Cupcake was left
+```kotlin
+// core/ui/AppVisibility.kt
+override fun onActivityStopped(activity: Activity) {
+    started = (started - 1).coerceAtLeast(0)
+    // After a rotation the next screen starts at once, so this is not leaving.
+    if (started == 0 && activity.isChangingConfigurations) return
+    show(started > 0)
+}
+```
+- `AppVisibility` gets one listener: `onEnter()` when the first screen starts, `onLeave()` when the last one stops. It is called on the main thread before `visible` changes. A flow might come one frame too late.
+- The count itself was corrected before 12a, in a PR of its own (#34): replies, approvals and check-ins work again after a rotation. 12a adds only the listener.
+
+##### The app lock
+```kotlin
+// domain/lock
+object LockRule {
+    val AFTER_MINUTES = listOf(0, 1, 5, 15)                             // 0 = at once
+    fun locks(leftAt: Long, now: Long, afterMinutes: Int): Boolean      // now - leftAt >= afterMinutes * 60_000
+}
+
+// core/common; AppModule gives android.os.SystemClock.elapsedRealtime()
+fun interface ElapsedTime { fun now(): Long }
+
+// core/ui, main thread only
+@Singleton
+class AppLock(visibility: AppVisibility, settings: SettingsRepository, time: ElapsedTime, scope: CoroutineScope) {
+    enum class State { UNKNOWN, LOCKED, OPEN }
+    val state: State            // Compose state; UNKNOWN until the settings are read
+    fun opened()                // a check passed
+}
+
+interface LockCheck {
+    fun possible(): Boolean     // the phone has a screen lock
+    suspend fun ask(activity: Activity, title: String): LockAnswer
+}
+sealed interface LockAnswer {
+    data object Passed : LockAnswer
+    data object Dismissed : LockAnswer
+    data class Failed(val message: String) : LockAnswer                 // Android's own text
+}
+```
+- **`AppLock`** is injected into `MainActivity`, listens to `AppVisibility` and reads the settings. The first settings make it `LOCKED` or `OPEN`. Then only `onEnter` closes it: when the lock is on and `LockRule.locks` says so. `opened()` opens it and forgets when Cupcake was left. Turning the lock on closes nothing until the next leaving. Turning it off opens. There is no timer.
+- **While the state is `UNKNOWN`** the splash screen stays and nothing is composed. So nobody without a lock ever sees the lock screen, and the prompt cannot open too early.
+- **The gate** stands in `CupcakeApp`, which gets `locked: Boolean = false`:
+```kotlin
+val entries =
+    rememberDecoratedNavEntries(
+        backStack = navigator.screens,
+        entryDecorators =
+            listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+        entryProvider = entryProvider { /* as today */ }
+    )
+Surface(modifier.fillMaxSize()) {
+    if (locked) LockRoute() else NavDisplay(entries = entries, onBack = { navigator.back() }, /* transitions as today */)
+}
+```
+- `rememberDecoratedNavEntries` must stay above the `if`. Below it, locking would clear every view model: a half-written persona and a running export would be gone.
+- `LaunchedEffect(request, locked)` returns while locked, and both `OnKeyShortcut` get `enabled = canLeave && !locked`. The back stack, the drawer and the Tasks page keep their state, because they stand above the gate.
+- **The request** of an intent moves to `AppViewModel.request`. It survives a rotation and dies with the process. It never goes into the saved state, because an import link can hold an API key.
+- **What a picker gives back** is handled outside of the composition: in a view model, or in the activity's `lifecycleScope`. `rememberTextExport` does that from now on, and `ProvidersScreen` uses it for saving. If the text is gone because Android ended the process meanwhile, the empty file is deleted and the caller gets `false`, which already has its message. Opening a file in `ProvidersScreen` also runs in `lifecycleScope`.
+- **`AndroidLockCheck`** shows Android's prompt with `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` and `setConfirmationRequired(false)`. `CANCELED`, `USER_CANCELED` and `TIMEOUT` are `Dismissed`, every other error is `Failed`. A wrong finger is no answer: the prompt says so itself and stays. Cancelling the coroutine closes the prompt.
+- **Recents:** from API 33 on `setRecentsScreenshotEnabled(false)` while the lock is on (`HiddenInRecents`, next to `SecureWindow`). On Android 12 `SecureWindow` does it, which also blocks screenshots.
+
+| What happens | What it means |
+|---|---|
+| Cupcake starts anew: force stop, update, reboot, or Android ended it in the background | It always asks. What Android saved, such as open pages and drafts, is there after the check |
+| Back within the time | Everything as it was left |
+| Back after the time | The lock screen, then the same page. What survives a rotation survives this too; a menu or an open picture is closed |
+| Rotation, folding, a new theme or language | Not leaving |
+| Split screen, the notification shade, a permission dialog | Cupcake stays visible, so it stays open |
+| The screen goes dark | Leaving |
+| Photo and file dialogs, Android's settings, Termux, a link in the browser | Leaving. After the time the lock screen comes first. What was picked is taken in anyway |
+| A reply, a task, an export or a restore at work | Goes on. Its message waits behind the lock |
+| A task or a reply ends while the lock screen is in front | As while Cupcake is on screen: a silent notification or none |
+| The check is cancelled or fails | The lock screen stays, with **Unlock** and Android's reason, if there is one. After too many tries Android makes the user wait |
+| A finger or a face is added or deleted | Nothing changes |
+| The phone's screen lock was removed | The lock screen says so. **Open Cupcake** opens it and turns the app lock off. Only somebody who knew the screen lock could remove it. No other error does this |
+| "Delete everything" | The lock is off, its settings are back at their defaults |
+| A restored backup, with or without its settings | The phone keeps its own lock settings |
+
+##### Ways in while Cupcake is locked
+
+| From | What happens |
+|---|---|
+| Icon, Recents | The lock screen. Recents shows an empty page |
+| A tap on any notification | The lock screen, then the place it leads to |
+| Share, an import link, a launcher shortcut, a long press on the tile | The same. Text, pictures and links wait in memory; of two, the newer one counts. If Android ends Cupcake meanwhile, they are gone, as today |
+| A tap on the tile | Changes the default model, as today. The tile shows a model's name and nothing else |
+| The snooze buttons of a reminder | Work without a check. They only put it off |
+| Keyboard shortcuts | Nothing. Back leaves Cupcake |
+| Alarms, tasks, check-ins, learning, tidying up | Go on |
+| Another app | No intent, link or setting opens the lock |
+
+##### Lock screen and settings
+- **Lock screen:** a lock, "Cupcake is locked", one button **Unlock**. No name, no number, no hint. It comes and goes without an animation, so nothing shines through and reduced motion needs no case of its own. TalkBack says the title (pane title), the button has the focus, and the page scrolls at font scale 2.
+- **The prompt** opens by itself once each time Cupcake comes to the front locked, and after that only with **Unlock**. It is tied to `ON_START`, not to `ON_RESUME`: a phone whose prompt pauses the app would ask forever. It waits until the activity is resumed.
+- **Settings → Privacy and data → App lock** (`AppLockKey`, after "Hide screen contents"): what it does, and the switch. While it is on: the time, in a sheet with four options, and "Hide details in notifications". On Android 12 a line says that screenshots are blocked as well.
+- **Turning it on** without a screen lock on the phone shows a dialog. Its button opens `ACTION_BIOMETRIC_ENROLL` with `EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED = DEVICE_CREDENTIAL`, or `ACTION_SECURITY_SETTINGS` where that is missing. The switch moves only after the check has passed.
+- `LockViewModel` has `unlock(activity, title)`, `setOn(on, activity, title)`, `setAfter(minutes)`, `setHideDetails(on)` and `removeLock()`.
+
+##### Notifications without details
+
+| Notification | With the app lock and "Hide details" on |
+|---|---|
+| Reminder | "Reminder" and its time. The snooze buttons stay |
+| Task result | "A scheduled task has finished", without name and answer. After a failure also `notify_task_failed_text` or `notify_task_paused_text`, which name nothing |
+| Approval | "Cupcake is waiting for you" / "Open Cupcake to allow or deny." No **Deny** button: nobody can decide about what they cannot see |
+| Check-in | As today. The question comes from a fixed list |
+| A reply or a task at work | As today. They name no content |
+
+- The switch counts when a notification is posted. One that is already there stays as it is. A locked phone shows what it shows today.
+- `Notifier.showReminder`, `showTask` and `approvalWaiting` become `suspend`: an alarm can start the process before the settings are read, and `AndroidNotifier` waits for them. All callers are suspending already. `postApproval` and the collector of `visible` follow.
+- In `GenerationCoordinator.awaitApproval` the call moves into the `try`, so that a Stop at that moment also cleans up.
+
+##### The encrypted file
+
+| Bytes | Content |
+|---|---|
+| 0–7 | `43 55 50 43 41 4B 45 1A`: "CUPCAKE" and an end-of-text mark |
+| 8 | Version of the container: 1 |
+| 9 | Key derivation: 1 = PBKDF2-HMAC-SHA256 |
+| 10–13 | Iterations, big endian: 600,000 |
+| 14–29 | Salt, new for every file |
+| 30–45 | Check value: tells a wrong passphrase from a damaged file |
+| from 46 | Tink's `AesGcmHkdfStreaming` (AES-256, HMAC-SHA256, segments of 64 KiB) around today's JSON or ZIP, with bytes 0–45 as associated data |
+
+The passphrase as UTF-8, the salt and the iterations give 32 bytes. From these, HKDF-SHA256 without a salt makes the key of the stream (info `cupcake backup file`, 32 bytes) and the check value (info `cupcake backup check`, 16 bytes).
+
+```kotlin
+// domain/backup
+class Passphrase private constructor(private val value: String) {
+    fun reveal(): String = value
+    override fun toString() = "Passphrase(…)"
+    companion object {
+        const val MIN_CHARS = 12                    // code points, only for new files
+        fun of(typed: String): Passphrase           // other spaces become ' ', NFC, none at the ends
+    }
+}
+class CipherHeader(val iterations: Int, val salt: ByteArray, val check: ByteArray)  // encode(), decode(), SIZE = 46
+class BackupKey(internal val header: ByteArray, internal val secret: ByteArray)     // for one file; no data class
+
+interface BackupCipher {
+    fun newKey(passphrase: Passphrase): BackupKey                           // slow on purpose
+    fun keyFor(header: CipherHeader, passphrase: Passphrase): BackupKey?    // null: wrong passphrase
+    fun encrypt(out: OutputStream, key: BackupKey): OutputStream            // writes the header; closing writes the end
+    fun decrypt(input: InputStream, key: BackupKey): InputStream            // input stands behind the header
+}
+// core/security: TinkBackupCipher
+
+// BackupManager
+suspend fun export(out: OutputStream, withImages: Boolean, appVersion: String, key: BackupKey? = null)
+fun open(input: InputStream, passphrase: Passphrase? = null): OpenResult    // new: OpenResult.Locked(val wrong: Boolean)
+data class OpenedBackup(val backup: Backup, val images: Int, val key: BackupKey? = null)
+```
+
+| The file | The answer |
+|---|---|
+| Does not start with the eight bytes | Read as today, JSON or ZIP |
+| Has a newer container version or an unknown key derivation | `NEWER_VERSION` |
+| Ends within the header, or names 0 or more than 10 million iterations | `DAMAGED`. No file can keep the phone busy for minutes |
+| Is encrypted, and there is no passphrase yet | `Locked(wrong = false)` |
+| Has another check value | `Locked(wrong = true)`. A damaged salt looks the same, and nothing can tell them apart |
+| Has a changed, missing or extra byte after the header | `DAMAGED` |
+| Cannot be read any further | `UNREADABLE` |
+
+- **Read to the end** before anything is shown. Only the last segment proves that nothing is missing, and a ZIP reader stops before it.
+- **Damaged or unreadable:** `open` wraps the source in a stream that remembers whether reading itself failed. An `IOException` without that is a damaged file. This also corrects a plain ZIP that was cut off, which is called unreadable today.
+- **Pictures** are read in a second pass with the same `BackupKey`. If the header is another one by then, they are left out, as when the file is gone.
+
+##### Passphrase for export and import
+- **Export.** "Protect with a passphrase" stands under "Include images" and is remembered (`encryptBackups`). With it, Export opens a sheet with two fields. **Choose where to save** works from 12 characters on and when both are the same. Then the key is made, with a progress line; the passphrase is dropped, the sheet closes, and the file dialog opens with `cupcake-backup-<date>.cupcake`.
+- **Import.** The same picker as today. For an encrypted file a sheet asks for the passphrase. A wrong one marks the field and leaves the text. The right one leads to today's preview, and nothing after that changes. The first-run steps use the same `restoreFlow`.
+- **No limit on tries.** Somebody with the file can try elsewhere anyway. What slows them down is the length and the 600,000 iterations.
+- **Where a passphrase may be:** in the fields (`remember`), and in a `Passphrase` while the key is made. Never in `rememberSaveable`, `SavedStateHandle`, DataStore, a log or an event. The JVM cannot wipe a string, so nothing claims that.
+- **No screenshots of the sheets:** `CupcakeSheet` gets `secure: Boolean = false`, which sets `SecureFlagPolicy.SecureOn`.
+- `BackupUiState` gets `encrypt`, `asking: PassphraseAsk?` (`NEW`, `OPEN`, `OPEN_WRONG`) and `choosePlace`, which opens the file dialog once. `BackupViewModel` holds the key until the export ends. New event `BackupEvent.NotSaved`.
+
+| What happens | What it means |
+|---|---|
+| The sheet or the file dialog is closed | Nothing is written, and the key is dropped. The next export asks again |
+| Rotation, or the app lock closes while the sheet is open | The sheet is back afterwards, with empty fields |
+| Android ends Cupcake while the file dialog is open | The key is gone. The empty file is deleted (`DocumentsContract.deleteDocument`), and a message says that nothing was saved |
+| The disk is full, or writing fails | The message of today |
+| The passphrase is forgotten | That file cannot be opened. A new export gets a new passphrase |
+| 1.13.0 or older gets the file | "This file is not a Cupcake backup" |
+
+##### UI and strings
+- New icon `ic_fingerprint` for the row "App lock". The switch for the passphrase uses `ic_lock`.
+- "Export everything" says whether the file is encrypted, depending on the switch. The privacy page gets a section "App lock" before "Your control".
+- Every field has a label and an error text. Both fields share one button for showing them. The sheets scroll and stay above the keyboard at font scale 2. Enter in the last field works like the button.
+- Reused: `action_cancel`, `data_working`, `thread_export_failed`, `notify_reminder_public`, `notify_task_public`, `notify_task_failed_text`, `notify_task_paused_text`, `notify_approval_public_title`, `notify_approval_public_text`, `backup_error_*`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `lock_title` (also on the privacy page) / `lock_on` / `lock_off` | App lock / On / Off | 应用锁 / 开启 / 关闭 |
+| `lock_about` | Cupcake then opens only with your fingerprint, your face or your phone's screen lock. This keeps out someone who holds your unlocked phone; it does not encrypt your data. Replies, tasks and reminders go on while Cupcake is locked. If your phone can lock apps itself, one of the two is enough. | 开启后，只有通过指纹、面容或手机的屏幕锁定方式才能打开 Cupcake，防止他人拿着你已解锁的手机查看内容；它不会加密你的数据。锁定期间，回复、任务和提醒照常进行。如果你的手机自带应用锁，使用其中一个即可。 |
+| `lock_switch` | Lock Cupcake | 锁定 Cupcake |
+| `lock_after` / `lock_after_now` / `lock_after_minutes` (plural) | Lock after leaving / At once / After %1$d minute(s) | 离开后多久锁定 / 立即 / %1$d 分钟后 |
+| `lock_notifications` / `lock_notifications_about` | Hide details in notifications / Reminders, tasks and approvals then only say that there is something for you. | 在通知中隐藏详情 / 提醒、任务和待批准的操作只会提示有内容等你查看。 |
+| `lock_android12` | On this version of Android, the app lock also blocks screenshots of Cupcake. | 在此版本的 Android 上，应用锁还会禁止对 Cupcake 截屏。 |
+| `lock_none_title` / `lock_none_body` / `lock_none_open` | Set up a screen lock first / The app lock uses your phone's own screen lock: a PIN, a pattern or a password, and your fingerprint or face if you added them. / Open Android's settings | 请先设置屏幕锁定 / 应用锁使用手机自身的屏幕锁定方式：PIN 码、图案或密码，以及你添加的指纹或面容。 / 打开 Android 设置 |
+| `lock_prompt` / `lock_prompt_on` / `lock_prompt_off` | Unlock Cupcake / Turn on the app lock / Turn off the app lock | 解锁 Cupcake / 开启应用锁 / 关闭应用锁 |
+| `lock_locked` / `lock_unlock` | Cupcake is locked / Unlock | Cupcake 已锁定 / 解锁 |
+| `lock_gone` / `lock_gone_open` | Your phone has no screen lock any more. If you go on, the app lock is turned off. / Open Cupcake | 你的手机已不再使用屏幕锁定。继续后，应用锁将关闭。 / 打开 Cupcake |
+| `data_encrypt` / `data_encrypt_summary` | Protect with a passphrase / Encrypts the file. Nobody can open it without the passphrase, not even you. | 使用密码保护 / 加密文件。没有密码，任何人都无法打开，包括你自己。 |
+| `data_export_summary_encrypted` | Chats, memories, personas, modes, tasks, providers, usage and settings in one file. API keys are not included. The file is encrypted. | 将对话、记忆、角色、模式、任务、服务商、用量和设置保存到一个文件中。不包含 API 密钥。文件已加密。 |
+| `passphrase_new_title` / `passphrase_new_about` | Passphrase for this backup / You need it to open the file again, for example on a new phone. Cupcake does not store it and cannot reset it. Keep it in a safe place. | 此备份的密码 / 再次打开此文件时需要用到，例如在新手机上。Cupcake 不会保存此密码，也无法重置。请妥善保管。 |
+| `passphrase_field` / `passphrase_repeat` / `passphrase_hint` | Passphrase / Repeat it / At least 12 characters, for example four random words. Do not reuse a password. | 密码 / 再次输入 / 至少 12 个字符，例如四个随机的词。不要使用你在别处用过的密码。 |
+| `passphrase_differs` / `passphrase_save` | The two are not the same / Choose where to save | 两次输入的内容不一致 / 选择保存位置 |
+| `passphrase_show` / `passphrase_hide` | Show passphrase / Hide passphrase | 显示密码 / 隐藏密码 |
+| `passphrase_open_title` / `passphrase_open_about` | This backup is encrypted / Enter the passphrase you chose when you saved it. | 此备份已加密 / 请输入保存备份时设置的密码。 |
+| `passphrase_open` / `passphrase_wrong` | Open / Wrong passphrase | 打开 / 密码不正确 |
+| `backup_not_saved` | Nothing was saved, because Cupcake was closed in the meantime. Please try again. | 由于 Cupcake 中途被关闭，未保存任何内容。请重试。 |
+| `privacy_lock_body` | With the app lock on, Cupcake opens only after Android has checked your fingerprint, your face or your screen lock. Cupcake learns only whether that succeeded. The lock does not encrypt the data on your phone; a backup with a passphrase is encrypted. | 开启应用锁后，只有在 Android 验证你的指纹、面容或屏幕锁定方式后才能打开 Cupcake。Cupcake 只会得知验证是否成功。应用锁不会加密手机上的数据；设置了密码的备份则会加密。 |
+| `privacy_control_body` (changed) | Under “Your data” you can export everything, with a passphrase if you like, or delete everything. Content that was already sent to a provider can only be deleted there. | 在“你的数据”中，你可以导出所有内容（也可以设置密码加密），或删除所有内容。已经发送给服务商的内容只能在服务商处删除。 |
+
+##### Data model, migration, backups, layering
+- **Database:** no change. Schema 13 stays.
+- **New settings:** `@Transient appLock = false`, `@Transient appLockAfter = 1` (minutes), `@Transient lockNotifications = true`, `encryptBackups = false`. Each needs its field, its key and both directions in `SettingsDataStore`. `AppUiState` gets `appLock`.
+- **Backups** stay at version 1. The three lock settings are in no file; `encryptBackups` is, and older versions ignore it. `restore` with the file's settings keeps the three from the phone, and `secureScreen` becomes `current.secureScreen || plan.settings.secureScreen`. Incognito chats are in the file, encrypted or not, as today.
+- **"Delete everything"** needs nothing new: `AppSettings()` turns the lock and the switch for the passphrase off.
+- **Masked fields:** `rememberLinkedTextFieldState` gets `saved: Boolean = true`. `SecureTextField` passes `false`, which means `remember { TextFieldState(value) }`. After a rotation the view model gives the text back; after the process died the field is empty.
+- **Layering:** `domain/lock` (`LockRule`), `domain/backup` (`Passphrase`, `CipherHeader`, `BackupKey`, `BackupCipher`), `core/common` (`ElapsedTime`), `core/ui` (`AppLock`, `LockCheck`, `AndroidLockCheck`, `HiddenInRecents`), `core/security` (`TinkBackupCipher`), `feature/lock` (`LockScreen`, `AppLockSettingsScreen`, `LockViewModel`). `ArchitectureTest` learns that `android.hardware.biometrics.` is only in `core/ui` and `com.google.crypto.tink.` only in `core/security`.
+- **Manifest:** `USE_BIOMETRIC`. **Version catalog:** `biometric` and `androidx-biometric` go.
+
+##### Testing
+- **Without waiting:** `ElapsedTime { now }`, a `FakeLockCheck` that answers when the test says so, and `TinkBackupCipher(iterations = 1_000)`. One test uses the real number.
+- **New tests:**
+  - `LockRuleTest`: each time, just before and just after.
+  - `AppLockTest`: every row of the first table that needs no screen; settings that come late; a check that passes before and after the activity starts again.
+  - `LockScreenTest`: one prompt per start, cancelled, failed, no screen lock any more; the switch moves only after a check.
+  - `PassphraseTest`: spaces, U+3000, NFC and NFD, 11 and 12 code points, `toString`.
+  - `CipherHeaderTest` and `TinkBackupCipherTest`: the vectors of RFC 7914; a passphrase with Chinese letters against the value of Python's `hashlib.pbkdf2_hmac`; a wrong passphrase; each byte of the header and some of the body changed; cut off at 0, 20, 46 bytes, in a segment and at its border; one byte too many; 0 and 10,000,001 iterations.
+- **Changed tests:**
+  - `AppVisibilityTest`: a real `recreate()`, once and three times, then leaving. The present test never sets `isChangingConfigurations`.
+  - `CupcakeAppTest`: locked, no text of a page is in the tree; a draft and a view model survive; a request waits, and the newer one counts; keyboard shortcuts do nothing; `savedState()` holds no typed key, no passphrase and nothing of a waiting link.
+  - `AndroidNotifierTest` (hidden texts, no **Deny**, switch off, lock off), `BackgroundRepliesTest` (leaving after a rotation), the coordinator's test for a Stop during `approvalWaiting`, `BackupViewModelTest` (every row of the last table), `ArchitectureTest`.
+- **Data:** `BackupManagerTest` (with and without pictures and passphrase; what the phone keeps; a cut-off ZIP is damaged), `BackupTest` (`v1.json` unchanged, `v1_current.json` recorded again for `encryptBackups`, new fixture `backup/v1.cupcake` whose passphrase has Chinese letters, written once and never again), `PreferencesRepositoriesTest`.
+- **Screens:** new goldens `lock_screen` (also `_dark`, `_font2x`), `lock_screen_gone_zh`, `lock_settings` (also `_zh`), `passphrase_new` (also `_zh`, `_font2x`), `passphrase_open_wrong`. As in DEC-009 the contents of the sheets are tested, not the sheets. Recorded again: `settings_*`, `data_light`, `privacy`.
+- **Fake server:** unchanged.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. The clock stays as it is; waiting a minute is enough. At the end `adb shell locksettings clear --old 1234`.
+1. Upgrade from the published version and from an 11c build: the lock is off, nothing looks different, and the server's log stays empty.
+2. Without a screen lock on the phone: the switch leads to the dialog, its button to Android's page. Back again, the switch is still off.
+3. `adb shell locksettings set-pin 1234`. Turn the lock on; cancel once first, it stays off. Away for half a minute: open. Away for more than a minute: the prompt comes by itself; cancel, **Unlock**, PIN, the same page.
+4. Force stop, `am kill` in the background, reboot: it asks each time.
+5. **Rotate three times, then leave.** After a minute it asks. A `slow` reply still arrives whole, `dumpsys activity services` shows `ReplyService`, and an approval shows its notification. The same after a change of theme.
+6. Before leaving: a draft in a chat, an open sheet, a typed key in the provider editor, an export with many pictures. After the check the draft, the key and the export's message are there.
+7. While locked: share a text and a picture, share an import link with a key, use each launcher shortcut, tap a notification, long-press the tile. Do each once with a rotation before the check. Each leads to the right page afterwards, and the lock screen never says anything about it.
+8. "At once": attach a photo and a file, save a chat, save and import providers, scan a QR code from a picture. Each result is there after the check.
+9. Set `window_animation_scale` and `transition_animation_scale` to 10, leave for a minute, come back and take pictures in a row with `screencap`: none shows the old page. Recents shows none either. A screenshot of the open app works.
+10. `uiautomator dump` on the lock screen: only the title and the button. With TalkBack the title is spoken.
+11. A reminder, a task (also a failing one) and an approval with the lock on: only the short texts. With "Hide details" off, and on the locked phone: as before.
+12. Remove the PIN while the lock is on: the text, the button, and the lock is off.
+13. If there is a sensor: a fingerprint opens, a wrong one does not. Add a second one: nothing is lost.
+14. Export with a passphrase, with and without pictures. Note how long the key takes. The first bytes are the header, and `strings` finds no word of a chat. Import on a fresh install in the first-run steps: a wrong passphrase, then the right one, and the pictures are there.
+15. The same file cut off with `head -c`, and with one byte changed: "damaged", and nothing is imported. `am kill` while the file dialog is open: the message, and no empty file. The sheets are black in `screencap`.
+16. 1.9.0 refuses the encrypted file and opens a plain one from this version. `v1.cupcake` from the tests opens on the phone.
+17. "Delete everything" turns the lock off. A backup made with "Hide screen contents" off, restored with settings where it is on, leaves it on.
+18. Both languages, dark theme, font scale 2, landscape; the minified build.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 12a, app lock and encrypted backups`
+2. `fix(ui): notice that Cupcake was left after a rotation`: `AppVisibility` and its test. Done before, in PR #34.
+3. `fix(security): keep masked text out of the saved state`
+4. `refactor(ui): pages keep their state while they are not shown`: entries above the gate, the request in `AppViewModel`, results of pickers outside of the composition. All goldens stay the same.
+5. `feat(security): app lock`: `AppLock`, `LockCheck`, the lock screen, the page, Recents, what a restore keeps.
+6. `feat(security): hide details in notifications`
+7. `feat(security): encrypt backups with a passphrase`: header, cipher, `BackupManager`, the fixture.
+8. `feat(ui): a passphrase for export and import`
+9. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- After the update nothing looks different until a switch is on.
+- While Cupcake is locked, no text, name, picture or number from it is on the screen, in the semantics tree or in Recents. With "Hide details" on, none is in a new notification of a reminder, a task or an approval.
+- No intent, link, shortcut or setting of another app opens the lock, and none is lost by it while the process lives.
+- Leaving counts after any number of rotations, for the lock as for replies and approvals.
+- Locking loses nothing that a rotation would not lose. What was picked in another app always arrives.
+- Without the passphrase nothing in an encrypted backup can be read but its header. A changed or cut-off file is refused before anything is imported. All plain files from 0.1.0 on still open.
+- No typed key, passphrase or derived key is in the saved state, in DataStore or in a log.
+- Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **Somebody takes the lock for encryption.** Mitigation: the page and the privacy text say what it does not do.
+2. **A picture of the old page flashes on return.** Mitigation: the decision falls before the first drawing, acceptance 9 looks for it, and there is a fallback.
+3. **The lock shuts its owner out.** Mitigation: the phone's screen lock always works as second way. If a phone's prompt should fail for good, removing the screen lock for a moment opens Cupcake without losing anything. The README says so.
+4. **The new place of the entries breaks navigation.** Mitigation: a commit of its own without a visible change, and `CupcakeAppTest`.
+5. **A forgotten passphrase.** Mitigation: the text before, typing it twice, off by default. The data on the phone are not affected.
+6. **A weak passphrase.** Mitigation: 12 characters, 600,000 iterations, a hint with four random words. More cannot be done for a file that somebody else holds.
+7. **The derivation is slow on an old phone.** Mitigation: a progress line, and the number is in the header, so it can change.
+8. **A mistake in a format of our own.** Mitigation: only known parts, public test vectors, a stored file, and the table above as its description.
+9. **Android's own app lock makes ours redundant.** Mitigation: ours is small and has no dependency. The page says that one of the two is enough.
+
+##### What 12a leaves for the later steps
+- **12b:** the search index is in no backup, encrypted or not.
+- **12c:** listening and reading aloud end when the gate closes.
+- **12d:** a widget reads `appLock` and shows less while the lock is on. Its taps wait behind the lock like every intent.
+- **12e:** `NavDisplay(entries = …)` is the place for the scenes with two panes.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-032 "Phase 12a app lock and encrypted backups":** the fourteen decisions, the VERIFY outcomes, the time of the derivation, anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: app lock, hidden details in notifications, backups with a passphrase. Fixed: replies in the background, approvals and check-ins after a rotation; typed keys in the saved state; an import could turn off "Hide screen contents"; a cut-off ZIP was called unreadable.
+- **`README.md`:** what the lock does and does not do, the way out if the prompt fails, and that a forgotten passphrase cannot be reset. A link to the file format in this section.
+- **`CLAUDE.md`:** entries above the gate, never below it; `AppLock` decides in `onActivityStarted`; results of pickers never in a scope of the composition; masked fields are not saved; new `@Transient` settings must be kept in `BackupManager.restore`; `v1.cupcake` is never written again.
+
+##### Open questions (defaults in brackets)
+1. A lock of our own, although Android 17 QPR3 and some makers bring one? [Yes: Cupcake runs from Android 12 on, and Android's lock removes widgets and shortcuts. If not, commits 4 to 6 fall away]
+2. Also face unlock of the weaker class? [Yes, the phone itself opens with it]
+3. A PIN of Cupcake's own? [No]
+4. One minute as the default? [Yes]
+5. Details hidden from the start, with the lock? [Yes]
+6. The tile behind the lock? [No, it shows only a model's name]
+7. API keys in an encrypted backup, as a choice? [No]
+8. At least 12 characters? [Yes]
+9. Suggest a passphrase, or offer it to a password manager? [No, but pasting works]
+10. Encryption on from the start? [No, but the choice is remembered]
+11. The fix of `AppVisibility` at once, as a PR of its own? [Yes, it concerns published versions]
+12. Release as 1.14.0 (versionCode 19)? [Yes]
+
+#### 9.6.9 Sources (checked 2026-12-28)
+
+- Lock, Android's documentation: [BiometricPrompt.Builder](https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.Builder), [Activity](https://developer.android.com/reference/android/app/Activity) (`isChangingConfigurations`, `setRecentsScreenshotEnabled`), [KeyguardManager](https://developer.android.com/reference/android/app/KeyguardManager), [Settings](https://developer.android.com/reference/android/provider/Settings), [decorators in Navigation 3](https://developer.android.com/guide/navigation/navigation-3/naventrydecorators) with the [recipe for several back stacks](https://github.com/android/nav3-recipes), [androidx.biometric releases](https://developer.android.com/jetpack/androidx/releases/biometric), [Identity Check](https://support.google.com/android/answer/15146908). The order of a rotation: [ActivityThread](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/ActivityThread.java).
+- Android's own app lock, press only: [9to5Google, 2026-08-14](https://9to5google.com/2026/08/14/android-17-qpr2-app-lock/), [Droid Life, 2026-11-18](https://www.droid-life.com/2026/11/18/app-lock-is-back-on-android-17-heres-how-i-got-it/).
+- Encryption: [OWASP on storing passwords](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [SecretKeyFactory](https://developer.android.com/reference/javax/crypto/SecretKeyFactory), [RFC 7914](https://www.rfc-editor.org/rfc/rfc7914) §11 (test vectors), [RFC 8265](https://www.rfc-editor.org/rfc/rfc8265) §4.2, [Tink's streaming AES-GCM](https://developers.google.com/tink/streaming-aead/aes_gcm_hkdf_streaming).
+- Room 3: [releases](https://developer.android.com/jetpack/androidx/releases/room3).
+
 ---
 
 ## 10. Git workflow
@@ -7930,6 +8396,7 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 7. **Hidden spend from background utility calls.** Cheapest default utility model, `usage_events`, their cost by purpose on the usage page (9d), and the ability to pause learning. Tidying up makes at most three calls a week by itself, and all of 11c's calls have purposes of their own.
 8. **Memory quality, privacy and prompt injection.** Visible and editable memories, the review mode, a sensitive filter, explicit "may be outdated" framing, and incognito. Post-MVP tools treat fetched content as untrusted and require approvals. Tools (Phase 10a): approvals, workspace confinement and the untrusted-data rule (§9.2.7). Tidying up never changes protected memories without a review, and it can be undone (§9.5.4).
 11. **Termux bridge fragility** (permission, background start, Doze). See §9.2.13.
+12. **The app lock or a passphrase shuts the user out.** The phone's screen lock always works as second way, and removing it opens Cupcake. A forgotten passphrase costs that file, never the data on the phone (§9.6.2).
 9. **The agent's habits from older APIs** (Room/Navigation 2, kotlinOptions, kapt). This plan pins exact APIs. When a symbol is unknown, fetch the official docs.
 10. **Screenshot flakiness.** Bundled fonts, Linux-recorded goldens and a threshold.
 
@@ -7940,9 +8407,9 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 4. Memory review mode **Auto with visible chips and Undo** (vs Ask by default); memory budget 800 tokens.
 5. Incognito threads are still saved locally but excluded from memory.
 6. Gemini via its OpenAI-compatible endpoint in the MVP; native Interactions later (done in 9c).
-7. Room 2.8.5 now, Room 3 later.
+7. Room 2.8.5 now, Room 3 later, as its own chore once 3.1 is stable (§9.6.1).
 8. MVP attachments: images only (no PDFs or files).
-9. Exports never include API keys (passphrase-encrypted export comes later).
+9. Exports never include API keys, also when a passphrase encrypts them (§9.6.2).
 10. Global cleartext allowed at the platform level, with in-app HTTPS enforcement except for LAN, CGNAT and Tailscale hosts.
 11. ~~English UI only~~ → **Decided:** English + Simplified Chinese in the MVP (D1).
 12. Built-in personas and the Companion tone; the brand palette, with dynamic color off by default.
@@ -7965,6 +8432,7 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 - Phase 11a questions, with defaults: see §9.5.2.
 - Phase 11b questions, with defaults: see §9.5.3.
 - Phase 11c questions, with defaults: see §9.5.4.
+- Phase 12 questions, with defaults: see §9.6.1; for 12a see §9.6.2.
 
 ---
 
@@ -8001,6 +8469,7 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 - Not fetchable during research, so treated as assumptions to verify: OpenRouter usage-accounting documentation; Fast Company's Dot coverage; ai.google.dev pages (used through their `.md.txt` versions instead).
 - Added for Phase 9 (2026-12-20): see §9.4.25.
 - Added for Phase 11 (2026-12-27): see §9.5.5.
+- Added for Phase 12 (2026-12-28): see §9.6.9.
 
 ### Critical files for implementation
 - gradle/libs.versions.toml
