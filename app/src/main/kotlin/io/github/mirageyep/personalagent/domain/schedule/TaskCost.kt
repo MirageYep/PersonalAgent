@@ -14,7 +14,7 @@ data class TaskCost(val from: Double, val to: Double, val month: Double) {
     companion object {
         private val SMALL = TokenUsage(inputTokens = 3_000, outputTokens = 500)
         private const val INPUT = 8_000
-        private const val INPUT_WITH_WEEK = 14_000
+        private const val INPUT_WITH_WEEK = INPUT + WeekDigest.MAX_TOKENS
         private const val INPUT_WITH_WEB = 30_000
         private const val OUTPUT = 2_000
         private const val SEARCHES = 3

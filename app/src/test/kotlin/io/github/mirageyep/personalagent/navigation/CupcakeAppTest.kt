@@ -315,6 +315,35 @@ class CupcakeAppTest {
     }
 
     @Test
+    fun `the weekly reflection is a task only after it was saved`() {
+        launch()
+        runBlocking { personas.ensureBuiltins() }
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await("No conversations yet")
+        composeRule.onNodeWithText("Settings").performClick()
+        await("Check-ins and quiet hours")
+        composeRule.onNodeWithText("Check-ins and quiet hours").performScrollTo().performClick()
+        await("Weekly reflection")
+
+        fun open() {
+            composeRule.onNodeWithText("Weekly reflection").performClick()
+            await("What to do")
+            await("Journal")
+        }
+        open()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitGone("What to do")
+        composeRule.onNodeWithText("Sunday at 6:00", substring = true).assertDoesNotExist()
+        open()
+        composeRule.onNodeWithText("Save").performClick()
+        awaitGone("What to do")
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("Sunday at 6:00", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun `a mode made in Settings can be chosen on Home`() {
         launch()
         runBlocking { personas.ensureBuiltins() }

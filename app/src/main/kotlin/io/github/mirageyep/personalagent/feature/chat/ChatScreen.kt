@@ -89,12 +89,14 @@ import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionR
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
+import io.github.mirageyep.personalagent.feature.attachments.FileSheet
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
@@ -358,6 +360,7 @@ fun ChatScreen(
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<ChatMessageUi?>(null) }
     var viewing by remember { mutableStateOf<ImageUi?>(null) }
+    var reading by remember { mutableStateOf<TextFile?>(null) }
     var remembering by remember { mutableStateOf<ChatMessageUi?>(null) }
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
@@ -526,6 +529,7 @@ fun ChatScreen(
                 actions = actions,
                 focusMessageId = focusMessageId,
                 onImage = { viewing = it },
+                onFile = { reading = it },
                 onUsedMemories = { usedMemories = it },
                 onMessage = { message, action ->
                     when (action) {
@@ -554,6 +558,7 @@ fun ChatScreen(
     }
 
     viewing?.let { ImageViewer(it) { viewing = null } }
+    reading?.let { FileSheet(it) { reading = null } }
     details?.let { message ->
         CupcakeSheet(onDismiss = { details = null }) { MessageDetailsContent(message) }
     }
@@ -711,6 +716,7 @@ private fun MessageList(
     actions: ChatActions,
     focusMessageId: String?,
     onImage: (ImageUi) -> Unit,
+    onFile: (TextFile) -> Unit,
     onUsedMemories: (List<MemoryUi>) -> Unit,
     onMessage: (ChatMessageUi, MessageAction) -> Unit
 ) {
@@ -787,6 +793,7 @@ private fun MessageList(
                             generating = state.generating,
                             canRemember = !state.incognito,
                             onImage = onImage,
+                            onFile = onFile,
                             onVariant = actions.onVariant,
                             onAction = { onMessage(message, it) }
                         )

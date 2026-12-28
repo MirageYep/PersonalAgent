@@ -1141,8 +1141,8 @@ per picture, the screen keeps its brightness, an import sets no default model, r
 ## DEC-029: Phase 11a things that happen at a time (in progress)
 
 11a is planned in PLAN §9.5.2. This entry grows with the branch `phase/11a-schedules` and is finished with commit 10 of
-the work breakdown. Commits 1 to 7 are done: tasks and reminders are made, changed and shown on the Tasks page, and tasks
-run at their times. "Add my week" comes with commit 8.
+the work breakdown. Commits 1 to 8 are done: tasks and reminders are made, changed and shown on the Tasks page, tasks
+run at their times, and the weekly reflection is one of them. The daily check-in and quiet hours come with commit 9.
 
 **Differences from the plan so far**
 - Phases go into `main` with a merge commit, not squashed (§10). Every phase before did.
@@ -1187,9 +1187,23 @@ run at their times. "Add my week" comes with commit 8.
 - `RemindersManager.update` also accepts a reminder that came while its sheet was open. It would be lost otherwise.
 - Strings that the plan did not have: `action_ok`, `task_no_tools`, `reminder_past`, `reminder_limit`.
 
+**Weekly reflection** (`WeekDigest`, `feature/checkins`)
+- The file is limited to 6,000 tokens by our own estimate, not to 24,000 characters. A Chinese character is about one
+  token, so 24,000 of them would cost far more than the editor says. In English both limits are about the same.
+- It takes up to ten messages of a chat **and day**. Ten of a chat would show only the last day of one long chat. When
+  the week was full, every chat keeps its longest message of each day before any gets a second one, so no day is lost.
+- Only the visible branch of a chat counts, and secrets are removed before a text is cut: half a secret is not
+  recognized.
+- The words in the file are English, like those of the system prompt.
+- The reflection has a fixed id (`ScheduledTask.REFLECTION_ID`), so `TaskEditorKey` needs no second field, there is
+  never more than one, and its row in Settings finds it after any change. A deleted one is proposed anew.
+- With the week the editor says what a run may do in other words (`task_tools_about_week`), because the usual ones
+  promise the web.
+- A sent file opens line by line (`FileContent`), exactly as the model gets it. This works for every file in a chat.
+
 **Found on the way**
-- `StateRestorationTester` does not reach into sheets and dialogs, because they are windows of their own. Tests of what a
-  sheet keeps use its content (`ReminderSheetContent`).
+- `StateRestorationTester` does not reach into sheets and dialogs, because they are windows of their own. Tests of what
+  a sheet keeps use its content (`ReminderSheetContent`).
 - `verifyRoborazziDebug` lets changes below 1 % of the pixels pass (`changeThreshold = 0.01f`), and one changed line of
   text is less. The new text of **Export everything** went through that way. So the goldens of every screen whose texts
   change are recorded again on purpose, also when the check calls them unchanged.

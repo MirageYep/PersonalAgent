@@ -48,7 +48,8 @@ constructor(
     private val work: BackgroundWork,
     private val startup: StartupGate,
     private val coordinator: GenerationCoordinator,
-    private val conversations: ConversationRepository
+    private val conversations: ConversationRepository,
+    private val week: WeekDigest
 ) {
     /** What [run] tells, in this order. When it is cancelled, nothing more comes. */
     interface Events {
@@ -83,10 +84,13 @@ constructor(
         currentCoroutineContext().ensureActive()
         val limits = RunLimits(web = !task.withWeek)
         if (earlier != null) return again(earlier, limits)
+        // Without a word from the user there is no week to talk about, so nothing is sent.
+        val files = if (task.withWeek) listOf(week.file() ?: return RunEnd(TaskResult.SKIPPED)) else emptyList()
         val id =
             coordinator.startConversation(
                 task.prompt,
                 personaId = task.personaId,
+                files = files,
                 modelRef = task.modelRef,
                 effort = task.effort,
                 toolsEnabled = false,

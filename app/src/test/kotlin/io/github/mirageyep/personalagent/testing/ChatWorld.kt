@@ -18,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.schedule.BackgroundWork
 import io.github.mirageyep.personalagent.domain.schedule.TaskManager
 import io.github.mirageyep.personalagent.domain.schedule.TaskRunner
+import io.github.mirageyep.personalagent.domain.schedule.WeekDigest
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import kotlinx.coroutines.CoroutineScope
 
@@ -117,6 +118,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             scope
         )
     val threads = ThreadActions(conversations, coordinator, store, scope)
-    private val runner = TaskRunner(work, startup, coordinator, conversations)
+    val week = WeekDigest(conversations, memories, reminderRows, notes, profile, clock)
+    private val runner = TaskRunner(work, startup, coordinator, conversations, week)
     val tasks = TaskManager(taskRows, alarms, { runner }, notifier, conversations, profile, clock, scope)
 }

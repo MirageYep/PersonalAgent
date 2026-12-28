@@ -983,6 +983,8 @@
     <string name="privacy_web_body">对话读取网页时，你的手机会像浏览器一样直接从网站下载：网站能看到你的 IP 地址，但不会发送 Cookie 或账号。网页文字随后会发送给对话所用的服务商。除非你允许本地地址，Cupcake 只打开公网地址，并且默认在每个网页前询问。通过 Anthropic API 使用 Claude 或通过 OpenAI API 使用 GPT 时，联网搜索在该服务商进行：你的搜索和结果会经过它。</string>
     <string name="privacy_reminders_title">笔记与提醒</string>
     <string name="privacy_reminders_body">笔记和提醒只保存在此设备和你的备份中。Android 以通知形式显示提醒；锁屏上只显示“提醒”二字。</string>
+    <string name="privacy_tasks_title">定时任务</string>
+    <string name="privacy_tasks_body">定时任务会在你设定的时间把提示发送给其模型的服务商，就像你自己发送的消息一样，并附带“关于你”和相关的记忆。“附上我的一周”还会发送你最近 7 天写下的内容。每日问候不会发送任何内容。</string>
     <!-- 首页、抽屉与任务（DEC-016） -->
     <string name="greeting_morning_name">早上好，%1$s。</string>
     <string name="greeting_afternoon_name">下午好，%1$s。</string>
@@ -1069,8 +1071,11 @@
     <string name="task_prompt_hint">例如：找三条好消息，每条用两句话概括。</string>
     <string name="task_time">时间</string>
     <string name="task_tools_about">它在你不在时运行，因此只会读取。它可以按“设置 → 工具”中的选择联网搜索、查找笔记，并打开你在上面写下的网址。它不会保存、更改或运行任何内容。</string>
+    <string name="task_tools_about_week">它在你不在时运行，因此只会读取。它可以按“设置 → 工具”中的选择查找笔记。它不会保存、更改或运行任何内容。</string>
     <string name="task_no_search">使用此模型时，任务无法联网搜索。你在上面写下的网址仍可打开。</string>
     <string name="task_no_tools">此模型不支持工具，因此任务无法联网搜索、查找笔记或打开网址。</string>
+    <string name="task_week">附上我的一周</string>
+    <string name="task_week_about">会附上一个文件，包含你最近 7 天写下的内容、目标、新的记忆、提醒和笔记标题，可在对话中打开查看。不包含无痕对话，并且此任务不会联网搜索或打开网页。</string>
     <string name="task_cost">使用此模型每次运行约 %1$s 至 %2$s，每月最多约 %3$s。</string>
     <string name="task_cost_last">上次运行花费 %1$s。</string>
     <string name="task_cost_unknown">此模型的价格未知，因此无法估算每次运行的费用。</string>
@@ -1192,4 +1197,11 @@
     <string name="prices_saved">价格已保存</string>
     <string name="privacy_prices_title">来自 models.dev 的价格</string>
     <string name="privacy_prices_body">点按“获取价格”时，Cupcake 会从 models.dev 下载公开价格表：你的服务商中它收录的每一家（例如 Anthropic 或 OpenAI）各一个文件。models.dev 能看到你的 IP 地址和你请求的文件，但看不到密钥、对话或模型名称。不点按就不会下载。</string>
+
+    <!-- Check-ins and quiet hours -->
+    <string name="checkins_title">问候与免打扰</string>
+    <string name="settings_checkins_summary">每日问候、每周回顾、免打扰时段</string>
+    <string name="reflection_title">每周回顾</string>
+    <string name="reflection_about">一个和你一起回顾这一周的定时任务，每周调用一次模型。</string>
+    <string name="reflection_prompt">和我一起回顾这一周。用几句话说说这周的重点、哪些顺利、哪些不容易，以及与我的目标有什么关系。最后问我一个值得想一想的问题。只依据文件中的内容；如果内容很少，请直说。</string>
 </resources>

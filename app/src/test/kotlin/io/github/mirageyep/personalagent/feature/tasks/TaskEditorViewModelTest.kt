@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.feature.tasks
 
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -45,8 +46,9 @@ class TaskEditorViewModelTest {
         w.taskRows.rows.value = tasks.toList()
     }
 
-    private fun editor(id: String? = null) = TaskEditorViewModel(
+    private fun editor(id: String? = null, proposal: ScheduledTask? = null) = TaskEditorViewModel(
         id,
+        proposal,
         w.taskRows,
         w.tasks,
         w.personas,
@@ -202,6 +204,40 @@ class TaskEditorViewModelTest {
         w.models.rows.value = listOf(testModel(pricing = null))
         assertThat(vm.state.value.cost).isNull()
         assertThat(vm.state.value.costUnknown).isTrue()
+    }
+
+    @Test
+    fun `with the week a run costs more and stays off the web`() = runTest(dispatcher) {
+        world()
+        val vm = editor()
+        vm.setPrompt("Look at https://news.example.org/today")
+        vm.setWithWeek(true)
+        assertThat(vm.state.value.reach).isEqualTo(TaskReach.WEEK)
+        assertThat(vm.state.value.cost!!.to).isWithin(1e-9).of(0.048)
+        assertThat(vm.state.value.changed).isTrue()
+        vm.setName("Week")
+        vm.save {}
+        assertThat(w.taskRows.rows.value.single().withWeek).isTrue()
+    }
+
+    @Test
+    fun `a proposal is no change, and it is used until there is a task with its id`() = runTest(dispatcher) {
+        world()
+        val reflection = testTask(
+            ScheduledTask.REFLECTION_ID
+        ).copy(personaId = BuiltinPersonas.JOURNAL_ID, withWeek = true)
+        val vm = editor(reflection.id, reflection)
+        assertThat(vm.state.value.run { Triple(isNew, changed, result) }).isEqualTo(Triple(true, false, reflection))
+        assertThat(w.taskRows.rows.value).isEmpty()
+        vm.setName("My week")
+        vm.save {}
+        assertThat(w.taskRows.rows.value.single().id).isEqualTo(reflection.id)
+        val again = editor(reflection.id, reflection)
+        assertThat(again.state.value.isNew).isFalse()
+        assertThat(again.state.value.draft?.name).isEqualTo("My week")
+        // A persona that is not there could not be saved.
+        w.taskRows.rows.value = emptyList()
+        assertThat(editor(reflection.id, reflection.copy(personaId = "gone")).state.value.result?.personaId).isNull()
     }
 
     @Test

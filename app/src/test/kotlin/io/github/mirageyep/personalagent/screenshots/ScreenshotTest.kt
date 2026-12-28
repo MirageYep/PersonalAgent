@@ -1,5 +1,8 @@
 package io.github.mirageyep.personalagent.screenshots
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -7,11 +10,13 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -42,11 +47,15 @@ import io.github.mirageyep.personalagent.domain.schedule.TaskCost
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
+import io.github.mirageyep.personalagent.feature.attachments.FileContent
+import io.github.mirageyep.personalagent.feature.attachments.SentFiles
 import io.github.mirageyep.personalagent.feature.backup.DataScreen
 import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
 import io.github.mirageyep.personalagent.feature.chat.ToolState
 import io.github.mirageyep.personalagent.feature.chat.ToolUi
+import io.github.mirageyep.personalagent.feature.checkins.CheckInsScreen
+import io.github.mirageyep.personalagent.feature.checkins.CheckInsState
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
@@ -416,14 +425,56 @@ class ScreenshotTest {
     )
 
     @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
     fun task_editor() = snap("task_editor") { TaskEditor() }
 
     @Test
-    @Config(qualifiers = "zh-rCN-$PHONE")
+    @Config(qualifiers = "zh-rCN-w411dp-h1000dp-xhdpi")
     fun task_editor_zh() = snap("task_editor_zh") { TaskEditor() }
 
     @Test
     fun task_editor_fontScale2() = snap("task_editor_font2x", fontScale = 2f) { TaskEditor() }
+
+    @Composable
+    private fun CheckIns() = CheckInsScreen(
+        CheckInsState(
+            loading = false,
+            reflection = ScheduledTask("r", "", "", "weekly 7 18:00", createdAt = 0, updatedAt = 0)
+        ),
+        onBack = {},
+        onReflection = {}
+    )
+
+    @Test
+    fun checkins() = snap("checkins") { CheckIns() }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun checkins_zh() = snap("checkins_zh") { CheckIns() }
+
+    @Test
+    fun sent_file() = snap("sent_file") {
+        val week =
+            """
+            # The user's last 7 days
+
+            Sun, 20 Dec 2026 to Sun, 27 Dec 2026, collected by the Cupcake app.
+
+            ## Messages by chat
+
+            ### 跑步计划
+
+            - Mon, 21 Dec 08:12: I ran 5 km today and my knee hurts a little when I walk down the stairs.
+            - Wed, 23 Dec 19:40: 今天跑了十公里！
+            """.trimIndent()
+        val file = TextFile("week.md", "text/markdown", week)
+        Surface {
+            Column {
+                SentFiles(listOf(file), onOpen = {}, Modifier.fillMaxWidth().padding(16.dp))
+                FileContent(file)
+            }
+        }
+    }
 
     @Test
     fun reminder_sheet() = snap("reminder_sheet") {

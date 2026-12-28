@@ -39,18 +39,23 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TimeRow
 import io.github.mirageyep.personalagent.core.designsystem.component.cutAt
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ScheduledTask
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.schedule.Repeat
 import io.github.mirageyep.personalagent.feature.modes.TargetRows
 import java.math.BigDecimal
 import java.math.MathContext
+import java.time.DayOfWeek
+import java.time.LocalTime
 
 class TaskEditorActions(
     val onName: (String) -> Unit = {},
@@ -59,18 +64,19 @@ class TaskEditorActions(
     val onPersona: (String?) -> Unit = {},
     val onModel: (String?) -> Unit = {},
     val onEffort: (ReasoningEffort?) -> Unit = {},
+    val onWithWeek: (Boolean) -> Unit = {},
     val onExactAlarms: () -> Unit = {},
     val onSave: () -> Unit = {},
     val onClose: () -> Unit = {}
 )
 
 @Composable
-fun TaskEditorRoute(
-    taskId: String?,
-    onClose: () -> Unit,
-    viewModel: TaskEditorViewModel =
-        hiltViewModel<TaskEditorViewModel, TaskEditorViewModel.Factory>(key = "task:$taskId") { it.create(taskId) }
-) {
+fun TaskEditorRoute(taskId: String?, onClose: () -> Unit) {
+    val proposal = if (taskId == ScheduledTask.REFLECTION_ID) reflection() else null
+    val viewModel =
+        hiltViewModel<TaskEditorViewModel, TaskEditorViewModel.Factory>(key = "task:$taskId") {
+            it.create(taskId, proposal)
+        }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val ask = rememberNotificationPermissionRequest(settings = false) { onClose() }
@@ -88,6 +94,7 @@ fun TaskEditorRoute(
                 onPersona = viewModel::setPersona,
                 onModel = viewModel::setModel,
                 onEffort = viewModel::setEffort,
+                onWithWeek = viewModel::setWithWeek,
                 onExactAlarms = {
                     val intent =
                         Intent(
@@ -102,6 +109,19 @@ fun TaskEditorRoute(
     )
 }
 
+/** The weekly reflection as the editor proposes it: an ordinary task, and none at all until the user saves it. */
+@Composable
+private fun reflection() = ScheduledTask(
+    id = ScheduledTask.REFLECTION_ID,
+    name = stringResource(R.string.reflection_title),
+    prompt = stringResource(R.string.reflection_prompt),
+    schedule = Recurrence.Weekly(setOf(DayOfWeek.SUNDAY), LocalTime.of(18, 0)).encode(),
+    personaId = BuiltinPersonas.JOURNAL_ID,
+    withWeek = true,
+    createdAt = 0,
+    updatedAt = 0
+)
+
 private val CutName = cutAt(ScheduledTask.MAX_NAME_CHARS)
 private val CutPrompt = cutAt(ScheduledTask.MAX_PROMPT_CHARS)
 
@@ -114,7 +134,12 @@ fun TaskEditorScreen(state: TaskEditorState, actions: TaskEditorActions, modifie
         modifier = modifier,
         topBar = {
             PaTopBar(
-                title = stringResource(if (state.isNew) R.string.task_new else R.string.task_edit),
+                title =
+                    when {
+                        state.loading -> ""
+                        state.isNew -> stringResource(R.string.task_new)
+                        else -> stringResource(R.string.task_edit)
+                    },
                 onBack = close,
                 actions = {
                     TextButton(onClick = actions.onSave, enabled = state.result != null) {
@@ -166,6 +191,14 @@ fun TaskEditorScreen(state: TaskEditorState, actions: TaskEditorActions, modifie
                 }
             }
             TargetRows(state.target, actions.onPersona, actions.onModel, actions.onEffort)
+            RowGroup {
+                SwitchRow(
+                    title = stringResource(R.string.task_week),
+                    supporting = stringResource(R.string.task_week_about),
+                    checked = task.withWeek,
+                    onChange = actions.onWithWeek
+                )
+            }
             About(state, task.run.lastCostUsd)
         }
     }
@@ -236,7 +269,7 @@ private fun About(state: TaskEditorState, lastCost: Double?) = Column(
 ) {
     val limits =
         when (state.reach) {
-            TaskReach.ALL -> null
+            TaskReach.ALL, TaskReach.WEEK -> null
             TaskReach.NO_SEARCH -> R.string.task_no_search
             TaskReach.NO_TOOLS -> R.string.task_no_tools
         }
@@ -257,7 +290,9 @@ private fun About(state: TaskEditorState, lastCost: Double?) = Column(
         }
     val last = lastCost?.let { stringResource(R.string.task_cost_last, CostCalculator.format(it)) }
     listOfNotNull(
-        stringResource(R.string.task_tools_about),
+        stringResource(
+            if (state.reach == TaskReach.WEEK) R.string.task_tools_about_week else R.string.task_tools_about
+        ),
         limits?.let { stringResource(it) },
         listOfNotNull(cost, last).joinToString(" ").ifEmpty { null }
     ).forEach {

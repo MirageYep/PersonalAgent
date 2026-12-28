@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -45,6 +47,9 @@ class TaskEditorScreenTest {
                 state,
                 TaskEditorActions(
                     onSchedule = { state = state.copy(schedule = it, changed = true) },
+                    onWithWeek = {
+                        state = state.copy(draft = state.draft?.copy(withWeek = it), reach = TaskReach.WEEK)
+                    },
                     onSave = { saved++ },
                     onClose = { closed++ }
                 )
@@ -105,6 +110,16 @@ class TaskEditorScreenTest {
         assertThat(exists("cannot use tools")).isTrue()
         rule.runOnIdle { state = state.copy(draft = testTask(), cost = null, costUnknown = true) }
         rule.onNodeWithText("The price of this model is not known", substring = true).assertExists()
+    }
+
+    @Test
+    fun `the week can go along, and then nothing promises the web`() {
+        show()
+        assertThat(exists("It can search the web and your notes")).isTrue()
+        rule.onNodeWithText("Add my week").performScrollTo().assertIsOff().performClick()
+        rule.onNodeWithText("Add my week").assertIsOn()
+        assertThat(exists("It can search the web")).isFalse()
+        assertThat(exists("It can search your notes")).isTrue()
     }
 
     @Test

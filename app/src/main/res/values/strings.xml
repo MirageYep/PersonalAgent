@@ -1009,6 +1009,8 @@
     <string name="privacy_web_body">When a chat reads a web page, your phone downloads it straight from the website, like a browser: the site sees your IP address, but no cookies or accounts are sent. The page\'s text then goes to the chat\'s provider. Cupcake opens only public addresses unless you allow local ones, and by default asks before each page. With Claude on Anthropic\'s API or GPT on OpenAI\'s API, web search runs at that provider: your searches and their results go through it.</string>
     <string name="privacy_reminders_title">Notes and reminders</string>
     <string name="privacy_reminders_body">Notes and reminders are stored only on this device and in your backups. Android shows reminders as notifications; the lock screen shows only the word “Reminder”.</string>
+    <string name="privacy_tasks_title">Scheduled tasks</string>
+    <string name="privacy_tasks_body">At the times you set, a scheduled task sends its prompt to the provider of its model, like a message from you, with “About you” and memories that fit. “Add my week” also sends what you wrote in the last 7 days. Daily check-ins send nothing.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
@@ -1097,8 +1099,11 @@
     <string name="task_prompt_hint">For example: Find three good pieces of news and sum each up in two sentences.</string>
     <string name="task_time">Time</string>
     <string name="task_tools_about">Runs while you are away, so it only reads. It can search the web and your notes as set under Settings → Tools, and open web addresses that you write above. It never saves, changes or runs anything.</string>
+    <string name="task_tools_about_week">Runs while you are away, so it only reads. It can search your notes as set under Settings → Tools. It never saves, changes or runs anything.</string>
     <string name="task_no_search">With this model a task cannot search the web. Web addresses that you write above still work.</string>
     <string name="task_no_tools">This model cannot use tools, so a task cannot search the web or your notes, or open web addresses.</string>
+    <string name="task_week">Add my week</string>
+    <string name="task_week_about">Sends a file with what you wrote in the last 7 days, your goals, new memories, reminders and note titles. You can open it in the chat. Incognito chats are left out, and the task then does not use the web.</string>
     <string name="task_cost">Roughly %1$s to %2$s a run with this model, at most about %3$s a month.</string>
     <string name="task_cost_last">The last run cost %1$s.</string>
     <string name="task_cost_unknown">The price of this model is not known, so Cupcake cannot say what a run costs.</string>
@@ -1227,4 +1232,11 @@
     <string name="prices_saved">Prices saved</string>
     <string name="privacy_prices_title">Prices from models.dev</string>
     <string name="privacy_prices_body">When you tap Get prices, Cupcake downloads public price lists from models.dev: one file for each of your providers that it knows, such as Anthropic or OpenAI. models.dev sees your IP address and which files you ask for, but no keys, chats or model names. Nothing is downloaded until you tap.</string>
+
+    <!-- Check-ins and quiet hours -->
+    <string name="checkins_title">Check-ins and quiet hours</string>
+    <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
+    <string name="reflection_title">Weekly reflection</string>
+    <string name="reflection_about">A scheduled task that looks back on your week with you. It asks the model once a week.</string>
+    <string name="reflection_prompt">Look back on my week with me. Say in a few sentences what it was about, what went well and what was hard, and how it fits my goals. Then ask me one question to think about. Use only what is in the file, and say so when there is little in it.</string>
 </resources>

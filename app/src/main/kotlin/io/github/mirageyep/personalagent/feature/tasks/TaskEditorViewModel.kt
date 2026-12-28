@@ -46,6 +46,9 @@ enum class TaskReach {
     /** What Settings → Tools allows. */
     ALL,
 
+    /** The same without the web, because the user's week goes along. */
+    WEEK,
+
     /** Web search is on there, but not with this model. */
     NO_SEARCH,
 
@@ -92,9 +95,11 @@ class TaskEditorViewModel
 constructor(
     /** Null for a new task. */
     @Assisted private val taskId: String?,
+    /** What the editor proposes when there is no task with this id. */
+    @Assisted private val proposal: ScheduledTask?,
     private val tasks: TaskRepository,
     private val manager: TaskManager,
-    personas: PersonaRepository,
+    private val personas: PersonaRepository,
     models: ModelRepository,
     providers: ProviderRepository,
     settings: SettingsRepository,
@@ -104,7 +109,7 @@ constructor(
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(taskId: String?): TaskEditorViewModel
+        fun create(taskId: String?, proposal: ScheduledTask?): TaskEditorViewModel
     }
 
     private data class Draft(val task: ScheduledTask, val schedule: ScheduleDraft)
@@ -125,9 +130,8 @@ constructor(
 
     init {
         viewModelScope.launch {
-            val saved =
-                taskId?.let { tasks.getTask(it) }
-                    ?: ScheduledTask(ids.newId(), name = "", prompt = "", schedule = "", createdAt = 0, updatedAt = 0)
+            val stored = taskId?.let { tasks.getTask(it) }
+            val saved = stored ?: new()
             val effort = saved.effort.orDefault(saved.modelRef?.let { models.getModel(it) }?.capabilities)
             // What the editor shows is what it saves.
             val original = Draft(saved.copy(effort = effort), ScheduleDraft.of(saved.recurrence))
@@ -146,9 +150,14 @@ constructor(
             ) { d, around, all, exact ->
                 val now = d ?: original
                 state(now, now != original, original.task.modelRef, around)
-                    .copy(full = all.size >= ScheduledTask.MAX_TASKS, exactAlarms = exact)
+                    .copy(isNew = stored == null, full = all.size >= ScheduledTask.MAX_TASKS, exactAlarms = exact)
             }.collect { _state.value = it }
         }
+    }
+
+    private suspend fun new(): ScheduledTask {
+        if (proposal == null) return ScheduledTask(ids.newId(), "", "", schedule = "", createdAt = 0, updatedAt = 0)
+        return proposal.copy(personaId = proposal.personaId?.let { personas.getPersona(it) }?.id)
     }
 
     private fun state(now: Draft, changed: Boolean, keepModel: String?, around: Around): TaskEditorState {
@@ -167,7 +176,8 @@ constructor(
         val provider = around.providers.firstOrNull { it.id == model?.providerId }
         val tools = model != null && ToolSupport.canUseTools(provider, model)
         val search =
-            provider != null && model != null && WebSearchSupport.offered(provider, model, around.settings)
+            !task.withWeek && provider != null && model != null &&
+                WebSearchSupport.offered(provider, model, around.settings)
         val pages =
             tools && around.settings.everydayTools &&
                 Unattended(web = !task.withWeek, KnownUrls.inText(task.prompt))
@@ -188,7 +198,6 @@ constructor(
             }
         return TaskEditorState(
             loading = false,
-            isNew = taskId == null,
             draft = task,
             schedule = now.schedule,
             changed = changed,
@@ -202,8 +211,9 @@ constructor(
                 ),
             reach =
                 when {
+                    model != null && !tools -> TaskReach.NO_TOOLS
+                    task.withWeek -> TaskReach.WEEK
                     model == null -> TaskReach.ALL
-                    !tools -> TaskReach.NO_TOOLS
                     around.settings.webSearch && !search -> TaskReach.NO_SEARCH
                     else -> TaskReach.ALL
                 },
@@ -227,6 +237,8 @@ constructor(
     }
 
     fun setEffort(effort: ReasoningEffort?) = change { it.copy(effort = effort) }
+
+    fun setWithWeek(on: Boolean) = change { it.copy(withWeek = on) }
 
     private fun change(transform: (ScheduledTask) -> ScheduledTask) =
         draft.update { it?.copy(task = transform(it.task)) }

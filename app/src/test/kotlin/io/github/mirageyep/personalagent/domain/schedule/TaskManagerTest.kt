@@ -201,6 +201,17 @@ class TaskManagerTest {
     }
 
     @Test
+    fun `a week without a word from the user is skipped for good and in silence`() = taskTest {
+        w.tasks.save(testTask().copy(withWeek = true))
+        ring()
+        assertThat(state.run { lastResult to lastDay }).isEqualTo(TaskResult.SKIPPED to LocalDate.parse("2026-12-28"))
+        assertThat(alarm()).isEqualTo("2026-12-29T07:30")
+        assertThat(w.tasks.runNow("task")).isNull()
+        assertThat(notices).isEmpty()
+        assertThat(w.gateway.streamed).isEmpty()
+    }
+
+    @Test
     fun `without a network three more attempts follow in the same chat, and one notification at the end`() = taskTest {
         w.tasks.save(testTask())
         fail()
@@ -321,7 +332,7 @@ class TaskManagerTest {
         val attempts = mutableListOf<Int>()
         repeat(4) {
             val process = CoroutineScope(StandardTestDispatcher(testScheduler))
-            val manager = restarted(TaskRunner(stuck, w.startup, w.coordinator, w.conversations), process)
+            val manager = restarted(TaskRunner(stuck, w.startup, w.coordinator, w.conversations, w.week), process)
             manager.rescheduleAll()
             ring(manager = manager)
             assertThat(manager.running.value).containsExactly("task")
@@ -352,7 +363,7 @@ class TaskManagerTest {
         val run = TaskRun(at("2026-12-28T07:30"), attempt = 2, at("2026-12-28T08:00"), day, lastChatId = chat)
         w.taskRows.saveTask(task().copy(run = run))
         answer("The news, whole.")
-        val runner = TaskRunner(w.work, w.startup, w.coordinator, w.conversations)
+        val runner = TaskRunner(w.work, w.startup, w.coordinator, w.conversations, w.week)
         val manager = restarted(runner, this)
         manager.rescheduleAll()
         assertThat(alarm()).isEqualTo("2026-12-28T08:00")
@@ -662,7 +673,7 @@ class TaskManagerTest {
                 override suspend fun keep(id: String, block: suspend () -> Unit) = awaitCancellation()
             }
         val process = CoroutineScope(StandardTestDispatcher(testScheduler))
-        val manager = restarted(TaskRunner(slow, w.startup, w.coordinator, w.conversations), process)
+        val manager = restarted(TaskRunner(slow, w.startup, w.coordinator, w.conversations, w.week), process)
         advanceTimeBy(at("2026-12-28T07:30") - now)
         val before = currentTime
         launch { manager.onAlarm("task") }.join()

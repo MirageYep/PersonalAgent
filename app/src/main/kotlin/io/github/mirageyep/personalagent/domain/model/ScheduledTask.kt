@@ -38,6 +38,9 @@ data class ScheduledTask(
         const val MAX_NAME_CHARS = 60
         const val MAX_PROMPT_CHARS = 4_000
         const val MAX_TASKS = 20
+
+        /** The weekly reflection has a fixed id, so Settings finds it again whatever the user makes of it. */
+        const val REFLECTION_ID = "builtin:reflection"
     }
 }
 

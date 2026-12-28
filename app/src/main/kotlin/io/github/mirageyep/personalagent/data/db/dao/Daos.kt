@@ -143,6 +143,24 @@ interface ConversationDao {
     )
     suspend fun searchMessages(pattern: String, limit: Int): List<MessageHitRow>
 
+    /** Follows the visible branches back to :since. The prompt of a scheduled task has `seq` 0. */
+    @Query(
+        """WITH RECURSIVE path(id, parent_id) AS (
+               SELECT m.id, m.parent_id FROM conversations c JOIN messages m ON m.id = c.active_leaf_id
+                   LEFT JOIN personas p ON p.id = c.persona_id
+               WHERE c.incognito = 0 AND COALESCE(p.uses_memory, 1) = 1 AND m.created_at >= :since
+               UNION ALL
+               SELECT m.id, m.parent_id FROM path JOIN messages m ON m.id = path.parent_id
+               WHERE m.created_at >= :since)
+           SELECT c.id AS conversationId, m.id AS messageId, c.title AS conversationTitle, c.archived AS archived,
+                  t.text AS text, m.created_at AS at
+           FROM path JOIN messages m ON m.id = path.id JOIN conversations c ON c.id = m.conversation_id
+                JOIN message_parts t ON t.message_id = m.id AND t.type = 'TEXT'
+           WHERE m.role = 'USER' AND (c.task_id IS NULL OR m.seq > 0)
+           ORDER BY m.created_at, m.seq"""
+    )
+    suspend fun writtenSince(since: Long): List<MessageHitRow>
+
     /** Text of the active leaf; a failed or empty reply falls back to the message before it. */
     @Query(
         """SELECT c.id AS conversationId, COALESCE(

@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.feature.backup.DataRoute
 import io.github.mirageyep.personalagent.feature.chat.ChatRoute
+import io.github.mirageyep.personalagent.feature.checkins.CheckInsRoute
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
@@ -264,6 +265,7 @@ fun CupcakeApp(
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
                             onOpenMemory = { navigator.navigate(MemorySettingsKey) },
                             onOpenProfile = { navigator.navigate(ProfileKey) },
+                            onOpenCheckIns = { navigator.navigate(CheckInsKey) },
                             onOpenAppearance = { navigator.navigate(AppearanceKey) },
                             onOpenChatSettings = { navigator.navigate(ChatSettingsKey) },
                             onOpenTools = { navigator.navigate(ToolsSettingsKey) },
@@ -283,6 +285,12 @@ fun CupcakeApp(
                     entry<AppearanceKey> { AppearanceRoute(onBack = { navigator.back() }) }
                     entry<ChatSettingsKey> { ChatSettingsRoute(onBack = { navigator.back() }) }
                     entry<DataKey> { DataRoute(onBack = { navigator.back() }) }
+                    entry<CheckInsKey> {
+                        CheckInsRoute(
+                            onBack = { navigator.back() },
+                            onEditTask = { navigator.navigate(TaskEditorKey(it)) }
+                        )
+                    }
                     entry<PrivacyKey> { PrivacyScreen(onBack = { navigator.back() }) }
                     entry<LicensesKey> { LicensesRoute(onBack = { navigator.back() }) }
                     entry<ProvidersKey> {

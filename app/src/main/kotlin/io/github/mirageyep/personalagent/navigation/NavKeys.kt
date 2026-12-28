@@ -42,6 +42,10 @@ data object DataKey : NavKey
 @Serializable
 data object PrivacyKey : NavKey
 
+/** What Cupcake does by itself for the user: weekly reflection, daily check-in, quiet hours. */
+@Serializable
+data object CheckInsKey : NavKey
+
 @Serializable
 data object LicensesKey : NavKey
 
@@ -109,7 +113,7 @@ data object ModesKey : NavKey
 @Serializable
 data class ModeEditorKey(val modeId: String? = null) : NavKey
 
-/** Editor of a scheduled task; null creates a new one. */
+/** Editor of a scheduled task; null creates a new one, and so does the id of the weekly reflection at first. */
 @Serializable
 data class TaskEditorKey(val taskId: String? = null) : NavKey
 

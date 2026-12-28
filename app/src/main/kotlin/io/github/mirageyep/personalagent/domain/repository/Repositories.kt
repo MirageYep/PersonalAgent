@@ -107,6 +107,12 @@ interface ConversationRepository {
     /** Messages whose text contains [query], newest first. */
     suspend fun searchMessages(query: String, limit: Int = 100): List<MessageHit>
 
+    /**
+     * What the user wrote since [since], oldest first: only the visible branch of each chat, without incognito chats,
+     * chats whose persona uses no memory, and the prompts of scheduled tasks.
+     */
+    suspend fun writtenSince(since: Long): List<MessageHit>
+
     /** Conversation id → start of the newest text on its active branch. */
     fun observePreviews(): Flow<Map<String, String>>
 

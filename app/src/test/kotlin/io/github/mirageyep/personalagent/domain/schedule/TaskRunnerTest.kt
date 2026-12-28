@@ -56,7 +56,8 @@ class TaskRunnerTest {
         block()
     }
 
-    private fun runner(startup: StartupGate = w.startup) = TaskRunner(w.work, startup, w.coordinator, w.conversations)
+    private fun runner(startup: StartupGate = w.startup) =
+        TaskRunner(w.work, startup, w.coordinator, w.conversations, w.week)
 
     private suspend fun attempt(chatId: String? = null) =
         Log().also { runner().run(testTask(), chatId, byHand = false, it) }.end!!
@@ -92,6 +93,32 @@ class TaskRunnerTest {
         assertThat((request.messages.single().parts.single() as LlmPart.Text).text)
             .endsWith("</scheduled_task>\nFind three good pieces of news.")
         assertThat(w.work.kept).isEmpty()
+    }
+
+    @Test
+    fun `the week goes along as a file, and the reply stays off the web`() = runnerTest {
+        w.models.rows.value = listOf(testModel(capabilities = ModelCapabilities(tools = true), pricing = null))
+        w.coordinator.awaitReply(w.coordinator.startConversation("I ran 10 km today."))
+        val task = testTask().copy(prompt = "Look back, also at https://example.org.", withWeek = true)
+        for (withWeek in listOf(true, false)) {
+            runner().run(task.copy(withWeek = withWeek), null, byHand = false, Log())
+            val request = w.gateway.streamed.last().second
+            val text = (request.messages.single().parts.single() as LlmPart.Text).text
+            assertThat("<file name=\"week.md\">" in text).isEqualTo(withWeek)
+            assertThat("I ran 10 km today." in text).isEqualTo(withWeek)
+            assertThat(request.webSearch != null).isEqualTo(!withWeek)
+            assertThat(request.tools.any { it.name == EverydayTools.WEB_FETCH }).isEqualTo(!withWeek)
+        }
+    }
+
+    @Test
+    fun `without a word from the user there is no week to send`() = runnerTest {
+        val log = Log()
+        runner().run(testTask().copy(withWeek = true), null, byHand = false, log)
+        assertThat(log.lines).containsExactly("up", "ended").inOrder()
+        assertThat(log.end).isEqualTo(RunEnd(TaskResult.SKIPPED))
+        assertThat(w.conversations.conversations.value).isEmpty()
+        assertThat(w.gateway.streamed).isEmpty()
     }
 
     @Test

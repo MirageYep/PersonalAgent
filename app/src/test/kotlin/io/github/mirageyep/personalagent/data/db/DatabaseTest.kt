@@ -399,6 +399,69 @@ class DatabaseTest {
     }
 
     @Test
+    fun `the user's own messages of a time, as far as memory may use them`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        PersonaRepositoryImpl(db.personaDao(), clock).ensureBuiltins()
+        val forgetful = BuiltinPersonas.all(0).first { it.id == BuiltinPersonas.CODER_ID }.copy(usesMemory = false)
+        db.personaDao().upsert(forgetful.toEntity())
+
+        /** [said] are the user's messages and when they came, each followed by a reply. */
+        suspend fun chat(id: String, vararg said: Pair<String, Long>, change: (Conversation) -> Conversation = { it }) {
+            repo.saveConversation(change(testConversation(id, 1)))
+            var parent: String? = null
+            said.forEachIndexed { i, (text, at) ->
+                for ((n, role) in listOf(MessageRole.USER, MessageRole.ASSISTANT).withIndex()) {
+                    val message = "$id-$i-$n"
+                    repo.saveMessage(
+                        Message(
+                            message,
+                            id,
+                            parent,
+                            seq = 2 * i + n,
+                            role,
+                            MessageStatus.COMPLETE,
+                            createdAt = at,
+                            parts = listOf(MessagePart("$message-p", message, 0, PartType.TEXT, text = text))
+                        )
+                    )
+                    parent = message
+                }
+            }
+            repo.updateConversation(id) { it.copy(activeLeafId = parent) }
+        }
+        chat("talk", "long ago" to 5, "first" to 10, "second" to 30)
+        chat("incognito", "secret" to 20) { it.copy(incognito = true) }
+        chat("code", "no memory" to 20) { it.copy(personaId = BuiltinPersonas.CODER_ID) }
+        chat("coach", "with memory" to 25) { it.copy(personaId = BuiltinPersonas.COACH_ID, archived = true) }
+        chat("task", "the prompt" to 20, "an answer" to 40) { it.copy(taskId = "t") }
+        // The user wrote "second" anew, which made another branch.
+        val anew = "talk-anew"
+        repo.saveMessage(
+            Message(
+                anew,
+                "talk",
+                "talk-1-1",
+                seq = 6,
+                MessageRole.USER,
+                MessageStatus.COMPLETE,
+                createdAt = 35,
+                parts =
+                    listOf(
+                        MessagePart("f", anew, 0, PartType.FILE, text = "a file", fileName = "a.txt"),
+                        MessagePart("t", anew, 1, PartType.TEXT, text = "second, better")
+                    )
+            )
+        )
+        repo.updateConversation("talk") { it.copy(activeLeafId = anew) }
+
+        val written = repo.writtenSince(10)
+        assertThat(written.map { it.text })
+            .containsExactly("first", "with memory", "second, better", "an answer").inOrder()
+        assertThat(written.last().run { conversationId to at }).isEqualTo("task" to 40L)
+        assertThat(repo.writtenSince(41)).isEmpty()
+    }
+
+    @Test
     fun `chats of a task go to the archive unless they are pinned or the user answered`() = runTest {
         val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
         suspend fun chat(id: String, task: String? = "t1", pinned: Boolean = false, vararg roles: MessageRole) {

@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.testing
 
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
+import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.media.Attachment
@@ -105,6 +106,14 @@ class MemConversations : ConversationRepository {
     override suspend fun search(query: String): List<Conversation> = emptyList()
 
     override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
+
+    /** It does not know what memory a persona uses. */
+    override suspend fun writtenSince(since: Long): List<MessageHit> =
+        conversations.value.values.filter { !it.incognito }.flatMap { c ->
+            ThreadPath.compute(messagesOf(c.id), c.activeLeafId)
+                .filter { it.role == MessageRole.USER && it.createdAt >= since && (c.taskId == null || it.seq > 0) }
+                .map { MessageHit(c.id, it.id, c.title, c.archived, it.text(), it.createdAt) }
+        }.sortedBy { it.at }
 
     override fun observePreviews(): Flow<Map<String, String>> = MutableStateFlow(emptyMap())
 

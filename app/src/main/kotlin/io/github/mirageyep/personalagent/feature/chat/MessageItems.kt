@@ -61,6 +61,7 @@ import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.SentFiles
@@ -105,6 +106,7 @@ internal fun UserMessage(
     generating: Boolean,
     canRemember: Boolean,
     onImage: (ImageUi) -> Unit,
+    onFile: (TextFile) -> Unit,
     onVariant: (String) -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
@@ -119,7 +121,7 @@ internal fun UserMessage(
             verticalArrangement = Arrangement.spacedBy(Spacing.s)
         ) {
             if (message.images.isNotEmpty()) UserImages(message.images, maxBubble, onImage)
-            SentFiles(message.files)
+            SentFiles(message.files, onFile)
             Box {
                 if (message.text.isNotBlank()) {
                     Surface(

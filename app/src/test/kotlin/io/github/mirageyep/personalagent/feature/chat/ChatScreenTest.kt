@@ -28,6 +28,7 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.core.ui.compactTokens
 import io.github.mirageyep.personalagent.core.ui.markdown.SafeUriHandler
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
@@ -74,6 +75,18 @@ class ChatScreenTest {
 
     private val field get() = rule.onNode(hasSetTextAction())
     private val send get() = rule.onNodeWithContentDescription("Send")
+
+    @Test
+    fun `a tap on a sent file shows what is in it`() {
+        val file = TextFile("list.txt", "text/plain", "milk\n\n" + "x".repeat(2_001))
+        state = state.copy(messages = listOf(question.copy(files = listOf(file))))
+        launch()
+        rule.onNodeWithText("list.txt").performClick()
+        rule.onNodeWithText("2007 characters").assertIsDisplayed()
+        rule.onNodeWithText("milk").assertIsDisplayed()
+        // A very long line comes in pieces.
+        rule.onNodeWithText("x".repeat(2_000)).assertExists()
+    }
 
     @Test
     fun `send needs text and a model, and clears the field`() {
