@@ -1444,5 +1444,12 @@
     <string name="voice_language_loadable">Can be downloaded</string>
     <string name="voice_language_online">Needs the internet</string>
     <string name="privacy_voice_title">Microphone and speech</string>
-    <string name="privacy_voice_body">Cupcake listens only after you tap the microphone, and stops when you pause, finish or leave. Your phone writes down what you say. Where it cannot do that by itself, its speech app does, after you agreed; that app may send the recording to its own servers. Cupcake gets only the text and stores no recording.</string>
+    <string name="privacy_voice_body">Cupcake listens only after you tap the microphone, and stops when you pause, finish or leave. Your phone writes down what you say. Where it cannot do that by itself, its speech app does, after you agreed; that app may send the recording to its own servers. Cupcake gets only the text and stores no recording. If you have an answer read aloud, the voice app of your phone gets its text. Cupcake uses only voices that work without the internet.</string>
+    <string name="message_read">Read aloud</string>
+    <string name="message_read_stop">Stop reading</string>
+    <string name="read_now">Reading aloud</string>
+    <string name="read_code">Code.</string>
+    <string name="read_no_voice">Your phone has no voice for %1$s that works without the internet.</string>
+    <string name="read_voices">Voices</string>
+    <string name="read_failed">Your phone cannot read aloud right now.</string>
 </resources>

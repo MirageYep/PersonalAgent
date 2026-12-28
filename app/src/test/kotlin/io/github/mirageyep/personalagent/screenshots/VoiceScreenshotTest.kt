@@ -28,6 +28,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.speech.Recognizer
+import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage
 import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage.State
 import io.github.mirageyep.personalagent.domain.speech.VoiceChoice
@@ -41,6 +42,7 @@ import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
 import io.github.mirageyep.personalagent.feature.settings.ChatSettingsScreen
+import io.github.mirageyep.personalagent.feature.voice.ReadingUi
 import io.github.mirageyep.personalagent.feature.voice.VoicePhase
 import io.github.mirageyep.personalagent.feature.voice.VoiceProblem
 import io.github.mirageyep.personalagent.feature.voice.VoiceSheetContent
@@ -93,7 +95,7 @@ class VoiceScreenshotTest {
         )
 
     @Composable
-    private fun Chat(voice: VoiceState, draft: String = "") = ChatScreen(
+    private fun Chat(voice: VoiceState, draft: String = "", reading: ReadingUi = ReadingUi()) = ChatScreen(
         ChatUiState(
             loading = false,
             title = "Packing list",
@@ -106,7 +108,8 @@ class VoiceScreenshotTest {
         ),
         ChatActions(),
         draft = TextFieldState(draft),
-        voice = VoiceUi(voice, level = { 0.7f })
+        voice = VoiceUi(voice, level = { 0.7f }),
+        aloud = reading
     )
 
     @Composable
@@ -170,6 +173,16 @@ class VoiceScreenshotTest {
                     VoiceProblem.Language("de-DE", Recognizer.OnPhone, other = VoiceChoice.Listen(app, "de-DE"))
             )
         )
+    }
+
+    private val reading = ReadingUi(possible = true, state = SpeakerState.Reading("2"))
+
+    @Test
+    fun chat_reading() = snap("chat_reading") { Chat(on, reading = reading) }
+
+    @Test
+    fun chat_reading_no_voice_fontScale2() = snap("chat_reading_no_voice_font2x", fontScale = 2f) {
+        Chat(on, reading = reading.copy(state = SpeakerState.NoVoice("zh")))
     }
 
     private val today =

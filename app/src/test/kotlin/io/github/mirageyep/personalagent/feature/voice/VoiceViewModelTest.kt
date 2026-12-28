@@ -4,12 +4,14 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.ui.MicrophoneAnswer
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.speech.Recognizer
+import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import io.github.mirageyep.personalagent.domain.speech.SpeechError
 import io.github.mirageyep.personalagent.domain.speech.SpeechEvent
 import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage
 import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage.State
 import io.github.mirageyep.personalagent.domain.speech.VoiceChoice
 import io.github.mirageyep.personalagent.domain.speech.VoiceSetup
+import io.github.mirageyep.personalagent.testing.FakeSpeaker
 import io.github.mirageyep.personalagent.testing.FakeSpeechInput
 import io.github.mirageyep.personalagent.testing.MemSettings
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +31,9 @@ class VoiceViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val app = Recognizer.SpeechApp("com.speech", "Speech app")
     private val input = FakeSpeechInput(listOf(Recognizer.OnPhone))
+    private val speaker = FakeSpeaker(possible = true)
     private val settings = MemSettings(AppSettings(voiceInput = true))
-    private val vm by lazy { VoiceViewModel(input, VoiceSetup(input, settings), settings) }
+    private val vm by lazy { VoiceViewModel(input, VoiceSetup(input, settings), settings, speaker) }
     private val state get() = vm.state.value
 
     @Before
@@ -308,7 +311,7 @@ class VoiceViewModelTest {
         telling.languages[Recognizer.OnPhone] = listOf(SpeechLanguage("en-US", State.LOADABLE))
         telling.languages[app] =
             listOf("fr-FR", "cmn-Hans-CN", "en-US").map { SpeechLanguage(it, State.ONLINE) }
-        val other = VoiceViewModel(telling, VoiceSetup(telling, settings), settings)
+        val other = VoiceViewModel(telling, VoiceSetup(telling, settings), settings, FakeSpeaker())
         other.look()
         runCurrent()
         assertThat(other.state.value.languages.phone).containsExactly(
@@ -317,5 +320,34 @@ class VoiceViewModelTest {
         ).inOrder()
         assertThat(other.state.value.languages.others.map { it.tag }).containsExactly("fr-FR")
         assertThat(other.state.value.listener).isEqualTo(Recognizer.OnPhone)
+    }
+
+    @Test
+    fun `reading and listening end each other, and leaving ends both`() = test {
+        assertThat(vm.reading.value.possible).isTrue()
+        vm.read("a", "One. Two.\n```\nx\n```", "Code.")
+        runCurrent()
+        assertThat(vm.reading.value.id).isEqualTo("a")
+        assertThat(speaker.pieces.map { it.text }).containsExactly("One.", "Two.", "Code.").inOrder()
+        speak()
+        assertThat(speaker.state.value).isEqualTo(SpeakerState.Quiet)
+        say(SpeechEvent.Ready, SpeechEvent.Partial("so far"))
+        vm.read("b", "Three.", "Code.")
+        runCurrent()
+        assertThat(input.listening).isFalse()
+        assertThat(state.heard).isEqualTo("so far")
+        assertThat(vm.reading.value.id).isEqualTo("b")
+        vm.stop()
+        assertThat(speaker.state.value).isEqualTo(SpeakerState.Quiet)
+    }
+
+    @Test
+    fun `an answer that is not shown any more is not read`() = test {
+        vm.read("a", "One.", "Code.")
+        runCurrent()
+        vm.onShown(setOf("q", "a"))
+        assertThat(speaker.state.value).isEqualTo(SpeakerState.Reading("a"))
+        vm.onShown(setOf("q", "a2"))
+        assertThat(speaker.state.value).isEqualTo(SpeakerState.Quiet)
     }
 }

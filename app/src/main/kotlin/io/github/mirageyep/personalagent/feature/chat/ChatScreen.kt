@@ -87,6 +87,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
+import io.github.mirageyep.personalagent.core.ui.openVoiceSettings
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
@@ -117,6 +118,8 @@ import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.feature.threads.RenameThreadDialog
 import io.github.mirageyep.personalagent.feature.tools.termuxStatusText
+import io.github.mirageyep.personalagent.feature.voice.ReadingBar
+import io.github.mirageyep.personalagent.feature.voice.ReadingUi
 import io.github.mirageyep.personalagent.feature.voice.VoiceButton
 import io.github.mirageyep.personalagent.feature.voice.VoiceHeader
 import io.github.mirageyep.personalagent.feature.voice.VoiceUi
@@ -170,7 +173,9 @@ class ChatActions(
     val onCancelReminder: (String) -> Unit = {},
     val onAllowNotifications: () -> Unit = {},
     /** Null while there is no Notes page to open. */
-    val onOpenNote: ((String) -> Unit)? = null
+    val onOpenNote: ((String) -> Unit)? = null,
+    val onStopReading: () -> Unit = {},
+    val onOpenVoices: () -> Unit = {}
 )
 
 @Composable
@@ -200,6 +205,9 @@ fun ChatRoute(
     voice: VoiceViewModel = hiltViewModel(key = "voice:$conversationId")
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val reading by voice.reading.collectAsStateWithLifecycle()
+    val codeWord = stringResource(R.string.read_code)
+    LaunchedEffect(state.messages) { if (!state.loading) voice.onShown(state.messages.mapTo(HashSet()) { it.id }) }
     val models by switcher.state.collectAsStateWithLifecycle()
     var switching by rememberSaveable { mutableStateOf(false) }
     var choosingPersona by rememberSaveable { mutableStateOf(false) }
@@ -250,6 +258,7 @@ fun ChatRoute(
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
         voice = rememberVoice(voice),
+        aloud = reading,
         actions =
             ChatActions(
                 onBack = onBack,
@@ -296,6 +305,10 @@ fun ChatRoute(
 
                         MessageAction.REGENERATE -> viewModel.retry(message.id)
 
+                        MessageAction.READ_ALOUD -> voice.read(message.id, message.text, codeWord)
+
+                        MessageAction.STOP_READING -> voice.stopReading()
+
                         else -> Unit
                     }
                 },
@@ -333,6 +346,8 @@ fun ChatRoute(
                 },
                 onAllowNotifications = requestNotifications,
                 onOpenNote = onOpenNote,
+                onStopReading = voice::stopReading,
+                onOpenVoices = context::openVoiceSettings,
                 onToolBanner = { block ->
                     when (block) {
                         ToolBlock.MODEL_HAS_NO_TOOLS -> switching = true
@@ -375,7 +390,9 @@ fun ChatScreen(
     models: SwitcherUiState = SwitcherUiState(),
     modelMenuOpen: Boolean = false,
     onModelMenu: (Boolean) -> Unit = {},
-    voice: VoiceUi = VoiceUi()
+    voice: VoiceUi = VoiceUi(),
+    /** Reading answers aloud. */
+    aloud: ReadingUi = ReadingUi()
 ) {
     val scope = rememberCoroutineScope()
     var effortOpen by rememberSaveable { mutableStateOf(false) }
@@ -471,6 +488,7 @@ fun ChatScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 state.toolBlock?.let { ToolsBanner(it, actions.onToolBanner) }
+                ReadingBar(aloud.state, actions.onStopReading, actions.onOpenVoices)
                 val pictures = state.draftImages
                 val files = state.draftFiles
                 Composer(
@@ -582,6 +600,7 @@ fun ChatScreen(
             MessageList(
                 state = state,
                 actions = actions,
+                reading = aloud,
                 focusMessageId = focusMessageId,
                 onImage = { viewing = it },
                 onFile = { reading = it },
@@ -787,6 +806,7 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
 private fun MessageList(
     state: ChatUiState,
     actions: ChatActions,
+    reading: ReadingUi,
     focusMessageId: String?,
     onImage: (ImageUi) -> Unit,
     onFile: (TextFile) -> Unit,
@@ -902,7 +922,8 @@ private fun MessageList(
                             onAction = { onMessage(message, it) },
                             onDecide = actions.onDecide,
                             onContinue = { actions.onContinue(message.id) },
-                            cards = cards
+                            cards = cards,
+                            reading = reading
                         )
                     }
                 }

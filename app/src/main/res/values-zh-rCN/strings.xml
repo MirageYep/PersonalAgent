@@ -1397,5 +1397,12 @@
     <string name="voice_language_loadable">可下载</string>
     <string name="voice_language_online">需要联网</string>
     <string name="privacy_voice_title">麦克风与语音</string>
-    <string name="privacy_voice_body">只有在你点按麦克风后，Cupcake 才会聆听；停顿、说完或离开时就会停止。手机会把你说的话转成文字。如果手机无法自行完成，则在你同意后由它的语音识别应用处理，该应用可能会把录音发送到自己的服务器。Cupcake 只会得到文字，不会保存录音。</string>
+    <string name="privacy_voice_body">只有在你点按麦克风后，Cupcake 才会聆听；停顿、说完或离开时就会停止。手机会把你说的话转成文字。如果手机无法自行完成，则在你同意后由它的语音识别应用处理，该应用可能会把录音发送到自己的服务器。Cupcake 只会得到文字，不会保存录音。朗读回答时，手机的语音应用会得到回答的文字。Cupcake 只使用无需联网的语音。</string>
+    <string name="message_read">朗读</string>
+    <string name="message_read_stop">停止朗读</string>
+    <string name="read_now">正在朗读</string>
+    <string name="read_code">代码。</string>
+    <string name="read_no_voice">手机没有可离线使用的%1$s语音。</string>
+    <string name="read_voices">语音设置</string>
+    <string name="read_failed">手机暂时无法朗读。</string>
 </resources>

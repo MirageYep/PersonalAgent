@@ -7,17 +7,22 @@ import io.github.mirageyep.personalagent.core.ui.MicrophoneAnswer
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.speech.Dictation
 import io.github.mirageyep.personalagent.domain.speech.Recognizer
+import io.github.mirageyep.personalagent.domain.speech.Speaker
 import io.github.mirageyep.personalagent.domain.speech.SpeechError
 import io.github.mirageyep.personalagent.domain.speech.SpeechEvent
 import io.github.mirageyep.personalagent.domain.speech.SpeechInput
+import io.github.mirageyep.personalagent.domain.speech.SpokenText
 import io.github.mirageyep.personalagent.domain.speech.VoiceChoice
 import io.github.mirageyep.personalagent.domain.speech.VoiceLanguages
 import io.github.mirageyep.personalagent.domain.speech.VoiceSetup
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -75,14 +80,15 @@ data class VoiceState(
     val offered get() = !on && recognizers.orEmpty().isNotEmpty()
 }
 
-/** Speaking instead of typing (PLAN §9.6.4): one for Home, one for each chat and one for the settings. */
+/** Speaking instead of typing, and reading aloud (PLAN §9.6.4): one for Home, one for each chat and one for the settings. */
 @HiltViewModel
 class VoiceViewModel
 @Inject
 constructor(
     private val input: SpeechInput,
     private val setup: VoiceSetup,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val speaker: Speaker
 ) : ViewModel() {
     private val _state = MutableStateFlow(VoiceState())
     val state = _state.asStateFlow()
@@ -90,6 +96,10 @@ constructor(
     /** Apart from the state, because it changes many times a second. */
     private val _level = MutableStateFlow(0f)
     val level = _level.asStateFlow()
+
+    private val canRead = MutableStateFlow(false)
+    val reading =
+        combine(canRead, speaker.state, ::ReadingUi).stateIn(viewModelScope, SharingStarted.Eagerly, ReadingUi())
 
     private var job: Job? = null
 
@@ -109,6 +119,7 @@ constructor(
         viewModelScope.launch {
             val recognizers = setup.recognizers()
             _state.update { it.copy(recognizers = recognizers) }
+            canRead.value = speaker.possible()
         }
     }
 
@@ -159,6 +170,7 @@ constructor(
 
     private fun begin(choice: VoiceChoice?) {
         job?.cancel()
+        speaker.stop()
         thenListen = true
         _level.value = 0f
         _state.update { it.copy(phase = VoicePhase.STARTING, language = null, partial = "", problem = null) }
@@ -296,10 +308,27 @@ constructor(
 
     /** Cupcake or the page goes away. The question for the permission stays. */
     fun stop() {
+        speaker.stop()
         if (!_state.value.active || _state.value.asksPermission) return
         job?.cancel()
         end(null)
     }
+
+    /** [codeWord] stands for a block of code. */
+    fun read(id: String, markdown: String, codeWord: String) {
+        if (_state.value.active) stop()
+        speaker.read(id, SpokenText.pieces(markdown, codeWord))
+    }
+
+    fun stopReading() = speaker.stop()
+
+    /** The answer may have been deleted, or another version is shown. */
+    fun onShown(ids: Set<String>) {
+        val id = reading.value.id ?: return
+        if (id !in ids) speaker.stop()
+    }
+
+    override fun onCleared() = speaker.close()
 
     fun onHeardTaken() = _state.update { it.copy(heard = null) }
 

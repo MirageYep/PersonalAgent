@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.feature.voice
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.speech.Recognizer
+import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import io.github.mirageyep.personalagent.domain.speech.VoiceChoice
 import io.github.mirageyep.personalagent.feature.chat.ChatActions
 import io.github.mirageyep.personalagent.feature.chat.ChatMessageUi
@@ -175,5 +177,69 @@ class VoiceScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("Retry").performClick()
         assertThat(log).containsExactly("load", "other", "speak", "settings", "speak").inOrder()
+    }
+
+    @Test
+    fun `an answer can be read aloud and stopped, a question cannot`() {
+        val answer = ChatMessageUi("a", fromUser = false, text = "Water them daily.")
+        var reading by mutableStateOf(ReadingUi(possible = true))
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                ChatScreen(
+                    ChatUiState(
+                        loading = false,
+                        title = "T",
+                        modelName = "Sonnet",
+                        messages = listOf(question, answer)
+                    ),
+                    ChatActions(
+                        onMessage = { m, a -> log += "$a ${m.id}" },
+                        onStopReading = { log += "stop" },
+                        onOpenVoices = { log += "voices" }
+                    ),
+                    aloud = reading
+                )
+            }
+        }
+        rule.onNodeWithText("Water plants").performTouchInput { longClick() }
+        rule.onNodeWithText("Read aloud").assertDoesNotExist()
+        rule.onNodeWithText("Copy").performClick()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Read aloud").performClick()
+
+        reading = ReadingUi(true, SpeakerState.Reading("a"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Reading aloud").assertIsDisplayed()
+        // Nobody talks over the voice.
+        assertThat(rule.onAllNodes(liveRegions).fetchSemanticsNodes()).isEmpty()
+        rule.onNodeWithText("Stop").performClick()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Stop reading").performClick()
+
+        reading = ReadingUi(true, SpeakerState.NoVoice("zh"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Your phone has no voice for Chinese that works without the internet.").assertIsDisplayed()
+        rule.onNodeWithText("Voices").performClick()
+        rule.onNodeWithText("Close").performClick()
+        assertThat(log).containsExactly("COPY q", "READ_ALOUD a", "stop", "STOP_READING a", "voices", "stop").inOrder()
+    }
+
+    @Test
+    fun `the settings say who listens, or why nobody does`() {
+        val turns = mutableListOf<Boolean>()
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                Column { VoiceRows(VoiceUi(voice, onTurn = { turns += it }, onLanguage = { log += "language $it" })) }
+            }
+        }
+        rule.onNodeWithText("On your phone, without the internet").assertIsDisplayed()
+        rule.onNodeWithText("Speak instead of typing").performClick()
+        rule.onNodeWithText("Language you speak").assertIsDisplayed()
+        voice = voice.copy(recognizers = emptyList())
+        rule.waitForIdle()
+        rule.onNodeWithText("This phone has no speech recognition").assertIsDisplayed()
+        rule.onNodeWithText("Speak instead of typing").assertIsNotEnabled()
+        rule.onNodeWithText("Language you speak").assertDoesNotExist()
+        assertThat(turns).containsExactly(false)
     }
 }
