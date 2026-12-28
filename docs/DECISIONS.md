@@ -1552,3 +1552,18 @@ first page that is not marked for it.
   point to another sentence after a memory was deleted.
 - An open chat now follows `ThreadActions.observeChat`. It used to look only once whether it was being deleted, so a chat
   deleted in the list beside it stayed open for the 12 seconds of Undo. A test found it.
+- What was heard when a chat is left while Cupcake listens now goes into that chat's draft (`VoiceViewModel.onLeft`). The
+  page stops before it can take the words, so they were lost, on a phone after Back too. Found on the emulator.
+
+**Checked on the emulator** (API 36, 1280 × 800 dp, §9.6.6): upgrade from 12d with chats and settings kept, a draft on the
+phone's size after Back and after the change to two panes; several chats and one Back; the arrows of Home, chat, Memory,
+Settings and its pages; a slow answer that ended whole while another chat was open; delete, Undo, rename, archive and
+search at the left; the provider editor over the whole window, which asks before it drops changes; draft, search and
+position through 640 × 400, 853 × 533 and 487 × 304 dp and back; the app lock over both panes; text shared while Settings
+was open; listening and reading aloud, which end with the chat; the Life map with its memories, editing one, dark theme and
+font scale 2; Chinese; the minified build over 12d. No crash.
+
+**Not checked:** a real tablet or foldable, split screen, TalkBack and a keyboard's Tab key (only the order, the marks and
+the titles in tests), an export while another setting is tapped, a widget or a notification while Settings is open (only a
+request from outside in a test), wallpaper colors. Changing the picture's size while the emulator runs froze it twice, so
+the size was set at its start and only the density was changed.
