@@ -480,6 +480,7 @@
     <string name="memory_archive">Archive (no longer used)</string>
     <string name="memory_unarchive">Use again</string>
     <string name="memory_deleted">Memory deleted</string>
+    <string name="memory_deleted_all">Deleted, with the memories it replaced</string>
     <string name="memory_archived">Memory archived</string>
     <string name="message_remember">Remember this</string>
     <string name="remembered_new">Remembered: %1$s</string>

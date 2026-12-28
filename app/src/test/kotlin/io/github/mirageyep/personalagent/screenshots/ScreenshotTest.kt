@@ -227,7 +227,13 @@ class ScreenshotTest {
         MemoryUiState(
             review =
                 listOf(
-                    MemoryUi("r", "User moved to Lyon", MemoryType.FACT, "Dec 13", replaces = "User lives in Berlin")
+                    MemoryUi(
+                        "r",
+                        "User moved to Lyon",
+                        MemoryType.FACT,
+                        "Dec 13",
+                        replaces = listOf("User lives in Berlin")
+                    )
                 ),
             shown =
                 listOf(

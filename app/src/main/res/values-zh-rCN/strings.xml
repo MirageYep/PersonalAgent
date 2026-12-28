@@ -472,6 +472,7 @@
     <string name="memory_archive">归档（不再使用）</string>
     <string name="memory_unarchive">重新使用</string>
     <string name="memory_deleted">记忆已删除</string>
+    <string name="memory_deleted_all">已删除，包括它所取代的记忆</string>
     <string name="memory_archived">记忆已归档</string>
     <string name="message_remember">记住这个</string>
     <string name="remembered_new">已记住：%1$s</string>

@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.feature.memory
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.memory.DeletedMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.memory.MemoryOp
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
@@ -73,7 +74,7 @@ class MemoryViewModelsTest {
         assertThat(shown()).containsExactly("old")
         vm.setArchived("old", false) // the last archived one: back to the list
         assertThat(shown()).containsExactly("b", "a", "old")
-        var deleted = memories.getMemory("a")
+        var deleted: DeletedMemory? = null
         vm.delete("a") { deleted = it }
         assertThat(shown()).doesNotContain("a")
         vm.restore(deleted!!)
@@ -87,7 +88,7 @@ class MemoryViewModelsTest {
         val vm = memoryViewModel()
         manager.apply(listOf(MemoryOp.Update("a", "User lives in Lyon")), MemoryReviewMode.ASK, "c")
         val (proposal, replaces) = vm.data.value.review.single()
-        assertThat(proposal.content to replaces).isEqualTo("User lives in Lyon" to "User lives in Berlin")
+        assertThat(proposal.content to replaces).isEqualTo("User lives in Lyon" to listOf("User lives in Berlin"))
         vm.approve(proposal.id)
         assertThat(vm.data.value.review).isEmpty()
         assertThat(vm.data.value.shown.map { it.content }).containsExactly("User lives in Lyon", "Answer briefly")

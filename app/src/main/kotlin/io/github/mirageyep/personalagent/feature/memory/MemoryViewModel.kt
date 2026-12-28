@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
+import io.github.mirageyep.personalagent.domain.memory.DeletedMemory
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
+import io.github.mirageyep.personalagent.domain.memory.MemoryText
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
@@ -37,8 +39,8 @@ data class MemoryFilter(val query: String = "", val archived: Boolean = false)
 
 data class MemoryData(
     val loading: Boolean = true,
-    /** Waiting for review, each with the statement it would replace. */
-    val review: List<Pair<Memory, String?>> = emptyList(),
+    /** Waiting for review, each with the statements it would replace. */
+    val review: List<Pair<Memory, List<String>>> = emptyList(),
     val filter: MemoryFilter = MemoryFilter(),
     val shown: List<Memory> = emptyList(),
     val total: Int = 0,
@@ -59,10 +61,14 @@ constructor(memories: MemoryRepository, private val manager: MemoryManager) :
         ) { all, f ->
             val active = all.filter { it.status == MemoryStatus.ACTIVE }
             val archived = all.filter { it.status == MemoryStatus.ARCHIVED }
-            val replaced = active.filter { it.supersededById != null }.associate { it.supersededById to it.content }
+            val replaced = active.filter { it.supersededById != null }.groupBy({ it.supersededById }, { it.content })
             MemoryData(
                 loading = false,
-                review = all.filter { it.status == MemoryStatus.PENDING }.map { it to replaced[it.id] },
+                review = all.filter { it.status == MemoryStatus.PENDING }.map { m ->
+                    // One of them can say the same already; that one stays.
+                    val key = MemoryText.key(m.content)
+                    m to replaced[m.id].orEmpty().filter { MemoryText.key(it) != key }
+                },
                 filter = f,
                 shown =
                     (if (f.archived) archived else active).filter {
@@ -90,9 +96,10 @@ constructor(memories: MemoryRepository, private val manager: MemoryManager) :
     }
 
     /** [onDeleted] gets what [restore] needs. */
-    fun delete(id: String, onDeleted: (Memory) -> Unit) = viewModelScope.launch { manager.delete(id)?.let(onDeleted) }
+    fun delete(id: String, onDeleted: (DeletedMemory) -> Unit) =
+        viewModelScope.launch { manager.delete(id)?.let(onDeleted) }
 
-    fun restore(memory: Memory) = viewModelScope.launch { manager.restore(memory) }
+    fun restore(deleted: DeletedMemory) = viewModelScope.launch { manager.restore(deleted) }
 
     fun approve(id: String) = viewModelScope.launch { manager.approve(id) }
 

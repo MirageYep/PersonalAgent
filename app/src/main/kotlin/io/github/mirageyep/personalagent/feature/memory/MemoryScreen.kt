@@ -95,6 +95,7 @@ fun MemoryRoute(
     val snackbar = remember { SnackbarHostState() }
     val undo = stringResource(R.string.action_undo)
     val deleted = stringResource(R.string.memory_deleted)
+    val deletedAll = stringResource(R.string.memory_deleted_all)
     val archivedText = stringResource(R.string.memory_archived)
     val state =
         remember(data, context) {
@@ -130,7 +131,11 @@ fun MemoryRoute(
                     viewModel.setArchived(id, archive)
                     if (archive) undoable(archivedText) { viewModel.setArchived(id, false) }
                 },
-                onDelete = { id -> viewModel.delete(id) { undoable(deleted) { viewModel.restore(it) } } },
+                onDelete = { id ->
+                    viewModel.delete(id) {
+                        undoable(if (it.memories.size > 1) deletedAll else deleted) { viewModel.restore(it) }
+                    }
+                },
                 onKeep = { viewModel.approve(it) },
                 onDiscard = { viewModel.reject(it) }
             )
@@ -273,9 +278,9 @@ private fun ReviewCard(memory: MemoryUi, actions: MemoryActions, modifier: Modif
     ) {
         Column(Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m)) {
             Text(memory.content, style = MaterialTheme.typography.bodyLarge)
-            if (memory.replaces != null) {
+            for (old in memory.replaces) {
                 Text(
-                    stringResource(R.string.memory_replaces, memory.replaces),
+                    stringResource(R.string.memory_replaces, old),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

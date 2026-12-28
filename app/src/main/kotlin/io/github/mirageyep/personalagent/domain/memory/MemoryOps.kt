@@ -1,6 +1,8 @@
 package io.github.mirageyep.personalagent.domain.memory
 
 import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemorySource
+import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -77,6 +79,25 @@ object MemoryOpsParser {
 
     private const val DEFAULT_IMPORTANCE = 3
 }
+
+/** An archived memory that another one replaced. It can be true again, so it does not count as known. */
+fun gaveWay(m: Memory): Boolean = m.status == MemoryStatus.ARCHIVED && m.supersededById != null
+
+/** Changes only after a review: pinned ones, rules, and what the user wrote or edited (PLAN §9.5.4). */
+val Memory.isProtected: Boolean
+    get() = pinned || type == MemoryType.INSTRUCTION || source == MemorySource.USER
+
+/** Follows what replaced the memory [id] to the one that counts now. */
+fun current(id: String, all: Map<String, Memory>): Memory? {
+    var m = all[id]
+    val seen = HashSet<String>()
+    while (m != null && gaveWay(m) && seen.add(m.id)) m = all[m.supersededById]
+    return m
+}
+
+/** Whether [now] is still what was read as [before]. How often it was used does not matter. */
+internal fun unchanged(now: Memory, before: Memory?): Boolean = now.status == MemoryStatus.ACTIVE &&
+    now.supersededById == null && before?.copy(useCount = now.useCount, lastUsedAt = now.lastUsedAt) == now
 
 object MemoryText {
     /** One line of at most [Memory.MAX_LENGTH] characters. */

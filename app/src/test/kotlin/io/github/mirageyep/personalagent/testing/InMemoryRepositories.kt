@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.Memory
+import io.github.mirageyep.personalagent.domain.model.MemoryAction
 import io.github.mirageyep.personalagent.domain.model.MemoryEvent
 import io.github.mirageyep.personalagent.domain.model.MemorySource
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
@@ -413,6 +414,11 @@ class MemMemories(vararg initial: Memory) : MemoryRepository {
     override suspend fun addEvent(event: MemoryEvent) = events.update { it + event }
 
     override suspend fun eventsFor(memoryId: String) = events.value.filter { it.memoryId == memoryId }
+
+    override suspend fun eventsOfRun(runId: String) = events.value.filter { it.runId == runId }
+
+    override suspend fun takenBack() = events.value.groupBy { it.memoryId }
+        .filterValues { it.last().action == MemoryAction.RESTORED && it.last().runId != null }.keys
 
     override fun observeEvents(conversationId: String) =
         events.map { e -> e.filter { it.conversationId == conversationId } }

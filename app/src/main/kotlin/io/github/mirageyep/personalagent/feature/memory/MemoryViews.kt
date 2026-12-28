@@ -51,13 +51,13 @@ data class MemoryUi(
     val sensitive: Boolean = false,
     val archived: Boolean = false,
     /** For a proposed change: the statement it would replace. */
-    val replaces: String? = null,
+    val replaces: List<String> = emptyList(),
     /** The conversation and message it came from, while they exist. */
     val sourceConversationId: String? = null,
     val sourceMessageId: String? = null
 )
 
-fun Memory.toUi(context: Context, replaces: String? = null) = MemoryUi(
+fun Memory.toUi(context: Context, replaces: List<String> = emptyList()) = MemoryUi(
     id = id,
     content = content,
     type = type,
