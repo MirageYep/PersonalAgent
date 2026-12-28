@@ -1537,3 +1537,33 @@ alarm at midnight with a window of ten minutes, gone with the widget; every targ
 
 **Not checked:** a home screen app other than the Pixel Launcher, a phone on its side, a widget on a lock screen (only the
 version with numbers in a test), TalkBack itself (only the order of the texts), and adding from the home screen's own list.
+
+## DEC-036: Phase 12e two panes (2026-12-28)
+
+The fourteen decisions and the defaults of the eight open questions in PLAN §9.6.6 are taken as they are. A small
+`SceneStrategy` of our own instead of Material's `ListDetailSceneStrategy`: that one is experimental, and it stops at the
+first page that is not marked for it.
+
+**Changed from the plan**
+- An unsent message is kept while it is typed, not when its page goes. Opening a found message in the chat that is open
+  makes the new page before the old one is gone.
+- Settings opened from the chats go on top of what is open (`navigate`), so that Back returns to the chat.
+- The open sentence of the Life map is saved as a hash of the map's date and its text, not as a position. A position would
+  point to another sentence after a memory was deleted.
+- An open chat now follows `ThreadActions.observeChat`. It used to look only once whether it was being deleted, so a chat
+  deleted in the list beside it stayed open for the 12 seconds of Undo. A test found it.
+- What was heard when a chat is left while Cupcake listens now goes into that chat's draft (`VoiceViewModel.onLeft`). The
+  page stops before it can take the words, so they were lost, on a phone after Back too. Found on the emulator.
+
+**Checked on the emulator** (API 36, 1280 × 800 dp, §9.6.6): upgrade from 12d with chats and settings kept, a draft on the
+phone's size after Back and after the change to two panes; several chats and one Back; the arrows of Home, chat, Memory,
+Settings and its pages; a slow answer that ended whole while another chat was open; delete, Undo, rename, archive and
+search at the left; the provider editor over the whole window, which asks before it drops changes; draft, search and
+position through 640 × 400, 853 × 533 and 487 × 304 dp and back; the app lock over both panes; text shared while Settings
+was open; listening and reading aloud, which end with the chat; the Life map with its memories, editing one, dark theme and
+font scale 2; Chinese; the minified build over 12d. No crash.
+
+**Not checked:** a real tablet or foldable, split screen, TalkBack and a keyboard's Tab key (only the order, the marks and
+the titles in tests), an export while another setting is tapped, a widget or a notification while Settings is open (only a
+request from outside in a test), wallpaper colors. Changing the picture's size while the emulator runs froze it twice, so
+the size was set at its start and only the density was changed.

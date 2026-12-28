@@ -30,6 +30,7 @@ import io.github.mirageyep.personalagent.domain.backup.OpenResult
 import io.github.mirageyep.personalagent.domain.backup.OpenedBackup
 import io.github.mirageyep.personalagent.domain.backup.Passphrase
 import io.github.mirageyep.personalagent.domain.backup.StoredData
+import io.github.mirageyep.personalagent.domain.chat.ChatDrafts
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
@@ -128,6 +129,7 @@ class BackupManagerTest {
                     told += "clear"
                 }
             }
+        val drafts = ChatDrafts()
         val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined, watcher)
         val manager =
             BackupManager(
@@ -141,7 +143,8 @@ class BackupManagerTest {
                 setOf(reminders, taskAlarms, checkIns),
                 notifier,
                 clock,
-                TinkBackupCipher(iterations = 1_000)
+                TinkBackupCipher(iterations = 1_000),
+                drafts
             )
 
         init {
@@ -294,7 +297,9 @@ class BackupManagerTest {
         other.restore(open.export(images = false))
         assertThat(other.settings.settings.value.run { Triple(secureScreen, appLock, voiceInput) })
             .isEqualTo(Triple(true, false, false))
+        new.drafts.keep("c1", "Half a message")
         new.manager.deleteEverything()
+        assertThat(new.drafts.of("c1")).isEmpty()
         assertThat(new.settings.settings.value.run { appLock || voiceInput }).isFalse()
     }
 

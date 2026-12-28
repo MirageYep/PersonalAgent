@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
@@ -28,10 +32,14 @@ internal fun RowFrame(
     modifier: Modifier = Modifier,
     supporting: String? = null,
     @DrawableRes leadingIcon: Int? = null,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    /** Open beside this list. */
+    selected: Boolean = false
 ) {
+    val muted = MaterialTheme.colorScheme.run { if (selected) onSecondaryContainer else onSurfaceVariant }
     Row(
         modifier
+            .marked(selected)
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .padding(horizontal = Spacing.l, vertical = Spacing.m),
@@ -41,17 +49,21 @@ internal fun RowFrame(
             Icon(
                 painterResource(leadingIcon),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = muted,
                 modifier = Modifier.padding(end = Spacing.l)
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else Color.Unspecified
+            )
             if (supporting != null) {
                 Text(
                     supporting,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = muted
                 )
             }
         }
@@ -67,14 +79,24 @@ fun ListRow(
     supporting: String? = null,
     @DrawableRes leadingIcon: Int? = null,
     trailing: (@Composable () -> Unit)? = null,
+    selected: Boolean = false,
     onClick: (() -> Unit)? = null
 ) = RowFrame(
     title = title,
     modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
     supporting = supporting,
     leadingIcon = leadingIcon,
-    trailing = trailing
+    trailing = trailing,
+    selected = selected
 )
+
+/** The row of what is open beside its list, for eyes and for screen readers. */
+@Composable
+fun Modifier.marked(selected: Boolean): Modifier = if (selected) {
+    background(MaterialTheme.colorScheme.secondaryContainer).semantics { this.selected = true }
+} else {
+    this
+}
 
 /** At the end of a row that opens another screen. */
 @Composable

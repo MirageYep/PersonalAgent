@@ -8,6 +8,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
+import io.github.mirageyep.personalagent.domain.chat.ChatDrafts
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
@@ -50,6 +51,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.speech.Dictation
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
@@ -226,8 +228,17 @@ constructor(
     private val reminders: RemindersManager,
     tasks: TaskRepository,
     private val notifier: Notifier,
+    private val drafts: ChatDrafts,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
+    /** What was begun here and not sent. */
+    val begunText: String get() = drafts.of(conversationId)
+
+    fun keepDraft(text: String) = drafts.keep(conversationId, text)
+
+    /** The last words, spoken while the chat was being left. */
+    fun addToDraft(spoken: String) = keepDraft(begunText + Dictation.join(begunText, spoken, ""))
+
     @AssistedFactory
     interface Factory {
         fun create(
@@ -251,12 +262,13 @@ constructor(
 
     private val thread =
         combine(
-            conversations.observeConversation(conversationId),
+            // Null at once when it is deleted, also from the list beside it.
+            threads.observeChat(conversationId),
             conversations.observeMessages(conversationId),
             memories.observeMemories(MemoryStatus.entries.toSet()),
             memories.observeEvents(conversationId)
         ) { c, all, known, e ->
-            if (c == null || threads.isPending(c.id)) return@combine Thread(null)
+            if (c == null) return@combine Thread(null)
             val path = ThreadPath.compute(all, c.activeLeafId)
             val byId = known.associateBy { it.id }
             events.value = e

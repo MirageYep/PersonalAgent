@@ -1428,4 +1428,8 @@
     <string name="widget_sample_plants">给植物浇水</string>
     <string name="widget_sample_call">给妈妈打电话</string>
     <string name="privacy_widgets_body">小组件由主屏幕应用绘制，该应用可以读取小组件显示的内容。“我的一天”显示今天的提醒和任务的结果；只有在你开启后才会显示你的一个目标。如果应用锁隐藏了详情，它只显示数量和时间。这些内容不会发送到任何地方。</string>
+
+    <!-- Two panes (PLAN §9.6.6) -->
+    <string name="settings_choose">选择一项设置</string>
+    <string name="life_map_choose">点按句子，在这里查看它依据的记忆。</string>
 </resources>

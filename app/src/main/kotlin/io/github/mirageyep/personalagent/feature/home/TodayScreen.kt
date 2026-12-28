@@ -68,6 +68,7 @@ import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.clockTime
+import io.github.mirageyep.personalagent.core.ui.wideWindow
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
@@ -413,8 +414,14 @@ private fun HomeTopBar(journal: Boolean, actions: TodayActions) {
     TopAppBar(
         title = {},
         navigationIcon = {
-            IconButton(onClick = actions.onOpenSessions) {
-                Icon(painterResource(R.drawable.ic_menu), contentDescription = stringResource(R.string.sessions_open))
+            // In a wide window the chats stand beside it.
+            if (!wideWindow()) {
+                IconButton(onClick = actions.onOpenSessions) {
+                    Icon(
+                        painterResource(R.drawable.ic_menu),
+                        contentDescription = stringResource(R.string.sessions_open)
+                    )
+                }
             }
         },
         actions = {

@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.domain.chat.ChatDrafts
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
@@ -150,6 +151,7 @@ class ChatViewModelTest {
         ),
         MemTasks(testTask("news").copy(name = "Morning news")),
         FakeNotifier(),
+        ChatDrafts(),
         dispatcher
     )
 

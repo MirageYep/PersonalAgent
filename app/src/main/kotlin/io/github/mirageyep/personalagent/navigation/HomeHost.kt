@@ -61,6 +61,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Durations
 import io.github.mirageyep.personalagent.core.designsystem.theme.EmphasizedEasing
 import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
+import io.github.mirageyep.personalagent.core.ui.wideWindow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -143,7 +144,7 @@ private const val DIMMED = 0.5f
 /**
  * Home, with two neighbors and no navigation bar: the chats in a drawer that a swipe toward the end pulls in from the
  * start (¾ of the width), and the terminal [tasks] on a page that a swipe toward the start pulls in from the end over
- * the whole screen. Back closes whichever is open.
+ * the whole screen. Back closes whichever is open. In a wide window there is no drawer (PLAN §9.6.6).
  */
 @Composable
 fun HomeHost(
@@ -156,6 +157,9 @@ fun HomeHost(
 ) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    // The chats stand beside Home. The drawer stays in the tree, closed and empty: without it Home would lose its state.
+    val wide = wideWindow()
+    LaunchedEffect(wide) { if (wide) drawerState.snapTo(DrawerValue.Closed) }
     // The keyboard does not stay up over a page without a text field.
     LaunchedEffect(tasksState.isOpen) { if (tasksState.isOpen) focus.clearFocus() }
     BackHandler(enabled = tasksState.isOpen) { scope.launch { tasksState.close() } }
@@ -167,7 +171,7 @@ fun HomeHost(
         val progress = tasksState.progress
         ModalNavigationDrawer(
             drawerState = drawerState,
-            gesturesEnabled = drawerState.isOpen || !tasksState.isVisible,
+            gesturesEnabled = !wide && (drawerState.isOpen || !tasksState.isVisible),
             drawerContent = {
                 ModalDrawerSheet(
                     drawerState = drawerState,
@@ -177,7 +181,7 @@ fun HomeHost(
                 ) {
                     // Closed, it is off the screen: screen readers must not find it there.
                     val hidden = drawerState.isClosed && !drawerState.isAnimationRunning
-                    Box(if (hidden) Modifier.clearAndSetSemantics {} else Modifier) { drawer() }
+                    if (!wide) Box(if (hidden) Modifier.clearAndSetSemantics {} else Modifier) { drawer() }
                 }
             }
         ) {

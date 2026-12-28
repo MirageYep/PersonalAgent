@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.navigation
 
 import androidx.navigation3.runtime.NavKey
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.feature.settings.SettingsPage
 import kotlinx.serialization.Serializable
 
 /** The root of the back stack: Home. */
@@ -144,3 +145,58 @@ data object TermuxSetupKey : NavKey
 /** Debug-only design-system gallery. */
 @Serializable
 data object GalleryKey : NavKey
+
+/** How a page behaves in a wide window. Most have none: they stand at the right. */
+enum class PaneRole {
+    /** A list: at the left of the pages above it. */
+    LIST,
+
+    /** Always beside the chats. */
+    BESIDE_CHATS,
+
+    /** Over the whole window while it is on top. */
+    WHOLE,
+
+    /** Holds input that leaving would lose: over the whole window, with everything opened from it. */
+    INPUT
+}
+
+val NavKey.paneRole: PaneRole?
+    get() =
+        when (this) {
+            is SettingsKey -> PaneRole.LIST
+
+            is HomeKey, is TodayKey, is ChatKey -> PaneRole.BESIDE_CHATS
+
+            is LifeMapKey -> PaneRole.WHOLE
+
+            is OnboardingKey, is ScanKey, is ImportKey, is ProviderEditorKey, is ModelEditorKey, is PersonaEditorKey,
+            is ModeEditorKey, is TaskEditorKey -> PaneRole.INPUT
+
+            else -> null
+        }
+
+/** The key of each page of Settings, and back. */
+val SettingsPage.key: NavKey
+    get() =
+        when (this) {
+            SettingsPage.PROVIDERS -> ProvidersKey
+            SettingsPage.MODES -> ModesKey
+            SettingsPage.USAGE -> UsageKey
+            SettingsPage.PROFILE -> ProfileKey
+            SettingsPage.PERSONAS -> PersonasKey
+            SettingsPage.MEMORY -> MemorySettingsKey
+            SettingsPage.CHECK_INS -> CheckInsKey
+            SettingsPage.TODAY -> TodaySettingsKey
+            SettingsPage.APPEARANCE -> AppearanceKey
+            SettingsPage.CHAT -> ChatSettingsKey
+            SettingsPage.TOOLS -> ToolsSettingsKey
+            SettingsPage.LOCK -> AppLockKey
+            SettingsPage.DATA -> DataKey
+            SettingsPage.PRIVACY -> PrivacyKey
+            SettingsPage.LICENSES -> LicensesKey
+            SettingsPage.GALLERY -> GalleryKey
+        }
+
+val NavKey.settingsPage: SettingsPage?
+    get() = SettingsPage.entries.find { it.key == this }

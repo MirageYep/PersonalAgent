@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.feature.voice
 
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.ui.MicrophoneAnswer
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -82,6 +83,21 @@ class VoiceViewModelTest {
         assertThat(state.heard).isEqualTo("hello there and more")
         vm.onHeardTaken()
         assertThat(state.heard).isNull()
+    }
+
+    @Test
+    fun `what was heard is handed on when the page is gone for good`() = test {
+        val store = ViewModelStore().apply { put("voice", vm) }
+        val left = mutableListOf<String>()
+        vm.onLeft = { left += it }
+        speak()
+        say(SpeechEvent.Partial("water the"))
+        vm.stop()
+        runCurrent()
+        assertThat(input.listening).isFalse()
+        assertThat(left).isEmpty()
+        store.clear()
+        assertThat(left).containsExactly("water the")
     }
 
     @Test

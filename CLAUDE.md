@@ -246,6 +246,11 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   (the home screen app would take the system's language), colors from resources (they follow its dark theme); their values
   are those of `Color.kt`. `xml/widget_*` and `xml-v36/widget_*` differ only in `not_keyguard`. Never rename `WriteWidget`
   or `DayWidget`. `AlarmScheduler.scheduleQuietly` is for what need not wake the phone.
+- Two panes (PLAN §9.6.6, DEC-036): `wideWindow()` (840 × 480 dp) decides, and a page asks it itself. Scenes only in
+  `navigation/Panes.kt`. Every new key decides its `paneRole` (`PaneRoleTest`): what holds input is `INPUT` and takes the
+  whole window. From a list, open with `openFrom` or `openChat`, never with `navigate`. `HomeHost` keeps its drawer in a wide
+  window too, closed and empty, or Home would lose its state. A page beside a list gets no arrow from `PaTopBar`
+  (`LocalPane`); a step inside a page passes `inside = true`. Unsent text is in `ChatDrafts`, in memory only.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.

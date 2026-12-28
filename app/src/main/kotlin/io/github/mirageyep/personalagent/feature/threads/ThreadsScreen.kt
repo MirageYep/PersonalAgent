@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -77,6 +80,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.marked
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.domain.model.Conversation
@@ -187,7 +191,12 @@ fun ThreadsRoute(
     onOpenNote: (id: String) -> Unit,
     onOpenSettings: () -> Unit,
     handlesBack: Boolean,
-    viewModel: ThreadsViewModel = hiltViewModel()
+    viewModel: ThreadsViewModel = hiltViewModel(),
+    listState: LazyListState = rememberLazyListState(),
+    /** The chat that is open beside the list. */
+    selected: String? = null,
+    /** In the header. In the drawer Home has its own button. */
+    onNewChat: (() -> Unit)? = null
 ) {
     val data by viewModel.state.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -246,6 +255,9 @@ fun ThreadsRoute(
         snackbar = snackbar,
         onOpenSettings = onOpenSettings,
         handlesBack = handlesBack,
+        listState = listState,
+        selected = selected,
+        onNewChat = onNewChat,
         actions =
             ThreadsActions(
                 onOpen = onOpenChat,
@@ -280,7 +292,13 @@ fun ThreadsScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onOpenSettings: () -> Unit = {},
     /** False while the drawer is closed: a search that nobody sees must not take Back from Home. */
-    handlesBack: Boolean = true
+    handlesBack: Boolean = true,
+    /** Where the list of the chats is scrolled to. */
+    listState: LazyListState = rememberLazyListState(),
+    /** The chat that is open beside the list. */
+    selected: String? = null,
+    /** In the header. In the drawer Home has its own button. */
+    onNewChat: (() -> Unit)? = null
 ) {
     var renaming by remember { mutableStateOf<ThreadRowUi?>(null) }
     BackHandler(enabled = handlesBack && (state.query.isNotEmpty() || state.archived)) {
@@ -294,7 +312,7 @@ fun ThreadsScreen(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
                 )
         ) {
-            DrawerHeader(state.archived, actions.onShowArchived)
+            DrawerHeader(state.archived, actions.onShowArchived, onNewChat)
             val nothingYet = state.groups.isEmpty() && state.query.isEmpty()
             if (!nothingYet) {
                 SearchField(
@@ -305,19 +323,19 @@ fun ThreadsScreen(
                 )
             }
             val journal = state.journal?.takeIf { !state.archived && state.query.isBlank() && !state.loading }
-            journal?.let { JournalItem(it, actions, onRename = { row -> renaming = row }) }
+            journal?.let { JournalItem(it, actions, selected, onRename = { row -> renaming = row }) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.loading -> Unit
 
-                    state.query.isNotBlank() -> SearchList(state, actions)
+                    state.query.isNotBlank() -> SearchList(state, actions, selected)
 
                     nothingYet ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (state.archived) ArchiveEmptyState() else ThreadsEmptyState()
                         }
 
-                    else -> GroupedList(state.groups, actions) { renaming = it }
+                    else -> GroupedList(state.groups, listState, actions, selected) { renaming = it }
                 }
             }
             HorizontalDivider()
@@ -339,7 +357,7 @@ fun ThreadsScreen(
 }
 
 @Composable
-private fun DrawerHeader(archived: Boolean, onShowArchived: (Boolean) -> Unit) {
+private fun DrawerHeader(archived: Boolean, onShowArchived: (Boolean) -> Unit, onNewChat: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().height(Spacing.topBarHeight).padding(start = Spacing.xs, end = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
@@ -372,6 +390,15 @@ private fun DrawerHeader(archived: Boolean, onShowArchived: (Boolean) -> Unit) {
                 )
             }
         }
+        if (onNewChat != null) {
+            IconButton(onClick = onNewChat) {
+                Icon(
+                    painterResource(R.drawable.ic_edit_square),
+                    contentDescription = stringResource(R.string.new_chat),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -392,16 +419,18 @@ private fun ArchiveEmptyState() = EmptyState(
 @Composable
 private fun GroupedList(
     groups: List<Pair<ThreadGroup, List<ThreadRowUi>>>,
+    listState: LazyListState,
     actions: ThreadsActions,
+    selected: String?,
     onRename: (ThreadRowUi) -> Unit
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.l)) {
+    LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = Spacing.l)) {
         groups.forEach { (group, rows) ->
             item(key = group.name, contentType = "header") {
                 SectionHeader(stringResource(group.labelRes()), Modifier.padding(horizontal = Spacing.l))
             }
             items(rows, key = { it.id }, contentType = { "thread" }) { row ->
-                ThreadItem(row, actions, onRename = { onRename(row) }, modifier = Modifier.animateItem())
+                ThreadItem(row, actions, row.id == selected, { onRename(row) }, Modifier.animateItem())
             }
         }
     }
@@ -417,7 +446,12 @@ private fun ThreadGroup.labelRes() = when (this) {
 
 /** Always first in the drawer. It is neither pinned nor archived, so its menu is short. */
 @Composable
-private fun JournalItem(journal: JournalRowUi, actions: ThreadsActions, onRename: (ThreadRowUi) -> Unit) {
+private fun JournalItem(
+    journal: JournalRowUi,
+    actions: ThreadsActions,
+    selected: String?,
+    onRename: (ThreadRowUi) -> Unit
+) {
     var menu by remember { mutableStateOf(false) }
     val chat = journal.chat
     val deleteLabel = stringResource(R.string.action_delete)
@@ -441,6 +475,7 @@ private fun JournalItem(journal: JournalRowUi, actions: ThreadsActions, onRename
             onClick = actions.onOpenJournal,
             inset = Spacing.l,
             onLongClick = if (chat == null) null else ({ menu = true }),
+            selected = chat != null && chat.id == selected,
             icon = R.drawable.ic_menu_book
         )
         if (chat != null) {
@@ -465,7 +500,13 @@ private fun JournalItem(journal: JournalRowUi, actions: ThreadsActions, onRename
 
 /** Tap to open; long press for everything else, which screen readers also offer as actions. */
 @Composable
-private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, onRename: () -> Unit, modifier: Modifier = Modifier) {
+private fun ThreadItem(
+    row: ThreadRowUi,
+    actions: ThreadsActions,
+    selected: Boolean,
+    onRename: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var menu by remember { mutableStateOf(false) }
     val archiveLabel = stringResource(if (row.archived) R.string.thread_unarchive else R.string.thread_archive)
     val deleteLabel = stringResource(R.string.action_delete)
@@ -484,7 +525,13 @@ private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, onRename: () -
                 )
         }
     ) {
-        ThreadRow(row, { actions.onOpen(row.id, null) }, inset = Spacing.l, onLongClick = { menu = true })
+        ThreadRow(
+            row,
+            { actions.onOpen(row.id, null) },
+            inset = Spacing.l,
+            onLongClick = { menu = true },
+            selected = selected
+        )
         ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.l, 0.dp)) {
             @Composable
             fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
@@ -512,7 +559,7 @@ private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, onRename: () -
 }
 
 @Composable
-private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
+private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected: String?) {
     val found = state.found ?: return
     ResultsAnnouncer(found)
     val threads = found.threads
@@ -540,7 +587,13 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
                 )
             }
             items(threads, key = { "t" + it.id }) { row ->
-                ThreadRow(row, { actions.onOpen(row.id, null) }, rowWidth, inset = Spacing.l)
+                ThreadRow(
+                    row,
+                    { actions.onOpen(row.id, null) },
+                    rowWidth,
+                    inset = Spacing.l,
+                    selected = row.id == selected
+                )
             }
         }
         if (found.notes.isNotEmpty()) {
@@ -641,13 +694,16 @@ fun ThreadRow(
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
     onLongClick: (() -> Unit)? = null,
-    @DrawableRes icon: Int? = null
+    @DrawableRes icon: Int? = null,
+    selected: Boolean = false
 ) {
+    val muted = MaterialTheme.colorScheme.run { if (selected) onSecondaryContainer else onSurfaceVariant }
     ListTextRow(
         title = {
             Text(
                 highlighted(row.title, row.marks),
                 style = MaterialTheme.typography.bodyLarge,
+                color = if (selected) muted else Color.Unspecified,
                 maxLines = if (row.snippet == null) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -658,7 +714,7 @@ fun ThreadRow(
                     Text(
                         snippet,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -669,6 +725,7 @@ fun ThreadRow(
         onLongClick = onLongClick,
         inset = inset,
         icon = icon,
+        selected = selected,
         modifier = modifier
     )
 }
@@ -682,14 +739,17 @@ private fun ListTextRow(
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
     onLongClick: (() -> Unit)? = null,
-    @DrawableRes icon: Int? = null
+    @DrawableRes icon: Int? = null,
+    selected: Boolean = false
 ) {
+    val muted = MaterialTheme.colorScheme.run { if (selected) onSecondaryContainer else onSurfaceVariant }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.l),
         modifier =
             modifier
                 .fillMaxWidth()
+                .marked(selected)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick,
@@ -702,7 +762,7 @@ private fun ListTextRow(
             Icon(
                 painterResource(it),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = muted,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -713,7 +773,7 @@ private fun ListTextRow(
         Text(
             timeText,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = muted
         )
     }
 }

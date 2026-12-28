@@ -857,7 +857,7 @@ Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNoti
 
 ### 6.4 Shape, spacing, elevation, motion, icons
 - **Shapes:** extraSmall 6, small 10, medium 16 (cards), large 24, extraLarge 32 (sheet tops). User bubble: 20dp radius with the bottom-end corner at 6dp. Chips and the model chip are pills.
-- **Spacing tokens:** 2, 4, 8, 12, 16, 20, 24, 32, 48. Screen padding: 16 (compact) / 24 (medium+). Content max width 720dp.
+- **Spacing tokens:** 2, 4, 8, 12, 16, 20, 24, 32, 48. Screen padding: 16 (compact) / 24 (medium+). Content max width 720dp, also inside a pane.
 - **Elevation:** tonal only. Dividers use outlineVariant.
 - **Motion:** `MotionScheme.standard()`, durations 150/250/400 ms, decelerate easing on enter.
   - Streaming indicator: a "breathing ring" (8dp, primary, 1.2 s cycle).
@@ -976,7 +976,6 @@ agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.15"
 composeBom = "2026.12.00"          # Compose 1.13.1, Material3 1.5.0
-material3Adaptive = "1.3.0"
 activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 coreSplashscreen = "1.2.0"
@@ -1025,9 +1024,6 @@ androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
-androidx-compose-material3-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite" }
-androidx-compose-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "material3Adaptive" }
-androidx-compose-material3-adaptive-navigation3 = { module = "androidx.compose.material3.adaptive:adaptive-navigation3", version.ref = "material3Adaptive" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-android-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
 androidx-hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "androidxHilt" }
@@ -1216,7 +1212,7 @@ PersonalAgent/
   app/src/main/res/{font/, drawable/ic_*.xml, values/strings.xml, values/themes.xml, xml/network_security_config.xml, xml/data_extraction_rules.xml, xml/shortcuts.xml}
   app/src/main/kotlin/io/github/mirageyep/personalagent/
     App.kt  MainActivity.kt
-    navigation/  NavKeys.kt  AppNavDisplay.kt  TopLevelNavigator.kt  DeepLinkParser.kt
+    navigation/  NavKeys.kt  CupcakeApp.kt  HomeHost.kt  Panes.kt  TopLevelNavigator.kt
     core/common/  Clock.kt  IdGenerator.kt  Dispatchers.kt  Redactor.kt  ApplicationScope.kt
     core/designsystem/theme/  Color.kt  Type.kt  Shape.kt  Spacing.kt  Motion.kt  Theme.kt
     core/designsystem/component/  ModelChip.kt  PersonaChip.kt  PaTopBar.kt  SectionHeader.kt  ListRow.kt

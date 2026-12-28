@@ -114,7 +114,7 @@ fun LicensesScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.licenses_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.licenses_title), onBack = onBack, inside = text != null) }
     ) { padding ->
         if (text != null) {
             SelectionContainer(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
