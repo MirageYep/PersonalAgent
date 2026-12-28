@@ -258,7 +258,8 @@ class BackupTest {
                     quietTo = 480,
                     journal = true,
                     journalId = "c1",
-                    dayCard = true
+                    dayCard = true,
+                    dayText = true
                 ),
             notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
             reminders =
@@ -665,11 +666,12 @@ class BackupTest {
         val old = Json { ignoreUnknownKeys = true }
         val calls = old.parseToJsonElement(text).jsonObject.getValue("usage")
         val read = old.decodeFromJsonElement(ListSerializer(OldCall.serializer()), calls)
-        assertThat(read.filter { it.id != it.purpose.name }).containsExactly(OldCall("TASK", OldPurpose.CHAT))
+        assertThat(read.filter { it.id != it.purpose.name })
+            .containsExactly(OldCall("TASK", OldPurpose.CHAT), OldCall("BRIEF", OldPurpose.CHAT))
         assertThat(read).hasSize(UsagePurpose.entries.size)
         assertThat(decode(text).usage).isEqualTo(usage)
         // Files of those versions have no "kind"; calls they know are still written without one.
-        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(1)
+        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(2)
     }
 
     @Test

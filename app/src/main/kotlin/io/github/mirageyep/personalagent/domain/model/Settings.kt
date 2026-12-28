@@ -71,7 +71,9 @@ data class AppSettings(
     val journalId: String? = null,
     /** The card "My day" on Home (`DayList`), and the day for which it was closed. */
     val dayCard: Boolean = false,
-    @Transient val dayClosedOn: LocalDate? = null
+    @Transient val dayClosedOn: LocalDate? = null,
+    /** Lets the helper model write a few sentences about it (`BriefWriter`). Never turned on by a backup. */
+    val dayText: Boolean = false
 ) {
     fun isJournal(conversationId: String) = journal && conversationId == journalId
 

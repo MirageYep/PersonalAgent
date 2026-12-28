@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
@@ -64,6 +66,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
+import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
@@ -117,7 +120,9 @@ data class TodayUiState(
     /** There is a journal, with a button of its own. */
     val journal: Boolean = false,
     /** The card "My day"; null while it is off, closed or empty. */
-    val day: DayList? = null
+    val day: DayList? = null,
+    /** Its sentences; null while they are off. */
+    val brief: BriefUi? = null
 )
 
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
@@ -141,6 +146,7 @@ class TodayActions(
     val onMode: (String) -> Unit = {},
     val onManageModes: () -> Unit = {},
     val onCloseDay: () -> Unit = {},
+    val onRewriteDay: () -> Unit = {},
     val onOpenTasks: () -> Unit = {},
     val onOpenResult: (DayLine.Result) -> Unit = {}
 )
@@ -168,6 +174,13 @@ fun TodayRoute(
     val data by viewModel.data.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
     val day by days.day.collectAsStateWithLifecycle()
+    val brief by days.brief.collectAsStateWithLifecycle()
+    val context = LocalContext.current.applicationContext
+    LifecycleResumeEffect(days) {
+        // Again each time, because Android's choice of 12 or 24 hours can change.
+        days.setTimes { clockTime(context, it) }
+        onPauseOrDispose {}
+    }
     val images by viewModel.draftImages.collectAsStateWithLifecycle()
     val files by viewModel.draftFiles.collectAsStateWithLifecycle()
     val pickImages = rememberImagePicker(viewModel::addImages)
@@ -232,7 +245,8 @@ fun TodayRoute(
                 terminal = data.terminal,
                 modes = data.modes,
                 journal = data.journal,
-                day = day.takeIf { data.hasModels }
+                day = day.takeIf { data.hasModels },
+                brief = brief
             ),
         actions =
             TodayActions(
@@ -262,6 +276,7 @@ fun TodayRoute(
                 onMode = viewModel::setMode,
                 onManageModes = onOpenModes,
                 onCloseDay = { day?.let { days.close(it.day) } },
+                onRewriteDay = days::rewrite,
                 onOpenTasks = onOpenTasks,
                 onOpenResult = { days.open(it, onOpenRun, onOpenTasks) }
             ),
@@ -338,6 +353,7 @@ fun TodayScreen(
                     if (state.day != null && !WindowInsets.isImeVisible) {
                         DayCard(
                             state.day,
+                            state.brief,
                             actions,
                             Modifier
                                 .widthIn(max = Spacing.contentMaxWidth)

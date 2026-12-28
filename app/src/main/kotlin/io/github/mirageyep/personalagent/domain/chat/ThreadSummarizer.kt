@@ -5,7 +5,6 @@ import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
-import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.memory.MemoryExtractor
 import io.github.mirageyep.personalagent.domain.memory.SensitiveContentFilter
 import io.github.mirageyep.personalagent.domain.model.Message
@@ -71,7 +70,7 @@ constructor(
                         UsagePurpose.SUMMARY
                     )
                 val answer = result.text.trim()
-                val whole = result.stopReason !in BROKEN && answer.isNotEmpty() && answer.length <= MAX_CHARS
+                val whole = result.stopReason?.brokenOff != true && answer.isNotEmpty() && answer.length <= MAX_CHARS
                 if (whole) Fold(answer, part.last().id) else null
             }
         }
@@ -93,15 +92,6 @@ constructor(
         private const val MAX_USER_CHARS = 4_000
         private const val MAX_REPLY_CHARS = 1_000
 
-        private val BROKEN =
-            setOf(
-                StopReason.MAX_TOKENS,
-                StopReason.REFUSAL,
-                StopReason.CONTENT_FILTER,
-                StopReason.CANCELLED,
-                StopReason.TOOL_USE,
-                StopReason.PAUSED
-            )
         private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
         /** The date as the prompts write it. */

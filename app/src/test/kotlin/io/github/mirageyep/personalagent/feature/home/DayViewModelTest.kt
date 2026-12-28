@@ -1,15 +1,19 @@
 package io.github.mirageyep.personalagent.feature.home
 
+import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -31,7 +35,7 @@ class DayViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private suspend fun TestScope.viewModel(on: Boolean = true): DayViewModel {
-        w = ChatWorld(this, AppSettings(dayCard = on)) { currentTime }
+        w = ChatWorld(this, AppSettings(activeModelRef = "m1", dayCard = on)) { currentTime }
         for ((id, at) in listOf("soon" to MINUTE, "later" to 3 * HOUR, "tomorrow" to DAY + HOUR)) {
             w.reminderRows.save(Reminder(id, id, at, "UTC", createdAt = 0, updatedAt = 0))
         }
@@ -41,7 +45,9 @@ class DayViewModelTest {
             w.memories,
             w.profile,
             w.settings,
-            w.conversations
+            w.conversations,
+            w.briefs,
+            w.writer
         ) { currentTime }
     }
 
@@ -90,5 +96,47 @@ class DayViewModelTest {
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE
         const val DAY = 24 * HOUR
+    }
+
+    @Test
+    fun `the sentences are written once Home shows the card, and leave when a line is no longer true`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            w.settings.update { it.copy(dayText = true) }
+            w.gateway.completion = "Two things wait for you."
+            vm.setTimes { it.toString() }
+            backgroundScope.launch { vm.day.collect {} }
+            vm.brief.test {
+                assertThat(awaitUntil { it?.text != null }!!.text).isEqualTo("Two things wait for you.")
+                assertThat(w.gateway.completed).hasSize(1)
+                w.reminderRows.save(w.reminderRows.get("later")!!.copy(status = ReminderStatus.CANCELLED))
+                assertThat(awaitUntil { it?.text == null }).isEqualTo(BriefUi())
+                // Not by itself a second time today.
+                assertThat(w.gateway.completed).hasSize(1)
+                vm.rewrite()
+                awaitUntil { it?.text != null }
+                assertThat(w.gateway.completed).hasSize(2)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a failed try waits for a new list`() = runTest(dispatcher) {
+        val vm = viewModel()
+        w.settings.update { it.copy(dayText = true) }
+        w.gateway.completion = null
+        vm.setTimes { it.toString() }
+        backgroundScope.launch { vm.brief.collect {} }
+        advanceTimeBy(MINUTE / 2)
+        assertThat(w.gateway.completed).hasSize(1)
+        // One reminder has passed.
+        advanceTimeBy(2 * MINUTE)
+        w.reminderRows.save(Reminder("new", "new", 2 * HOUR, "UTC", createdAt = 0, updatedAt = 0))
+        runCurrent()
+        assertThat(w.gateway.completed).hasSize(2)
+    }
+
+    private suspend fun <E> ReceiveTurbine<E>.awaitUntil(predicate: (E) -> Boolean): E {
+        while (true) awaitItem().let { if (predicate(it)) return it }
     }
 }

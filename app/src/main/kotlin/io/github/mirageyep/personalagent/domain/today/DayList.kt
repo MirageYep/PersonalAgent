@@ -34,9 +34,17 @@ data class DayList(
     val lines: List<DayLine>,
     /** Reminders of today that have no line. */
     val more: Int = 0,
+    /**
+     * Everything that is true of today, for a text that was written earlier: also what has no line now, reminders that
+     * have come, and what a missed one was before.
+     */
+    val holds: List<DayLine> = emptyList(),
     /** When it is no longer right: the next reminder comes, or the day ends. */
     val until: Long
 ) {
+    /** Worth a few sentences: more than one thing, and not just a goal. */
+    val isRich: Boolean get() = lines.size > 1 && lines.any { it !is DayLine.Goal }
+
     companion object {
         const val MAX_REMINDERS = 3
         const val MAX_RESULTS = 2
@@ -56,10 +64,16 @@ data class DayList(
             val missed = ofToday.filter { it.status == ReminderStatus.MISSED }
             val coming = ofToday.filter { it.status == ReminderStatus.PENDING && it.dueAt > now.toEpochMilli() }
             val due = (missed + coming).map { DayLine.Due(it.text, it.dueAt, it.status == ReminderStatus.MISSED) }
+            val came =
+                reminders.filter { (it.firedAt ?: 0) in from until end && it.status != ReminderStatus.CANCELLED }.map {
+                    // One that repeats has already moved on to its next date.
+                    val at = it.recurrence?.takeIf { r -> r.isOn(day) }?.time?.let { t -> day.atTime(t).atZone(zone) }
+                    DayLine.Due(it.text, at?.toInstant()?.toEpochMilli() ?: it.dueAt, missed = false)
+                }
+            val about = ofToday.filter { it.status == ReminderStatus.MISSED || it.status == ReminderStatus.PENDING }
             val results =
                 tasks.filter { (it.run.lastAt ?: 0) in from until end && it.run.lastResult in SHOWN }
                     .sortedByDescending { it.run.lastAt }
-                    .take(MAX_RESULTS)
                     .map {
                         DayLine.Result(
                             it.name,
@@ -77,8 +91,12 @@ data class DayList(
             return DayList(
                 day,
                 zone,
-                due.take(MAX_REMINDERS) + results + listOfNotNull(goal?.let { DayLine.Goal(it.content) }),
+                due.take(MAX_REMINDERS) + results.take(MAX_RESULTS) +
+                    listOfNotNull(goal?.let { DayLine.Goal(it.content) }),
                 more = (due.size - MAX_REMINDERS).coerceAtLeast(0),
+                holds =
+                    due + came + about.map { DayLine.Due(it.text, it.dueAt, missed = false) } + results +
+                        goals.map { DayLine.Goal(it.content) },
                 until = coming.firstOrNull()?.dueAt ?: end
             )
         }

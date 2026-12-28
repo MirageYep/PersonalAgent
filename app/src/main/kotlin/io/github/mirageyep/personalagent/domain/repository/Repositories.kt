@@ -21,6 +21,7 @@ import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.today.Brief
 import io.github.mirageyep.personalagent.domain.usage.UsageStretch
 import io.github.mirageyep.personalagent.domain.usage.UsageSum
 import kotlinx.coroutines.flow.Flow
@@ -252,6 +253,13 @@ interface TaskRepository {
     suspend fun saveTask(task: ScheduledTask)
 
     suspend fun deleteTask(id: String)
+}
+
+/** The sentences about today; only the newest are kept. */
+interface BriefRepository {
+    fun observe(): Flow<Brief?>
+
+    suspend fun save(brief: Brief)
 }
 
 interface ReminderRepository {

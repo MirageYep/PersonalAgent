@@ -597,7 +597,7 @@
     <string name="helper_title">Helper model</string>
     <string name="helper_automatic">Automatic</string>
     <string name="helper_automatic_summary">A small model from the provider each chat uses</string>
-    <string name="helper_summary">Names threads and finds things to remember. A model you choose here receives text from all chats.</string>
+    <string name="helper_summary">Names threads, finds things to remember, and writes the journal\'s summary and the sentences about your day. A model you choose here receives text from all chats.</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">New thread</string>
@@ -676,7 +676,7 @@
     <string name="privacy_local_title">On this device</string>
     <string name="privacy_local_body">Cupcake has no account and no server of its own. Chats, images, memories and settings are stored only on this device and are left out of Android\'s cloud backup and device transfer.</string>
     <string name="privacy_sent_title">What is sent</string>
-    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads and finds things to remember; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
+    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads, finds things to remember and, if you use them, writes the journal\'s summary and the sentences about your day; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
     <string name="privacy_keys_title">API keys</string>
     <string name="privacy_keys_body">Keys are encrypted with a key held by Android\'s keystore. They are sent only to the provider they belong to and are never part of an export.</string>
     <string name="privacy_memory_title">Memory</string>
@@ -1016,6 +1016,7 @@
     <string name="privacy_reminders_body">Notes and reminders are stored only on this device and in your backups. Android shows reminders as notifications; the lock screen shows only the word “Reminder”.</string>
     <string name="privacy_tasks_title">Scheduled tasks</string>
     <string name="privacy_tasks_body">At the times you set, a scheduled task sends its prompt to the provider of its model, like a message from you, with “About you” and memories that fit. “Add my week” also sends what you wrote in the last 7 days. Daily check-ins send nothing.</string>
+    <string name="privacy_today_body">The card on Home and “On this day” are put together on this device. With “Add a few sentences” the card\'s lines go to the helper model once a day, and again when you tap for it. When the journal gets long, its older entries go to the helper model, which writes a summary. From then on the journal\'s model gets the summary in their place.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
@@ -1269,6 +1270,12 @@
     <string name="day_about">A card on Home with today\'s reminders, results of your tasks and one of your goals. It is put together on this device and costs nothing.</string>
     <string name="day_close">Hide until tomorrow</string>
     <string name="day_result">Finished at %1$s</string>
+    <string name="brief_title">Add a few sentences</string>
+    <string name="brief_about">Once a day, when you open Home, the helper model (%1$s) puts the card into words. It gets only what the card lists.</string>
+    <string name="brief_cost">About %1$s a month.</string>
+    <string name="brief_refresh">Write it again</string>
+    <string name="brief_writing">Writing…</string>
+    <string name="brief_failed">Could not write it. Tap to try again.</string>
     <plurals name="day_more">
         <item quantity="one">%1$d more under Tasks</item>
         <item quantity="other">%1$d more under Tasks</item>

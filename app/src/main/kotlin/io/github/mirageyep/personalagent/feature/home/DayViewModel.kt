@@ -6,20 +6,24 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.today.BriefWriter
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -28,8 +32,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** The sentences on the card. [text] is null when there are none that are true. */
+data class BriefUi(val text: String? = null, val writing: Boolean = false, val failed: Boolean = false)
 
 /** The card "My day" on Home (PLAN §9.5.3). */
 @HiltViewModel
@@ -43,12 +51,14 @@ constructor(
     profile: ProfileRepository,
     private val settings: SettingsRepository,
     private val conversations: ConversationRepository,
+    briefs: BriefRepository,
+    private val writer: BriefWriter,
     private val clock: Clock
 ) : ViewModel() {
     /** While Home shows, it is made anew when it is no longer right, and at least once a minute: a clock can be set. */
     private val today: Flow<DayList> =
         combine(
-            reminders.observeReminders(setOf(ReminderStatus.PENDING, ReminderStatus.MISSED)),
+            reminders.observeReminders(setOf(ReminderStatus.PENDING, ReminderStatus.MISSED, ReminderStatus.FIRED)),
             tasks.observeTasks(),
             memories.observeMemories(),
             profile.profile.map { PromptBuilder.zone(it) }.distinctUntilChanged()
@@ -63,8 +73,7 @@ constructor(
                 }
             }
 
-    /** Null while there is no card: it is off, closed for today, or has nothing to show. */
-    val day: StateFlow<DayList?> =
+    private val shown: Flow<DayList?> =
         settings.settings.map { it.dayCard to it.dayClosedOn }.distinctUntilChanged()
             .flatMapLatest { (on, closed) ->
                 if (on) {
@@ -76,7 +85,47 @@ constructor(
                 }
             }
             .distinctUntilChanged()
+
+    /** Null while there is no card: it is off, closed for today, or has nothing to show. */
+    val day: StateFlow<DayList?> = shown.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    /** How the screen writes a time; null until it has said so. */
+    private val times = MutableStateFlow<((LocalTime) -> String)?>(null)
+
+    fun setTimes(format: (LocalTime) -> String) {
+        times.value = format
+    }
+
+    /**
+     * What the sentences are about. Each new list offers itself to the writer, also the first after Home came back. Not
+     * [day], which would begin with what it showed last, perhaps yesterday. A failed try brings no new list, so the next
+     * try waits for one.
+     */
+    private val toWrite =
+        combine(
+            settings.settings.map { it.dayText }.distinctUntilChanged(),
+            shown,
+            times
+        ) { on, list, time -> if (on && list != null && time != null) list to time else null }
+            .distinctUntilChanged()
+            .onEach { about -> about?.let { (list, time) -> writer.offer(list, time) } }
+
+    /** The sentences below the list. Null while they are off. They are written once Home shows the card. */
+    val brief: StateFlow<BriefUi?> =
+        combine(toWrite, briefs.observe(), writer.state) { about, saved, state ->
+            val (list, time) = about ?: return@combine null
+            BriefUi(
+                text = saved?.takeIf { BriefWriter.isTrue(it, list, time) }?.text,
+                writing = state == BriefWriter.State.WRITING,
+                failed = state == BriefWriter.State.FAILED
+            )
+        }
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    fun rewrite() {
+        writer.rewrite(day.value ?: return, times.value ?: return)
+    }
 
     fun close(day: LocalDate) = viewModelScope.launch { settings.update { it.copy(dayClosedOn = day) } }
 

@@ -23,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.schedule.TaskManager
 import io.github.mirageyep.personalagent.domain.schedule.TaskRunner
 import io.github.mirageyep.personalagent.domain.schedule.WeekDigest
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import io.github.mirageyep.personalagent.domain.today.BriefWriter
 import kotlinx.coroutines.CoroutineScope
 
 /** Remembers what was asked for; tests run the extractor themselves. */
@@ -121,6 +122,8 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             ids,
             scope
         )
+    val briefs = MemBriefs()
+    val writer = BriefWriter(briefs, this.settings, profile, resolver, utility, gateway, clock, scope)
     val threads = ThreadActions(conversations, coordinator, store, scope)
     val journal = Journal(this.settings, conversations, threads, clock, ids)
     val week = WeekDigest(conversations, memories, reminderRows, notes, profile, clock)

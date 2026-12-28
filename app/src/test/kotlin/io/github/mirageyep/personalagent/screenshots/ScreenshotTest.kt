@@ -62,6 +62,7 @@ import io.github.mirageyep.personalagent.feature.checkins.CheckInsActions
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsScreen
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsState
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
+import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
@@ -212,6 +213,9 @@ class ScreenshotTest {
         TodaySettingsState(
             loading = false,
             day = true,
+            dayText = true,
+            dayHelper = "Claude Haiku 4.5",
+            dayTextCost = 0.068,
             journal = true,
             helper = "Claude Haiku 4.5",
             summaryCost = 0.028
@@ -309,7 +313,8 @@ class ScreenshotTest {
                     ),
                     more = 2,
                     until = clock(19, 30)
-                )
+                ),
+            brief = BriefUi("Call Ana about the concert tickets at 7:30 PM, and take out the paper at 8:00 PM.")
         )
 
     @Test
@@ -322,6 +327,9 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun today_day_zh() = snap("today_day_zh") { Today(withDay.copy(userName = "小林")) }
+
+    @Test
+    fun today_day_writing() = snap("today_day_writing") { Today(withDay.copy(brief = BriefUi(writing = true))) }
 
     @Test
     fun today_day_fontScale2() = snap("today_day_font2x", fontScale = 2f) { Today(withDay) }

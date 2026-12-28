@@ -320,7 +320,8 @@
         "quietTo": 480,
         "journal": true,
         "journalId": "c1",
-        "dayCard": true
+        "dayCard": true,
+        "dayText": true
     },
     "notes": [
         {

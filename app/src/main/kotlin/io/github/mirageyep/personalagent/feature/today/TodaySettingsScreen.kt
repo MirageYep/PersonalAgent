@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.feature.today
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 class TodaySettingsActions(
     val onBack: () -> Unit = {},
     val onDay: (Boolean) -> Unit = {},
+    val onDayText: (Boolean) -> Unit = {},
     val onJournal: (Boolean) -> Unit = {}
 )
 
@@ -35,6 +37,7 @@ fun TodaySettingsRoute(onBack: () -> Unit, viewModel: TodaySettingsViewModel = h
         TodaySettingsActions(
             onBack = onBack,
             onDay = { viewModel.setDay(it) },
+            onDayText = { viewModel.setDayText(it) },
             onJournal = { viewModel.setJournal(it, journalTitle) }
         )
     )
@@ -56,6 +59,19 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
                     checked = state.day,
                     onChange = actions.onDay
                 )
+                if (state.day && state.dayHelper != null) {
+                    SwitchRow(
+                        title = stringResource(R.string.brief_title),
+                        supporting =
+                            withCost(
+                                stringResource(R.string.brief_about, state.dayHelper),
+                                R.string.brief_cost,
+                                state.dayTextCost
+                            ),
+                        checked = state.dayText,
+                        onChange = actions.onDayText
+                    )
+                }
             }
             RowGroup {
                 SwitchRow(
@@ -66,21 +82,12 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
                 )
             }
             if (state.journal && state.helper != null) {
-                val cost =
-                    when (state.summaryCost) {
-                        null -> stringResource(R.string.helper_cost_unknown)
-
-                        // A free model.
-                        0.0 -> null
-
-                        else ->
-                            stringResource(
-                                R.string.journal_summary_cost,
-                                CostCalculator.format(state.summaryCost)
-                            )
-                    }
                 Text(
-                    listOfNotNull(stringResource(R.string.journal_summary_about, state.helper), cost).joinToString(" "),
+                    withCost(
+                        stringResource(R.string.journal_summary_about, state.helper),
+                        R.string.journal_summary_cost,
+                        state.summaryCost
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.l)
@@ -88,4 +95,16 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
             }
         }
     }
+}
+
+/** [about] with what it costs. A free model needs no word about that. */
+@Composable
+private fun withCost(about: String, @StringRes costs: Int, cost: Double?): String {
+    val text =
+        when (cost) {
+            null -> stringResource(R.string.helper_cost_unknown)
+            0.0 -> return about
+            else -> stringResource(costs, CostCalculator.format(cost))
+        }
+    return "$about $text"
 }

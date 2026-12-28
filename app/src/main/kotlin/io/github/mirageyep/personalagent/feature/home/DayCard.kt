@@ -1,10 +1,14 @@
 package io.github.mirageyep.personalagent.feature.home
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +38,7 @@ import java.time.Instant
 
 /** What today holds (PLAN §9.5.3). */
 @Composable
-internal fun DayCard(day: DayList, actions: TodayActions, modifier: Modifier = Modifier) {
+internal fun DayCard(day: DayList, brief: BriefUi?, actions: TodayActions, modifier: Modifier = Modifier) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -46,6 +51,15 @@ internal fun DayCard(day: DayList, actions: TodayActions, modifier: Modifier = M
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f).semantics { heading() }
                 )
+                if (brief != null) {
+                    IconButton(onClick = actions.onRewriteDay, enabled = !brief.writing) {
+                        Icon(
+                            painterResource(R.drawable.ic_refresh),
+                            contentDescription = stringResource(R.string.brief_refresh),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 IconButton(onClick = actions.onCloseDay) {
                     Icon(
                         painterResource(R.drawable.ic_close),
@@ -93,7 +107,43 @@ internal fun DayCard(day: DayList, actions: TodayActions, modifier: Modifier = M
                         )
                 }
             }
+            if (brief != null) Sentences(brief, actions.onRewriteDay)
         }
+    }
+}
+
+/** Below the list, which says what is certain. */
+@Composable
+private fun Sentences(brief: BriefUi, onRewrite: () -> Unit) {
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    when {
+        brief.writing -> {
+            val writing = stringResource(R.string.brief_writing)
+            Column(
+                modifier.semantics { contentDescription = writing },
+                verticalArrangement = Arrangement.spacedBy(Spacing.s)
+            ) {
+                for (width in listOf(1f, 0.7f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(width)
+                            .height(12.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.small)
+                    )
+                }
+            }
+        }
+
+        brief.failed ->
+            Text(
+                stringResource(R.string.brief_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+                modifier = Modifier.clickable(onClick = onRewrite).then(modifier)
+            )
+
+        brief.text != null -> Text(brief.text, style = MaterialTheme.typography.bodyMedium, modifier = modifier)
     }
 }
 

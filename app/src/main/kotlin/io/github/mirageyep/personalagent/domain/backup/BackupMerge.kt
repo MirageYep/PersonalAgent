@@ -252,6 +252,7 @@ object BackupMerge {
                     webFetchLocalNetwork = false,
                     // So is what Cupcake does by itself.
                     checkIn = false,
+                    dayText = false,
                     journalId = journal,
                     onboardingDone = true
                 ),

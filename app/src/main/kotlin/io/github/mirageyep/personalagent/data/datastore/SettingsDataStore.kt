@@ -78,7 +78,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             journal = this[Keys.journal] ?: d.journal,
             journalId = this[Keys.journalId],
             dayCard = this[Keys.dayCard] ?: d.dayCard,
-            dayClosedOn = this[Keys.dayClosedOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            dayClosedOn = this[Keys.dayClosedOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            dayText = this[Keys.dayText] ?: d.dayText
         )
     }
 
@@ -121,6 +122,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.journal] = s.journal
         setOrRemove(Keys.journalId, s.journalId)
         this[Keys.dayCard] = s.dayCard
+        this[Keys.dayText] = s.dayText
         setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
     }
 
@@ -182,6 +184,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val journal = booleanPreferencesKey("journal")
         val journalId = stringPreferencesKey("journalId")
         val dayCard = booleanPreferencesKey("dayCard")
+        val dayText = booleanPreferencesKey("dayText")
         val dayClosedOn = stringPreferencesKey("dayClosedOn")
     }
 

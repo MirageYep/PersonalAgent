@@ -158,8 +158,9 @@ class PreferencesRepositoriesTest {
         assertThat(repo.settings.first().journalId).isNull()
         repo.update { it.copy(journal = false) }
         val day = LocalDate.of(2026, 12, 28)
-        repo.update { it.copy(dayCard = true, dayClosedOn = day) }
-        assertThat(repo.settings.first().run { dayCard to dayClosedOn }).isEqualTo(true to day)
+        repo.update { it.copy(dayCard = true, dayText = true, dayClosedOn = day) }
+        assertThat(repo.settings.first().run { Triple(dayCard, dayText, dayClosedOn) })
+            .isEqualTo(Triple(true, true, day))
 
         repo.update { AppSettings(checkInAt = 1_440, quietFrom = -1, quietTo = 9_999) }
         assertThat(repo.settings.first()).isEqualTo(AppSettings())

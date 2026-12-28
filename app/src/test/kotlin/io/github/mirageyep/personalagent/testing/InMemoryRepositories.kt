@@ -34,6 +34,7 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
@@ -46,6 +47,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.today.Brief
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.delay
@@ -458,4 +460,14 @@ class MemNotes(vararg initial: Note) : NoteRepository {
     override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
 
     private fun Note.matches(q: String) = title.contains(q, ignoreCase = true) || body.contains(q, ignoreCase = true)
+}
+
+class MemBriefs : BriefRepository {
+    val row = MutableStateFlow<Brief?>(null)
+
+    override fun observe() = row
+
+    override suspend fun save(brief: Brief) {
+        row.value = brief
+    }
 }
