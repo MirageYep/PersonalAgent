@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,11 +35,18 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.Moment
 import java.time.Instant
 
 /** What today holds (PLAN §9.5.3). */
 @Composable
-internal fun DayCard(day: DayList, brief: BriefUi?, actions: TodayActions, modifier: Modifier = Modifier) {
+internal fun DayCard(
+    day: DayList?,
+    brief: BriefUi?,
+    moments: List<Moment>,
+    actions: TodayActions,
+    modifier: Modifier = Modifier
+) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -47,11 +55,11 @@ internal fun DayCard(day: DayList, brief: BriefUi?, actions: TodayActions, modif
         Column(Modifier.padding(bottom = Spacing.s)) {
             Row(Modifier.padding(start = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.day_title),
+                    stringResource(if (day != null) R.string.day_title else R.string.moments_title),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f).semantics { heading() }
                 )
-                if (brief != null) {
+                if (day != null && brief != null) {
                     IconButton(onClick = actions.onRewriteDay, enabled = !brief.writing) {
                         Icon(
                             painterResource(R.drawable.ic_refresh),
@@ -68,47 +76,82 @@ internal fun DayCard(day: DayList, brief: BriefUi?, actions: TodayActions, modif
                     )
                 }
             }
-            val reminders = day.lines.filterIsInstance<DayLine.Due>()
-            reminders.forEach { Due(it, time(it.at, day), actions.onOpenTasks) }
-            if (day.more > 0) {
-                Line(
-                    null,
-                    pluralStringResource(R.plurals.day_more, day.more, day.more),
-                    onClick = actions.onOpenTasks,
-                    quiet = true
+            if (day != null) Today(day, brief, actions)
+            if (day != null && moments.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                Text(
+                    stringResource(R.string.moments_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = Spacing.l).semantics { heading() }
                 )
             }
-            day.lines.forEach { line ->
-                when (line) {
-                    is DayLine.Due -> Unit
-
-                    is DayLine.Result ->
-                        if (line.failed) {
-                            Line(
-                                R.drawable.ic_error,
-                                stringResource(R.string.notify_task_failed, line.name),
-                                onClick = { actions.onOpenResult(line) }
-                            )
-                        } else {
-                            Line(
-                                R.drawable.ic_check_circle,
-                                line.name,
-                                stringResource(R.string.day_result, time(line.at, day)),
-                                onClick = { actions.onOpenResult(line) }
-                            )
-                        }
-
-                    is DayLine.Goal ->
-                        Line(
-                            R.drawable.ic_star,
-                            line.text,
-                            stringResource(R.string.memory_type_goal),
-                            onClick = actions.onOpenMemory
-                        )
-                }
-            }
-            if (brief != null) Sentences(brief, actions.onRewriteDay)
+            moments.forEach { Past(it, actions) }
         }
+    }
+}
+
+@Composable
+private fun Today(day: DayList, brief: BriefUi?, actions: TodayActions) {
+    val reminders = day.lines.filterIsInstance<DayLine.Due>()
+    reminders.forEach { Due(it, time(it.at, day), actions.onOpenTasks) }
+    if (day.more > 0) {
+        Line(
+            null,
+            pluralStringResource(R.plurals.day_more, day.more, day.more),
+            onClick = actions.onOpenTasks,
+            quiet = true
+        )
+    }
+    day.lines.forEach { line ->
+        when (line) {
+            is DayLine.Due -> Unit
+
+            is DayLine.Result ->
+                if (line.failed) {
+                    Line(
+                        R.drawable.ic_error,
+                        stringResource(R.string.notify_task_failed, line.name),
+                        onClick = { actions.onOpenResult(line) }
+                    )
+                } else {
+                    Line(
+                        R.drawable.ic_check_circle,
+                        line.name,
+                        stringResource(R.string.day_result, time(line.at, day)),
+                        onClick = { actions.onOpenResult(line) }
+                    )
+                }
+
+            is DayLine.Goal ->
+                Line(
+                    R.drawable.ic_star,
+                    line.text,
+                    stringResource(R.string.memory_type_goal),
+                    onClick = actions.onOpenMemory
+                )
+        }
+    }
+    if (brief != null) Sentences(brief, actions.onRewriteDay)
+}
+
+@Composable
+private fun Past(moment: Moment, actions: TodayActions) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val ago =
+        if (moment.years > 0) {
+            pluralStringResource(R.plurals.moment_years, moment.years, moment.years)
+        } else {
+            pluralStringResource(R.plurals.moment_months, moment.months, moment.months)
+        }
+    Box(Modifier.weight(1f)) {
+        Line(R.drawable.ic_history, moment.text.replace('\n', ' '), ago, onClick = { actions.onOpenMoment(moment) })
+    }
+    IconButton(onClick = { actions.onHideMoment(moment) }) {
+        Icon(
+            painterResource(R.drawable.ic_visibility_off),
+            contentDescription = stringResource(R.string.moment_hide),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

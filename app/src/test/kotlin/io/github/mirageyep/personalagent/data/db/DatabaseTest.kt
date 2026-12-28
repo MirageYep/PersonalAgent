@@ -892,4 +892,58 @@ class DatabaseTest {
         assertThat(plan.any { "index_usage_events_at" in it }).isTrue()
         assertThat(plan.any { "index_models_provider_id_model_id" in it }).isTrue()
     }
+
+    @Test
+    fun `a day of the past - what the user wrote and still sees, longest first`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        PersonaRepositoryImpl(db.personaDao()) { 0 }
+            .savePersona(BuiltinPersonas.all(0).first().copy(id = "quiet", usesMemory = false))
+        suspend fun message(id: String, chat: String, parent: String?, at: Long, text: String, taskId: String? = null) =
+            repo.saveMessage(
+                Message(
+                    id,
+                    chat,
+                    parent,
+                    repo.nextSeq(chat),
+                    MessageRole.USER,
+                    MessageStatus.COMPLETE,
+                    createdAt = at,
+                    parts = listOf(MessagePart("$id-p", id, 0, PartType.TEXT, text)),
+                    taskId = taskId
+                )
+            )
+        val plain = testConversation("a", 1)
+        val chats =
+            listOf(
+                plain,
+                plain.copy(id = "archived", archived = true),
+                plain.copy(id = "incognito", incognito = true),
+                plain.copy(id = "terminal", toolsEnabled = true),
+                plain.copy(id = "quiet", personaId = "quiet")
+            )
+        for (c in chats) {
+            repo.saveConversation(c)
+            message("${c.id}-1", c.id, null, 15, "from " + c.id)
+            repo.updateConversation(c.id) { it.copy(activeLeafId = "${c.id}-1") }
+        }
+        // An older version, a prompt of a task, and one after the day.
+        message("old", "a", null, 12, "an older and much longer version")
+        message("task", "a", "a-1", 16, "a prompt that nobody wrote", taskId = "t")
+        message("next", "a", "task", 20, "the day after")
+        repo.updateConversation("a") { it.copy(activeLeafId = "next") }
+
+        assertThat(repo.writtenBetween(10, 20).map { it.messageId }).containsExactly("archived-1", "a-1").inOrder()
+        assertThat(repo.writtenBetween(20, 30).map { it.text }).containsExactly("the day after")
+        assertThat(repo.writtenBetween(30, 40)).isEmpty()
+        assertThat(repo.oldestMessageAt()).isEqualTo(12)
+
+        // However many messages there are, only those of the day are read.
+        val plan =
+            db.openHelper.readableDatabase.query(
+                "EXPLAIN QUERY PLAN SELECT m.id FROM messages m " +
+                    "CROSS JOIN conversations c ON c.id = m.conversation_id " +
+                    "WHERE m.created_at >= 10 AND m.created_at < 20 AND m.role = 'USER' AND m.task_id IS NULL"
+            ).use { c -> generateSequence { if (c.moveToNext()) c.getString(3) else null }.toList() }
+        assertThat(plan.first()).contains("index_messages_created_at")
+    }
 }

@@ -1280,6 +1280,21 @@
         <item quantity="one">%1$d more under Tasks</item>
         <item quantity="other">%1$d more under Tasks</item>
     </plurals>
+    <string name="moments_title">On this day</string>
+    <string name="moments_about">Shows what you wrote on this date months or years ago. It is found on this device, and nothing is sent. Incognito chats never show.</string>
+    <string name="moment_hide">Don\'t show this day again</string>
+    <plurals name="moment_years">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <plurals name="moment_months">
+        <item quantity="one">%1$d month ago</item>
+        <item quantity="other">%1$d months ago</item>
+    </plurals>
+    <plurals name="moments_unhide">
+        <item quantity="one">Show %1$d hidden day again</item>
+        <item quantity="other">Show %1$d hidden days again</item>
+    </plurals>
     <string name="journal_title">Journal</string>
     <string name="journal_about">One chat for all your days, with a button on Home. Answers to check-ins go there, and tasks can write there. Turned off, it is an ordinary chat.</string>
     <string name="journal_empty_title">What was today like?</string>

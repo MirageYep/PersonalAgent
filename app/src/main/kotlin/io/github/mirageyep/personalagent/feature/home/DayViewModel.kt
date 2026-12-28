@@ -16,9 +16,12 @@ import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.today.BriefWriter
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.Moment
+import io.github.mirageyep.personalagent.domain.today.Moments
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -28,10 +31,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -53,6 +58,7 @@ constructor(
     private val conversations: ConversationRepository,
     briefs: BriefRepository,
     private val writer: BriefWriter,
+    private val past: Moments,
     private val clock: Clock
 ) : ViewModel() {
     /** While Home shows, it is made anew when it is no longer right, and at least once a minute: a clock can be set. */
@@ -86,8 +92,31 @@ constructor(
             }
             .distinctUntilChanged()
 
-    /** Null while there is no card: it is off, closed for today, or has nothing to show. */
+    /** Null while the list is not shown: it is off, closed for today, or has nothing to show. */
     val day: StateFlow<DayList?> = shown.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    /** "On this day", looked up anew whenever Home comes back, so that nothing deleted shows. */
+    val moments: StateFlow<List<Moment>> =
+        combine(
+            settings.settings,
+            today.map { it.day to it.zone }.distinctUntilChanged()
+        ) { s, (day, zone) ->
+            if (s.moments && s.dayClosedOn != day) Look(day, zone, s.hiddenDays, s.journalId) else null
+        }
+            .distinctUntilChanged()
+            .mapLatest { look ->
+                look?.let {
+                    val hidden = it.hidden.mapNotNull { d -> runCatching { LocalDate.parse(d) }.getOrNull() }.toSet()
+                    past.of(it.day, it.zone, hidden, it.journalId)
+                }.orEmpty()
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    /** What the entries depend on. */
+    private data class Look(val day: LocalDate, val zone: ZoneId, val hidden: Set<String>, val journalId: String?)
+
+    fun hide(day: LocalDate) =
+        viewModelScope.launch { settings.update { it.copy(hiddenDays = it.hiddenDays + day.toString()) } }
 
     /** How the screen writes a time; null until it has said so. */
     private val times = MutableStateFlow<((LocalTime) -> String)?>(null)
@@ -127,7 +156,11 @@ constructor(
         writer.rewrite(day.value ?: return, times.value ?: return)
     }
 
-    fun close(day: LocalDate) = viewModelScope.launch { settings.update { it.copy(dayClosedOn = day) } }
+    /** Until tomorrow. */
+    fun close() = viewModelScope.launch {
+        val day = today.first().day
+        settings.update { it.copy(dayClosedOn = day) }
+    }
 
     /** Calls [onChat] when the chat of that run still exists, and [onTasks] otherwise. */
     fun open(line: DayLine.Result, onChat: (String, String?) -> Unit, onTasks: () -> Unit) = viewModelScope.launch {

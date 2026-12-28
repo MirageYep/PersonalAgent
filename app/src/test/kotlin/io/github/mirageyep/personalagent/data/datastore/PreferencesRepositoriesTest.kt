@@ -161,6 +161,9 @@ class PreferencesRepositoriesTest {
         repo.update { it.copy(dayCard = true, dayText = true, dayClosedOn = day) }
         assertThat(repo.settings.first().run { Triple(dayCard, dayText, dayClosedOn) })
             .isEqualTo(Triple(true, true, day))
+        repo.update { it.copy(moments = true, hiddenDays = setOf("2025-12-28", "2024-12-28")) }
+        assertThat(repo.settings.first().run { moments to hiddenDays })
+            .isEqualTo(true to setOf("2025-12-28", "2024-12-28"))
 
         repo.update { AppSettings(checkInAt = 1_440, quietFrom = -1, quietTo = 9_999) }
         assertThat(repo.settings.first()).isEqualTo(AppSettings())

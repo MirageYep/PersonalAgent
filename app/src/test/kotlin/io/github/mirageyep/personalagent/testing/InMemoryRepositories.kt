@@ -114,6 +114,11 @@ class MemConversations : ConversationRepository {
     }.map { it.createdAt }.filter { it <= until }.maxOrNull()
 
     /** It does not know what memory a persona uses. */
+    override suspend fun writtenBetween(from: Long, until: Long): List<MessageHit> =
+        writtenSince(from).filter { it.at < until && conversations.value[it.conversationId]?.toolsEnabled != true }
+
+    override suspend fun oldestMessageAt(): Long? = messages.value.values.minOfOrNull { it.createdAt }
+
     override suspend fun writtenSince(since: Long): List<MessageHit> =
         conversations.value.values.filter { !it.incognito }.flatMap { c ->
             ThreadPath.compute(messagesOf(c.id), c.activeLeafId)
@@ -456,6 +461,9 @@ class MemNotes(vararg initial: Note) : NoteRepository {
 
     override suspend fun search(term: String, limit: Int) =
         newestFirst(rows.value.values.filter { term.isBlank() || it.matches(term.trim()) }).take(limit)
+
+    override suspend fun createdBetween(from: Long, until: Long) =
+        rows.value.values.filter { it.createdAt in from until until }.sortedBy { it.createdAt }
 
     override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
 

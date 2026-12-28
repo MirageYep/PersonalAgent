@@ -27,6 +27,8 @@ data class TodaySettingsState(
     val loading: Boolean = true,
     val day: Boolean = false,
     val dayText: Boolean = false,
+    val moments: Boolean = false,
+    val hiddenDays: Int = 0,
     /** The helper model for its sentences, and what they cost about in a month. */
     val dayHelper: String? = null,
     val dayTextCost: Double? = null,
@@ -62,6 +64,8 @@ constructor(
                 loading = false,
                 day = s.dayCard,
                 dayText = s.dayText,
+                moments = s.moments,
+                hiddenDays = s.hiddenDays.size,
                 dayHelper = dayHelper?.model?.displayName,
                 dayTextCost =
                     dayHelper?.let {
@@ -86,6 +90,12 @@ constructor(
         CostCalculator.cost(TokenUsage(inputTokens = input, outputTokens = output), helper.model.pricing)
 
     fun setDayText(on: Boolean) = viewModelScope.launch { settings.update { it.copy(dayText = on) } }
+
+    fun setMoments(on: Boolean) = viewModelScope.launch {
+        settings.update { it.copy(moments = on, dayClosedOn = null) }
+    }
+
+    fun showHiddenDays() = viewModelScope.launch { settings.update { it.copy(hiddenDays = emptySet()) } }
 
     private companion object {
         const val DAYS = 31

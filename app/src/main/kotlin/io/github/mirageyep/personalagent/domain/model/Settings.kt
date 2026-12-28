@@ -73,7 +73,10 @@ data class AppSettings(
     val dayCard: Boolean = false,
     @Transient val dayClosedOn: LocalDate? = null,
     /** Lets the helper model write a few sentences about it (`BriefWriter`). Never turned on by a backup. */
-    val dayText: Boolean = false
+    val dayText: Boolean = false,
+    /** "On this day" (`Moments`), and the dates it leaves out. */
+    val moments: Boolean = false,
+    val hiddenDays: Set<String> = emptySet()
 ) {
     fun isJournal(conversationId: String) = journal && conversationId == journalId
 

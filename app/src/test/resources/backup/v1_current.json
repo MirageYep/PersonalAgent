@@ -321,7 +321,11 @@
         "journal": true,
         "journalId": "c1",
         "dayCard": true,
-        "dayText": true
+        "dayText": true,
+        "moments": true,
+        "hiddenDays": [
+            "2025-12-28"
+        ]
     },
     "notes": [
         {

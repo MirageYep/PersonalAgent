@@ -70,6 +70,7 @@ import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.Moment
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
@@ -122,7 +123,9 @@ data class TodayUiState(
     /** The card "My day"; null while it is off, closed or empty. */
     val day: DayList? = null,
     /** Its sentences; null while they are off. */
-    val brief: BriefUi? = null
+    val brief: BriefUi? = null,
+    /** "On this day". */
+    val moments: List<Moment> = emptyList()
 )
 
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
@@ -147,6 +150,8 @@ class TodayActions(
     val onManageModes: () -> Unit = {},
     val onCloseDay: () -> Unit = {},
     val onRewriteDay: () -> Unit = {},
+    val onOpenMoment: (Moment) -> Unit = {},
+    val onHideMoment: (Moment) -> Unit = {},
     val onOpenTasks: () -> Unit = {},
     val onOpenResult: (DayLine.Result) -> Unit = {}
 )
@@ -160,6 +165,7 @@ fun TodayRoute(
     onOpenSessions: () -> Unit,
     onOpenMemory: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
+    onOpenNote: (String) -> Unit = {},
     onOpenTasks: () -> Unit = {},
     onOpenRun: (id: String, messageId: String?) -> Unit = { id, _ -> onOpenChat(id) },
     request: LaunchRequest? = null,
@@ -175,6 +181,7 @@ fun TodayRoute(
     val models by switcher.state.collectAsStateWithLifecycle()
     val day by days.day.collectAsStateWithLifecycle()
     val brief by days.brief.collectAsStateWithLifecycle()
+    val moments by days.moments.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
     LifecycleResumeEffect(days) {
         // Again each time, because Android's choice of 12 or 24 hours can change.
@@ -246,7 +253,8 @@ fun TodayRoute(
                 modes = data.modes,
                 journal = data.journal,
                 day = day.takeIf { data.hasModels },
-                brief = brief
+                brief = brief,
+                moments = if (data.hasModels) moments else emptyList()
             ),
         actions =
             TodayActions(
@@ -275,7 +283,12 @@ fun TodayRoute(
                 onIncognito = viewModel::setIncognito,
                 onMode = viewModel::setMode,
                 onManageModes = onOpenModes,
-                onCloseDay = { day?.let { days.close(it.day) } },
+                onCloseDay = { days.close() },
+                onOpenMoment = { m ->
+                    m.noteId?.let(onOpenNote)
+                    m.chatId?.let { onOpenRun(it, m.messageId) }
+                },
+                onHideMoment = { days.hide(it.day) },
                 onRewriteDay = days::rewrite,
                 onOpenTasks = onOpenTasks,
                 onOpenResult = { days.open(it, onOpenRun, onOpenTasks) }
@@ -350,10 +363,11 @@ fun TodayScreen(
                         )
                     }
                     // While the keyboard is open the greeting and what is typed have the room.
-                    if (state.day != null && !WindowInsets.isImeVisible) {
+                    if ((state.day != null || state.moments.isNotEmpty()) && !WindowInsets.isImeVisible) {
                         DayCard(
                             state.day,
                             state.brief,
+                            state.moments,
                             actions,
                             Modifier
                                 .widthIn(max = Spacing.contentMaxWidth)

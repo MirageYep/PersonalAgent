@@ -193,6 +193,16 @@ constructor(
 
     override suspend fun writtenSince(since: Long) = conversations.writtenSince(since).map(::hit)
 
+    override suspend fun writtenBetween(from: Long, until: Long): List<MessageHit> {
+        val rows = conversations.longestBetween(from, until)
+        if (rows.isEmpty()) return emptyList()
+        val chats = rows.map { it.conversationId }.distinct()
+        val visible = conversations.visibleOf(chats, rows.map { it.messageId }, from).toSet()
+        return rows.filter { it.messageId in visible }.map(::hit)
+    }
+
+    override suspend fun oldestMessageAt() = conversations.oldestMessageAt()
+
     override suspend fun lastWrittenAt(until: Long) = conversations.lastWrittenAt(until)
 
     private fun hit(row: MessageHitRow) =

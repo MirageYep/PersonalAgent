@@ -187,6 +187,34 @@ interface ConversationDao : TargetDao {
     )
     suspend fun writtenSince(since: Long): List<MessageHitRow>
 
+    /** The longest of one day, whether they are visible or not: see [visibleOf]. Reads only that day. */
+    @Query(
+        """SELECT c.id AS conversationId, m.id AS messageId, c.title AS conversationTitle, c.archived AS archived,
+                  t.text AS text, m.created_at AS at
+           FROM messages m CROSS JOIN conversations c ON c.id = m.conversation_id
+                LEFT JOIN personas p ON p.id = c.persona_id
+                JOIN message_parts t ON t.message_id = m.id AND t.type = 'TEXT'
+           WHERE m.created_at >= :from AND m.created_at < :until AND m.role = 'USER' AND m.task_id IS NULL
+             AND c.incognito = 0 AND c.tools_enabled = 0 AND COALESCE(p.uses_memory, 1) = 1
+           ORDER BY LENGTH(t.text) DESC, m.id LIMIT 20"""
+    )
+    suspend fun longestBetween(from: Long, until: Long): List<MessageHitRow>
+
+    /** Which of [messageIds], all of the chats [chatIds] and not older than [from], are on the visible branch. */
+    @Query(
+        """WITH RECURSIVE path(id, parent_id) AS (
+               SELECT m.id, m.parent_id FROM conversations c JOIN messages m ON m.id = c.active_leaf_id
+               WHERE c.id IN (:chatIds) AND m.created_at >= :from
+               UNION ALL
+               SELECT m.id, m.parent_id FROM path JOIN messages m ON m.id = path.parent_id
+               WHERE m.created_at >= :from)
+           SELECT id FROM path WHERE id IN (:messageIds)"""
+    )
+    suspend fun visibleOf(chatIds: List<String>, messageIds: List<String>, from: Long): List<String>
+
+    @Query("SELECT MIN(created_at) FROM messages")
+    suspend fun oldestMessageAt(): Long?
+
     @Query(
         """SELECT MAX(m.created_at) FROM messages m
            WHERE m.role = 'USER' AND m.created_at <= :until AND m.task_id IS NULL"""
@@ -417,6 +445,9 @@ interface NoteDao {
            ORDER BY updated_at DESC, rowid DESC LIMIT :limit"""
     )
     suspend fun search(pattern: String, limit: Int): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE created_at >= :from AND created_at < :until ORDER BY created_at")
+    suspend fun createdBetween(from: Long, until: Long): List<NoteEntity>
 
     @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC LIMIT :limit")
     suspend fun newest(limit: Int): List<NoteEntity>

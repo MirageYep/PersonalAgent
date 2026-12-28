@@ -155,13 +155,15 @@ constructor(
             if (replaceSettings) {
                 plan.settings.copy(
                     activeModelRef = plan.settings.activeModelRef ?: current.activeModelRef,
-                    utilityModelRef = plan.settings.utilityModelRef ?: current.utilityModelRef
+                    utilityModelRef = plan.settings.utilityModelRef ?: current.utilityModelRef,
+                    hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )
             } else {
                 current.copy(
                     activeModelRef = current.activeModelRef ?: plan.settings.activeModelRef,
                     // Whether there is a journal is a setting, which chat it is belongs to the chats.
                     journalId = plan.settings.journalId,
+                    hiddenDays = current.hiddenDays + plan.settings.hiddenDays,
                     onboardingDone = true
                 )
             }

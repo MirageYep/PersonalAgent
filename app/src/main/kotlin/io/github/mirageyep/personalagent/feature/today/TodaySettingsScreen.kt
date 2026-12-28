@@ -9,10 +9,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
@@ -25,6 +27,8 @@ class TodaySettingsActions(
     val onBack: () -> Unit = {},
     val onDay: (Boolean) -> Unit = {},
     val onDayText: (Boolean) -> Unit = {},
+    val onMoments: (Boolean) -> Unit = {},
+    val onShowHidden: () -> Unit = {},
     val onJournal: (Boolean) -> Unit = {}
 )
 
@@ -38,6 +42,8 @@ fun TodaySettingsRoute(onBack: () -> Unit, viewModel: TodaySettingsViewModel = h
             onBack = onBack,
             onDay = { viewModel.setDay(it) },
             onDayText = { viewModel.setDayText(it) },
+            onMoments = { viewModel.setMoments(it) },
+            onShowHidden = { viewModel.showHiddenDays() },
             onJournal = { viewModel.setJournal(it, journalTitle) }
         )
     )
@@ -75,6 +81,20 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
             }
             RowGroup {
                 SwitchRow(
+                    title = stringResource(R.string.moments_title),
+                    supporting = stringResource(R.string.moments_about),
+                    checked = state.moments,
+                    onChange = actions.onMoments
+                )
+                if (state.hiddenDays > 0) {
+                    ListRow(
+                        title = pluralStringResource(R.plurals.moments_unhide, state.hiddenDays, state.hiddenDays),
+                        onClick = actions.onShowHidden
+                    )
+                }
+            }
+            RowGroup {
+                SwitchRow(
                     title = stringResource(R.string.journal_title),
                     supporting = stringResource(R.string.journal_about),
                     checked = state.journal,
@@ -106,5 +126,6 @@ private fun withCost(about: String, @StringRes costs: Int, cost: Double?): Strin
             0.0 -> return about
             else -> stringResource(costs, CostCalculator.format(cost))
         }
-    return "$about $text"
+    // Chinese has no space between sentences.
+    return if (about.endsWith("。")) about + text else "$about $text"
 }

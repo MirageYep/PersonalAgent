@@ -48,6 +48,7 @@ import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.Moment
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.FileContent
 import io.github.mirageyep.personalagent.feature.attachments.SentFiles
@@ -216,6 +217,8 @@ class ScreenshotTest {
             dayText = true,
             dayHelper = "Claude Haiku 4.5",
             dayTextCost = 0.068,
+            moments = true,
+            hiddenDays = 2,
             journal = true,
             helper = "Claude Haiku 4.5",
             summaryCost = 0.028
@@ -313,6 +316,15 @@ class ScreenshotTest {
                     ),
                     more = 2,
                     until = clock(19, 30)
+                ),
+            moments =
+                listOf(
+                    Moment(
+                        LocalDate.of(2025, 12, 28),
+                        years = 1,
+                        months = 0,
+                        text = "Mia and I walked along the river until the lights came on. We should do that more."
+                    )
                 ),
             brief = BriefUi("Call Ana about the concert tickets at 7:30 PM, and take out the paper at 8:00 PM.")
         )

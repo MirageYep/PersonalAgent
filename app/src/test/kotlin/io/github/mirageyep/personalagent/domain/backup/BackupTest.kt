@@ -259,7 +259,9 @@ class BackupTest {
                     journal = true,
                     journalId = "c1",
                     dayCard = true,
-                    dayText = true
+                    dayText = true,
+                    moments = true,
+                    hiddenDays = setOf("2025-12-28")
                 ),
             notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
             reminders =

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
@@ -79,7 +80,9 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             journalId = this[Keys.journalId],
             dayCard = this[Keys.dayCard] ?: d.dayCard,
             dayClosedOn = this[Keys.dayClosedOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-            dayText = this[Keys.dayText] ?: d.dayText
+            dayText = this[Keys.dayText] ?: d.dayText,
+            moments = this[Keys.moments] ?: d.moments,
+            hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays
         )
     }
 
@@ -123,6 +126,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         setOrRemove(Keys.journalId, s.journalId)
         this[Keys.dayCard] = s.dayCard
         this[Keys.dayText] = s.dayText
+        this[Keys.moments] = s.moments
+        this[Keys.hiddenDays] = s.hiddenDays
         setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
     }
 
@@ -185,6 +190,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val journalId = stringPreferencesKey("journalId")
         val dayCard = booleanPreferencesKey("dayCard")
         val dayText = booleanPreferencesKey("dayText")
+        val moments = booleanPreferencesKey("moments")
+        val hiddenDays = stringSetPreferencesKey("hiddenDays")
         val dayClosedOn = stringPreferencesKey("dayClosedOn")
     }
 

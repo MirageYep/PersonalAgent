@@ -10,6 +10,7 @@ import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -47,7 +48,8 @@ class DayViewModelTest {
             w.settings,
             w.conversations,
             w.briefs,
-            w.writer
+            w.writer,
+            w.moments
         ) { currentTime }
     }
 
@@ -62,7 +64,7 @@ class DayViewModelTest {
                 assertThat(currentTime).isAtLeast(MINUTE)
                 assertThat(currentTime).isLessThan(2 * MINUTE)
                 assertThat(second.lines.map { (it as DayLine.Due).text }).containsExactly("later")
-                vm.close(second.day)
+                vm.close()
                 assertThat(awaitItem()).isNull()
                 assertThat((awaitItem()!!.lines.single() as DayLine.Due).text).isEqualTo("tomorrow")
                 assertThat(currentTime).isAtLeast(DAY)
@@ -138,5 +140,28 @@ class DayViewModelTest {
 
     private suspend fun <E> ReceiveTurbine<E>.awaitUntil(predicate: (E) -> Boolean): E {
         while (true) awaitItem().let { if (predicate(it)) return it }
+    }
+
+    @Test
+    fun `on this day shows by itself too, and a hidden day stays away`() = runTest(dispatcher) {
+        val vm = viewModel(on = false)
+        // 1 Jan 1970 is today, and three months ago is before it.
+        w.settings.update { it.copy(moments = true) }
+        val chat = w.coordinator.startConversation("x")
+        w.coordinator.awaitReply(chat)
+        val at = java.time.Instant.parse("1969-10-01T12:00:00Z").toEpochMilli()
+        val old = w.conversations.messagesOf(chat).first()
+        val part = old.parts.first().copy(text = "Mia and I went to the sea and stayed until it was dark and cold.")
+        w.conversations.saveMessage(old.copy(createdAt = at, parts = listOf(part)))
+        vm.moments.test {
+            assertThat(awaitItem()).isEmpty()
+            val moment = awaitItem().single()
+            assertThat(moment.months to moment.chatId).isEqualTo(3 to chat)
+            vm.hide(moment.day)
+            assertThat(awaitItem()).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(w.settings.settings.first().hiddenDays).containsExactly("1969-10-01")
+        assertThat(vm.day.value).isNull()
     }
 }

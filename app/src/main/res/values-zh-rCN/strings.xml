@@ -1243,6 +1243,18 @@
     <plurals name="day_more">
         <item quantity="other">“任务”中还有 %1$d 个</item>
     </plurals>
+    <string name="moments_title">往日的今天</string>
+    <string name="moments_about">显示你在几个月或几年前的同一天写下的内容。仅在此设备上查找，不会发送任何内容。无痕对话不会出现。</string>
+    <string name="moment_hide">不再显示这一天</string>
+    <plurals name="moment_years">
+        <item quantity="other">%1$d 年前</item>
+    </plurals>
+    <plurals name="moment_months">
+        <item quantity="other">%1$d 个月前</item>
+    </plurals>
+    <plurals name="moments_unhide">
+        <item quantity="other">重新显示 %1$d 个隐藏的日子</item>
+    </plurals>
     <string name="journal_title">日记</string>
     <string name="journal_about">一个记录每一天的对话，首页上有打开它的按钮。每日问候的回答会写在这里，任务也可以写进来。关闭后，它就是一个普通对话。</string>
     <string name="journal_empty_title">今天过得怎么样？</string>

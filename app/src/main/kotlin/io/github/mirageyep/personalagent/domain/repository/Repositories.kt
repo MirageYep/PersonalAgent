@@ -114,6 +114,14 @@ interface ConversationRepository {
      */
     suspend fun writtenSince(since: Long): List<MessageHit>
 
+    /**
+     * The longest messages of the user from [from] until just before [until], with the same limits as [writtenSince],
+     * and without chats that have coding tools.
+     */
+    suspend fun writtenBetween(from: Long, until: Long): List<MessageHit>
+
+    suspend fun oldestMessageAt(): Long?
+
     /** When the user wrote last, in any chat, up to [until]. The prompts of scheduled tasks do not count. */
     suspend fun lastWrittenAt(until: Long): Long?
 
@@ -242,6 +250,8 @@ interface NoteRepository {
     suspend fun search(term: String, limit: Int): List<Note>
 
     suspend fun newest(limit: Int): List<Note>
+
+    suspend fun createdBetween(from: Long, until: Long): List<Note>
 }
 
 interface TaskRepository {

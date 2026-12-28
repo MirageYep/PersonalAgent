@@ -205,6 +205,7 @@ fun CupcakeApp(
                                 onOpenSessions = { scope.launch { drawer.open() } },
                                 onOpenMemory = { navigator.navigate(MemoryKey) },
                                 onOpenNotes = { navigator.navigate(NotesKey()) },
+                                onOpenNote = { navigator.navigate(NotesKey(it)) },
                                 onOpenTasks = { scope.launch { tasks.open() } },
                                 onOpenRun = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
                                 request = todayRequest,
