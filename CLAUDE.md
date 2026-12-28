@@ -241,6 +241,11 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   needs no sound (`FakeRecognitionService`, an answer per language): `adb shell settings put secure
   voice_recognition_service io.github.mirageyep.personalagent.debug/io.github.mirageyep.personalagent.FakeRecognitionService`,
   again after every force-stop, because Android then resets it.
+- Widgets (PLAN §9.6.5, DEC-035): `DayLists` is the one source for the card and for "My day". `Widgets.draw()` reads
+  everything anew; signals only say that something changed. `android.appwidget` only in `data/widget`. Texts come from code
+  (the home screen app would take the system's language), colors from resources (they follow its dark theme); their values
+  are those of `Color.kt`. `xml/widget_*` and `xml-v36/widget_*` differ only in `not_keyguard`. Never rename `WriteWidget`
+  or `DayWidget`. `AlarmScheduler.scheduleQuietly` is for what need not wake the phone.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.

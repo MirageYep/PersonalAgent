@@ -1513,3 +1513,27 @@ emulator has no sound, so no real speech was written down.
 
 **Before the release, on a real phone:** the list in PLAN §9.6.4 ("On a real phone"), first of all TalkBack while Cupcake
 listens.
+
+## DEC-035: Phase 12d widgets (2026-12-28)
+
+The twelve decisions and the defaults of the nine open questions in PLAN §9.6.5 are taken as they are. `RemoteViews`
+instead of Glance: when the app lock is turned on, the words have to be gone at once, and Glance draws in a job that
+Android may delay.
+
+**Changed from the plan**
+- "Write" and "My day" are one commit. They share `Widgets`, the board and the group in Settings.
+- `Widgets` has no `again()`: `App.onConfigurationChanged` calls `draw()` when the language or the font size changed.
+- A row is as high as its two lines at the phone's font size, each scaled by itself. Since Android 14 large text grows less
+  than small text, so one sum of 36 sp was too low at font scale 2. A test found it.
+
+**What the plan wanted to be verified**
+- With `not_keyguard` both widgets stay in the picker of the home screen (`widgetCategory=9` on API 36).
+
+**Checked on the emulator** (API 36, §9.6.5): upgrade 1.6.1 → 12c → 12d with every row kept and no new alarm; adding from
+Settings; every tap with Cupcake closed, open and on another page; a reminder after `am kill`; a task that ends and one that
+fails; app lock with and without "Hide details", and taps behind the lock; a goal, and the same one marked sensitive; full
+height, font scale 2, dark theme, wallpaper colors, Chinese; force stop, restart, "Delete everything", restore; one quiet
+alarm at midnight with a window of ten minutes, gone with the widget; every target at least 48 dp; the minified build.
+
+**Not checked:** a home screen app other than the Pixel Launcher, a phone on its side, a widget on a lock screen (only the
+version with numbers in a test), TalkBack itself (only the order of the texts), and adding from the home screen's own list.
