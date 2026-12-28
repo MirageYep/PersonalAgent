@@ -123,6 +123,14 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   `"kind":"TASK"`, because older versions stop at an unknown purpose; a later purpose must do the same.
 - Rows that point to a persona or a model (chats, personas, modes, tasks) are saved with the DAO's `save` (`TargetDao`),
   which puts null for one that is gone; a plain upsert would break the foreign key and close the app.
+- Messages of tasks (PLAN §9.5.3, DEC-030): `messages.task_id` says that a task sent a prompt. Never tell it by the place
+  in the chat: a run can write in the journal (`GenerationCoordinator.sendTask`), where it gets only its own prompt.
+- Journal: `AppSettings.journalId` names the chat, and `Journal` opens it. `prepare()` works with the whole visible path and
+  with the part that is sent; only the second is cut by the summary (`SummaryCut`). Only the coordinator folds and saves a
+  summary, and it goes before the first user turn, never into the system prompt. Memories are learned after a pause.
+- My day (`domain/today`): `DayList` is pure and needs no model. `BriefWriter` sends only its lines, and
+  `BriefWriter.isTrue` hides a text once a line it was made from is gone. A new kind of line must be in `DayList.holds`
+  too. `dayText` is off after a restore. `Moments` reads only the dates it needs (`longestBetween`, `visibleOf`).
 - `CheckIns` sends nothing: an intent brings the number of a question in `R.array.check_in_questions`, never its text.
   Quiet hours are `AppSettings.quietHours`. Only `AndroidNotifier` and `BackgroundReplies` know whether a screen shows.
 - Emulator: after a cold boot Wi-Fi may be on but not connected; run

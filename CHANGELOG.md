@@ -31,12 +31,23 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Reminders that repeat:** every day, Monday to Friday, every week, month or year. Ask for one in a chat or make it
   yourself on the Tasks page. The notification can put a reminder off for 10 minutes or an hour.
 - Backups contain your tasks (database version 11). After a restore they are paused, and the check-in is off.
+- **My day** (Settings → Today and journal): a card on Home with today's reminders, what your tasks have found and one of
+  your goals. It is put together on your phone and costs nothing. A tap closes it until tomorrow.
+- **A few sentences about your day,** if you want them: once a day the helper model puts the card into words. It gets only
+  what the card lists, and the page says about what that costs in a month.
+- **On this day:** what you wrote on this date months or years ago, in a chat or a note. It is found on your phone, and
+  nothing is sent. You can hide a date for good, and incognito chats never show.
+- **Journal:** one chat for all your days, with a button on Home. Answers to check-ins go there, and tasks can write
+  there. When it gets long, the helper model sums up its older entries, so that it stays quick and cheap. The entries
+  stay, and you can read and correct the summary.
+- Backups contain the journal's summary (database version 12). After a restore the sentences are off.
 
 ### Changed
 - An import link that you share with Cupcake opens the import page. Before, it went to the message field.
 - Cupcake asks for the camera permission the first time you scan.
 - A tap on a reminder on the Tasks page now changes it. Its chat opens from there.
 - A tap on a text file that you sent shows what is in it.
+- What a scheduled task sent shows as a small card in its chat, and search no longer finds it.
 
 ### Fixed
 - Text that you import is kept in memory only. Before, it was also part of the state that Android saves for the app,
