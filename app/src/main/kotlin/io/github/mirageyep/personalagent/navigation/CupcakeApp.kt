@@ -33,6 +33,8 @@ import io.github.mirageyep.personalagent.feature.checkins.CheckInsRoute
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
 import io.github.mirageyep.personalagent.feature.home.TodayRoute
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
+import io.github.mirageyep.personalagent.feature.lock.AppLockRoute
+import io.github.mirageyep.personalagent.feature.lock.LockRoute
 import io.github.mirageyep.personalagent.feature.memory.LifeMapRoute
 import io.github.mirageyep.personalagent.feature.memory.MeaningRoute
 import io.github.mirageyep.personalagent.feature.memory.MemoryRoute
@@ -77,6 +79,8 @@ fun CupcakeApp(
     onRequestConsumed: () -> Unit = {},
     /** Nothing is set up yet, so the first-run steps are shown. */
     onboarding: Boolean = false,
+    /** The app lock is closed: no page is composed, and what another app asked for waits. */
+    locked: Boolean = false,
     viewModel: AppViewModel = hiltViewModel()
 ) {
     // Only the first value counts: the stack stays as it is when the first-run steps end.
@@ -107,8 +111,8 @@ fun CupcakeApp(
     // For the journal: its chat and the question. Not in its key, which would bring the question back later.
     var journalRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val journalTitle = stringResource(R.string.journal_title)
-    LaunchedEffect(request) {
-        if (request == null) return@LaunchedEffect
+    LaunchedEffect(request, locked) {
+        if (request == null || locked) return@LaunchedEffect
         when (request) {
             is LaunchRequest.ImportProviders -> navigator.navigate(viewModel.receive(request.link))
 
@@ -153,11 +157,11 @@ fun CupcakeApp(
         backStack.last().let {
             it is ChatKey || it == TodayKey || it == MemoryKey || it == SettingsKey || it is NotesKey
         }
-    OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave) {
+    OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave && !locked) {
         showHome()
         todayRequest = LaunchRequest.NewThread
     }
-    OnKeyShortcut(KeyShortcut.SwitchModel, enabled = canLeave) {
+    OnKeyShortcut(KeyShortcut.SwitchModel, enabled = canLeave && !locked) {
         showHome()
         todayRequest = LaunchRequest.SwitchModel
     }
@@ -307,6 +311,7 @@ fun CupcakeApp(
                             onOpenAppearance = { navigator.navigate(AppearanceKey) },
                             onOpenChatSettings = { navigator.navigate(ChatSettingsKey) },
                             onOpenTools = { navigator.navigate(ToolsSettingsKey) },
+                            onOpenLock = { navigator.navigate(AppLockKey) },
                             onOpenData = { navigator.navigate(DataKey) },
                             onOpenPrivacy = { navigator.navigate(PrivacyKey) },
                             onOpenLicenses = { navigator.navigate(LicensesKey) },
@@ -322,6 +327,7 @@ fun CupcakeApp(
                     entry<PricesKey> { PricesRoute(onBack = { navigator.back() }) }
                     entry<AppearanceKey> { AppearanceRoute(onBack = { navigator.back() }) }
                     entry<ChatSettingsKey> { ChatSettingsRoute(onBack = { navigator.back() }) }
+                    entry<AppLockKey> { AppLockRoute(onBack = { navigator.back() }) }
                     entry<DataKey> { DataRoute(onBack = { navigator.back() }) }
                     entry<CheckInsKey> {
                         CheckInsRoute(
@@ -388,12 +394,16 @@ fun CupcakeApp(
         )
     // Behind the screens while they move.
     Surface(modifier.fillMaxSize()) {
-        NavDisplay(
-            entries = entries,
-            onBack = { navigator.back() },
-            transitionSpec = { slideOver() },
-            popTransitionSpec = { slideBack() },
-            predictivePopTransitionSpec = { slideBack() }
-        )
+        if (locked) {
+            LockRoute()
+        } else {
+            NavDisplay(
+                entries = entries,
+                onBack = { navigator.back() },
+                transitionSpec = { slideOver() },
+                popTransitionSpec = { slideBack() },
+                predictivePopTransitionSpec = { slideBack() }
+            )
+        }
     }
 }

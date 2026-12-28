@@ -19,6 +19,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.core.ui.AppLock
+import io.github.mirageyep.personalagent.core.ui.HiddenInRecents
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.KeyShortcuts
 import io.github.mirageyep.personalagent.core.ui.LocalKeyShortcuts
@@ -27,25 +29,30 @@ import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.navigation.AppViewModel
 import io.github.mirageyep.personalagent.navigation.CupcakeApp
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
     private val shortcuts = KeyShortcuts()
 
+    @Inject lateinit var lock: AppLock
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        splash.setKeepOnScreenCondition { viewModel.state.value == null }
+        splash.setKeepOnScreenCondition { viewModel.state.value == null || lock.state == AppLock.State.UNKNOWN }
         enableEdgeToEdge()
         if (savedInstanceState == null) viewModel.request = LaunchRequest.of(intent)
         setContent {
             val app = viewModel.state.collectAsStateWithLifecycle().value ?: return@setContent
+            if (lock.state == AppLock.State.UNKNOWN) return@setContent
             // The system remembers this, so the splash screen and the system bars match from the next start on.
             LaunchedEffect(app.themeMode) {
                 getSystemService(UiModeManager::class.java).setApplicationNightMode(app.themeMode.nightMode())
             }
             SecureWindow(enabled = app.secureScreen)
+            HiddenInRecents(enabled = app.appLock)
             CupcakeTheme(
                 darkTheme =
                     when (app.themeMode) {
@@ -59,7 +66,8 @@ class MainActivity : ComponentActivity() {
                     CupcakeApp(
                         request = viewModel.request,
                         onRequestConsumed = { viewModel.request = null },
-                        onboarding = app.fresh
+                        onboarding = app.fresh,
+                        locked = lock.state == AppLock.State.LOCKED
                     )
                 }
             }

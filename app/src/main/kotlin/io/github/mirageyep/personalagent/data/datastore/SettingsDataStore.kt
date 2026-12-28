@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import io.github.mirageyep.personalagent.domain.lock.LockRule
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.MeaningModel
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
@@ -56,6 +57,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             ),
             incognitoDefault = this[Keys.incognitoDefault] ?: d.incognitoDefault,
             secureScreen = this[Keys.secureScreen] ?: d.secureScreen,
+            appLock = this[Keys.appLock] ?: d.appLock,
+            appLockAfter = this[Keys.appLockAfter]?.takeIf { it in LockRule.AFTER_MINUTES } ?: d.appLockAfter,
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             recentModelRefs = this[Keys.recentModelRefs]?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
             toolPolicies = decodePolicies(this[Keys.toolPolicies]),
@@ -110,6 +113,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.memoryBudgetTokens] = s.memoryBudgetTokens.coerceIn(AppSettings.MEMORY_BUDGET_RANGE)
         this[Keys.incognitoDefault] = s.incognitoDefault
         this[Keys.secureScreen] = s.secureScreen
+        this[Keys.appLock] = s.appLock
+        this[Keys.appLockAfter] = s.appLockAfter
         this[Keys.onboardingDone] = s.onboardingDone
         this[Keys.recentModelRefs] = s.recentModelRefs.take(AppSettings.MAX_RECENTS).joinToString(",")
         setOrRemove(Keys.toolPolicies, encodePolicies(s.toolPolicies))
@@ -179,6 +184,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val memoryBudgetTokens = intPreferencesKey("memoryBudgetTokens")
         val incognitoDefault = booleanPreferencesKey("incognitoDefault")
         val secureScreen = booleanPreferencesKey("secureScreen")
+        val appLock = booleanPreferencesKey("appLock")
+        val appLockAfter = intPreferencesKey("appLockAfter")
         val onboardingDone = booleanPreferencesKey("onboardingDone")
         val recentModelRefs = stringPreferencesKey("recentModelRefs")
         val toolPolicies = stringPreferencesKey("toolPolicies")

@@ -14,6 +14,16 @@ import kotlinx.coroutines.flow.asStateFlow
 class AppVisibility
 @Inject
 constructor() : Application.ActivityLifecycleCallbacks {
+    /** Told on the main thread before [visible] changes: a flow might come one frame too late. */
+    interface Listener {
+        /** The first screen starts. */
+        fun onEnter()
+
+        /** The last one stopped, and not for a rotation. */
+        fun onLeave()
+    }
+
+    var listener: Listener? = null
     private var started = 0
     private val _visible = MutableStateFlow(false)
     val visible: StateFlow<Boolean> = _visible.asStateFlow()
@@ -22,7 +32,7 @@ constructor() : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityStarted(activity: Activity) {
         started++
-        _visible.value = true
+        show(true)
     }
 
     override fun onActivityStopped(activity: Activity) {
@@ -30,7 +40,13 @@ constructor() : Application.ActivityLifecycleCallbacks {
         // After a rotation the next screen starts at once, so this is not leaving. It still counts as stopped, because
         // the new screen is counted when it starts.
         if (started == 0 && activity.isChangingConfigurations) return
-        _visible.value = started > 0
+        show(started > 0)
+    }
+
+    private fun show(visible: Boolean) {
+        if (visible == _visible.value) return
+        if (visible) listener?.onEnter() else listener?.onLeave()
+        _visible.value = visible
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

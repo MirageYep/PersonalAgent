@@ -82,6 +82,12 @@ class ArchitectureTest {
         assertOnlyIn("feature/providers", "androidx.camera.")
     }
 
+    @Test
+    fun `the lock and the encryption stay in their places`() {
+        assertOnlyIn("core/ui", "android.hardware.biometrics.BiometricPrompt")
+        assertOnlyIn("core/security", "com.google.crypto.tink.")
+    }
+
     private fun assertOnlyIn(layer: String, prefix: String) {
         val users =
             importsIn("").filterValues { imports -> imports.any { it.startsWith(prefix) } }.keys

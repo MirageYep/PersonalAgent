@@ -49,6 +49,10 @@ data class AppSettings(
     val memoryBudgetTokens: Int = 800,
     val incognitoDefault: Boolean = false,
     val secureScreen: Boolean = false,
+    /** The app lock (`AppLock`) belongs to this phone: it is in no backup, and a restore keeps it. */
+    @Transient val appLock: Boolean = false,
+    /** Minutes after leaving, one of `LockRule.AFTER_MINUTES`. */
+    @Transient val appLockAfter: Int = 1,
     val onboardingDone: Boolean = false,
     /** Most recently chosen models (model refs), newest first. */
     val recentModelRefs: List<String> = emptyList(),

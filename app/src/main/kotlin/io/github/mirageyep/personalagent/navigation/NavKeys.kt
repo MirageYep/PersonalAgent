@@ -129,6 +129,10 @@ data class ModeEditorKey(val modeId: String? = null) : NavKey
 @Serializable
 data class TaskEditorKey(val taskId: String? = null) : NavKey
 
+/** The app lock and when it closes. */
+@Serializable
+data object AppLockKey : NavKey
+
 /** Coding tools: Termux, approvals and limits. */
 @Serializable
 data object ToolsSettingsKey : NavKey

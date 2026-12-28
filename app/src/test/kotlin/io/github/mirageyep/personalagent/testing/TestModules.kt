@@ -12,6 +12,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import io.github.mirageyep.personalagent.core.common.IoDispatcher
 import io.github.mirageyep.personalagent.core.security.SecretStore
+import io.github.mirageyep.personalagent.core.ui.LockCheck
 import io.github.mirageyep.personalagent.data.catalog.CatalogRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.ProfileRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.SettingsRepositoryImpl
@@ -19,6 +20,7 @@ import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
+import io.github.mirageyep.personalagent.di.LockModule
 import io.github.mirageyep.personalagent.di.NotifyModule
 import io.github.mirageyep.personalagent.di.PricesModule
 import io.github.mirageyep.personalagent.di.ToolsModule
@@ -180,4 +182,16 @@ object TestPricesModule {
     @Provides
     @Singleton
     fun lists(fake: FakePriceLists): PriceListSource = fake
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [LockModule::class])
+object TestLockModule {
+    @Provides
+    @Singleton
+    fun fakeCheck(): FakeLockCheck = FakeLockCheck()
+
+    @Provides
+    @Singleton
+    fun check(fake: FakeLockCheck): LockCheck = fake
 }

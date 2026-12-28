@@ -74,6 +74,10 @@ import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
+import io.github.mirageyep.personalagent.feature.lock.AppLockActions
+import io.github.mirageyep.personalagent.feature.lock.AppLockScreen
+import io.github.mirageyep.personalagent.feature.lock.LockScreen
+import io.github.mirageyep.personalagent.feature.lock.LockUiState
 import io.github.mirageyep.personalagent.feature.memory.LifeMapData
 import io.github.mirageyep.personalagent.feature.memory.LifeMapScreen
 import io.github.mirageyep.personalagent.feature.memory.MeaningOption
@@ -888,6 +892,36 @@ class ScreenshotTest {
     @Test
     fun settings_fontScale2() = snap("settings_font2x", fontScale = 2f) {
         SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+    }
+
+    @Composable
+    private fun Locked(state: LockUiState = LockUiState()) = Surface { LockScreen(state, {}, {}) }
+
+    @Test
+    fun lock_screen() = snap("lock_screen") { Locked() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun lock_screen_dark() = snap("lock_screen_dark", darkTheme = true) { Locked() }
+
+    @Test
+    fun lock_screen_fontScale2() = snap("lock_screen_font2x", fontScale = 2f) {
+        Locked(LockUiState(problem = "Too many attempts. Try again later."))
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun lock_screen_gone_zh() = snap("lock_screen_gone_zh") { Locked(LockUiState(gone = true)) }
+
+    @Test
+    fun lock_settings() = snap("lock_settings") {
+        AppLockScreen(AppSettings(appLock = true), LockUiState(), AppLockActions(), blocksScreenshots = true)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun lock_settings_zh() = snap("lock_settings_zh") {
+        AppLockScreen(AppSettings(appLock = true, appLockAfter = 5), LockUiState(), AppLockActions())
     }
 
     /** Many models from several providers, as in the sheet of "Helper model". */

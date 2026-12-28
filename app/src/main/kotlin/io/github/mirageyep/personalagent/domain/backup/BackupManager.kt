@@ -156,6 +156,10 @@ constructor(
                 plan.settings.copy(
                     activeModelRef = plan.settings.activeModelRef ?: current.activeModelRef,
                     utilityModelRef = plan.settings.utilityModelRef ?: current.utilityModelRef,
+                    // A file never makes the phone less safe.
+                    secureScreen = current.secureScreen || plan.settings.secureScreen,
+                    appLock = current.appLock,
+                    appLockAfter = current.appLockAfter,
                     hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )
             } else {

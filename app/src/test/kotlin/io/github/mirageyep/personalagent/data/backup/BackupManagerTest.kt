@@ -250,6 +250,26 @@ class BackupManagerTest {
     }
 
     @Test
+    fun `a file never makes the phone less safe`() = runTest {
+        val open = Device(this).apply { fill() }
+        val file = open.export(images = false)
+        assertThat(file.decodeToString()).doesNotContain("appLock")
+        val new = Device(this)
+        new.settings.update { it.copy(secureScreen = true, appLock = true, appLockAfter = 5) }
+        new.restore(file)
+        assertThat(new.settings.settings.value.run { Triple(secureScreen, appLock, appLockAfter) })
+            .isEqualTo(Triple(true, true, 5))
+
+        // It can make it safer.
+        open.settings.update { it.copy(secureScreen = true, appLock = true) }
+        val other = Device(this)
+        other.restore(open.export(images = false))
+        assertThat(other.settings.settings.value.run { secureScreen to appLock }).isEqualTo(true to false)
+        new.manager.deleteEverything()
+        assertThat(new.settings.settings.value.appLock).isFalse()
+    }
+
+    @Test
     fun `a failing restore leaves nothing behind`() = runTest {
         val device = Device(this)
         val broken = message("x", "missing-parent", 0, MessagePart("x0", "x", 0, PartType.TEXT, text = "x"))

@@ -652,6 +652,28 @@
     <string name="settings_chat_summary">回车键、思考过程与强度、用量、缓存</string>
     <string name="settings_secure">隐藏屏幕内容</string>
     <string name="settings_secure_summary">禁止截屏，并在最近使用的应用列表中隐藏 Cupcake 的内容</string>
+    <string name="lock_title">应用锁</string>
+    <string name="lock_on">开启</string>
+    <string name="lock_off">关闭</string>
+    <string name="lock_about">开启后，只有通过指纹、面容或手机的屏幕锁定方式才能打开 Cupcake，防止他人拿着你已解锁的手机查看内容；它不会加密你的数据。锁定期间，回复、任务和提醒照常进行。如果你的手机自带应用锁，使用其中一个即可。</string>
+    <string name="lock_switch">锁定 Cupcake</string>
+    <string name="lock_after">离开后多久锁定</string>
+    <string name="lock_after_now">立即</string>
+    <plurals name="lock_after_minutes">
+        <item quantity="other">%1$d 分钟后</item>
+    </plurals>
+    <string name="lock_android12">在此版本的 Android 上，应用锁还会禁止对 Cupcake 截屏。</string>
+    <string name="lock_none_title">请先设置屏幕锁定</string>
+    <string name="lock_none_body">应用锁使用手机自身的屏幕锁定方式：PIN 码、图案或密码，以及你添加的指纹或面容。</string>
+    <string name="lock_none_open">打开 Android 设置</string>
+    <string name="lock_prompt">解锁 Cupcake</string>
+    <string name="lock_prompt_on">开启应用锁</string>
+    <string name="lock_prompt_off">关闭应用锁</string>
+    <string name="lock_locked">Cupcake 已锁定</string>
+    <string name="lock_unlock">解锁</string>
+    <string name="lock_gone">你的手机已不再使用屏幕锁定。继续后，应用锁将关闭。</string>
+    <string name="lock_gone_open">打开 Cupcake</string>
+    <string name="privacy_lock_body">开启应用锁后，只有在 Android 验证你的指纹、面容或屏幕锁定方式后才能打开 Cupcake。Cupcake 只会得知验证是否成功。应用锁不会加密手机上的数据。</string>
     <string name="settings_data_summary">导出、导入、删除所有内容</string>
     <string name="settings_privacy_summary">保存哪些内容，以及哪些内容会离开此设备</string>
 

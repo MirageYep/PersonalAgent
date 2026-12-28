@@ -23,6 +23,7 @@ data class AppUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val secureScreen: Boolean = false,
+    val appLock: Boolean = false,
     /** Nothing is set up: a fresh install, or everything was deleted. */
     val fresh: Boolean = false
 )
@@ -53,6 +54,7 @@ constructor(
                 themeMode = s.themeMode,
                 dynamicColor = s.dynamicColor,
                 secureScreen = s.secureScreen,
+                appLock = s.appLock,
                 fresh = !s.onboardingDone && ps.isEmpty() && active.isEmpty() && archived.isEmpty()
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
