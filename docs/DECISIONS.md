@@ -1138,13 +1138,35 @@ per picture, the screen keeps its brightness, an import sets no default model, r
 - Not tried: a real camera with glare or a flickering screen, the light, zoom, a video as the camera, real relays, a
   real phone.
 
-## DEC-029: Phase 11a things that happen at a time (in progress)
+## DEC-029: Phase 11a things that happen at a time (2026-12-27)
 
-11a is planned in PLAN §9.5.2. This entry grows with the branch `phase/11a-schedules` and is finished with commit 10 of
-the work breakdown. Commits 1 to 9 are done, so the app does everything that was planned. What is missing are the
-documents and the acceptance on the emulator.
+11a lets Cupcake do something at a time: scheduled tasks, a weekly reflection, a daily check-in, quiet hours, and
+reminders that repeat and can be put off, as planned in PLAN §9.5.2. As for 9f, the owner asked for the rest of the plan
+without a separate approval of each step. The twelve open questions therefore have their defaults, which the owner can
+change in review: no one-time or hourly tasks, a task saves nothing even when a tool is on Allow, a new chat per run, at
+most 6 hours late for daily tasks and 24 for others, check-in questions from a fixed list, quiet hours from 22:00 to
+07:00 from the start, reminders ring in them, no tool for the model to create tasks, restored tasks are paused, no
+spending limit, nothing is learned from a task's prompt or reply, release 1.11.0. Nothing was cut.
 
-**Differences from the plan so far**
+**Choices**
+- **A task is a prompt and a schedule,** with an optional persona, model and level. It runs at most once a day, and at
+  most 20 are allowed. Times are the user's wall clock: 07:30 stays 07:30 after a flight or when the clocks change.
+- **Late is fine, much later is not.** Only the newest missed run is made up for. A skipped one shows on the Tasks page
+  and brings no notification.
+- **Every run is a new chat.** One growing chat would cost more each time. After a good run the task's older chats that
+  the user never answered go to the archive.
+- **A run reads and reports.** It gets no tool that writes, whatever Settings allow, and never waits for an approval. So
+  a web page cannot make Cupcake save, change or run anything.
+- **An exact alarm starts the foreground service, and nothing is sent before it runs.** Not WorkManager, whose expedited
+  jobs have a quota and can be put off.
+- **The weekly reflection is a task** with the user's week attached. A run never has the week and the web together.
+- **Check-ins are ten fixed questions.** They send nothing, cost nothing, and put nothing private into a notification.
+- **Quiet hours hold back what Cupcake says by itself.** What the user set for a time still rings.
+- **A repeating reminder is one row that moves on,** and snooze lives in its notification.
+- **A second phone does not start spending by itself:** restored tasks are paused, and check-ins are off.
+- **Costs are shown, not capped,** and three failed runs in a row pause a task.
+
+**Differences from the plan**
 - Phases go into `main` with a merge commit, not squashed (§10). Every phase before did.
 - `Recurrence` came with commit 2 instead of 3, because backups read schedules.
 - `Repeat` holds the five usual repeats that `create_reminder` and the screens offer. Chosen days have none.
@@ -1202,7 +1224,8 @@ documents and the acceptance on the emulator.
 - A sent file opens line by line (`FileContent`), exactly as the model gets it. This works for every file in a chat.
 
 **Daily check-in and quiet hours** (`CheckIns`, `QuietHours`)
-- The question belongs to the day of its time, so one at 23:30 that comes after midnight is still that of the day before.
+- The question belongs to the day of its time, so one at 23:30 that comes after midnight is still that of the day
+  before.
 - "Not twice a day" is a gap of 12 hours instead of a look at the date, which changes with the zone. The gap also covers
   a clock that was set back. A last question that lies in the future came while the clock was wrong and does not count.
 - `lastWrittenAt` looks only up to the present. One message from a wrong year would silence the check-in until then.
@@ -1215,6 +1238,67 @@ documents and the acceptance on the emulator.
 - A run that was started by hand in quiet hours is silent too.
 - Texts: `quiet_about` also says how to have no quiet hours, because nobody would guess it. The page shows when
   notifications are off. `settings_checkins_summary` is one word shorter in English and fits on one line.
+
+**Found in the emulator run and fixed**
+- **A reminder came in silence while another notification of Cupcake was still there.** Android 16 collects the
+  notifications of an app that have no group and marks all but the first as silent. A small program without Cupcake
+  showed the same. Now every notification has a group of its own (`AndroidNotifier.builder`), and each one sounds, also
+  after Android has bundled them. The published versions post without a group, too.
+- **Cupcake closed when a task was saved whose persona or model was gone.** An import link can open on top of an open
+  editor, the provider is deleted there, and Save then names a model that does not exist. A run that waits for its turn
+  can name one, too, when it makes its chat. The default takes its place now, in the same transaction (`TargetDao` and
+  the `save` functions of tasks, modes, chats and personas). 1.9.0 saves modes and personas the old way.
+- **Times follow Android's choice of 12 or 24 hours** (`clockTime`, `weekdayTime`, `dateTime` in `core/ui/Formats.kt`).
+  The clock that picks a time always did, but the text next to it followed only the language, and the card of a reminder
+  always showed 24 hours.
+- TalkBack called the repeats of a reminder check boxes, although only one can be chosen. A `ChoiceChip` is a radio
+  button now, unless `several` can be chosen.
+- A task that asked for the network again right after Android had refused it got no service: under its old name nothing
+  seemed to have changed. Every call of `BackgroundReplies.keep` has a name of its own now. A unit test found this; in
+  the app attempts are ten minutes apart.
+
+**VERIFY outcomes** (2026-12-27)
+- The alarm's exemption is enough for a cold start: 0.3 s after the alarm had started the process, the service ran.
+- An alarm 30 s after a boot may start the service.
+- The alarm's wake lock was enough in forced deep Doze, so `AlarmReceiver` takes none of its own.
+- `setSilent(true)` also stops the heads-up.
+- `cmd alarm set-time` works for the shell once `auto_time` is 0, for hours and days. A jump of three months froze the
+  emulator; for a far date it starts with `-qemu -rtc base=<UTC>`.
+- The guesses in `TaskCost` were not compared with a real provider.
+
+**Emulator acceptance** (`api36`, signed minified build, fake server)
+- Updates from the published 1.6.1 by way of 1.9.0, and from 1.6.1 directly: schema 11, every row kept. A reminder set in
+  1.9.0 kept its alarm through the update and came although Cupcake had not been opened.
+- Locked and in forced deep Doze the service ran in the second of the alarm, and a reply of 66 s finished. The lock
+  screen said only "A scheduled task has finished". A killed app was started by its alarm and answered after 2 s.
+- A process that was killed during a run: the next attempt, 30 minutes after the claim, went on in the same chat and
+  brought one notification.
+- Berlin, Auckland, Los Angeles, New York: the next run moved, and no date ran twice. 2 hours late it ran, 10 hours late
+  it was skipped, a clock set back started nothing. A task at 02:30 on 2027-03-28 in Berlin ran once, at 03:30.
+- A restart with a task due: it ran about 90 s after the boot. After a force stop nothing came until Cupcake was opened.
+- Server off: attempts after 10, 30 and 60 minutes in the same chat, one notification at the end. A refused key (401)
+  failed at once, and the third day in a row paused the task.
+- With Android's time limit at 60 s the service ended without a crash. The next start was refused and nothing was sent;
+  after Cupcake had been opened once it worked.
+- With every tool on Allow, eight tasks that asked for notes, reminders and memories saved nothing. They were offered
+  only `get_time` and `search_notes`, and opened an address from their prompt although web pages were on Ask. After an
+  answer in the chat all tools were back.
+- The reflection's file held the ordinary chat and not the incognito one, and a tap showed the same text.
+- The check-in was silent on a day with a message, in quiet hours, and after three without an answer. Its tap opened
+  Home with the question, and the server's log stayed empty.
+- Reminders from a chat and by hand, changed, put off both ways, over a restart, and one within quiet hours.
+- Notifications off: the task ran, and the page said why nothing popped up. A chat and a task that were deleted during a
+  run ended it.
+- The persona and the provider of a task were deleted while its reply was written: the reply finished, and the next run
+  used the defaults. A provider deleted under an open task editor by way of an import link: Save kept the task.
+- Three reminders and a task within 32 seconds each made their own sound. The task's time follows the 12/24-hour choice.
+- The steps these fixes touch, and the update from 1.6.1 by way of 1.9.0, were run on the final build; the others ran on
+  the build before the fixes.
+- Everything deleted: no alarm, no notification and no row was left. The backup brought back paused tasks, no check-in,
+  and reminders that ring. 1.9.0 opened the same file.
+- Chinese, dark theme, font scale 2 and TalkBack; the phone was turned while a reminder was edited.
+- Not tried: Android 12 without exact alarms, the battery savers of other makers, a whole night, real providers, a real
+  phone.
 
 **Found on the way**
 - `StateRestorationTester` does not reach into sheets and dialogs, because they are windows of their own. Tests of what

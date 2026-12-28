@@ -39,7 +39,9 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Emulator: reuse the existing `api36` AVD (disk is tight; do not create new AVDs):
   `emulator -avd api36 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -partition-size 4096`.
   Run `./gradlew --stop` first and build nothing while it runs (it freezes). Change the time zone with
-  `adb shell cmd alarm set-timezone <Olson id>` (`cmd time_zone_detector` is refused on API 36).
+  `adb shell cmd alarm set-timezone <Olson id>` (`cmd time_zone_detector` is refused on API 36), and the time with
+  `adb shell settings put global auto_time 0`, then `adb shell cmd alarm set-time <ms>`. A jump of months freezes it:
+  start it with `-qemu -rtc base=<UTC>` instead. After `adb reboot`, connect Wi-Fi again (see below).
 
 ## Conventions
 - Single `:app` module; packages `core/ domain/ data/ feature/ di/ navigation/`. `domain` is pure Kotlin.
@@ -51,6 +53,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - UI: use `CupcakeTheme` tokens (`MaterialTheme.colorScheme/typography/shapes`, `Spacing`, `Durations`), components in
   `core/designsystem/component`, icons as `res/drawable/ic_<name>.xml` (Material Symbols Rounded, tint stripped).
   Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
+- Times on screen and in notifications come from `core/ui/Formats.kt` (`clockTime`, `weekdayTime`, `dateTime`), which
+  follow Android's choice of 12 or 24 hours. Never format one with `java.time` alone.
 - Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
   `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
 - No navigation bar: Home lives in `HomeHost`, with the chats drawer (swipe toward the end, ☰) and the full-screen
@@ -102,10 +106,25 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   to the same Anthropic model with search offered; any other request gets `ServerToolText`. Open server calls are
   dropped from history, `PAUSED` resumes up to 5 times, Anthropic gets only the current turn's thinking, and
   `Message.text()` joins adjacent TEXT parts directly.
-- Reminders: `RemindersManager` is an `AlarmHandler` (multibound) behind `AlarmScheduler`; alarms are rescheduled at app
-  start, boot, update and time, zone or exact-alarm changes. `Notifier` has `reminders` and `approvals` channels; ask
-  for `POST_NOTIFICATIONS` only in context (`rememberNotificationPermissionRequest`); notifications open chats through
-  `AppIntents`. The fake server also serves `/v1/messages` (Anthropic, search scripts and replay checks) and `/pages/*`.
+- Alarms: an `AlarmHandler` per kind behind `AlarmScheduler` (`reminder`, `task`, `checkin`; bound in
+  `AlarmHandlersModule`), rescheduled at app start, boot, update and time, zone or exact-alarm changes. `Notifier` has
+  the channels `reminders`, `tasks`, `checkins` and `approvals`; ask for `POST_NOTIFICATIONS` only in context
+  (`rememberNotificationPermissionRequest`); notifications open Cupcake through `AppIntents`. Each notification has a
+  group of its own (`AndroidNotifier.builder`): without one Android 16 silences all but the first. The fake server also
+  serves `/v1/messages` (Anthropic, search scripts and replay checks) and `/pages/*`.
+- Things that come back (PLAN §9.5.2, DEC-029): `Recurrence` holds days and a time of the user's clock, stored as text
+  that backups contain (`weekly 135 07:30`), so a form never changes. `RemindersManager` keeps a repeating reminder
+  PENDING and moves `dueAt`.
+- Scheduled tasks: only an alarm starts a run, because after a restart Android refuses the service that keeps the
+  network. So `TaskManager.rescheduleAll` only sets alarms. A run is stored before it starts (`TaskRun`) and its alarm
+  is a lease, so no date runs twice. `TaskRunner` sends nothing before `BackgroundWork.keep` has the network. `RunLimits`
+  makes a reply unattended: `Unattended` decides which tools it gets, a call that would ask is `NOT_RUN`, nothing waits
+  for an approval. A run with `WeekDigest`'s file has no web. In backups `UsagePurpose.TASK` is written as `CHAT` with
+  `"kind":"TASK"`, because older versions stop at an unknown purpose; a later purpose must do the same.
+- Rows that point to a persona or a model (chats, personas, modes, tasks) are saved with the DAO's `save` (`TargetDao`),
+  which puts null for one that is gone; a plain upsert would break the foreign key and close the app.
+- `CheckIns` sends nothing: an intent brings the number of a question in `R.array.check_in_questions`, never its text.
+  Quiet hours are `AppSettings.quietHours`. Only `AndroidNotifier` and `BackgroundReplies` know whether a screen shows.
 - Emulator: after a cold boot Wi-Fi may be on but not connected; run
   `adb shell cmd wifi connect-network AndroidWifi open` before using `10.0.2.2`. `input swipe` waits for the app after
   every point, so a quick one right after a cold start stops short; that is not a bug in the app (DEC-025).

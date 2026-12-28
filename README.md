@@ -43,10 +43,9 @@ Ollama or LM Studio and enter its address.
 - **Camera:** only for scanning QR codes, and only while that page is open. The picture is read on your phone and
   neither stored nor sent.
 - **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for Tasks
-  (reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat (the
-  pencil). Choose the model and how hard it
-  thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode, a persona or incognito
-  for the next chat.
+  (scheduled tasks, reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat
+  (the pencil). Choose the model and how hard it thinks right in the composer; **+** adds an image or a text file, and
+  turns on terminal mode, a persona or incognito for the next chat.
 - **Modes:** a mode sets persona, model and effort together. Make them in Settings → Modes and choose one with **+**: on
   Home it applies to the next chat, in a chat from the next message on. What a mode leaves open follows your defaults,
   so a mode with nothing set takes you back to them.
@@ -98,7 +97,8 @@ In every chat whose model can use tools (turn on Tools on the model's page), the
   opens only public addresses unless you turn on Settings → Tools → Open local addresses, and reads up to 2 MB of HTML,
   text or JSON;
 - **search, save and change notes**, which you find with the Notes button at the top of Home;
-- **set reminders:** an exact alarm, then a notification that opens the chat. See and cancel them on the Tasks page;
+- **set reminders,** once or repeating: an exact alarm, then a notification that opens the chat and can put it off. See,
+  change and cancel them on the Tasks page, where you can also make them yourself;
 - **remember** something you ask it to, following your memory review setting, with Undo in the chat.
 
 Saving runs without asking, but every step shows as a card in the reply, with Undo or Cancel where it applies; once a
@@ -110,10 +110,37 @@ add about 1,500 tokens to each message.
   cite their sources, at most 5 searches per reply ($10 per 1,000 searches, shown in each reply's usage). The searches
   run at that provider. Other providers have no search yet; with OpenRouter you can try its web plugin by putting `{"plugins":[{"id":"web"}]}` in the provider's
   Advanced → Extra JSON body (not tested with Cupcake).
-- **Notifications:** Cupcake asks for permission the first time a reminder needs it. A notification also tells you when
-  a chat waits for your approval while Cupcake is in the background.
+- **Notifications:** Cupcake asks for permission the first time a reminder, a task or the check-in needs it. A
+  notification also tells you when a chat waits for your approval while Cupcake is in the background.
 - **Reminders on time:** reminders use exact alarms and survive a restart. If they arrive late on your phone, set
   Cupcake's battery use to "Unrestricted" in Android's app settings.
+
+## Scheduled tasks and check-ins
+
+None of this happens until you set it up.
+
+- **Scheduled tasks:** swipe left on Home, then **+** → New task. You write what to do and choose when: every day, Monday
+  to Friday, on chosen days or once a month. At that time Cupcake sends the prompt to your model, also while it is
+  closed, and a notification brings the answer. Every run is a chat of its own, where you can go on talking. When the
+  next run is done, chats of the task that you did not answer go to the archive.
+- **What a task may do:** nobody is there to ask while it runs, so it only reads. It can search the web with the models
+  that can do that, search your notes, and open web addresses that you wrote in its prompt. It never saves, changes or
+  runs anything, whatever Settings → Tools allows. Once you answer in its chat, everything works there as usual.
+- **What it costs:** every run is a call to your provider. The editor says roughly what a run and a month cost, and
+  Settings → Usage lists the real costs of scheduled tasks. A task runs at most once a day and for at most 20 minutes,
+  and after three failed runs in a row it pauses and tells you.
+- **Weekly reflection:** Settings → Check-ins and quiet hours. A task that looks back on your week with you. It sends a
+  file with what you wrote in the last 7 days, your goals, new memories, reminders and note titles, which you can open
+  in the chat. Incognito chats are left out, and such a task does not use the web.
+- **Daily check-in:** on the same page. One short question a day from a fixed list; nothing is sent until you answer. It
+  stays silent when you have already written that day.
+- **Quiet hours:** from 22:00 to 7:00 unless you change them, there is no check-in and task results make no sound.
+  Reminders still ring.
+- **When something does not come:** tasks need Android's permission for exact alarms; Settings → Tools shows when it is
+  missing. Without a network a task tries again after 10, 30 and 60 minutes. Some phones, such as those from Xiaomi,
+  Huawei, Oppo and Vivo, stop apps in the background: allow autostart for Cupcake and set its battery use to
+  "Unrestricted". After a force stop nothing comes until you open Cupcake again. A daily task that is more than 6 hours
+  late is skipped, others after at most a day, and the Tasks page says so.
 
 ## Coding with Termux
 
