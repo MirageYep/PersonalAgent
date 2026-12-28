@@ -941,18 +941,18 @@ class ScreenshotTest {
 
     @Test
     fun settings_light() = snap("settings_light") {
-        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+        SettingsScreen(settings, onBack = {}, onOpen = {}, gallery = true)
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun settings_zh() = snap("settings_zh") {
-        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+        SettingsScreen(settings, onBack = {}, onOpen = {}, gallery = true)
     }
 
     @Test
     fun settings_fontScale2() = snap("settings_font2x", fontScale = 2f) {
-        SettingsScreen(settings, onBack = {}, onProvidersClick = {}, onLanguageClick = {}, onOpenGallery = {})
+        SettingsScreen(settings, onBack = {}, onOpen = {}, gallery = true)
     }
 
     @Composable

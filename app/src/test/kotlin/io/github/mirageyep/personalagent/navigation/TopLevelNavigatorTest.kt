@@ -76,4 +76,35 @@ class TopLevelNavigatorTest {
         nav.showChat("c2")
         assertThat(stack).containsExactly(TodayKey, ChatKey("c2")).inOrder()
     }
+
+    @Test
+    fun `opening from a list replaces what lies above it`() {
+        nav.openFrom(SettingsKey, UsageKey)
+        // No such list: like navigate.
+        assertThat(stack).containsExactly(TodayKey, UsageKey).inOrder()
+        nav.home()
+        nav.navigate(SettingsKey)
+        nav.openFrom(SettingsKey, UsageKey)
+        nav.navigate(PricesKey)
+        nav.openFrom(SettingsKey, DataKey)
+        assertThat(stack).containsExactly(TodayKey, SettingsKey, DataKey).inOrder()
+        nav.openFrom(SettingsKey, DataKey)
+        assertThat(stack).containsExactly(TodayKey, SettingsKey, DataKey).inOrder()
+        nav.openFrom(TodayKey, ChatKey("a"))
+        nav.openFrom(TodayKey, ChatKey("a", "m"))
+        assertThat(stack).containsExactly(TodayKey, ChatKey("a", "m")).inOrder()
+    }
+
+    @Test
+    fun `leaving a page closes everything above it`() {
+        nav.navigate(SettingsKey)
+        nav.navigate(UsageKey)
+        nav.navigate(PricesKey)
+        nav.leave(MemoryKey)
+        assertThat(stack).hasSize(4)
+        nav.leave(SettingsKey)
+        assertThat(stack).containsExactly(TodayKey)
+        nav.leave(TodayKey)
+        assertThat(stack).containsExactly(TodayKey)
+    }
 }

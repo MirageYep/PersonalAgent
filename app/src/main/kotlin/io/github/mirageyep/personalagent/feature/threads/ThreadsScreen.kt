@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -187,7 +189,8 @@ fun ThreadsRoute(
     onOpenNote: (id: String) -> Unit,
     onOpenSettings: () -> Unit,
     handlesBack: Boolean,
-    viewModel: ThreadsViewModel = hiltViewModel()
+    viewModel: ThreadsViewModel = hiltViewModel(),
+    listState: LazyListState = rememberLazyListState()
 ) {
     val data by viewModel.state.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -246,6 +249,7 @@ fun ThreadsRoute(
         snackbar = snackbar,
         onOpenSettings = onOpenSettings,
         handlesBack = handlesBack,
+        listState = listState,
         actions =
             ThreadsActions(
                 onOpen = onOpenChat,
@@ -280,7 +284,9 @@ fun ThreadsScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onOpenSettings: () -> Unit = {},
     /** False while the drawer is closed: a search that nobody sees must not take Back from Home. */
-    handlesBack: Boolean = true
+    handlesBack: Boolean = true,
+    /** Where the list of the chats is scrolled to. */
+    listState: LazyListState = rememberLazyListState()
 ) {
     var renaming by remember { mutableStateOf<ThreadRowUi?>(null) }
     BackHandler(enabled = handlesBack && (state.query.isNotEmpty() || state.archived)) {
@@ -317,7 +323,7 @@ fun ThreadsScreen(
                             if (state.archived) ArchiveEmptyState() else ThreadsEmptyState()
                         }
 
-                    else -> GroupedList(state.groups, actions) { renaming = it }
+                    else -> GroupedList(state.groups, listState, actions) { renaming = it }
                 }
             }
             HorizontalDivider()
@@ -392,10 +398,11 @@ private fun ArchiveEmptyState() = EmptyState(
 @Composable
 private fun GroupedList(
     groups: List<Pair<ThreadGroup, List<ThreadRowUi>>>,
+    listState: LazyListState,
     actions: ThreadsActions,
     onRename: (ThreadRowUi) -> Unit
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.l)) {
+    LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = Spacing.l)) {
         groups.forEach { (group, rows) ->
             item(key = group.name, contentType = "header") {
                 SectionHeader(stringResource(group.labelRes()), Modifier.padding(horizontal = Spacing.l))

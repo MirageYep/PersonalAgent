@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.navigation
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
@@ -21,7 +22,6 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import io.github.mirageyep.personalagent.BuildConfig
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideBack
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideOver
@@ -61,6 +61,7 @@ import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
 import io.github.mirageyep.personalagent.feature.tasks.TaskEditorRoute
 import io.github.mirageyep.personalagent.feature.tasks.TasksRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
+import io.github.mirageyep.personalagent.feature.threads.ThreadsViewModel
 import io.github.mirageyep.personalagent.feature.today.TodaySettingsRoute
 import io.github.mirageyep.personalagent.feature.tools.TermuxSetupRoute
 import io.github.mirageyep.personalagent.feature.tools.ToolsSettingsRoute
@@ -99,12 +100,20 @@ fun CupcakeApp(
     val tasks = rememberSidePageState()
     val scope = rememberCoroutineScope()
 
+    // Above the gate like the drawer, so that search, archive and position stay wherever the chats are drawn.
+    val chats: ThreadsViewModel = hiltViewModel()
+    val chatsPosition = rememberLazyListState()
+
     /** Home itself, with nothing over it. */
     fun showHome() {
         navigator.home()
         scope.launch { drawer.close() }
         scope.launch { tasks.close() }
     }
+
+    /** From the list of the chats: a found message opens its chat there, everything else opens it as it was left. */
+    fun openChat(id: String, messageId: String?) =
+        if (messageId == null) navigator.showChat(id) else navigator.openFrom(TodayKey, ChatKey(id, messageId))
 
     // For Today, which may have to be brought back first.
     var todayRequest by remember { mutableStateOf<LaunchRequest?>(null) }
@@ -155,10 +164,7 @@ fun CupcakeApp(
         onRequestConsumed()
     }
     // Not where leaving would lose unsaved changes.
-    val canLeave =
-        backStack.last().let {
-            it is ChatKey || it == TodayKey || it == MemoryKey || it == SettingsKey || it is NotesKey
-        }
+    val canLeave = backStack.none { it.paneRole == PaneRole.INPUT }
     OnKeyShortcut(KeyShortcut.NewThread, enabled = canLeave && !locked) {
         showHome()
         todayRequest = LaunchRequest.NewThread
@@ -186,12 +192,14 @@ fun CupcakeApp(
                             drawer = {
                                 ThreadsRoute(
                                     handlesBack = drawer.isOpen,
+                                    viewModel = chats,
+                                    listState = chatsPosition,
                                     onOpenChat = { id, messageId ->
-                                        navigator.navigate(ChatKey(id, messageId))
+                                        openChat(id, messageId)
                                         scope.launch { drawer.close() }
                                     },
                                     onOpenNote = {
-                                        navigator.navigate(NotesKey(it))
+                                        navigator.openFrom(TodayKey, NotesKey(it))
                                         scope.launch { drawer.close() }
                                     },
                                     onOpenSettings = {
@@ -306,23 +314,8 @@ fun CupcakeApp(
                     }
                     entry<SettingsKey> {
                         SettingsRoute(
-                            onBack = { navigator.back() },
-                            onOpenProviders = { navigator.navigate(ProvidersKey) },
-                            onOpenModes = { navigator.navigate(ModesKey) },
-                            onOpenUsage = { navigator.navigate(UsageKey) },
-                            onOpenPersonas = { navigator.navigate(PersonasKey) },
-                            onOpenMemory = { navigator.navigate(MemorySettingsKey) },
-                            onOpenProfile = { navigator.navigate(ProfileKey) },
-                            onOpenCheckIns = { navigator.navigate(CheckInsKey) },
-                            onOpenToday = { navigator.navigate(TodaySettingsKey) },
-                            onOpenAppearance = { navigator.navigate(AppearanceKey) },
-                            onOpenChatSettings = { navigator.navigate(ChatSettingsKey) },
-                            onOpenTools = { navigator.navigate(ToolsSettingsKey) },
-                            onOpenLock = { navigator.navigate(AppLockKey) },
-                            onOpenData = { navigator.navigate(DataKey) },
-                            onOpenPrivacy = { navigator.navigate(PrivacyKey) },
-                            onOpenLicenses = { navigator.navigate(LicensesKey) },
-                            onOpenGallery = if (BuildConfig.DEBUG) ({ navigator.navigate(GalleryKey) }) else null
+                            onBack = { navigator.leave(SettingsKey) },
+                            onOpen = { navigator.openFrom(SettingsKey, it.key) }
                         )
                     }
                     entry<UsageKey> {

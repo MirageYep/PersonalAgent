@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,27 +39,30 @@ data class SettingsUiState(
     val appLock: Boolean = false
 )
 
+/** Everything that Settings opens. */
+enum class SettingsPage {
+    PROVIDERS,
+    MODES,
+    USAGE,
+    PROFILE,
+    PERSONAS,
+    MEMORY,
+    CHECK_INS,
+    TODAY,
+    APPEARANCE,
+    CHAT,
+    TOOLS,
+    LOCK,
+    DATA,
+    PRIVACY,
+    LICENSES,
+
+    /** Only in debug builds. */
+    GALLERY
+}
+
 @Composable
-fun SettingsRoute(
-    onBack: () -> Unit,
-    onOpenProviders: () -> Unit,
-    onOpenModes: () -> Unit,
-    onOpenUsage: () -> Unit,
-    onOpenPersonas: () -> Unit,
-    onOpenMemory: () -> Unit,
-    onOpenProfile: () -> Unit = {},
-    onOpenCheckIns: () -> Unit,
-    onOpenToday: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    onOpenChatSettings: () -> Unit,
-    onOpenLock: () -> Unit,
-    onOpenData: () -> Unit,
-    onOpenTools: () -> Unit = {},
-    onOpenPrivacy: () -> Unit,
-    onOpenLicenses: () -> Unit,
-    onOpenGallery: (() -> Unit)?,
-    viewModel: SettingsViewModel = hiltViewModel()
-) {
+fun SettingsRoute(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val helper by viewModel.helper.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -78,26 +82,12 @@ fun SettingsRoute(
                 appLock = settings?.appLock == true
             ),
         onBack = onBack,
-        onProvidersClick = onOpenProviders,
+        onOpen = onOpen,
         onHelperModel = { viewModel.setHelper(it) },
         onDefaultModel = { viewModel.setDefaultModel(it) },
-        onModesClick = onOpenModes,
-        onUsageClick = onOpenUsage,
-        onPersonasClick = onOpenPersonas,
-        onMemoryClick = onOpenMemory,
-        onProfileClick = onOpenProfile,
-        onCheckInsClick = onOpenCheckIns,
-        onTodayClick = onOpenToday,
         onLanguageClick = { context.openAppLanguageSettings() },
-        onAppearanceClick = onOpenAppearance,
-        onChatClick = onOpenChatSettings,
-        onToolsClick = onOpenTools,
         onSecureScreen = { on -> viewModel.edit { it.copy(secureScreen = on) } },
-        onLockClick = onOpenLock,
-        onDataClick = onOpenData,
-        onPrivacyClick = onOpenPrivacy,
-        onLicensesClick = onOpenLicenses,
-        onOpenGallery = onOpenGallery
+        gallery = BuildConfig.DEBUG
     )
 }
 
@@ -105,27 +95,14 @@ fun SettingsRoute(
 fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
-    onProvidersClick: () -> Unit,
-    onLanguageClick: () -> Unit,
-    onOpenGallery: (() -> Unit)?,
+    onOpen: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
     onHelperModel: (String?) -> Unit = {},
     onDefaultModel: (String) -> Unit = {},
-    onModesClick: () -> Unit = {},
-    onUsageClick: () -> Unit = {},
-    onPersonasClick: () -> Unit = {},
-    onMemoryClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
-    onCheckInsClick: () -> Unit = {},
-    onTodayClick: () -> Unit = {},
-    onAppearanceClick: () -> Unit = {},
-    onChatClick: () -> Unit = {},
-    onToolsClick: () -> Unit = {},
+    onLanguageClick: () -> Unit = {},
     onSecureScreen: (Boolean) -> Unit = {},
-    onLockClick: () -> Unit = {},
-    onDataClick: () -> Unit = {},
-    onPrivacyClick: () -> Unit = {},
-    onLicensesClick: () -> Unit = {}
+    /** Shows the row of the design gallery. */
+    gallery: Boolean = false
 ) {
     Scaffold(
         modifier = modifier,
@@ -133,12 +110,12 @@ fun SettingsScreen(
     ) { padding ->
         PageColumn(padding) {
             RowGroup(title = stringResource(R.string.settings_section_models)) {
-                ListRow(
+                PageRow(
+                    page = SettingsPage.PROVIDERS,
                     title = stringResource(R.string.providers_title),
                     supporting = stringResource(R.string.settings_providers_summary),
-                    leadingIcon = R.drawable.ic_key,
-                    trailing = { Chevron() },
-                    onClick = onProvidersClick
+                    icon = R.drawable.ic_key,
+                    onOpen = onOpen
                 )
                 if (state.helper.models.isNotEmpty()) {
                     val none = Choice<String?>(null, stringResource(R.string.model_chip_none))
@@ -168,79 +145,79 @@ fun SettingsScreen(
                     about = stringResource(R.string.helper_summary),
                     leadingIcon = R.drawable.ic_tune
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.MODES,
                     title = stringResource(R.string.modes_title),
                     supporting = stringResource(R.string.settings_modes_summary),
-                    leadingIcon = R.drawable.ic_layers,
-                    trailing = { Chevron() },
-                    onClick = onModesClick
+                    icon = R.drawable.ic_layers,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.USAGE,
                     title = stringResource(R.string.usage_title),
                     supporting = stringResource(R.string.settings_usage_summary),
-                    leadingIcon = R.drawable.ic_bar_chart,
-                    trailing = { Chevron() },
-                    onClick = onUsageClick
+                    icon = R.drawable.ic_bar_chart,
+                    onOpen = onOpen
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_you)) {
-                ListRow(
+                PageRow(
+                    page = SettingsPage.PROFILE,
                     title = stringResource(R.string.profile_title),
                     supporting = stringResource(R.string.settings_profile_summary),
-                    leadingIcon = R.drawable.ic_badge,
-                    trailing = { Chevron() },
-                    onClick = onProfileClick
+                    icon = R.drawable.ic_badge,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.PERSONAS,
                     title = stringResource(R.string.personas_title),
                     supporting = stringResource(R.string.settings_personas_summary),
-                    leadingIcon = R.drawable.ic_person,
-                    trailing = { Chevron() },
-                    onClick = onPersonasClick
+                    icon = R.drawable.ic_person,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.MEMORY,
                     title = stringResource(R.string.memory_settings_title),
                     supporting = stringResource(R.string.settings_memory_summary),
-                    leadingIcon = R.drawable.ic_neurology,
-                    trailing = { Chevron() },
-                    onClick = onMemoryClick
+                    icon = R.drawable.ic_neurology,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.CHECK_INS,
                     title = stringResource(R.string.checkins_title),
                     supporting = stringResource(R.string.settings_checkins_summary),
-                    leadingIcon = R.drawable.ic_schedule,
-                    trailing = { Chevron() },
-                    onClick = onCheckInsClick
+                    icon = R.drawable.ic_schedule,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.TODAY,
                     title = stringResource(R.string.today_settings_title),
                     supporting = stringResource(R.string.settings_today_summary),
-                    leadingIcon = R.drawable.ic_menu_book,
-                    trailing = { Chevron() },
-                    onClick = onTodayClick
+                    icon = R.drawable.ic_menu_book,
+                    onOpen = onOpen
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_general)) {
-                ListRow(
+                PageRow(
+                    page = SettingsPage.APPEARANCE,
                     title = stringResource(R.string.appearance_title),
                     supporting = stringResource(R.string.settings_appearance_summary),
-                    leadingIcon = R.drawable.ic_palette,
-                    trailing = { Chevron() },
-                    onClick = onAppearanceClick
+                    icon = R.drawable.ic_palette,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.CHAT,
                     title = stringResource(R.string.chat_settings_title),
                     supporting = stringResource(R.string.settings_chat_summary),
-                    leadingIcon = R.drawable.ic_forum,
-                    trailing = { Chevron() },
-                    onClick = onChatClick
+                    icon = R.drawable.ic_forum,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.TOOLS,
                     title = stringResource(R.string.settings_tools),
                     supporting = stringResource(R.string.settings_tools_summary),
-                    leadingIcon = R.drawable.ic_build,
-                    trailing = { Chevron() },
-                    onClick = onToolsClick
+                    icon = R.drawable.ic_build,
+                    onOpen = onOpen
                 )
                 ListRow(
                     title = stringResource(R.string.settings_language),
@@ -258,34 +235,34 @@ fun SettingsScreen(
                     checked = state.secureScreen,
                     onChange = onSecureScreen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.LOCK,
                     title = stringResource(R.string.lock_title),
                     supporting = stringResource(if (state.appLock) R.string.lock_on else R.string.lock_off),
-                    leadingIcon = R.drawable.ic_fingerprint,
-                    trailing = { Chevron() },
-                    onClick = onLockClick
+                    icon = R.drawable.ic_fingerprint,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.DATA,
                     title = stringResource(R.string.data_title),
                     supporting = stringResource(R.string.settings_data_summary),
-                    leadingIcon = R.drawable.ic_archive,
-                    trailing = { Chevron() },
-                    onClick = onDataClick
+                    icon = R.drawable.ic_archive,
+                    onOpen = onOpen
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_about)) {
-                ListRow(
+                PageRow(
+                    page = SettingsPage.PRIVACY,
                     title = stringResource(R.string.privacy_title),
                     supporting = stringResource(R.string.settings_privacy_summary),
-                    leadingIcon = R.drawable.ic_lock,
-                    trailing = { Chevron() },
-                    onClick = onPrivacyClick
+                    icon = R.drawable.ic_lock,
+                    onOpen = onOpen
                 )
-                ListRow(
+                PageRow(
+                    page = SettingsPage.LICENSES,
                     title = stringResource(R.string.licenses_title),
-                    leadingIcon = R.drawable.ic_description,
-                    trailing = { Chevron() },
-                    onClick = onLicensesClick
+                    icon = R.drawable.ic_description,
+                    onOpen = onOpen
                 )
                 ListRow(
                     title = stringResource(R.string.settings_version),
@@ -293,20 +270,36 @@ fun SettingsScreen(
                     leadingIcon = R.drawable.ic_info
                 )
             }
-            if (onOpenGallery != null) {
+            if (gallery) {
                 RowGroup(title = stringResource(R.string.settings_section_developer)) {
-                    ListRow(
+                    PageRow(
+                        page = SettingsPage.GALLERY,
                         title = stringResource(R.string.settings_gallery),
                         supporting = stringResource(R.string.settings_gallery_summary),
-                        leadingIcon = R.drawable.ic_visibility,
-                        trailing = { Chevron() },
-                        onClick = onOpenGallery
+                        icon = R.drawable.ic_visibility,
+                        onOpen = onOpen
                     )
                 }
             }
         }
     }
 }
+
+/** Opens a page of its own. */
+@Composable
+private fun PageRow(
+    page: SettingsPage,
+    title: String,
+    @DrawableRes icon: Int,
+    onOpen: (SettingsPage) -> Unit,
+    supporting: String? = null
+) = ListRow(
+    title = title,
+    supporting = supporting,
+    leadingIcon = icon,
+    trailing = { Chevron() },
+    onClick = { onOpen(page) }
+)
 
 private fun Context.currentAppLanguage(): String? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null

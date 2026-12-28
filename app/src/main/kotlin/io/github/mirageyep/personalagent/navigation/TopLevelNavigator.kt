@@ -54,6 +54,27 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
         if (i < 0) navigate(ChatKey(conversationId))
     }
 
+    /**
+     * From a list that stays visible: what lies above [list] goes, then [key] opens. Nothing happens if it is on top, and
+     * a page that lies above [list] already comes back as it was.
+     */
+    fun openFrom(list: NavKey, key: NavKey) {
+        if (backStack.last() == key) return
+        cutTo(backStack.lastIndexOf(list) + 1)
+        navigate(key)
+    }
+
+    /** Closes [key] and everything above it. */
+    fun leave(key: NavKey) {
+        val i = backStack.lastIndexOf(key)
+        if (i > 0) cutTo(i)
+    }
+
+    /** An unknown list ([size] 0) cuts nothing. */
+    private fun cutTo(size: Int) {
+        if (size > 0) while (backStack.size > size) backStack.removeAt(backStack.lastIndex)
+    }
+
     /** Pops one screen. Returns false when already at the root, meaning the app should exit. */
     fun back(): Boolean {
         if (backStack.size <= 1) return false
