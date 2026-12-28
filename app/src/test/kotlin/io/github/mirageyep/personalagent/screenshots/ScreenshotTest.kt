@@ -9,12 +9,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -779,6 +784,30 @@ class ScreenshotTest {
 
     @Test
     fun life_map_start() = snap("life_map_start") { Map(LifeMapData(loading = false)) }
+
+    @Test
+    @Config(qualifiers = WIDE)
+    fun wide_life_map() {
+        val written = mutableStateOf(lifeMap)
+        val text = "You have a dog called Rex."
+        val from = hasText("Answer in short sentences")
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                LifeMapScreen(written.value, HelperCost("Claude Haiku 5.5", 0.0185), memories.shown, MemoryActions(), {
+                })
+            }
+        }
+        composeRule.onNodeWithText("Tap a sentence to see here which memories it was made from.").assertExists()
+        composeRule.onNodeWithText(text).performClick()
+        composeRule.onNodeWithText(text).assertIsSelected()
+        composeRule.onNode(from).assertExists()
+        composeRule.assertEverythingIsLabelled("wide_life_map")
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/wide_life_map.png", roborazziOptions = Options)
+        // A new map: what was open is not there any more.
+        written.value = lifeMap.copy(view = lifeMap.view?.copy(createdAt = dayStart + 1))
+        composeRule.waitForIdle()
+        composeRule.onNode(from).assertDoesNotExist()
+    }
 
     @Composable
     private fun Map(data: LifeMapData = lifeMap) =
