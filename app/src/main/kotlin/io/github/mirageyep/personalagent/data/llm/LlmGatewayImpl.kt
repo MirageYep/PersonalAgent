@@ -28,6 +28,7 @@ import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.llm.UrlCheck
 import io.github.mirageyep.personalagent.domain.llm.UrlPolicy
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
+import io.github.mirageyep.personalagent.domain.llm.begunAnew
 import io.github.mirageyep.personalagent.domain.llm.isContent
 import io.github.mirageyep.personalagent.domain.llm.sendsThoughts
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
@@ -53,7 +54,8 @@ import kotlinx.coroutines.flow.flow
  * content arrives (never for connection tests), recovers once from rejected thinking signatures by resending
  * without replayed thinking, once from rejected prompt cache marks by resending without them, and once from refused
  * reasoning summaries by resending without thinking text (that provider then gets no marks or no summaries until the
- * app restarts). A refused output limit is resent once with the default one. Records usage for non-chat purposes (chat
+ * app restarts). A refused output limit is resent once with the default one, and a request that changes the level or persona
+ * further down once with both at the top. Records usage for non-chat purposes (chat
  * usage is the coordinator's job).
  */
 class LlmGatewayImpl(
@@ -72,12 +74,19 @@ class LlmGatewayImpl(
     /** Providers that refused reasoning summaries in this process (PLAN §9.4.20). */
     private val summaryRefused: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Provider and model that refused a new level or persona in the middle of a chat in this process (PLAN §9.6.7). */
+    private val changesRefused: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
+
     override fun stream(target: ResolvedTarget, request: ChatRequest, purpose: UsagePurpose): Flow<StreamEvent> = flow {
         val provider = target.provider.provider
         val check = preflight(target.provider)
         val adapter = adapterFor(provider.apiFormat)
         var current = if (provider.id in cacheRefused) request.copy(cache = null) else request
         if (provider.id in summaryRefused) current = current.copy(includeThinking = false)
+        val model = provider.id to request.modelId
+        // Without cache marks there is nothing that a change in the middle of the chat could keep.
+        if (model in changesRefused || provider.id in cacheRefused) current = current.begunAnew()
+        var begunAnew = false
         var attempt = 1
         var strippedThinking = false
         while (true) {
@@ -87,7 +96,11 @@ class LlmGatewayImpl(
                 .stream(target, current)
                 .catch { failure = ErrorMapper.fromThrowable(it, check.hostKind != HostKind.PUBLIC) }
                 .collect { event ->
-                    if (event.isContent) sawContent = true
+                    if (event.isContent) {
+                        sawContent = true
+                        // Only now it is clear that the changes were the reason.
+                        if (begunAnew) changesRefused += model
+                    }
                     if (event is StreamEvent.Completed && !purpose.isReply) record(target, purpose, event.usage)
                     emit(event)
                 }
@@ -105,11 +118,17 @@ class LlmGatewayImpl(
             }
             if (current.cache != null && error is LlmError.InvalidRequest && error.isPromptCacheProblem) {
                 cacheRefused += provider.id
-                current = current.copy(cache = null)
+                current = current.copy(cache = null).begunAnew()
                 continue
             }
             if (current.maxOutputTokens > ContextWindowPlanner.DEFAULT_MAX_OUTPUT && error.mayAcceptLessOutput) {
                 current = current.copy(maxOutputTokens = ContextWindowPlanner.DEFAULT_MAX_OUTPUT)
+                continue
+            }
+            // Nobody documents all the words for a refused change, so any other 400 gets one try begun anew (PLAN §9.6.7).
+            if (current.start != null && error is LlmError.InvalidRequest) {
+                begunAnew = true
+                current = current.begunAnew()
                 continue
             }
             // Google does not document how it words a refused thought, so any 400 gets one try as flat text. This comes
