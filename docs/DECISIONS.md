@@ -1137,3 +1137,40 @@ per picture, the screen keeps its brightness, an import sets no default model, r
   build.
 - Not tried: a real camera with glare or a flickering screen, the light, zoom, a video as the camera, real relays, a
   real phone.
+
+## DEC-029: Phase 11a things that happen at a time (in progress)
+
+11a is planned in PLAN §9.5.2. This entry grows with the branch `phase/11a-schedules` and is finished with commit 10 of
+the work breakdown. Commits 1 to 5 are done; nothing in the app starts or shows a task yet.
+
+**Differences from the plan so far**
+- Phases go into `main` with a merge commit, not squashed (§10). Every phase before did.
+- `Recurrence` came with commit 2 instead of 3, because backups read schedules.
+- `Repeat` holds the five usual repeats that `create_reminder` and the screens offer. Chosen days have none.
+- A repeating reminder keeps its time of day in a new zone. One that a wrong clock had moved further than its next two
+  dates comes back.
+- The snoozed copy of a repeating reminder always has the same id, so two taps make one copy.
+- The card in a chat shows the reminder as it is now, not as it was made.
+- Restored tasks without a name are left out, like those without a prompt.
+- Only the date of the newest run is guarded. A clock set back by several days can run an older date again.
+
+**Settled for commit 6** (`Recurrence.slot`, `TaskManager`, `TaskRunner`)
+- `TaskRun.attempt` is the number of the *next* attempt from the moment a run is claimed: a claim saves 2, and `retryAt`
+  30 minutes ahead as the lease. So a process that dies in every attempt still ends after four. The KDoc in
+  `ScheduledTask.kt` says it differently and changes with that commit.
+- A claim empties `lastChatId`. When a run ends without an answer, null means that it never started (REFUSED); otherwise
+  it FAILED.
+- `TaskManager` keeps the runs that are going on in memory: started by hand or not, and detached once their task was
+  edited or paused. A detached run saves its result, but never `attempt` or `retryAt`.
+- One function sets alarms, 30 seconds ahead for a task that is due. Only `onAlarm` starts a run.
+- The end of a run is saved inside `BackgroundWork.keep`, before the service goes and Android may freeze the process.
+- An attempt goes on only from a reply with the status ERROR or INTERRUPTED. Anything else there means that the user
+  went on, and the run is STOPPED.
+- **Run now** while a date waits for another attempt: a good run settles that date, any other leaves it alone. A failed
+  run by hand does not count towards the pause after three.
+- REFUSED, SKIPPED and STOPPED neither count towards that pause nor end the row; only DONE does.
+
+**Found on the way**
+- `verifyRoborazziDebug` lets changes below 1 % of the pixels pass (`changeThreshold = 0.01f`), and one changed line of
+  text is less. The new text of **Export everything** went through that way. So the goldens of every screen whose texts
+  change are recorded again on purpose, also when the check calls them unchanged.
