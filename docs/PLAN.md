@@ -416,7 +416,7 @@ Planned extraction once build times grow: `:core:llm` as a pure JVM module, then
   - Use `Manifest.permission.ACCESS_LOCAL_NETWORK` (**VERIFY** it exists in the 37 SDK; fallback is the string `"android.permission.ACCESS_LOCAL_NETWORK"`).
 - **Edge-to-edge** is mandatory: call `enableEdgeToEdge()`, handle insets in Scaffolds, use `imePadding()` on the composer.
 - **Predictive back** is on by default; Navigation 3 supports it. Do not use `onBackPressed`.
-- **Large screens:** orientation/resizability restrictions are ignored at sw ≥ 600dp. Never lock orientation. Cap content width at 720dp, centered.
+- **Large screens:** orientation/resizability restrictions are ignored at sw ≥ 600dp. Never lock orientation. Cap content width at 720dp, centered. From 840 × 480 dp on, two panes (12e, §9.6.6).
 - **Certificate Transparency** is on by default; ECH is automatic when supported. Self-signed LAN HTTPS will fail (user CAs are not trusted). The guidance is to use `http://` on the LAN. Trusting user CAs per provider is an open question.
 - `setContentCaptureEnabled(false)` no longer works. Use `FLAG_SECURE` (key editor, and the optional "secure screen" setting).
 - **Cleartext:** `network_security_config` sets `cleartextTrafficPermitted="true"` on the base config, because Android's network security config cannot express IP ranges. Enforcement lives in the app's `UrlPolicy`:
@@ -788,7 +788,7 @@ Version 13 (Phase 11c) adds `memory_events.run_id`, the tables `memory_embedding
 
 Later tables: `briefs(day, text, made_from, model, created_at)` (version 12, not in backups). (`notes` and `reminders` arrive in version 5, Phase 10b.)
 
-**The search index (Phase 12b)** is a database of its own, `search.db`, version 1: `message_terms(id PK, message_id UNIQUE, at, terms)` and the FTS4 table `message_search(terms)` over it. It is made from the messages, is in no backup and can be deleted at any time; see §9.6.3.
+**The search index (Phase 12b)** is a database of its own, `search.db`, version 1: `message_terms(id PK, message_id UNIQUE, at, seq, size, terms)` and the FTS4 table `message_search(terms)` over it. It is made from the messages, is in no backup and can be deleted at any time; see §9.6.3.
 
 Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNotifications`, `encryptBackups` (§9.6.2); `voiceInput`, `voiceService`, `voiceLanguage` (§9.6.4).
 
@@ -863,7 +863,7 @@ Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNoti
   - Read `ANIMATOR_DURATION_SCALE`; when it is 0, provide `LocalReduceMotion` and use static indicators.
 - **Icons:** Material Symbols Rounded as VectorDrawables checked into `res/drawable/ic_*.xml`, copied from the google/material-design-icons repo (`symbols/android/<name>/materialsymbolsrounded/<name>_24px.xml`; **VERIFY** path). Do **not** add `material-icons-extended`.
 
-### 6.5 Key screens (phone; tablet uses the same layout capped at 720dp)
+### 6.5 Key screens (phone; from 840dp on a list stands beside them, §9.6.6)
 
 ```
 TODAY (home)                              CHAT
@@ -1326,7 +1326,7 @@ PersonalAgent/
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
 - **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity**, in three releases (§9.5): 11a scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders and snooze (1.11.0, schema 11); 11b My day and On this day on Home, journal with rolling summaries (1.12.0, schema 12); 11c tidying up memories, finding them by meaning, Life map (1.13.0, schema 13).
-- **Phase 12, platform polish**, in seven releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0, schema 14); 12g a baseline profile (1.20.0). Room 3 and more languages are postponed (§9.6.1).
+- **Phase 12, platform polish**, in seven releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0); 12g a startup and a baseline profile (1.20.0). Room 3 and more languages are postponed (§9.6.1).
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
 
 ### 9.1 CI workflow (`.github/workflows/ci.yml`)
@@ -3918,8 +3918,8 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
   - With 9a, earlier search results are read from cache at 5% of the input price, so the token saving shrinks.
   - The client `web_fetch` (§9.3.4) already covers fetching, with stricter local guards.
 - **OpenRouter's `cache_control` for Claude models** (in Chat Completions content parts): not in 9a or 9b; later.
-- **OpenAI's cache controls** (`prompt_cache_options`, `prompt_cache_key`), an explicit `reasoning.context`, and `configuration_update` items: not in 9b (`configuration_update` comes with Phase 12f, §9.6.1).
-- **Mid-conversation system messages and per-message effort**, which would keep the cache when a setting or the effort changes: later (Phase 12f, §9.6.1).
+- **OpenAI's cache controls** (`prompt_cache_options`, `prompt_cache_key`), an explicit `reasoning.context`, and `configuration_update` items: not in 9b (`configuration_update` comes with Phase 12f, §9.6.7).
+- **Mid-conversation system messages and per-message effort**, which would keep the cache when a setting or the effort changes: later (Phase 12f, §9.6.7).
 - **Gemini explicit context caching:** out. 9c reports implicit cache reads.
 
 #### 9.4.2 Phase 9a: prompt caching and honest cache costs
@@ -3939,7 +3939,7 @@ The release commit (`chore(release): 1.4.0`) follows separately, as in earlier r
 **Not in scope**
 - Caching on other formats. OpenAI, DeepSeek and Gemini cache on their own and already report cached tokens. OpenAI's `prompt_cache_key` comes with 9b.
 - The top-level automatic `cache_control` field, cache pre-warming (`max_tokens: 0`) and cache diagnostics.
-- Mid-conversation system messages and per-message effort (keeping the cache across a settings change). Now Phase 12f (§9.6.1).
+- Mid-conversation system messages and per-message effort (keeping the cache across a settings change). Now Phase 12f (§9.6.7).
 - Caching titles, memory extraction and connection tests: their prompts are short or never repeat.
 - A change to the thinking replay rule (current turn only, §9.3.10).
 - Haiku 5.5's higher price for prompts over 100,000 tokens (DEC-006).
@@ -4595,7 +4595,7 @@ The release commit (`chore(release): 1.5.0`) follows separately, as in earlier r
 **Not in scope**
 - Stateful API features: `previous_response_id`, conversations, background mode, WebSocket mode, compaction.
 - Setting `reasoning.context` explicitly, `reasoning.mode: "pro"`, persistent reasoning.
-- `configuration_update` items (changing effort without a cache miss). These come in Phase 12f (§9.6.1), with mid-conversation system messages.
+- `configuration_update` items (changing effort without a cache miss). These come in Phase 12f (§9.6.7), with mid-conversation system messages.
 - OpenAI cache controls: `prompt_cache_options` (explicit breakpoints, the 12-hour lifetime, turning caching off), `prompt_cache_key`, cache diagnostics, prewarming. The Prompt caching setting stays Claude's.
 - Strict function schemas, `allowed_tools`, tool search, async tools, custom tools.
 - OpenAI's other built-in tools (file search, code interpreter, image generation, computer use, MCP, shell).
@@ -6966,7 +6966,7 @@ The release commit follows separately.
 - Hourly and one-time tasks, conditions ("when it rains"), calendar access: out. Reminders and **Run now** cover one-time wishes.
 - Tasks that save, change or run something, and a tool with which a model creates tasks: out (§9.5.2, decisions 5 and 11).
 - Embeddings computed on the phone: out. They need a model file and a native runtime in the APK. A local server (Ollama, LM Studio) does the same.
-- Home screen widgets for Today: Phase 12d (§9.6.1).
+- Home screen widgets for Today: Phase 12d (§9.6.5).
 
 #### 9.5.2 Phase 11a: things that happen at a time
 
@@ -7927,7 +7927,7 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 - No Google Play services. A permission is asked for only when the user taps what needs it. English and Simplified Chinese.
 - Each step can be released by itself, with its migration, both locales, goldens and a check on `api36`.
 
-**Why it is split.** The roadmap left nine items to this phase, and 9b a tenth. They touch different parts (the app shell, the database, the wire formats, other processes) and hardly share code. So each group has its own branch, PR and release and meets the Definition of Done (§9). 12a to 12c are specified in full in §9.6.2 to §9.6.4. The other steps follow in §9.6.5 to §9.6.8, each before its work starts.
+**Why it is split.** The roadmap left nine items to this phase, and 9b a tenth. They touch different parts (the app shell, the database, the wire formats, other processes) and hardly share code. So each group has its own branch, PR and release and meets the Definition of Done (§9). All seven are specified in full in §9.6.2 to §9.6.8.
 
 #### 9.6.1 Sub-milestones and order
 
@@ -7936,15 +7936,15 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 | 12a | `phase/12a-lock-backups` | 1.14.0 | App lock; notifications without details; backups with a passphrase | M–L, 9 commits | 13 |
 | 12b | `phase/12b-search` | 1.15.0 | Search with FTS4: several words, Chinese, notes as well | M–L, 6 commits | 13, the index apart |
 | 12c | `phase/12c-voice` | 1.16.0 | Speaking instead of typing; reading answers aloud | M, 5 commits | 13 |
-| 12d | `phase/12d-widgets` | 1.17.0 | Two widgets: write, My day | M | 13 |
-| 12e | `phase/12e-large-screens` | 1.18.0 | Two panes from 840 dp: chats, settings, Life map | L | 13 |
-| 12f | `phase/12f-settings-in-chat` | 1.19.0 | Level and persona changes without a cache miss (Anthropic, OpenAI) | M–L | 14 |
-| 12g | `phase/12g-startup` | 1.20.0 | Baseline profile | S–M | 14 |
+| 12d | `phase/12d-widgets` | 1.17.0 | Two widgets: write, My day | M, 5 commits | 13 |
+| 12e | `phase/12e-large-screens` | 1.18.0 | Two panes from 840 dp: chats, settings, Life map | L, 6 commits | 13 |
+| 12f | `phase/12f-settings-in-chat` | 1.19.0 | Level and persona changes without a cache miss (Anthropic, OpenAI) | M–L, 8 commits | 13 |
+| 12g | `phase/12g-startup` | 1.20.0 | Startup and baseline profile | S–M, 4 commits | 13 |
 
 These are versionCodes 19 to 25. The owner decides about every release.
 
 **Why this order**
-1. **12a first: the lock and the backups.** The lock decides what notifications and widgets may show, so 12d needs it. And a backup that may leave the phone should exist before the database changes again (12f). 12a itself needs no new schema.
+1. **12a first: the lock and the backups.** The lock decides what notifications and widgets may show, so 12d needs it. And a backup that may leave the phone should exist before the database changes again. No step of this phase changes the schema of the chats.
 2. **12b next: search.** It changes how everything is found, and comes while all screens are still as they are. The database of the chats stays as it is, because the index has a file of its own.
 3. **12c before 12e.** It changes the composer and the message menu. 12e then moves finished parts around.
 4. **12d after the lock.** It is small and stands outside of the app's screens.
@@ -8000,7 +8000,7 @@ Branch `phase/12a-lock-backups`, from `main` with 11c merged. One PR. No new com
 **Documentation** (§9.6.9)
 - **The prompt.** `android.hardware.biometrics.BiometricPrompt` takes `setAllowedAuthenticators` from API 30. `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` lets in a fingerprint, a face, or the PIN, pattern or password. It needs `USE_BIOMETRIC`, which Android grants without asking. `androidx.biometric` 1.4.0 does the same and brings Fragment and AppCompat.
 - **Identity Check,** if the user turned it on in Android, wants a biometric outside of trusted places, in other apps too. There the PIN does not open Cupcake.
-- **Android's own app lock** is in the beta of Android 17 QPR3, planned for the first quarter of 2027. This is from press reports; Google's developer pages do not describe it yet. It hides the text of notifications and removes the app's widgets and shortcuts. Some makers already have one.
+- **Android's own app lock** is in the beta of Android 17 QPR3, planned for the first quarter of 2027. The reference of `PackageManager` for 37.2 describes it: a check at every opening and sharing, no sensitive text in notifications, no widgets and shortcuts on the home screen, a covered picture in Recents. An app can only read whether it is on with the permission `LOCK_APPS`. The date is from the press. Some makers already have one.
 - `KeyguardManager.isDeviceSecure()` says whether the phone has a PIN, pattern or password. `Settings.ACTION_BIOMETRIC_ENROLL` leads to the page that sets one up.
 - `Activity.setRecentsScreenshotEnabled(false)` (API 33) keeps Cupcake's picture out of Recents and still allows screenshots. On Android 12 only `FLAG_SECURE` does that.
 - **Navigation 3.** `rememberDecoratedNavEntries` keeps the state of entries that are not shown, until the back stack drops them. Android's recipe for several back stacks relies on it.
@@ -8395,7 +8395,7 @@ Nothing of this is sent anywhere, and no model is asked.
 
 Branch `phase/12b-search`, from `main` with 12a merged. One PR. No new commit scope, no new dependency. Size M–L, 6 commits. Room stays 13; the index is a database of its own, version 1. Proposed release **1.15.0** (versionCode 20); the owner decides.
 
-**Changed from the roadmap:** §5 planned a table `message_fts` next to the chats. The index gets its own file instead (decision 5). So schema 14 is left for 12f.
+**Changed from the roadmap:** §5 planned a table `message_fts` next to the chats. The index gets its own file instead (decision 5). The schema of the chats stays 13 in all of Phase 12.
 
 ##### Facts relied on (checked 2026-12-28)
 
@@ -8672,7 +8672,7 @@ The release commit follows separately.
 
 ##### What 12b leaves for the later steps
 - **12e:** the search moves with the list into the left pane. Its results are a list like any other.
-- **12f:** the next schema of the chats is 14.
+- **12f:** needs no new schema either. The next one of the chats is 14.
 - **Later:** a search by meaning would be a second source of candidates in `SearchRepository`.
 
 ##### Where deviations go
@@ -8998,14 +8998,1399 @@ The release commit follows separately.
 10. A check on the owner's phone before the release? [Yes]
 11. Release as 1.16.0 (versionCode 21)? [Yes]
 
+#### 9.6.5 Phase 12d: two widgets
+
+**Goal.** Cupcake is one tap away on the home screen, and the day can be seen there without opening it:
+- **Write:** a field like the composer. A tap opens Home, ready to type.
+- **My day:** today's reminders, how scheduled tasks ended, and one goal if the user wants that.
+- **With the app lock on,** My day shows only numbers and times.
+
+Nothing of this is sent anywhere. Who places no widget sees only a new group in Settings.
+
+**Scope**
+- Two widgets for the home screen, in both languages, light and dark, for every size the home screen app allows.
+- A group "Widgets" in Settings → Today and journal: add a widget, allow a goal.
+- One list of the day for the card on Home and for the widget.
+- "Hide details" from 12a covers widgets too.
+
+**Not in scope**
+- Widgets on a lock screen (§9.6.1).
+- Chats, answers, the sentences of the helper model, "On this day" or the journal in a widget.
+- Doing something inside a widget: ticking off a reminder, sending, speaking. A button for the microphone.
+- A list that scrolls, several looks, settings for a single widget, previews made while the app runs (Android 15).
+
+Branch `phase/12d-widgets`, from `main` with 12c merged. One PR. No new commit scope, no new dependency. Size M, 5 commits. Room stays 13. Proposed release **1.17.0** (versionCode 22); the owner decides.
+
+**Changed from the roadmap:** plain `RemoteViews` instead of Glance (decision 1).
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **Drawing.** The home screen app draws a widget from `RemoteViews`. `AppWidgetManager.updateAppWidget` replaces the whole picture at once. Android's regular updates come every 30 minutes at most; `updatePeriodMillis="0"` turns them off. A receiver has about 10 seconds, with `goAsync` also outside of `onReceive`.
+- **Sizes.** From Android 12 one `RemoteViews` can hold up to 16 layouts for different sizes, and the home screen app takes the one that fits. On an upright phone 4 × 2 cells are about 276 × 220 dp. On its side a cell is only about 51 dp high.
+- **Colors.** `setColor` and `setColorStateList` take a color resource. It follows the dark theme of the home screen without a new drawing (Android 12).
+- **Receivers.** Google's guide declares them with `android:exported="false"`.
+- **Adding.** `requestPinAppWidget` asks the home screen app to place a widget. It works only while Cupcake shows, and not with every home screen app. Google says to ask `isRequestPinAppWidgetSupported()` again each time the page comes back.
+- **Lock screens.** According to Google's FAQ of March 2025, users can put every home screen widget on the lock screen of tablets and phones from the release after Android 16 on. The category `not_keyguard` in the folder `xml-v36` keeps a widget away from there.
+- **Android's own app lock** is in the reference of `PackageManager` for 37.2. It removes the app's widgets and shortcuts from the home screen, and `isRequestPinAppWidgetSupported()` is then false. Whether it is on can only be read with the permission `LOCK_APPS`.
+- **Alarms.** A window of less than 10 minutes is lengthened to 10.
+- **Glance** 1.2.0 runs every update as a job of WorkManager, which Android may delay. It brings two activities, three receivers and a service into the manifest.
+
+**Our code and the libraries** (read; nothing was run)
+- `DayList.of` makes the day on the phone, without a provider. The flow that feeds it is private in `DayViewModel`.
+- `DayList.lines` has at most three reminders, two results and a goal. `more` counts only reminders without a line. `holds` has every result of today once.
+- `AlarmHandler` is the place for a new kind of alarm. `rescheduleAll()` runs when the process starts, after a reboot, an update, a change of time, zone or the 24-hour setting, and after a restore. `cancelAll()` runs before "Delete everything".
+- `AndroidAlarmScheduler` knows only alarms that wake the phone.
+- `AndroidNotifier.hidesDetails()` is `appLock && lockNotifications`. How it builds an intent into Cupcake is private.
+- `ACTION_NEW_THREAD` lives in `feature/launch/LaunchRequest.kt`, which `data` must not import. `shortcuts.xml` names it as text.
+- `AppViewModel.request` keeps what was tapped until the lock opens. A newer tap counts.
+- `App` does not listen for a change of language or font size. There is no `res/layout` yet.
+- Android's sources: `setBackgroundTintList`, `setImageTintList` and `setTextColor` may be called from `RemoteViews` since Android 12. After a restart the widgets are asked for once the user has unlocked. After a force stop Android greys them, and a tap wakes the app. A host on a lock screen names itself in `OPTION_APPWIDGET_HOST_CATEGORY`.
+- Robolectric 4.18.1 has `ShadowAppWidgetManager`, which builds the real views.
+
+**Assumed (VERIFY)**
+- `App.onConfigurationChanged` comes after a change of Cupcake's own language, also while no page is open. Check: `cmd locale set-app-locales` with Cupcake in the background. Fallback: the next start draws again.
+- The home screen app resolves `@android:color/system_*` like Cupcake does for "Wallpaper colors". Check: pictures side by side on `api36`. Fallback: always the brand colors.
+- The heights worked out for each number of rows hold at font scale 2. Check: golden and picture. Fallback: one row less from font scale 1.5 on.
+- `not_keyguard` does not hide a widget from the picker of the home screen. Check: `dumpsys appwidget` and the picker on `api36`. Fallback: leave it out; decision 5 then rests on the host's option alone.
+
+##### Decisions
+1. **`RemoteViews`, not Glance.** When the lock is turned on, the texts must be gone at once. One call of `updateAppWidget` does that, also from an alarm; Glance draws in a job that Android may delay. Two small layouts need no new dependency and no six more components in the manifest, and a test can build the real views. Android 12 already has what is needed: layouts by size and colors by resource.
+2. **Placing a widget turns it on.** There is no second switch. *Write* shows nothing of the user. *My day* shows what the card on Home shows, made on the phone. Neither shows a chat, an answer, the sentences of the helper model, an old entry or the journal.
+3. **A widget is another app's window.** The home screen app draws it and can read every text in it. "Hide screen contents" cannot cover it, and screenshots show it. Settings and the privacy page say so before the user adds one.
+4. **One switch for details outside of Cupcake.** The switch of 12a now covers notifications and widgets. With the lock and the switch on, My day shows numbers and the next time; a hidden notification tells its time too. It goes by the setting and not by whether Cupcake is locked right now: that changes while nobody looks and would need a timer of its own.
+5. **Not on a lock screen.** `not_keyguard` keeps both widgets out of lock screens from Android 16 on. Should a host show My day on a lock screen anyway, it gets the version with numbers, whatever the settings say.
+6. **A tap only opens Cupcake.** A widget cannot know who taps. So nothing is ticked off, sent or started. Taps are explicit, immutable intents to the activity, without a receiver in between. Behind the lock they wait like the tap on a notification.
+7. **A goal is a memory,** and 11c says that a widget shows none unless the user asks for it. So it has a switch, which is off. A sensitive goal never shows, and no goal shows while details are hidden.
+8. **The date is in the title.** A picture can be old: the phone slept over midnight, or its maker stopped the app. With "Mon, Dec 28" on it nobody takes yesterday's list for today's.
+9. **Drawn when something changes, not by the clock.** While the process lives, the widget follows the same flows as the card, but only if it is placed. A reminder or a task starts the process by its own alarm. One quiet alarm comes after midnight and does not wake the phone. There is no regular update.
+10. **Texts come from code, colors from resources.** The home screen app would take texts from resources in the system's language, not in the one chosen for Cupcake. Colors from resources follow the phone's dark theme without a new drawing. Cupcake's own choice of light or dark is not followed, because the widget stands among others on the home screen. Only the name, description and sample in the picker are in the system's language.
+11. **Fixed rows, no scrolling.** A scrolling list needs a service and mutable intents. One layout per number of rows, from one to seven, covers every size, and seven rows hold everything the card can show. What does not fit is counted in the last row.
+12. **Every drawing reads everything anew, one after the other.** A signal only says that something changed. So the last drawing is always right, whatever order the signals came in, and none happens before the settings were read.
+
+##### The day, once
+
+```kotlin
+// domain/today/DayLists.kt: taken out of DayViewModel
+/** The day for any moment. Emits again when a reminder, a task, a memory or the time zone changes. */
+class DayLists @Inject constructor(
+    reminders: ReminderRepository, tasks: TaskRepository, memories: MemoryRepository, profile: ProfileRepository
+) {
+    val at: Flow<(Instant) -> DayList>
+}
+
+// domain/widget/WidgetDay.kt
+/** What the widget "My day" shows. */
+sealed interface WidgetDay {
+    val day: LocalDate
+    val zone: ZoneId
+
+    data class Lines(
+        override val day: LocalDate, override val zone: ZoneId, val lines: List<DayLine>, val more: Int
+    ) : WidgetDay {
+        /** What [places] rows can hold. */
+        fun rows(places: Int): Rows
+    }
+
+    /** While details are hidden: no word of the user's. */
+    data class Numbers(
+        override val day: LocalDate, override val zone: ZoneId, val reminders: Int, val next: Long?, val results: Int
+    ) : WidgetDay
+
+    data class Rows(val lines: List<DayLine>, val more: Int)
+
+    companion object {
+        fun of(list: DayList, hidden: Boolean, goals: Boolean): WidgetDay
+    }
+}
+```
+
+- `DayViewModel` keeps its ticker, the card's switches and everything else. It only takes the flow from `DayLists`.
+- `Lines` leaves the goal out unless `goals` is on.
+- `Numbers.reminders` counts the lines of reminders plus `more`. `next` is `until`, if that lies before the end of the day. `results` counts the results in `holds`, so also those without a line.
+- `rows(places)` gives everything if it fits. Otherwise the goal goes first. After that the last row becomes "2 more under Tasks" and counts every reminder and result without a row. With a single place there is only the first line, without a count.
+
+##### With the app lock
+
+| App lock | "Hide details" | My day shows | Write shows |
+|---|---|---|---|
+| off | not offered | reminders, results, the goal if allowed | "Write or ask…" |
+| on | on, as 12a sets it | "3 reminders today", "Next at 14:30", "2 tasks have finished". No words or names of the user, no goal | the same |
+| on | off | as without the lock; the user has chosen that | the same |
+
+- Turning the lock or the switch on draws at once, while the page in Settings still shows.
+- **A tap while Cupcake is locked** opens the lock screen. What was tapped waits in `AppViewModel.request`, as for a notification. After the check its page opens. If the check is cancelled it goes on waiting; a newer tap takes its place, and it is gone when the process ends. The lock screen does not say what waits.
+- If the user turns on **Android's own** app lock for Cupcake, Android removes both widgets and offers none.
+
+##### Where a tap leads
+
+| Tapped | Request | Opens |
+|---|---|---|
+| Write | `NewThread` | Home with the keyboard |
+| The title, "Nothing for today", a goal | `OpenHome` (new) | Home |
+| A reminder, "2 more under Tasks", both rows with numbers | `OpenTasks` | the Tasks page |
+| How a task ended | `OpenChat` | its chat at the answer; without a chat the Tasks page |
+
+- `ACTION_NEW_THREAD` moves to `core/common/AppIntents` with the same text, so `shortcuts.xml` stays. New are `ACTION_OPEN_HOME` and `LaunchRequest.OpenHome`, which only calls `showHome()`.
+- `AppIntents.open(context, action, tag, extras)` is the private function of `AndroidNotifier`, made common. The tags of a widget begin with `widget/` and hold the ids. So two rows never share an intent, and none replaces that of a notification.
+- The intents carry the ids of a chat and a message, never a text.
+- A tap leaves the page that is open, as the tap on a notification does today.
+
+##### Drawing
+
+```kotlin
+// domain/reminders/Alarms.kt: new in AlarmScheduler
+/** For what nobody waits for: within ten minutes after [atMillis], or once the phone is awake. Never wakes it. */
+fun scheduleQuietly(key: AlarmKey, atMillis: Long)
+
+// domain/widget/HomeWidgets.kt
+enum class WidgetKind { WRITE, DAY }
+
+/** For the page in Settings. */
+interface HomeWidgets {
+    /** The home screen app places widgets when asked. Read again whenever the page comes back. */
+    val canAdd: Boolean
+
+    /** Asks for it; the home screen app may ask the user. False if it cannot. */
+    fun add(kind: WidgetKind): Boolean
+}
+
+// data/widget/Widgets.kt
+/** What is placed on the phone, and how a picture gets there. */
+interface WidgetBoard {
+    fun placed(kind: WidgetKind): Boolean
+
+    fun showWrite(wallpaper: Boolean)
+
+    /** [numbers] is for widgets that stand on a lock screen. */
+    fun showDay(day: WidgetDay, numbers: WidgetDay, wallpaper: Boolean)
+}
+
+@Singleton
+class Widgets @Inject constructor(
+    private val board: WidgetBoard,
+    private val days: DayLists,
+    private val settings: SettingsRepository,
+    private val alarms: AlarmScheduler,
+    private val clock: Clock,
+    @param:ApplicationScope private val scope: CoroutineScope
+) : AlarmHandler {
+    override val kind = "widget"
+
+    /** Runs as long as the app does. */
+    suspend fun watch()
+
+    /** Reads everything anew and draws what is placed. */
+    suspend fun draw()
+
+    /** After a change of language or font size. */
+    fun again()
+}
+```
+
+- `draw()` holds a `Mutex` and first asks the board what is placed. For *My day* it reads the settings and the day, draws, and sets the quiet alarm for the start of the next day in the day's zone. If no My day is placed, it cancels that alarm and does not read the day.
+- `watch()` starts in `App.onCreate`, like `ModelTile.watch()`. While a widget is placed it collects the settings that matter (`appLock`, `lockNotifications`, `widgetGoals`, `dynamicColor`), and with *My day* also `days.at`. It is conflated and calls `draw()` for each signal.
+- `rescheduleAll()` and `onAlarm()` call `draw()`. `cancelAll()` cancels the alarm; the emptied tables then draw an empty day.
+- `scheduleQuietly` is `AlarmManager.setWindow` with `RTC` and ten minutes.
+- The receivers `WriteWidget` and `DayWidget` (`AppWidgetProvider`, `@AndroidEntryPoint`) override only `onReceive`: `super.onReceive` first, because Hilt injects there, then one `goAsync()`, `draw()` and `finish()`. Not `onEnabled` and `onUpdate`: Android can send both in one broadcast, and a second `goAsync()` returns null.
+- `App.onConfigurationChanged` calls `again()` if the language or the font scale changed.
+- `AndroidWidgetBoard` builds the views and implements `HomeWidgets`. `add` returns false on the `IllegalStateException` of a call from the background.
+
+##### Looks and sizes
+
+| | Write | My day |
+|---|---|---|
+| Cells when placed | 4 × 1 | 4 × 2 |
+| Smallest | 2 × 1 | 3 × 2 |
+| Can be resized | in width | in width and height |
+| Layout | `widget_write.xml` | `widget_day.xml`, one `widget_row.xml` for each row |
+
+- Both have the background `surfaceContainerLow` with the corner radius of the system (`@android:id/background`, `system_app_widget_background_radius`). Until the first drawing `widget_start.xml` shows this background with Cupcake's icon and no text.
+- *Write* looks like the composer: "Write or ask…" and a pen. All of it is one target.
+- *My day* has the title with the short date, then rows as on the card, with the same icons and words. Each line is cut at its end.
+- A row is at least 48 dp high. The layout for n rows is offered from a height of 52 dp + n × row on. One row is the larger of 48 dp and the height of two lines of text plus 8 dp, at the phone's font size.
+- Texts go to the home screen app without line breaks and cut at 120 characters.
+- The colors `widget_*` stand in `values/colors.xml` and `values-night/colors.xml`, with the values of `Color.kt`. With "Wallpaper colors" the views name a second set, which points to Android's palette. Light: `system_neutral1_50`, text `neutral1_900`, second line `neutral2_700`, icons `accent1_600`. Dark: `neutral1_900`, `neutral1_100`, `neutral2_200`, `accent1_200`.
+- `res/xml/widget_write_info.xml` and `widget_day_info.xml` have the category `home_screen`. Their copies in `res/xml-v36` add `not_keyguard` and are otherwise the same.
+
+##### What happens when
+
+| What happens | What it means |
+|---|---|
+| A reminder, a task, a goal or the zone in "About you" changes | drawn again at once. Every such change happens while the process lives |
+| Android ends the process | the last picture stays. The alarm of the next reminder or task starts the process, and every start draws |
+| A reminder rings | it leaves the list, as on the card. One that was missed stays as "Missed" |
+| Midnight | the quiet alarm draws the new day within ten minutes, or once the phone is awake. Until then the date says whose day it is |
+| Time, zone or 24-hour setting changes, Cupcake is updated | `rescheduleAll()` draws |
+| The phone restarts | the empty background until it was unlocked once, then the day |
+| Cupcake's language or the font size changes | `again()` draws |
+| Dark theme, another wallpaper | the home screen app takes the other colors. Nothing is drawn |
+| The widget is resized | the home screen app takes another of the layouts it already has |
+| Force stop | Android greys the widgets. A tap wakes Cupcake, and they are drawn |
+| "Delete everything" | the widgets stay in their place: "Nothing for today", goals off |
+| A backup is restored | drawn with the new list. Goals stay as they were on this phone |
+| The chat of a result was deleted | its page returns to Home, as from an old notification |
+| Notifications are off | the widget still shows reminders: the user has placed it |
+| A reminder made in an incognito chat | shows as on the card and under Tasks |
+| The home screen app does not place widgets by request | the rows in Settings are plain text, with a line how to do it by hand |
+| A host shows My day on a lock screen | numbers only |
+
+##### UI and strings
+- **Settings → Today and journal,** a new last group "Widgets": the text about them, a row for each widget with a plus sign, and the switch for a goal. TalkBack says "Add to home screen" for the tap. The page reads `canAdd` each time it comes back.
+- **Settings → App lock:** the switch and its text now name widgets.
+- **Privacy page:** a section "Widgets" after "App lock".
+- **Picker of the home screen:** name, description, and a sample with two made-up reminders.
+- **TalkBack in the widget:** the title is read as "My day, Monday, December 28", and each row is one stop. Icons are not read.
+- `Formats.kt` gets `shortDay(context, date)` ("Mon, Dec 28").
+- Reused: `day_title`, `day_more`, `day_result`, `reminder_missed`, `notify_task_failed`, `composer_hint`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `widgets_title` | Widgets | 小组件 |
+| `widgets_about` | For your home screen. Your home screen app draws them and can read what they show, and so can anyone who sees your unlocked phone. “Hide screen contents” does not reach them. | 放在主屏幕上使用。小组件由主屏幕应用绘制，该应用可以读取其中显示的内容，任何看到你已解锁手机的人也能看到。“隐藏屏幕内容”对小组件不起作用。 |
+| `widget_write` | Write | 快速输入 |
+| `widget_write_about` | Opens Home, ready to type. Shows nothing of yours. | 打开首页，直接输入。不显示你的任何内容。 |
+| `widget_day_about` | Today's reminders and how your tasks ended. If the app lock hides details, only numbers and times. | 今天的提醒和任务的结果。如果应用锁隐藏了详情，则只显示数量和时间。 |
+| `widget_add` | Add to home screen | 添加到主屏幕 |
+| `widget_by_hand` | To add one, touch and hold an empty place on your home screen, choose Widgets, then Cupcake. If your phone itself locks Cupcake, it offers no widgets. | 要添加小组件，请长按主屏幕的空白处，选择“小组件”，然后选择 Cupcake。如果手机自带的应用锁锁定了 Cupcake，则无法使用小组件。 |
+| `widget_goals` | Show one of your goals in My day | 在“我的一天”中显示一个目标 |
+| `widget_goals_about` | One goal from your memories, another one each day, never a sensitive one. Not shown while details are hidden. | 每天从你的记忆中选一个目标，不会选敏感的。隐藏详情时不显示。 |
+| `widget_day_header` | My day, %1$s | 我的一天，%1$s |
+| `widget_day_empty` | Nothing for today | 今天没有安排 |
+| `widget_day_reminders` (plural) | %1$d reminder today / %1$d reminders today | 今天有 %1$d 条提醒 |
+| `widget_day_next` | Next at %1$s | 下一条：%1$s |
+| `widget_day_results` (plural) | %1$d task has finished / %1$d tasks have finished | %1$d 个任务已结束 |
+| `widget_sample_plants` / `widget_sample_call` | Water the plants / Call Mom | 给植物浇水 / 给妈妈打电话 |
+| `lock_notifications` (changed) | Hide details in notifications and widgets | 在通知和小组件中隐藏详情 |
+| `lock_notifications_about` (changed) | Reminders, tasks and approvals then only say that there is something for you. The widget “My day” shows only numbers and times. | 提醒、任务和待批准的操作只会提示有内容等你查看。“我的一天”小组件只显示数量和时间。 |
+| `settings_today_summary` (changed) | Your day on Home, journal, widgets | 首页上的今天、日记、小组件 |
+| `privacy_widgets_body` | Your home screen app draws the widgets and can read what they show. “My day” shows today's reminders and how your tasks ended, and one of your goals only if you turn that on. If the app lock hides details, it shows only numbers and times. Nothing of this is sent anywhere. | 小组件由主屏幕应用绘制，该应用可以读取小组件显示的内容。“我的一天”显示今天的提醒和任务的结果；只有在你开启后才会显示你的一个目标。如果应用锁隐藏了详情，它只显示数量和时间。这些内容不会发送到任何地方。 |
+
+##### Data model, migration, backups, layering
+- **Database:** no change, schema 13.
+- **New setting:** `widgetGoals: Boolean = false`, `@Transient` like those of 12a. `BackupManager.restore` keeps the phone's own value. Which widgets are placed is known to Android alone; Cupcake stores no id.
+- **Backups** stay at version 1, and `v1_current.json` does not change.
+- **"Delete everything"** turns goals off and cancels the alarm. The widgets stay placed and are empty.
+- **Layering:** `DayLists` in `domain/today`, `WidgetDay` and `HomeWidgets` in `domain/widget`, everything of Android's in `data/widget`, bindings in `di/WidgetModule.kt`, the handler in `AlarmHandlersModule`. `ArchitectureTest` learns `assertOnlyIn("data/widget", "android.appwidget.")`.
+- **Manifest:** two receivers with `exported="false"`, a label and the action `APPWIDGET_UPDATE`. No permission.
+- **Resources:** the first `res/layout`: `widget_write`, `widget_day`, `widget_row`, `widget_start`, `widget_day_preview`.
+- **Version catalog:** no change.
+
+##### Testing
+- **Without waiting:** a fake clock, a fake `WidgetBoard` and fake alarms. Nothing sleeps.
+- **New tests:**
+  - `WidgetDayTest`: every number of places; the goal goes first; the count in the last row; a single place; numbers with missed reminders, more than three, none left, more than two results; hidden details leave no text in `toString()`.
+  - `DayListsTest`: emits for a reminder, a task, a memory and the zone.
+  - `WidgetsTest`: nothing placed (no day read, no alarm); placed; lock and switch in all four combinations; goals on and off; a change during a drawing; two drawings at once; the last widget removed; a start on the next day; days of 23 and 25 hours; `cancelAll`.
+  - `WidgetBoardTest` (Robolectric, real views): texts, every size, empty day, numbers for the lock screen option, content descriptions, Chinese, a text of 10,000 characters. Every tap has the right action, extras and component and is immutable. Two results have two intents.
+  - `WidgetResourcesTest`: `xml` and `xml-v36` differ only in `not_keyguard`; the colors are those of `Color.kt`; the class names of the receivers.
+  - `AndroidAlarmSchedulerTest`: a quiet alarm does not wake the phone.
+- **Changed tests:** `LaunchRequestTest` (moved action, `OpenHome`), `CupcakeAppTest` (`OpenHome` from a page, and waiting behind the lock), `DayViewModelTest` (new constructor, same results), `AndroidNotifierTest` (same intents), `BackupManagerTest`, `PreferencesRepositoriesTest`, `ArchitectureTest`.
+- **Screens:** new goldens `widget_write` (also `_dark`), `widget_day` (also `_dark`, `_zh`, `_font2x`, `_small`, `_empty`, `_hidden`, `_hidden_zh`), made from the real `RemoteViews`. Recorded again: `today_settings*`, `lock_settings*`, `settings_*`, `privacy`.
+- **Fake server:** unchanged.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. The clock stays as it is.
+1. Upgrade from the published version and from a 12c build: nothing looks different, `dumpsys alarm` has no `alarm/widget`, and the server's log stays empty.
+2. Add both widgets from Settings, then again from the picker. Name, description and sample are right in both system languages.
+3. Tap each part with Cupcake closed, in the background on another page, and open: every row of the table above. Write opens the keyboard and never the microphone.
+4. A reminder in two minutes, then `am kill`: it rings, and it is gone from the widget. A task ends and another one fails: both show without opening Cupcake.
+5. Turn the app lock on: `uiautomator dump` of the home screen has no word of a reminder, a task or a goal. "Hide details" off: the texts are back.
+6. Locked, tap each row: the lock screen, then the right page. Cancel, tap another row, unlock: the newer one opens.
+7. Allow a goal: it shows. Mark that memory as sensitive: it is gone.
+8. Resize My day from 3 × 2 to the full height, also with `settings put system font_scale 2.0` and on the side: nothing is cut off, and the last row counts the rest.
+9. `cmd uimode night yes`, with and without "Wallpaper colors". Cupcake set to dark on a light phone: the widget stays light.
+10. `cmd locale set-app-locales` to Chinese with Cupcake in the background: the widget is Chinese.
+11. Reboot, then force stop: as in the table.
+12. `dumpsys alarm`: one alarm `RTC`, not `RTC_WAKEUP`, at the next midnight with a window of ten minutes. Remove My day: the alarm is gone. The change of the day itself is tested in `WidgetsTest`.
+13. `dumpsys appwidget`: both providers have `not_keyguard` and no regular update.
+14. "Delete everything": "Nothing for today". Restore a backup: the list is back.
+15. TalkBack reads title and rows in order, and `uiautomator dump` shows no target lower than 48 dp.
+16. Both languages, dark theme, the minified build.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 12d, two widgets`
+2. `refactor(ui): one list of the day for the card and the widget`: `DayLists`, `AppIntents.open`, the moved action, `scheduleQuietly`. Nothing visible; all goldens stay the same.
+3. `feat(ui): a widget to write from the home screen`: `Widgets`, the board, the group in Settings, the section on the privacy page.
+4. `feat(ui): the widget My day`: rows and sizes, the app lock, goals, the quiet alarm.
+5. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- Who places no widget has no new alarm, no drawing and no other work in the background.
+- With the app lock and "Hide details" on, no word of the user's is in the views that Android holds.
+- A widget never sends, changes or starts anything. A tap only opens Cupcake, and behind the lock it waits.
+- No chat, no answer, no sentence of a model and no sensitive memory ever stands in a widget. A goal does only after its switch.
+- My day shows the same things as the card on Home, in the same order.
+- An old picture can be recognized by its date.
+- Neither widget is offered for a lock screen from Android 16 on.
+- Goldens reviewed, string parity green, every target at least 48 dp.
+
+##### Risks
+1. **Somebody reads the widget who should not.** Mitigation: placing it is the user's choice, the text says who can read it, and with the lock only numbers show.
+2. **The old text stays after the lock was turned on.** Mitigation: drawn at once and without a job, a test for every combination, acceptance 5.
+3. **An old list stays,** because a phone's maker stops apps. Mitigation: the date in the title, and every start draws.
+4. **Home screen apps differ.** Mitigation: only basic views, no lists, layouts by size, a neutral first picture, and a way to add by hand.
+5. **A renamed receiver removes every placed widget.** Mitigation: a comment at both classes, and a test that holds their names.
+6. **Two places for the colors drift apart.** Mitigation: a test compares them.
+7. **A widget in the wrong language.** Mitigation: texts from code, `again()`, and the next start as fallback.
+
+##### What 12d leaves for the later steps
+- **12e:** taps go through `LaunchRequest`, so a chat opens in the right pane without more work.
+- **12g:** a widget starts the process without a page. `draw()` has to stay cheap there.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-035 "Phase 12d widgets":** the twelve decisions, why not Glance, the VERIFY outcomes, anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: two widgets, Write and My day; a goal in My day. Changed: "Hide details" covers widgets.
+- **`README.md`:** the two widgets, what they show with and without the app lock, how to add one by hand, and that Android's own app lock removes them.
+- **`CLAUDE.md`:** `DayLists` is the one source for card and widget; `Widgets.draw()` reads everything anew; the alarm kind `widget`, and `scheduleQuietly` for what need not wake the phone; texts from code, colors from resources; `xml` and `xml-v36` in step; the names of the receivers never change.
+
+##### Open questions (defaults in brackets)
+1. `RemoteViews` instead of Glance? [Yes]
+2. One switch for notifications and widgets? [Yes]
+3. The time of the next reminder while details are hidden? [Yes, as in notifications]
+4. Goals only after a switch? [Yes]
+5. Tick off a reminder in the widget? [No]
+6. A widget with the last chats? [No]
+7. The widget follows the phone's theme and not Cupcake's? [Yes]
+8. A button for speaking in Write? [No]
+9. Release as 1.17.0 (versionCode 22)? [Yes]
+
+#### 9.6.6 Phase 12e: two panes on large screens
+
+**Goal.** On a tablet, an unfolded phone or in a wide window, the list stays visible beside what was opened from it:
+- **the chats** beside the chat, or beside Home;
+- **Settings** beside the chosen page;
+- **the Life map** beside the memories a sentence was made from;
+- and on every device, a message that was begun **stays with its chat** when the chat is closed.
+
+Apart from that, a narrower window looks and works as before.
+
+**Scope**
+- Two panes from 840 dp of width and 480 dp of height, inside the `NavDisplay` of 12a.
+- The chats with search and archive at the left instead of in the drawer. The open chat and the open setting are marked.
+- The sources of the Life map beside its text.
+- Unsent text, kept by chat while Cupcake runs.
+
+**Not in scope**
+- Two panes for Notes, Memory, Personas or Providers. Three panes. A navigation rail. The Tasks page as a pane.
+- Moving the divider, going around a hinge, several windows of Cupcake, dragging between windows.
+- Keeping attached pictures and files of an unsent message, or keeping its text beyond the process.
+
+Branch `phase/12e-large-screens`, from `main` with 12d merged. One PR. No new commit scope, no new dependency. Size L, 6 commits. Room stays 13. Proposed release **1.18.0** (versionCode 23); the owner decides.
+
+**Changed from the roadmap:** a small `SceneStrategy` of our own instead of `adaptive-navigation3`. The unused entries of `material3Adaptive` leave the version catalog.
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **Sizes.** From 840 dp on a window has "expanded" width: 97 % of tablets in landscape, and most large unfolded phones in landscape. Below 480 dp of height it is a phone on its side, where Google calls two panes "not practical".
+- **Scenes.** `NavDisplay` asks a list of `SceneStrategy` which entries to draw together. A `Scene` names the entries it shows and those that remain after Back (`previousEntries`).
+- **Google's own example** of two panes keeps the key of the scene, so that `NavDisplay` does not move the whole window, and lets an `AnimatedContent` move the right side.
+- **Material's `ListDetailSceneStrategy`** (adaptive-navigation3 1.3.0) is experimental. It stops at the first entry that is not marked for it.
+
+**Our code and the libraries** (read; nothing was run)
+- `NavDisplay(entries = …)` 1.2.2 has the parameter `sceneStrategies`. If no strategy gives a scene, it shows one entry, as today. The transitions see both scenes. Back calls `onBack` once for each entry that goes. `entry<K>` takes metadata as a function of the key.
+- Each entry is movable content and is drawn in one scene only. The state of a closed page goes after the page has left the screen.
+- The chats are no entry. `ThreadsRoute` is the content of the drawer in `HomeHost`, and its view model belongs to Home's entry. The position of the list is not kept outside of it.
+- `ThreadsScreen` has the parameter `handlesBack` since 12b: its `BackHandler` for search and archive works only while the drawer is open.
+- `SettingsRoute` takes 16 lambdas, one for each page.
+- The draft of a chat is `rememberTextFieldState()` inside its entry. Closing the chat drops the text, on the phone too.
+- The five editors ask before unsaved changes are lost. "About you" saves while typing. Sheets and dialogs cover the whole window.
+- `LicensesRoute` is the only first page of Settings with a step inside it (an open licence).
+- Since 12b an export goes on when its page is left, like restoring and "Delete everything".
+- `rememberLifecycleOwner(maxLifecycle, parent)` is public in lifecycle 2.11.1. Compose UI 1.13.1 has `LocalWindowInfo.current.containerDpSize`.
+- No test uses a wide window yet.
+
+**Assumed (VERIFY)**
+- In 1.2.2, as in the sources read (androidx-main), a scene with the same class and key is not animated. Check: `CupcakeAppTest` in a wide window. Fallback: `NavDisplay` gets no transition while two panes show.
+- `containerDpSize` follows Robolectric's qualifiers. Check: the first test. Fallback: `LocalConfiguration`.
+- After unfolding or turning, texts, positions and view models come back as after a rotation. Check: acceptance 7.
+- During a Back gesture inside the right pane the page below may show at once instead of following the finger. Check on `api36`. Fallback: accept it.
+- `Scaffold`s inside a pane leave out the insets that the pane has consumed. Check: pictures with the camera cutout at each side.
+- TalkBack speaks the `paneTitle` of a new page. Check on `api36`. Fallback: a live region.
+
+##### Decisions
+1. **A small strategy of our own.** It is about a hundred lines in `navigation/Panes.kt` and is handed to the `NavDisplay` of 12a. Material's strategy is experimental, and the chats, which are our main list, are no entry in the stack. A page without its mark would break its chain.
+2. **Two panes from 840 × 480 dp.** At 600 dp the right side would have only 240 dp beside a list of 360 dp. The keyboard does not change the size that counts. Every other window goes the same way as today, so no phone golden changes.
+3. **One rule: the list at the left, the page on top at the right.** The table below has every case.
+4. **The stack is the same in both widths.** Folding, turning or splitting the screen changes only how much of it shows. So Back, saved state and requests from outside need no second logic.
+5. **Back belongs to the right side.** It goes one page back there, and the list is never a step of its own: from the first page of Settings it leaves Settings, as in Android's own settings on a tablet. Search and archive at the left have their own buttons.
+6. **The arrow goes where it would do nothing useful:** for a chat directly above Home and for the first page of Settings, whose list stands beside them. Everywhere else it stays. Settings has its own arrow at the left, which closes Settings.
+7. **The state of the chats moves above the gate.** The view model and the position of the list live in `CupcakeApp`, next to the drawer's state. So search, archive and position survive the change between drawer and pane. The list is drawn in one of the two places, never in both.
+8. **Opening from a list replaces the right side.** Tapping ten chats does not leave ten pages to go back through. The page that is already open stays as it is.
+9. **Pages that hold unsaved input take the whole window,** and so does everything opened from them. Otherwise one tap at the left would lose the input. One function, `NavKey.paneRole`, decides this for the panes and for the keyboard shortcuts.
+10. **Unsent text stays with its chat.** With the list beside it, changing chats is one tap, and losing a half-written message would be worse than today. The text is kept in memory only, never on disk, and it helps on the phone too.
+11. **The right side moves by itself:** deeper slides over, back slides back, another choice from the list fades. The list stands still. The page that leaves counts as stopped at once, so listening and reading aloud end (12c).
+12. **`HomeHost` keeps its drawer in a wide window,** closed, empty and without its gesture. Taking it out of the tree would give Home a new place, and its text would be lost.
+13. **The Life map takes the whole window** and has two panes of its own, because text and memories both need room.
+14. **The lock covers both panes.** It takes the place of `NavDisplay`, so neither side is composed. After the check both are back as they were.
+
+##### What stands where
+
+| On top of the stack | Left | Right |
+|---|---|---|
+| Home | chats | Home |
+| a chat, however it was opened | chats, its row marked | the chat |
+| Settings | Settings | "Choose a setting" |
+| a page opened from Settings, however deep | Settings, its row marked | the page |
+| any other page: Memory, Notes, or Providers opened from a chat | chats | the page |
+| the Life map | its text | the memories of the sentence that was tapped |
+| an editor, an import, the QR scanner, the first-run steps, and what was opened from them | one page over the whole window | |
+
+##### How it fits into the `NavDisplay` of 12a
+- `rememberDecoratedNavEntries` stays above the gate and does not change. It holds one entry for each page of the stack, with its state and view models.
+- Below the gate `NavDisplay` gets one more argument. The strategy makes no pages. It only says which of the existing entries stand side by side, so going from one pane to two moves a page and does not make it anew.
+- What stands in a pane without being an entry, the chats and "Choose a setting", comes in as a slot.
+
+```kotlin
+// core/ui/WideWindow.kt
+/** Room for two panes. The keyboard does not change it. */
+@Composable
+fun wideWindow(): Boolean =
+    LocalWindowInfo.current.containerDpSize.let { it.width >= 840.dp && it.height >= 480.dp }
+
+// navigation/NavKeys.kt
+/** How a page behaves in a wide window. Most have none: they stand at the right. */
+enum class PaneRole {
+    /** A list: at the left of the pages above it. */
+    LIST,
+
+    /** Always beside the chats. */
+    BESIDE_CHATS,
+
+    /** Over the whole window while it is on top. */
+    WHOLE,
+
+    /** Holds input that leaving would lose: over the whole window, with everything opened from it. */
+    INPUT
+}
+
+val NavKey.paneRole: PaneRole?
+    get() = when (this) {
+        is SettingsKey -> PaneRole.LIST
+        is HomeKey, is ChatKey -> PaneRole.BESIDE_CHATS
+        is LifeMapKey -> PaneRole.WHOLE
+        is OnboardingKey, is ScanKey, is ImportKey, is ProviderEditorKey, is ModelEditorKey,
+        is PersonaEditorKey, is ModeEditorKey, is TaskEditorKey -> PaneRole.INPUT
+        else -> null
+    }
+
+// navigation/Panes.kt
+object PaneKey : NavMetadataKey<PaneRole>
+
+/** Made once. What changes in them is read inside, as state. */
+class PaneSlots(val chats: @Composable () -> Unit, val choose: @Composable () -> Unit)
+
+class TwoPanes(private val slots: PaneSlots, private val wide: Boolean) : SceneStrategy<NavKey> {
+    override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
+        fun role(i: Int) = entries[i].metadata[PaneKey]
+        val top = entries.lastIndex
+        // Null: one page, as in a narrow window.
+        if (!wide || role(top) == PaneRole.WHOLE || entries.indices.any { role(it) == PaneRole.INPUT }) return null
+        val list =
+            if (role(top) == PaneRole.BESIDE_CHATS) -1 else entries.indices.indexOfLast { role(it) == PaneRole.LIST }
+        if (list < 0) {
+            return TwoPaneScene("chats", slots, null, entries[top], previousEntries = entries.dropLast(1))
+        }
+        return TwoPaneScene(
+            "settings",
+            slots,
+            list = entries[list],
+            page = entries[top].takeIf { top > list },
+            // From the first page Back leaves Settings: the list beside it is no step.
+            previousEntries = if (top <= list + 1) entries.take(list) else entries.dropLast(1)
+        )
+    }
+}
+
+// navigation/CupcakeApp.kt, below the gate as before
+NavDisplay(
+    entries = entries,
+    sceneStrategies = remember(wide) { listOf(TwoPanes(slots, wide)) },
+    onBack = { navigator.back() },
+    // The same page on top: only the number of panes has changed.
+    transitionSpec = { if (samePage()) stay() else slideOver() },
+    popTransitionSpec = { if (samePage()) stay() else slideBack() },
+    predictivePopTransitionSpec = { if (samePage()) stay() else slideBack() }
+)
+```
+
+- `TwoPaneScene` compares key, entries and `previousEntries`, never the slots. So the slots are remembered once and read the navigator and the view model as state.
+- Pages ask `wideWindow()` themselves. It is not handed through the entry provider, whose lambdas can be older than the window.
+- The right side is an `AnimatedContent` with the entry's key as content key and `clipToBounds()`. It slides over if the old page lies below the new one in the stack, back if it is the other way round, and fades otherwise.
+- The page that leaves gets `rememberLifecycleOwner(maxLifecycle = CREATED)`.
+- `canLeave` for Ctrl+N and Ctrl+K becomes "no `INPUT` in the stack". Both then also work on pages like Usage.
+
+##### Back and the arrow
+
+| Stack above Home | Left | Right | Back leads to | Arrow at the right |
+|---|---|---|---|---|
+| nothing | chats | Home | out of the app | none |
+| chat | chats | chat | Home | hidden |
+| chat, Memory | chats | Memory | the chat | shown |
+| Memory | chats | Memory | Home | shown |
+| Settings | Settings | "Choose a setting" | Home | none |
+| Settings, Usage | Settings | Usage | Home | hidden |
+| Settings, Usage, Prices | Settings | Prices | Usage | shown |
+| Settings, Providers, an editor | whole window | | Providers beside Settings | shown |
+| Memory, Life map | whole window | | Memory beside the chats | shown |
+| Memory, Life map, a source chat | chats | the chat | the Life map | shown |
+
+- `PaTopBar` reads `LocalPane` (null over the whole window; otherwise whether the arrow shows). A step inside a page, such as an open licence, passes `inside = true` and always keeps its arrow.
+- From a chat Home is reached by Back or by "New chat" in the header of the chats.
+- `ThreadsScreen` has `handlesBack` since 12b. In the drawer it stays "the drawer is open", at the left it is false.
+
+##### Opening from a list
+
+```kotlin
+// navigation/TopLevelNavigator.kt
+/** From a list that stays visible: what lies above [list] goes, then [key] opens. Nothing happens if it is on top. */
+fun openFrom(list: NavKey, key: NavKey)
+
+/** Closes [key] and everything above it. */
+fun leave(key: NavKey)
+```
+
+- A row of the chats calls `showChat(id)`, which brings an open chat back as it was. A found message calls `openFrom(TodayKey, ChatKey(id, messageId))`, and a found note does the same with its key.
+- A row of Settings calls `openFrom(SettingsKey, …)`. The arrow at the left calls `leave(SettingsKey)`.
+- In a narrow window the same calls do what `navigate` does today, because nothing lies above the list there.
+- `SettingsRoute` takes one `onOpen: (SettingsPage) -> Unit` instead of 16 lambdas, and `selected: SettingsPage?`. The enum has the 16 pages of today. `navigation` maps it to the keys, in both directions.
+
+##### A message that was begun
+
+```kotlin
+// domain/chat/ChatDrafts.kt
+/** Unsent text by chat. In memory only: gone with the process. */
+@Singleton
+class ChatDrafts @Inject constructor() {
+    fun of(conversationId: String): String
+
+    /** An empty [text] removes it. */
+    fun keep(conversationId: String, text: String)
+
+    fun clear()
+}
+```
+
+- `ChatRoute` starts its text field with `of(id)` and calls `keep` when the page leaves the composition. While a sent message is being edited, it keeps the draft that was set aside, not the edited text.
+- A sent message leaves an empty field, so nothing is kept. After a rotation or behind the lock the saved state has the same text and counts first.
+- "Delete everything" calls `clear()`. The draft of a deleted chat cannot be reached any more and ends with the process.
+
+##### The Life map
+- In a wide window the text stands at the left with up to 720 dp, and `SourcesContent` at the right with 360 dp, instead of in a sheet. Before the first tap a line says what will show there.
+- The tapped sentence is marked. Its position is saved, not its text, and it is dropped when a new map is written.
+- A tap on a memory opens `EditMemorySheet`, as today. In a narrow window everything stays as it is.
+
+##### Layout
+- The list is 360 dp wide, as the drawer is today, then a `VerticalDivider`, then the rest. Pages at the right keep their limit of 720 dp and stand in the middle.
+- The left pane consumes the insets at its end, the right one those at its start.
+- Marked rows have `secondaryContainer`, `onSecondaryContainer` and the semantics `selected`. `ListRow` and `ThreadRow` get the parameter.
+- Each pane is a traversal group and a focus group, first the left, then the right. The left pane has the title "Chats" or "Settings", and the right one that of its page.
+- Opening something at the right moves neither the focus nor the keyboard there.
+- The Tasks page slides over the right side only. Home's menu button is gone while the chats stand beside it.
+
+##### What happens when
+
+| What happens | What it means |
+|---|---|
+| Another chat is tapped while an answer is being written | the answer goes on in the background, as after leaving a chat today |
+| The row of the open chat or setting is tapped | nothing changes |
+| Another chat is tapped with a half-written message | the text waits in its chat. Attached pictures and files are gone, as today |
+| Listening or reading aloud | ends when the chat leaves its pane |
+| The open chat is deleted at the left | the right side shows Home. Undo brings the row back, not the page |
+| The open chat is renamed or archived at the left | it stays open, and its title follows |
+| Something is searched at the left | results open at the right, and the search stays until its own button clears it |
+| An export runs and another setting is tapped | the export goes on and the file is whole. Its message no longer shows |
+| The app lock closes | the lock screen instead of both panes. Afterwards both are as before |
+| A notification, a widget, a shortcut or a link is tapped | as today; a chat opens at the right, an import over the whole window |
+| The phone is unfolded or turned, the window gets wider or narrower | the stack stays, and the top page shows alone or beside its list. Text, position and search stay |
+| The drawer was open when the window got wide | it closes; the chats stand at the left. An open Tasks page stays open at the right |
+| The keyboard opens | both panes stay |
+| The process ends | the stack and the saved texts come back as today. Texts of closed chats are gone |
+| First run, "Delete everything" | the first-run steps take the whole window |
+| TalkBack | a marked row says "Selected". The focus stays on the tapped row, and the title of the new page is spoken |
+| Font scale 2 | the list keeps its width, and its texts wrap as in the drawer |
+| Reduced motion | nothing slides or fades |
+| A phone on its side | one pane: too low |
+
+##### UI and strings
+- "Choose a setting" is an `EmptyState` with the icon of Settings; its body text becomes optional.
+- The header of the chats gets "New chat" in a wide window.
+- Reused: `new_chat`, `sessions_title`, `settings_title`, `life_map_from`, `action_back`, `search_clear`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `settings_choose` | Choose a setting | 选择一项设置 |
+| `life_map_choose` | Tap a sentence to see here which memories it was made from. | 点按句子，在这里查看它依据的记忆。 |
+
+##### Data model, migration, backups, layering
+- **Database:** no change, schema 13.
+- **New settings:** none.
+- **Backups** stay at version 1. Drafts are in no backup.
+- **"Delete everything"** also clears the drafts.
+- **Layering:** `wideWindow()` in `core/ui`, `LocalPane` beside `PaTopBar`, `ChatDrafts` in `domain/chat`, everything about panes in `navigation`. `SettingsPage` is in `feature/settings` and knows no keys.
+- **Manifest:** no change. Orientation stays free.
+- **Version catalog:** `material3Adaptive` and its three libraries go. Nothing uses them.
+
+##### Testing
+- **Without waiting:** Compose's test clock moves the animations. Nothing sleeps.
+- **New tests:**
+  - `TwoPanesTest`: every row of both tables, the number of entries that Back takes, a narrow window, and scenes that are equal although their slots differ.
+  - `PaneRoleTest`: every key has a role on purpose. The test lists all keys, so a new one has to be decided.
+  - `ChatDraftsTest`: keep, empty, clear.
+- **Changed tests:**
+  - `TopLevelNavigatorTest`: `openFrom` and `leave`, also for what is already open.
+  - `CupcakeAppTest` with `w1280dp-h800dp-mdpi`: lists and marks, Back from each depth, deleting the open chat and Undo, a half-written message through two chats, the lock, a request while locked, an editor over the whole window, narrow to wide and back with text, search and position, Ctrl+N and Ctrl+K.
+  - `HomeHostTest`: no drawer and no gesture in a wide window, and Home's text stays. `ThreadsScreen`, `SettingsScreen` and `LifeMapScreen`: marks, `handlesBack`, the sources beside the text.
+  - `ChatScreen`: editing a sent message does not become the draft.
+  - `BackupManagerTest`: drafts are cleared.
+- **Screens:** new goldens at 1280 × 800 dp in `mdpi`: `wide_home`, `wide_chat` (also `_dark`, `_zh`, `_font2x`), `wide_settings`, `wide_settings_empty`, `wide_memory`, `wide_life_map`. Recorded again: none. A changed phone golden is a mistake.
+- **Fake server:** unchanged.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. A larger picture is slow there, so wait until it stands still. At the end `adb shell wm size reset` and `adb shell wm density reset`.
+1. In the phone's own size, upgraded from the published version and from a 12d build: every page looks and goes back as before. A half-written message is there again after Back and opening the chat.
+2. `adb shell wm size 2560x1600` and `adb shell wm density 320`: Home beside the chats, without a menu button. Open five chats one after the other; one Back leads to Home.
+3. Every row of "Back and the arrow", with the button and with the gesture.
+4. A `slow` answer runs while another chat is opened. Afterwards it is whole.
+5. Delete, undo, rename and archive the open chat at the left. Search there, open two results and clear the search.
+6. Settings: go through all pages. Type a key in the provider editor: the list is gone, and leaving asks first. Export with many pictures and tap another setting: `unzip -t` finds the file whole.
+7. With a half-written message, an open search and a list scrolled down: `wm size 1600x2560`, then back, then `wm size 2208x1840` with `wm density 420` (841 × 701 dp), then turned. Everything is still there.
+8. Split screen: one pane in each half.
+9. The app lock: after a minute away the lock screen covers both panes. `uiautomator dump` has no text of either.
+10. A notification, a widget, a shortcut and a share while Settings is open at the left.
+11. The Life map: tap sentences, edit a memory, open its chat and go back.
+12. Speak in a chat, then tap another one: listening ends. The same with reading aloud.
+13. TalkBack through both panes; Tab with a keyboard; font scale 2; animations off.
+14. Both languages, dark theme, "Wallpaper colors", the minified build.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 12e, two panes on large screens`
+2. `refactor(ui): one function for the pages of Settings`: `SettingsPage`, `openFrom`, `leave`, `paneRole`, the state of the chats above the gate. No golden changes.
+3. `feat(chat): keep a message that was begun`
+4. `feat(ui): two panes on large screens`: `Panes.kt`, `HomeHost`, the marks, the arrow.
+5. `feat(memory): the Life map beside its memories`
+6. `docs: decisions, changelog, README, CLAUDE.md`: also takes `material3Adaptive` out of the version catalog.
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- Below 840 × 480 dp no golden and no way through the app has changed, except that unsent text stays with its chat.
+- In a wide window the list is visible beside every page opened from it, and the open row is marked for eyes and for TalkBack.
+- Going back never shows the same page twice, and the list is never a step.
+- No tap at the left loses typed text, an unsaved change or a running export.
+- Changing the size of the window loses nothing that a rotation would not lose.
+- While Cupcake is locked, neither pane is composed.
+- Nothing listens or reads aloud for a chat that is no longer visible.
+- Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **State is lost while unfolding.** Mitigation: the stack is the same, entries and the chats' state lie above the gate, tests go from narrow to wide and back, acceptance 7.
+2. **Navigation breaks on phones.** Mitigation: a commit of its own without a visible change, and the same path as today when no strategy gives a scene.
+3. **Navigation 3 changes its scenes.** Mitigation: one file uses them, and the tests describe what it must do.
+4. **A tap at the left loses input.** Mitigation: editors take the whole window, drafts stay, and a test makes every new page choose.
+5. **Back surprises.** Mitigation: one rule, one table, and a test for each row.
+6. **Two lists with one state.** Mitigation: `wideWindow()` decides, and only one place draws them.
+7. **Tests with a wide window are slow.** Mitigation: eight goldens in `mdpi`; all other cases are tests without pictures.
+
+##### What 12e leaves for the later steps
+- **12f:** shows nothing new. The sheets for persona and level stay over the whole window.
+- **12g:** the profile is recorded in a phone's window. A run at 1280 × 800 dp can be added if the panes start slowly.
+- **Later:** Notes and Memory could become lists of their own with the role `LIST`.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-036 "Phase 12e two panes":** the fourteen decisions, why not Material's strategy, the VERIFY outcomes, anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: two panes on large screens; unsent text stays with its chat.
+- **`README.md`:** what large screens show, and from which size on.
+- **`CLAUDE.md`:** every new page decides its `paneRole`; open from a list with `openFrom` or `showChat`, never with `navigate`; pages ask `wideWindow()` themselves; `HomeHost` keeps its drawer also when wide; scenes only in `navigation/Panes.kt`.
+
+##### Open questions (defaults in brackets)
+1. Two panes from 840 dp? [Yes; at 600 dp the right side would have only 240 dp]
+2. A strategy of our own? [Yes]
+3. "Choose a setting", or the first page at once? [The hint: nothing opens that nobody chose]
+4. Editors over the whole window? [Yes]
+5. Unsent text only in memory? [Yes]
+6. A fixed width for the list? [Yes]
+7. Two panes for Notes and Memory too? [No]
+8. Release as 1.18.0 (versionCode 23)? [Yes]
+
+#### 9.6.7 Phase 12f: settings in a chat without losing the prompt cache
+
+**Goal.** Changing how Cupcake answers in the middle of a chat costs the new question, not the whole chat once more:
+- **another thinking level,** for one hard question and back again;
+- **another persona,** or a mode that keeps the model;
+- with **Claude** on Anthropic's own API and with **GPT-6** on OpenAI's.
+
+Everywhere else everything stays as it is. No screen changes, and nobody gets to know anything new. An example: a chat of 50,000 tokens with Claude Opus 5.5. Today a new level saves the whole chat to the cache again, for about $0.40. After this step it is read from the cache, for about $0.01.
+
+**Scope**
+- A new level or persona is said at the question where it begins. What was sent before stays as it was.
+- This also holds when an answer is written again, when another version of an answer is chosen, and when a message is edited.
+- A record of how each chat began, in memory only.
+- One more try without the new forms if a provider refuses them.
+- The fake server checks the new forms, and its caches count the level as the real ones do.
+
+**Not in scope**
+- Tools, web search, "About you" and memories: a change there loses the cache, as today.
+- Turning thinking off or on without losing the cache.
+- Gemini, Chat Completions, and other servers that speak Anthropic's or OpenAI's format.
+- Showing with which level an answer was written.
+- Keeping the record after Cupcake was closed.
+
+Branch `phase/12f-settings-in-chat`, from `main` with 12e merged. One PR. No new commit scope, no new dependency. Size M–L, 8 commits. Room stays 13. Proposed release **1.19.0** (versionCode 24); the owner decides.
+
+**Changed from the roadmap:** no schema 14. How a chat began matters only while the provider still has it in its cache, so it is kept in memory (decision 4).
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **Claude, the level.** A message `{"role": "system", "content": [], "output_config": {"effort": "low"}}` sets a new level, while the level at the top of the request stays as it was. This is a beta with the header `anthropic-beta: mid-conversation-output-config-2026-07-01`. Directly after a question it counts for the answer to that question.
+- **Models for it:** Fable 5.1 and 5.2, Mythos 5.1 and 5.2, Opus 5, 5.5 and 5.6, Sonnet 5.5 and 5.6, Haiku 5.5. The others answer 400, and so does a request with thinking turned off.
+- **Claude, a persona.** System messages between the turns need no header, and "persona changes" is one of the uses Anthropic names. They work with the same models and with Fable 5, Mythos 5 and Opus 4.8. One with text stands directly after a user turn, and before an answer or at the end. It is never first and never between a tool call and its result. It may carry text and a level together.
+- **Claude, the order.** Such a message keeps its place in all later requests. Models that check earlier thinking refuse that thinking once a system message has come or gone.
+- **Claude, the default.** Without a level, Opus 5.5 and 5.6, Sonnet 5.6 and Haiku 5.5 take `medium`, the others `high`. Sending the default is the same as sending nothing, also for the cache.
+- **Claude, today's loss.** A new level at the top can lose the messages in the cache, and with Opus 5, Fable 5 and older models also the system prompt and the tools. "Show thinking" loses nothing (this was open since 9a).
+- **Claude, the lifetime.** 5 minutes or 1 hour, as chosen. Each read renews it, counted from the start of the request.
+- **GPT, the level.** An item `{"type": "configuration_update", "reasoning": {"effort": "high"}}` "before the next user message in the `input` array" counts until the next one, and `reasoning.effort` at the top stays as it was. "On supported GPT-6 and later models"; no page says which these are. It does not work together with automatic truncation.
+- **GPT, a persona.** OpenAI's advice is a new `developer` message further down instead of a changed first one. Without a level GPT-6 takes `medium`. The cache lives at least 30 minutes.
+
+**Our code** (read; nothing was run)
+- `GenerationCoordinator.Reply.prepare` builds every request anew, with the persona and level of now. The persona's name and text stand only in the system prompt (`PromptBuilder.system`).
+- `loadImages`, `withEarlier` and `mergeSameRole` make new `LlmMessage`s. A new field would be lost there.
+- `retry` writes a new message with the same question as parent. `continueReply` goes on in the same message.
+- `AnthropicAdapter.turns` puts turns of one role together. `AnthropicCache.mark` looks only at user turns. `ResponsesInput.items` goes message by message.
+- `LlmGatewayImpl.stream` already sends a request again without what was refused: thinking, summaries, cache marks, a high output limit.
+- `HttpSupport` adds a second line for a header that the provider already has. Anthropic reads all `anthropic-beta` lines.
+- `ProviderHosts` knows the vendors' APIs by preset or host, and the editor keeps the preset when the address is changed. So the fake server can stand in for both.
+- The fake server's caches ignore the level. Today they show a hit after a change that the real API would not give.
+
+**Assumed (VERIFY)**
+- **Which GPT-6 models take `configuration_update`.** Check: `OpenAiLiveTest` with all GPT-6 models of the catalog. Fallback: a refusal costs one more try (decision 12), and the model leaves the list.
+- **With GPT an update works although no level stands at the top,** and it may follow a `developer` message. Check: the same test. Fallback: send `medium` at the top of new chats, or change the order.
+- **The caches really hit.** Check: both live tests compare `cache_read_input_tokens` and `cached_tokens` with the size of the chat. In the app the usage line shows it. Fallback: a model without a hit leaves the list.
+- **The model follows the new persona** although the old text stays above it. Check: the live tests ask "Who are you?". Fallback: only levels (question 1).
+
+These tests need the owner's keys and cost a few cents. Without them DEC-037 and the release notes say that the step was built from the documentation and tried only with the fake server.
+
+##### Decisions
+1. **A change is said where it happens.** The caches compare from the beginning, so the beginning stays byte for byte as it was sent. After the first difference everything is paid again.
+2. **Only where it is documented:** the vendors' own APIs, and models on a list. With every other model, format or server a change works as today.
+3. **What cannot be said begins anew.** "Anew" means: the request is built with the persona and level of now, byte for byte what Cupcake sends today. So the worst case of this step is today's behavior.
+4. **The record is in memory only,** one for each chat and model. It is worth something only while the provider's cache lives, an hour at most. After a restart the next question costs what the change would cost today, once. A column in the database for that one question would need schema 14.
+5. **Settings belong to the answer, not to the question.** One question can have several versions of its answer, each written with other settings. Each version keeps its own, so going back to an older one finds its cache too.
+6. **No text in the record.** It holds ids, levels and hashes. The text of a persona is read from the database for every request. If a persona was edited or deleted since, the chat begins anew, and its old text goes nowhere any more.
+7. **"Default" stands for the level the vendor documents.** At the top nothing is sent for it, as today. Going back to Default says that level. A level that is in force already is not said again.
+8. **Thinking off begins anew,** in both directions. Anthropic refuses a new level while thinking is off.
+9. **Continue uses the settings of now,** as today. If the answer began with the same ones, the request is the same as before the pause, however long that was. If not, the chat begins anew, because neither API can change a level inside an answer.
+10. **Claude hears of a change after the question, GPT before it,** as each vendor documents it. With Claude an answer that is written again therefore reads even its question from the cache.
+11. **A persona comes with one fixed sentence** and then its own text, as a system message. The sentence says that it takes the place of the old one, whose text stays at the beginning until the chat begins anew. Claude Sonnet 5.6 is left out: Anthropic says that instructions right after a question can spoil a calculation there.
+12. **A refusal costs one more try.** Any 400 to a request with changes is sent again, begun anew. If that brings an answer, this model of this provider gets no changes until Cupcake is started again.
+13. **Nothing on the screen.** The chip shows the level and persona of the next answer, and the model gets exactly these (DEC-025). The usage line shows what came from the cache, as before.
+
+##### Where a change can be said
+
+| Model | New level | New persona | "Default" stands for |
+|---|---|---|---|
+| Claude Fable 5.1 and 5.2, Mythos 5.1 and 5.2, Opus 5, Sonnet 5.5 | yes | yes | `high` |
+| Claude Opus 5.5 and 5.6, Haiku 5.5 | yes | yes | `medium` |
+| Claude Sonnet 5.6 | yes | no | `medium` |
+| Claude Fable 5, Mythos 5, Opus 4.8 | no | yes | `high` |
+| GPT-6 to 6.3 with OpenAI Responses | yes (VERIFY which) | yes | `medium` |
+| all others, and all other formats and servers | no | no | |
+
+- Levels that can be said are `low`, `medium`, `high`, `xhigh` and `max`. Off, `auto` and levels typed by hand begin anew.
+- A Claude model counts by its exact name, or by the name with a date (`claude-opus-5-5-20260921`). A new version is added by hand. For GPT the pattern is that of `ToolSupport` (`gpt-6-`, `gpt-6.2-`).
+- Nothing is said if Claude's cache is off (the setting or the provider's option), or if the provider's extra fields contain `thinking`, `output_config`, `reasoning`, `truncation`, `system`, `messages` or `input`.
+- The lifetime is 1 hour or 5 minutes for Claude, as chosen in Settings, and 30 minutes for GPT.
+
+##### Types
+
+```kotlin
+// domain/llm/MidChat.kt
+/** How an answer is written. Always complete, so a turn that is cut off at the beginning takes nothing with it. */
+data class TurnSettings(
+    /** "Default" as the level it stands for. */
+    val level: ReasoningEffort,
+    /** The text that makes the model this persona (PromptBuilder.personaNotice). */
+    val persona: String
+)
+
+/** For a request in which something changes further down. */
+data class ChatStart(
+    /** What the system prompt and the level at the top stand for. */
+    val settings: TurnSettings,
+    /** Both as they would be with the settings of now, for a provider that refuses changes. */
+    val anewSystem: String?,
+    val anewEffort: ReasoningEffort?
+)
+
+/** What is new at a question. Null stays as it is. */
+data class SettingsChange(val level: ReasoningEffort?, val persona: String?)
+
+/** What to say at each of [asked]. Null in it: no question, or not known; then the settings go on. */
+fun ChatStart.changes(asked: List<TurnSettings?>): List<SettingsChange?>
+
+/** The same request with the settings of now at the top, and no changes. */
+fun ChatRequest.begunAnew(): ChatRequest
+
+data class MidChatSupport(
+    val level: Boolean,
+    val persona: Boolean,
+    val defaultLevel: ReasoningEffort,
+    val lifetimeMs: Long
+)
+
+object MidChat {
+    /** Null where nothing can be said in the middle of a chat. */
+    fun support(provider: Provider, model: ModelConfig, cache: PromptCacheSpec?): MidChatSupport?
+}
+
+// domain/llm/LlmTypes.kt, at the end of both
+LlmMessage(…, val settings: TurnSettings? = null)     // only on questions
+ChatRequest(…, val start: ChatStart? = null)          // only if something changes
+```
+
+##### The record
+
+```kotlin
+// domain/chat/ChatOpenings.kt
+/** How the requests of a chat begin, and how its answers were written. In memory only, and without any text. */
+class ChatOpenings {
+    /** [persona]: a hash of the persona's text, which shows an edit. */
+    data class Choice(val personaId: String?, val persona: String, val level: ReasoningEffort)
+
+    data class Opening(
+        /** A hash of what stands before the first answer, see below. */
+        val head: String,
+        /** The level as sent at the top. Null: none was sent. */
+        val effort: ReasoningEffort?,
+        val start: Choice,
+        /** By the id of the answer. */
+        val answers: Map<String, Choice>,
+        /** When the last request that was answered went out. */
+        val sentAt: Long
+    )
+
+    fun of(conversationId: String, modelRef: String): Opening?
+    fun put(conversationId: String, modelRef: String, opening: Opening)     // keeps the 20 used last
+    fun clear()
+}
+
+/**
+ * Whether [now] can be said in a chat that began like this. [answers]: those in the path.
+ * [continued]: the answer that goes on after a pause, else null.
+ */
+fun ChatOpenings.Opening.goesOn(
+    now: ChatOpenings.Choice,
+    answers: List<String>,
+    continued: String?,
+    support: MidChatSupport,
+    at: Long
+): Boolean
+```
+
+A beginning is kept if all of this holds. Otherwise the chat begins anew.
+1. There is a record for this chat and model, and its last answered request is not older than the cache lives. For Continue the age does not count; there the settings of now have to be those the answer began with.
+2. The level is the same at the beginning, in the answers of the path and now. Or the model takes new levels, and all of these can be said.
+3. The persona is the same in all of them, or the model takes a new persona.
+4. The personas concerned still exist with the same text, and the one of the beginning and the one of now agree in `usesMemory`.
+5. The head is the same: SHA-256 over the model's name, the system prompt with the persona of the beginning, the tools, web search, the summary of the journal, and the id of the first message that is sent.
+
+- `goesOn` decides 1 to 3 and is pure. The coordinator decides 4 and 5, because they need the database and the request.
+- `TargetResolver.persona(id)` gives the default persona if the id is gone. So the id of the result is compared as well.
+- The record is written when the provider begins to answer (`StreamEvent.Started`), with the time from before the request. A request that was refused or never arrived changes nothing.
+- A chat that begins anew gets a record with only this answer. Earlier answers are then not known, and their questions go on with what was before.
+- Answers in several chats run side by side, so the three functions are `@Synchronized`.
+
+##### How a request is built
+
+```kotlin
+// GenerationCoordinator.Reply.prepare(), once the tools are known. build() is what follows there today.
+val support = if (limits == null) MidChat.support(provider, model, cache) else null
+val before = support?.let { openings.of(conversationId, model.id) }
+    ?.takeIf { it.goesOn(now, answers, continued, support, clock.now()) && samePersonas(it) }
+val plan = before?.let { build(it) }?.takeIf { it.head == before.head } ?: build(null)
+```
+
+- `build(null)` makes the request of today. `build(before)` puts the persona of the beginning into the system prompt and its level at the top, and gives each question its settings.
+- The settings of a question are those of the answer that follows it in the path. The last question has those of now. An answer without a record, for example one by a scheduled task or by another model, gives none.
+- `build` changes nothing outside of itself, because it can run twice. Images are read only for the plan that is used.
+- `start` is set only if `changes` finds something. So a chat in which nothing was changed sends the same bytes as today, and no golden file changes.
+- `loadImages` and `withEarlier` copy the message instead of making a new one. `mergeSameRole` keeps the settings of the later question.
+- The texts of the personas count in the window and in `budgetText`, like the system prompt.
+- When the window slides, the first message is another one, so the chat begins anew, as today. A cut inside a tool loop does no harm, because every question has its complete settings.
+- Runs of scheduled tasks neither read nor write the record. `stopAll` clears it after the answers have ended.
+- `ChatOpenings` is made inside the coordinator, so its constructor and `ChatWorld` stay as they are.
+
+##### The text of a persona
+
+`PromptBuilder.personaNotice(persona)`, tested against a golden text. Without a text of its own only the first paragraph, without a name "Cupcake".
+
+```
+The user has chosen another persona in the app. From now on you are Ada. This takes the place of what was said before about who you are and how you talk. Everything else still holds.
+Dry humour. Short sentences. Never more than one question.
+```
+
+Going back to the first persona says the same with its name and text.
+
+##### Claude
+
+A chat that began with Default. The second question has the level `max`, the third another persona and Default again:
+
+```json
+{
+  "model": "claude-opus-5-5",
+  "system": [{"type": "text", "text": "You are Cupcake, …", "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "Plan my week"}]},
+    {"role": "assistant", "content": [{"type": "text", "text": "…"}]},
+    {"role": "user", "content": [{"type": "text", "text": "Now the hard part", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]},
+    {"role": "system", "content": [], "output_config": {"effort": "max"}},
+    {"role": "assistant", "content": [{"type": "text", "text": "…"}]},
+    {"role": "user", "content": [{"type": "text", "text": "And what would Ada say?", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]},
+    {"role": "system", "content": [{"type": "text", "text": "The user has chosen another persona in the app. …"}], "output_config": {"effort": "medium"}}
+  ],
+  "thinking": {"type": "adaptive", "display": "summarized"}
+}
+```
+
+- `AnthropicCache.Turn` carries the settings of its question. When turns of one role are put together, the later value counts.
+- The system messages go in after `AnthropicCache.mark`, in a small object `AnthropicChanges`. So the marks stay where they are, at most three and never on a system message. The new text is processed once without the cache and is part of it from the next question on.
+- The beta header goes along only if a level is said in the body. A persona alone needs none.
+- In a tool loop the message keeps its place between the question and the first call.
+
+##### GPT
+
+The same chat:
+
+```json
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {"role": "developer", "content": "You are Cupcake, …"},
+    {"role": "user", "content": "Plan my week"},
+    {"role": "assistant", "content": "…"},
+    {"type": "configuration_update", "reasoning": {"effort": "max"}},
+    {"role": "user", "content": "Now the hard part"},
+    {"role": "assistant", "content": "…"},
+    {"role": "developer", "content": "The user has chosen another persona in the app. …"},
+    {"type": "configuration_update", "reasoning": {"effort": "medium"}},
+    {"role": "user", "content": "And what would Ada say?"}
+  ],
+  "reasoning": {"summary": "auto"}
+}
+```
+
+- `ResponsesInput.items` puts first the persona and then the level before the question.
+- Nothing is documented about an update before the first question of a request. There the level goes to the top. This happens only when the first answer is written again with another level, and then only the system prompt could come from the cache.
+- Reasoning items, pairs of calls and results, `include` and `summary` do not change.
+
+##### When a provider refuses
+- The rule stands in `LlmGatewayImpl.stream` after the refusals with a known reason (thinking, summaries, cache marks, output limit), and before Gemini's last try and the waiting. It holds for every `InvalidRequest` to a request with `start`, because nobody documents all wordings.
+- The second request is `begunAnew()`. The model of this provider is remembered only when it brings content. So a 400 for another reason remembers nothing.
+- A provider that refuses cache marks gets no changes either, because there is nothing to keep.
+- Connection tests and the calls of the helper model never carry changes.
+
+##### What happens when
+
+| What happens | What it means |
+|---|---|
+| Another level | said at the next question. The chat so far comes from the cache |
+| Back to Default, or to the level that is in force | Default is said as the level it stands for. A level in force is not said again |
+| Off is chosen or left | begins anew |
+| An answer is written again with another level or persona | the chat up to the question comes from the cache, with Claude the question too |
+| Another version of an answer is chosen, then a question follows | each answer keeps the settings it was written with, so this branch finds its own cache. The question uses those of now |
+| Another persona | its text goes along with the question. The old text stays at the beginning until the chat begins anew |
+| A mode with the same model | level and persona together |
+| A mode or persona with another model | that model has its own cache and its own record. Going back finds the first one again |
+| A persona that uses no memory after one that does, or the other way round | begins anew, so no memory goes to a persona that must not have any |
+| A persona of this chat is edited or deleted | begins anew at the next question. The old text is not sent again |
+| Another default level or persona in Settings | the same as a change in the chat, if the chat follows the default |
+| The level is changed while an answer is being written | counts from the next question, as today |
+| "About you", a memory in the system prompt, tools, web search, time zone or language change | begins anew, as today |
+| The window slides, or the journal is summed up | begins anew, as today |
+| The last request is longer ago than the cache lives | begins anew. The beginning gets the persona and level of now |
+| An earlier message is edited | what stands before it comes from the cache |
+| Stop, an error, a lost connection | as today. A question without an answer takes the settings of the next one |
+| Continue | the settings of now (decision 9) |
+| The step limit, or a long wait for an approval | the running answer keeps its request |
+| A scheduled task writes in the same chat | it neither uses nor changes the record. Its answer goes on with what was before |
+| An incognito chat | the same. The record holds no text and ends with the process |
+| Android ends Cupcake | the record is gone. The next question begins anew: one cache miss, if something had been changed. For Continue, a model that checks earlier thinking may refuse it; the answer then goes on without that thinking, as after an edit today |
+| The provider refuses the new forms | one more try, begun anew |
+| "Delete everything", a restore | the answers are stopped, and the record is cleared |
+| App lock, widgets, notifications, TalkBack, font scale 2, dark theme, reduced motion | nothing new to see or hear |
+
+##### UI and strings
+None. No screen, no string and no golden picture changes. Only the README says what loses the cache, and there it is corrected.
+
+##### Data model, migration, backups, layering
+- **Database:** no change, schema 13.
+- **New settings:** none.
+- **Backups** stay at version 1. The record is in no backup.
+- **"Delete everything"** and a restore clear the record through `stopAll`.
+- **Layering:** types and the list of models in `domain/llm`, the record in `domain/chat`, the wire forms only in the two adapters. `domain` stays pure Kotlin; SHA-256 comes from `java.security`, as in `CodingToolExecutor`.
+- **Manifest and version catalog:** no change.
+
+##### Testing
+- **Without waiting:** the lifetimes go through the clock of `ChatWorld`.
+- **New tests:**
+  - `SettingsChangesTest`: nothing, a level, a persona, both, back again, an answer without a record, a list that is cut at the beginning, `begunAnew`.
+  - `MidChatTest`: every row of the table, a name with a date, another server, each extra field, the cache turned off. It lists all Claude and GPT-6 models of the catalog, so a new one has to be decided.
+  - `ChatOpeningsTest`: `goesOn` for each condition, 20 records, two models in one chat, `clear`.
+  - `GenerationCoordinatorSettingsTest` on `ChatWorld`: every row of "What happens when" that concerns a request. It builds the bodies of both adapters and checks one of two things. Either the earlier request is the beginning of the later one, apart from the cache marks. Or the body is the one of today.
+  - Golden files `anthropic_settings_level`, `_persona`, `_both`, `_tool_step`, and `openai_responses_settings_level`, `_persona`, `_both`, `_first_question`.
+- **Changed tests:**
+  - `AnthropicAdapterTest`: the header goes along only with a level, also next to one of the provider's own.
+  - `LlmGatewayImplTest`: the second try, its place among the others, what is remembered and what is not.
+  - `ChatLogicTest`: the text of a persona, with and without words of its own.
+  - `AnthropicLiveTest` and `OpenAiLiveTest`, optional and never in CI: a chat of about 3,000 tokens, then a new level, then a new persona, and each time what came from the cache.
+- **Screens:** none.
+- **Fake server:**
+  - It answers 400 to a system message in the wrong place, and to a level without the header, for another model or while thinking is off. The same for an update that is for another model or does not stand before a second or later question. It uses the documented words where there are some.
+  - Its caches count level and thinking: with Claude from the first message on, with GPT from the very beginning. A message with only a level counts too.
+  - The word `settings` answers with the level and the persona in force. The option `--refuse-changes` refuses all changes.
+  - Its log says how many changes a request had, never a text.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. One provider from the preset Anthropic with the address `http://10.0.2.2:8787`, one from the preset OpenAI with `http://10.0.2.2:8787/v1`. The server's log shows what comes from the cache.
+1. Upgraded from the published version and from a 12e build: old chats go on, and nothing looks different.
+2. Opus 5.5, a chat with a long pasted text. Ask twice, choose another level and ask again: the whole chat so far is read from the cache, and `settings` names the new level. Then back to Default.
+3. Write the answer again with another level. Go back and forth between the versions and ask after each.
+4. Another persona: `settings` names it, and the chat comes from the cache. Then a mode with the same model, one with another model, and back.
+5. `demo everyday` after a change: no refusal in the log, and every tool step reads from the cache.
+6. Edit the persona used before, then delete it. `prompt` shows no old text.
+7. Off and on, "About you", a tool turned off: one miss each, then hits again.
+8. Step limit 2: Continue without a change, and after another level.
+9. Cache on 5 minutes, wait for 6: `prompt` shows the persona of now at the beginning.
+10. `adb shell am kill` in the background after a change: one miss, then hits again.
+11. `--refuse-changes`: the answer comes, one refusal in the log, none at the next question.
+12. Steps 2 to 5, 10 and 11 with GPT-6.2 Sol.
+13. A custom Anthropic provider without the preset: no change in any request.
+14. A scheduled task writes in the journal between two questions.
+15. An incognito chat, the app lock, both languages, the minified build.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 12f, settings in a chat`
+2. `test(llm): changed settings in the fake LLM server`
+3. `feat(llm): say a new level or persona in the middle of a chat`: the types, `changes`, `begunAnew`, `MidChat`, the text of a persona. Nothing uses them yet.
+4. `feat(llm): changed settings for Claude`
+5. `feat(llm): changed settings for GPT-6`
+6. `feat(llm): try again without changes that a provider refuses`
+7. `feat(chat): keep the beginning of a chat when its settings change`: `ChatOpenings`, `prepare`, `GenerationCoordinatorSettingsTest`. From here on the user has it.
+8. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- After a new level or persona with a listed model, the earlier request is the beginning of the new one, byte for byte apart from the cache marks. Tests show it for both APIs.
+- A chat in which nothing changes, and everything that begins anew, sends the same bytes as 12e.
+- The level and persona on the chip are those the model works with.
+- No text of a persona is sent after it was edited or deleted, and no memory goes to a persona that uses none.
+- A provider that refuses the new forms costs one more request, and no answer is lost.
+- Other models, formats and servers get nothing new.
+- No existing golden file or picture changes.
+- What was not checked against the real APIs is named in DEC-037 and in the release notes.
+
+##### Risks
+1. **Two personas mix,** because the old text stays above. Mitigation: a system message that says what it replaces, a new beginning after the cache's lifetime or a restart, the live tests, question 1.
+2. **Anthropic changes or ends the beta.** Mitigation: the refusal rule. Then a change costs what it costs today, and one refused request.
+3. **The list of models gets old.** Mitigation: a test over the catalog. A model that is not on it works as today.
+4. **The real caches behave differently from their documentation.** Mitigation: live tests for the owner, the usage line, and honest words where nobody could check.
+5. **One byte differs, and the chat is paid again without anybody noticing.** Mitigation: the test of the beginning for every row, and the server's log in the acceptance.
+6. **`prepare` gets hard to read.** Mitigation: one `build` for both ways, and the rules in two small files with tests of their own.
+
+##### What 12f leaves for the later steps
+- **12g:** nothing. No screen changes, so the ways that are recorded stay the same.
+- **Later:** tools in the middle of a chat (another beta at Anthropic, `additional_tools` at OpenAI), and the level in an answer's details, which would need Room 14.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-037 "Phase 12f settings in a chat":** the thirteen decisions, the list of models with its date, the VERIFY outcomes, and what nobody could check without a key. It changes the list of cache misses in DEC-021.
+- **`CHANGELOG.md` `[Unreleased]`:** Changed: another thinking level or persona in the middle of a chat no longer makes Claude or GPT-6 process the whole chat again.
+- **`README.md`:** the list of what starts the cache over, and that the text of the persona before stays at the start until then.
+- **`CLAUDE.md`:** new Claude and GPT models are decided in `MidChat`; `LlmMessage` is copied and never made anew; settings belong to the answer; `ChatOpenings` holds no text; what cannot be said begins anew.
+
+##### Open questions (defaults in brackets)
+1. A new persona in the middle of a chat at all, although the old text stays above it? [Yes. Otherwise only levels]
+2. In a short chat, change the persona as today, because little is lost? [No: one rule for every length]
+3. A persona for Sonnet 5.6, with the text inside the question? [No]
+4. Keep the record in the database, so that it survives a restart? [No]
+5. Show the level in the details of an answer? [No, it needs Room 14]
+6. A switch for all this? [No: nobody gets anything new, and it only saves]
+7. Live tests with the owner's keys before the release? [Yes, if there are keys; otherwise the release notes say so]
+8. Release as 1.19.0 (versionCode 24)? [Yes]
+
+#### 9.6.8 Phase 12g: a faster start
+
+**Goal.** Cupcake opens faster and scrolls more smoothly, also for people who install the APK themselves:
+- **a startup profile** puts the code of the start together at the front of the APK. This helps from the first start on;
+- **a baseline profile** tells Android which code to compile before it is needed. Without Google Play this happens while the phone is idle and charging, usually in the night after installing;
+- **a script and a test** keep both files up to date.
+
+No screen changes, nothing is asked and nothing is sent. If the measurements show too little, the files stay out (decision 7).
+
+**Scope**
+- Two text files with names of classes and methods in `app/src/main/baselineProfiles/`.
+- A build to record them with (`-PforProfile`), and `scripts/record-profile.sh`, which records and measures on `api36`.
+- `BaselineProfileTest`, which fails when the files no longer fit the code.
+- Measurements before and after, written down in DEC-038.
+
+**Not in scope**
+- A module for Macrobenchmark, Google's Gradle plugin, recording in CI.
+- Doing less at the start. What the measurements show is noted for later.
+- Handing the profile over while installing, as Google Play does. For an APK that the user opens there is no documented way.
+- A profile of its own for large screens.
+
+Branch `phase/12g-startup`, from `main` with 12f merged. One PR. No new commit scope, no new dependency. Size S–M, 4 commits. Room stays 13. Proposed release **1.20.0** (versionCode 25); the owner decides.
+
+**Changed from the roadmap:** a startup profile comes along, because without Google Play it is the part that helps at once.
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **Baseline profile.** A list of classes and methods that Android compiles in advance. Google Play does this while installing. Otherwise the library `profileinstaller` hands the list over after the first start, and Android compiles in the background, "likely overnight".
+- **Startup profile.** A second list, which R8 uses while the APK is built. The code of the start goes together into `classes.dex`. Starts are "usually between 15% and 30% faster than with Baseline Profiles alone". It changes the size of the APK, and libraries cannot bring rules for it.
+- **Recording by hand** needs a build that is neither debuggable nor changed by R8. From Android 14 on it works without root.
+- **Emulators** are fine for recording, but not for benchmarks.
+- The compiled list in the APK must stay under 1.5 MB.
+
+**Our code and the tools** (read; nothing was run)
+- `profileinstaller` 1.4.1 is in Cupcake already, because Compose brings it along. Our manifest takes out only the initializer of WorkManager. So there is no new dependency and no new licence.
+- Rules of their own come with Activity, Coil, Compose, DataStore, Fragment, Lifecycle, Material 3 and Startup. None come with Navigation 3, Room, Kotlin, coroutines, serialization, Ktor, OkHttp, Hilt, the Markdown renderer, Tink or WorkManager. Cupcake's own code has none either.
+- AGP 9.5.3 reads `baseline-prof.txt` and `startup-prof.txt` in `src/main/baselineProfiles/` without Google's plugin. By default it hands the second one to R8.
+- **One command on Google's page is incomplete.** The receiver in 1.4.1 reads the extra `EXTRA_SKIP_FILE_OPERATION` and does nothing without it.
+- The release build is minified and shrunk, 8.9 MB (1.10.0). `-PlocalRelease` signs it with the debug key. CI builds no release.
+- The splash screen stays until the settings and the lock are known. So the time that Android reports reaches to the first real page.
+- An alarm, the tile or a widget starts the process without a page.
+- `api36` has no Play Store, 4 GB of memory, and draws in software.
+
+**Assumed (VERIFY)**
+- The startup profile reaches R8 without the plugin. Check: `apkanalyzer dex list` and `apkanalyzer dex packages --files classes.dex`, before and after. The start is in `classes.dex`, the rest behind it. Fallback: leave this file out.
+- `pm dump-profiles` works on `api36`, and `adb pull` may read the result. Check: the first recording. Fallback: `adb root`.
+- Numbers from `api36` are good enough to compare two builds. Check: the same APK measured twice differs by less than 5 %. Fallback: 30 starts instead of 15. If that is not enough, the owner's phone decides.
+- R8 accepts names that it has removed itself. Check: the first build with both files. Fallback: the script leaves out what R8 complains about.
+
+##### Decisions
+1. **By hand, with a script.** Google's plugin needs a module of its own and benchmark libraries, and it builds and runs the app in one go. Here nothing may be built while the emulator runs, and disk space is short. The files are of the same kind.
+2. **A startup profile too.** It is the only part that helps before the first night.
+3. **Both files from one session.** What is saved after the start alone gives the one, what is saved after all ways gives the other.
+4. **Everything that was used goes in,** code of libraries too, because many of them bring no rules.
+5. **A build of its own to record with.** `-PforProfile` makes the release without R8, signed with the debug key, under the id `io.github.mirageyep.personalagent.profile`. So no other Cupcake on `api36` is overwritten.
+6. **First build, then start the emulator.** The order below never needs both. The script builds nothing, starts no emulator, and ends nothing but the app it records.
+7. **It has to earn its place.** The baseline profile stays if the median cold start "after the night" gets at least 10 % shorter than without it. The startup profile stays if the start "right after installing" gets at least 5 % shorter. The APK may grow by 300 KB at most. If neither earns its place, only the plan and DEC-038 with the numbers are merged, and there is no release.
+8. **Only names.** The files are public. They hold names of classes and methods, and nothing that was typed. They are recorded with made-up chats all the same.
+9. **Recorded again when it is worth it,** not with every change: before a release that changed the start, Home, the chat or the navigation, and when the test asks for it. Names that no longer exist do no harm.
+10. **Honest words.** The changelog says when which part helps. Numbers from an emulator are promised to nobody.
+
+##### The build
+
+```kotlin
+// app/build.gradle.kts
+// To record a profile (scripts/record-profile.sh): the release, but with the names and code that R8 would change.
+val forProfile = providers.gradleProperty("forProfile").isPresent
+
+release {
+    isMinifyEnabled = !forProfile
+    isShrinkResources = !forProfile
+    if (forProfile) applicationIdSuffix = ".profile"
+    // …
+    signingConfig =
+        when {
+            forProfile || providers.gradleProperty("localRelease").isPresent -> signingConfigs.getByName("debug")
+            else -> signingConfigs.findByName("release")
+        }
+}
+```
+
+Without the property nothing changes. The two files need no entry in Gradle.
+
+##### The script
+
+| Call | What it does |
+|---|---|
+| `check` | One device, and it is `api36`; no Gradle daemon runs; at least 1 GB is free. Every other call starts with this. It names what is in the way and stops |
+| `begin` | Turns off the library's own profile, takes back everything compiled, clears what was recorded |
+| `save start DIR`, `save all DIR` | Saves what was recorded, ends the app and fetches the text into a folder outside of the repository |
+| `write DIR` | Sorts both, takes out doubles and lines that are no rule, runs `profgen validate`, writes the two files and prints the number of rules by package |
+| `measure ID 15` | 15 cold starts: each time, the median, and how Android has compiled the app |
+
+```bash
+P=io.github.mirageyep.personalagent.profile
+R=$P/androidx.profileinstaller.ProfileInstallReceiver
+
+# begin. An app that was never started may not get a broadcast (VERIFY), so it is opened once.
+adb shell am start -W -n $P/io.github.mirageyep.personalagent.MainActivity
+adb shell am broadcast -a androidx.profileinstaller.action.SKIP_FILE \
+  -e EXTRA_SKIP_FILE_OPERATION WRITE_SKIP_FILE $R                            # result=10
+adb shell am force-stop $P
+adb shell cmd package compile -f -m verify $P
+adb shell pm art clear-app-profiles $P
+
+# save, with Cupcake still open. 13 instead of 12 means that nothing was saved.
+sleep 5
+adb shell am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE $R   # result=12
+sleep 1
+adb shell am force-stop $P
+adb shell pm dump-profiles --dump-classes-and-methods $P
+adb pull /data/misc/profman/$P-primary.prof.txt "$DIR"
+
+# measure
+adb shell am force-stop $ID
+adb shell am start-activity -W -n $ID/io.github.mirageyep.personalagent.MainActivity | grep TotalTime
+```
+
+Another result code or an empty text ends the script with a message.
+
+##### The order on this machine
+1. `df -h`: at least 1.5 GB free. Otherwise make room first.
+2. `./gradlew assembleRelease -PforProfile`, and copy the APK out of the repository. Then `./gradlew assembleRelease -PlocalRelease`, still without the files: this is "before". Copy it too. `./gradlew --stop`.
+3. Start `api36`, record, fetch both texts, stop `api36`.
+4. `write`. Then `./gradlew assembleRelease -PlocalRelease`: this is "after". Look into the APK and copy it. Run the full check. `./gradlew --stop`.
+5. Start `api36`, measure before and after, go through the acceptance, stop `api36`.
+6. Delete the three APKs, and `./gradlew clean`.
+
+A published version on `api36` has another key. Export a backup if its data are still needed, and uninstall it before step 5.
+
+##### What is recorded
+
+With the fake server, 20 made-up chats from a backup, and any text as a key.
+
+| Way | Why |
+|---|---|
+| Five cold starts to Home, then `save start` | the start. This alone goes into the startup profile |
+| A cold start with the app lock on, then off again | the lock comes before every page |
+| Open the chats, scroll, search for two words, open a found message | the drawer, the list, the index |
+| A chat with long answers, code and a table: up and down | Markdown is the most expensive part |
+| Ask, and watch thinking, a tool step and the answer arrive | text that grows |
+| The sheets for model, persona and level | sheets |
+| Today, the journal, Tasks | the pages behind Home |
+| Settings and five of its pages, back each time | navigation |
+| Notes and Memory: open, search, edit, save | lists and editors |
+| A reminder one minute ahead with Cupcake closed; a widget that updates | starts without a page |
+
+After the last way Cupcake is opened once more, then `save all`.
+
+##### What is measured
+
+| State | How it is made | Stands for |
+|---|---|---|
+| right after installing | `cmd package compile -f -m verify ID` | the first day |
+| after the night | start once, wait 20 s, `cmd package compile -r bg-dexopt ID`; `dumpsys package dexopt` then says `speed-profile` | every day after that |
+
+- "Before" and "after" in both states, 15 cold starts each, without counting the first two. The median counts.
+- The same start of the emulator, the same data, the app lock off, and nothing else running.
+- "Before" still has the rules of the libraries. So the difference is what this step adds.
+- If the owner wants, the same on a real phone: measure the installed 1.19.0, update, measure at once and again on the next day.
+
+##### What happens when
+
+| What happens | What it means |
+|---|---|
+| Cupcake is installed or updated | the startup profile works at once, the baseline profile after the next night on the charger |
+| The phone is never idle on the charger | only the startup profile works. Nothing is slower than today |
+| A name in the files no longer exists | R8 and Android pass over it. The test fails once a fifth is gone |
+| The rules get more than 1.5 MB compiled | the build or the check of the APK shows it. Then ways with little gain are left out |
+| Debug builds, tests, CI | as before |
+| Restore, "Delete everything", app lock, incognito chats | nothing changes. The files know nothing of the user |
+| TalkBack, font scale 2, dark theme, reduced motion | nothing changes |
+
+##### UI and strings
+None.
+
+##### Data model, migration, backups, layering
+- **Database, settings, backups, "Delete everything":** no change.
+- **Layering:** no Kotlin code in the app changes.
+- **Manifest:** no change. The receiver of `profileinstaller` has been in it since Compose; only `adb` may call it.
+- **Version catalog and licences:** no change.
+
+##### Testing
+- **New test `BaselineProfileTest`,** without Android:
+  - both files exist, each under 4 MB, sorted, no line twice, every line a valid rule;
+  - every rule of the startup profile is in the baseline profile too;
+  - both name `App`, `MainActivity` and `CupcakeAppKt`, and the baseline profile also Home, the chat and the list of chats;
+  - at least 80 % of Cupcake's own classes in them still exist (`Class.forName` without initializing). Names made by the compiler, with `$$` or a number after `$`, do not count. The message says how to record again.
+- **Changed tests, screens, fake server:** none.
+- **CI** stays as it is. It builds no release, so the check of the APK below is done by hand.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. The order is the one above.
+1. The APK, before the emulator starts: `assets/dexopt/baseline.prof` is there and under 1.5 MB, the start is in `classes.dex`, and the size has grown by 300 KB at most.
+2. Upgraded from a 12f build with data: everything is there, and Cupcake opens.
+3. `dumpsys package dexopt` says `verify` after installing and `speed-profile` after the second state.
+4. All ways from the table once with "after": no crash and nothing missing, because R8 has ordered the code anew. In addition a backup with a passphrase, speaking, reading aloud, and two panes.
+5. The numbers of both states go into DEC-038, with the date and the settings of the emulator.
+6. At the end the app `.profile` is uninstalled, the PIN is removed, the APKs are deleted, and `df -h` shows as much space as before.
+
+##### Work breakdown
+
+Each commit keeps the full check green.
+1. `docs(plan): specify Phase 12g, a faster start`
+2. `build: a release to record a profile with`: `-PforProfile`, `scripts/record-profile.sh`.
+3. `build: startup and baseline profile`: both files and `BaselineProfileTest`.
+4. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- Every file that is merged has reached its number from decision 7. Otherwise it stays out, and DEC-038 says so.
+- The release build differs from 12f only in its profiles and the order of its code.
+- No new dependency, module, permission or CI job.
+- The files hold only names of classes and methods.
+- Whoever has the repository can record again with the script and the README.
+- The changelog says which part helps when.
+
+##### Risks
+1. **Numbers from an emulator say little about a phone.** Mitigation: only before and after are compared, the noise is measured first, and no number is promised.
+2. **The files get old.** Mitigation: the test. Old names do no harm; they only help less.
+3. **The startup profile makes the APK larger or the start slower.** Mitigation: a limit for each, and leaving it out costs nothing.
+4. **Space runs out while building or recording.** Mitigation: `check`, the order above, and cleaning up as its last step.
+5. **The emulator freezes.** Mitigation: nothing is built while it runs, and the script stops if a Gradle daemon is there.
+6. **A long file in the repository.** Mitigation: it changes only when it is recorded again, and it is never merged by hand. For the review the script prints the number of rules by package.
+
+##### What 12g leaves for later
+- **Phase 13:** record again if it changes the start.
+- **Doing less at the start,** if the measurements show that something stands out.
+- **Google's plugin,** if CI ever gets an emulator.
+- **Android's sources** (main branch) read a second place in the APK, `assets/art-profile/`, while installing. Nothing documents it, and AGP does not write there. Look again once it is documented: it could make the wait for the night unnecessary.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-038 "Phase 12g a faster start":** the ten decisions, all numbers, the VERIFY outcomes, and a file that stayed out.
+- **`CHANGELOG.md` `[Unreleased]`:** Changed: Cupcake starts faster. A part of it works from the first start on, the rest once Android has compiled Cupcake, usually in the night after installing while the phone charges.
+- **`README.md`:** how to record again, in "Build".
+- **`CLAUDE.md`:** when to record again; build first and start the emulator afterwards; the complete command for the skip file; the files are never edited by hand.
+
+##### Open questions (defaults in brackets)
+1. A startup profile too? [Yes, if it measures better]
+2. Google's plugin and a module instead of the script? [No]
+3. Leave a file out if it gains too little? [Yes, with the numbers of decision 7]
+4. Record a wide window too? [No, unless the two panes start slowly]
+5. Measure on the owner's phone before the release? [Only if the owner wants; it is not needed for the merge]
+6. Release as 1.20.0 (versionCode 25), or as a patch release because nobody sees it? [1.20.0]
+
 #### 9.6.9 Sources (checked 2026-12-28)
 
 - Lock, Android's documentation: [BiometricPrompt.Builder](https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.Builder), [Activity](https://developer.android.com/reference/android/app/Activity) (`isChangingConfigurations`, `setRecentsScreenshotEnabled`), [KeyguardManager](https://developer.android.com/reference/android/app/KeyguardManager), [Settings](https://developer.android.com/reference/android/provider/Settings), [decorators in Navigation 3](https://developer.android.com/guide/navigation/navigation-3/naventrydecorators) with the [recipe for several back stacks](https://github.com/android/nav3-recipes), [androidx.biometric releases](https://developer.android.com/jetpack/androidx/releases/biometric), [Identity Check](https://support.google.com/android/answer/15146908). The order of a rotation: [ActivityThread](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/ActivityThread.java).
-- Android's own app lock, press only: [9to5Google, 2026-08-14](https://9to5google.com/2026/08/14/android-17-qpr2-app-lock/), [Droid Life, 2026-11-18](https://www.droid-life.com/2026/11/18/app-lock-is-back-on-android-17-heres-how-i-got-it/).
+- Android's own app lock: [`PackageManager`, `getEnableAppLockIntentForPackage`](https://developer.android.com/reference/android/content/pm/PackageManager). For the dates: [9to5Google, 2026-08-14](https://9to5google.com/2026/08/14/android-17-qpr2-app-lock/), [Droid Life, 2026-11-18](https://www.droid-life.com/2026/11/18/app-lock-is-back-on-android-17-heres-how-i-got-it/).
 - Encryption: [OWASP on storing passwords](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [SecretKeyFactory](https://developer.android.com/reference/javax/crypto/SecretKeyFactory), [RFC 7914](https://www.rfc-editor.org/rfc/rfc7914) §11 (test vectors), [RFC 8265](https://www.rfc-editor.org/rfc/rfc8265) §4.2, [Tink's streaming AES-GCM](https://developers.google.com/tink/streaming-aead/aes_gcm_hkdf_streaming).
 - Search: [FTS3 and FTS4](https://www.sqlite.org/fts3.html), [VACUUM](https://www.sqlite.org/lang_vacuum.html), [Fts4 in Room](https://developer.android.com/reference/kotlin/androidx/room/Fts4), [FtsOptions](https://developer.android.com/reference/kotlin/androidx/room/FtsOptions), [SQLite versions in Android](https://developer.android.com/reference/android/database/sqlite/package-summary). In Android's sources: [how SQLite is built](https://android.googlesource.com/platform/external/sqlite/+/refs/heads/main/dist/Android.bp), [the compatibility tests for FTS](https://android.googlesource.com/platform/cts/+/refs/heads/main/tests/tests/database/src/android/database/sqlite/cts/SQLiteFtsTest.java), [which errors count as damage](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/jni/android_database_SQLiteCommon.cpp), [who then calls the handler](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/database/sqlite/SQLiteQuery.java), [the default handler of androidx.sqlite](https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/sqlite/sqlite/src/androidMain/kotlin/androidx/sqlite/db/SupportSQLiteOpenHelper.android.kt).
 - Speaking: [SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer), [RecognizerIntent](https://developer.android.com/reference/android/speech/RecognizerIntent), [RecognitionListener](https://developer.android.com/reference/android/speech/RecognitionListener), [RecognitionSupport](https://developer.android.com/reference/android/speech/RecognitionSupport), [ModelDownloadListener](https://developer.android.com/reference/android/speech/ModelDownloadListener), [package visibility](https://developer.android.com/training/package-visibility/use-cases), [explaining access to the microphone](https://developer.android.com/training/permissions/explaining-access). In Android's sources: [which recognizer is taken](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/speech/SpeechRecognizerImpl.java), [RecognitionService](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/speech/RecognitionService.java), [Settings](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/provider/Settings.java) (`voice_recognition_service`).
 - Reading aloud: [TextToSpeech](https://developer.android.com/reference/android/speech/tts/TextToSpeech), [TextToSpeech.Engine](https://developer.android.com/reference/android/speech/tts/TextToSpeech.Engine), [Voice](https://developer.android.com/reference/android/speech/tts/Voice), [UtteranceProgressListener](https://developer.android.com/reference/android/speech/tts/UtteranceProgressListener), [AudioManager](https://developer.android.com/reference/android/media/AudioManager), [sound in the background on Android 17](https://developer.android.com/about/versions/17/changes/bg-audio), [TextClassifier](https://developer.android.com/reference/android/view/textclassifier/TextClassifier). The page for voices: [manifest of Android's Settings](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/main/AndroidManifest.xml).
+- Widgets: [sizes](https://developer.android.com/develop/ui/views/appwidgets/layouts), [look and taps](https://developer.android.com/develop/ui/views/appwidgets/enhance), [updates](https://developer.android.com/develop/ui/views/appwidgets/advanced), [adding](https://developer.android.com/develop/ui/views/appwidgets/discoverability), [`AppWidgetManager`](https://developer.android.com/reference/android/appwidget/AppWidgetManager), [`AppWidgetProviderInfo`](https://developer.android.com/reference/android/appwidget/AppWidgetProviderInfo), [`RemoteViews`](https://developer.android.com/reference/android/widget/RemoteViews), [`AlarmManager`](https://developer.android.com/reference/android/app/AlarmManager), [FAQ on lock screen widgets, 2025-03](https://android-developers.googleblog.com/2025/03/widgets-on-lock-screen-faq.html), [the receiver in the manifest](https://developer.android.com/develop/ui/compose/glance/create-app-widget), [releases of Glance](https://developer.android.com/jetpack/androidx/releases/glance). Android's sources: [`AppWidgetServiceImpl`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/appwidget/java/com/android/server/appwidget/AppWidgetServiceImpl.java), [`CommunalWidgetHost`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/src/com/android/systemui/communal/widgets/CommunalWidgetHost.kt), [`RemoteViews`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/widget/RemoteViews.java), [`View` of Android 12](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/view/View.java).
+- Two panes: [window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes), [scenes in Navigation 3](https://developer.android.com/guide/navigation/navigation-3/custom-layouts), [Google's example of list and detail](https://github.com/android/nav3-recipes) (`scenes/listdetail`), [`NavDisplay`](https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/navigation3/navigation3-ui/src/commonMain/kotlin/androidx/navigation3/ui/NavDisplay.kt), [`DecoratedNavEntries`](https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/navigation3/navigation3-runtime/src/commonMain/kotlin/androidx/navigation3/runtime/DecoratedNavEntries.kt), [releases of Material's adaptive libraries](https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive).
+- Changing settings in a chat, Anthropic: [effort per message](https://platform.claude.com/docs/en/build-with-claude/effort-per-message), [system messages in the middle](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages), [prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks), [effort](https://platform.claude.com/docs/en/build-with-claude/effort), [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), [thinking and caching](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching), [beta headers](https://platform.claude.com/docs/en/api/beta-headers). OpenAI: [reasoning, "Change reasoning mid-conversation"](https://developers.openai.com/api/docs/guides/reasoning#change-reasoning-mid-conversation), [keeping the prefix unchanged](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged), [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching), [creating a response](https://developers.openai.com/api/reference/resources/responses/methods/create).
+- Starting faster: [baseline profiles](https://developer.android.com/topic/performance/baselineprofiles/overview), [recording and measuring by hand](https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure), [startup profiles](https://developer.android.com/topic/performance/baselineprofiles/dex-layout-optimizations), [finding mistakes](https://developer.android.com/topic/performance/baselineprofiles/debug-baseline-profiles), [recording with the plugin](https://developer.android.com/topic/performance/baselineprofiles/create-baselineprofile), [releases of `profileinstaller`](https://developer.android.com/jetpack/androidx/releases/profileinstaller). Android's sources: [`artd`](https://android.googlesource.com/platform/art/+/refs/heads/main/artd/artd.cc), [`Utils` of the ART service](https://android.googlesource.com/platform/art/+/refs/heads/main/libartservice/service/java/com/android/server/art/Utils.java).
 - Room 3: [releases](https://developer.android.com/jetpack/androidx/releases/room3).
 
 ---
@@ -9071,7 +10456,7 @@ The release commit follows separately.
 - Phase 11a questions, with defaults: see §9.5.2.
 - Phase 11b questions, with defaults: see §9.5.3.
 - Phase 11c questions, with defaults: see §9.5.4.
-- Phase 12 questions, with defaults: see §9.6.1; for 12a see §9.6.2, for 12b §9.6.3, for 12c §9.6.4.
+- Phase 12 questions, with defaults: see §9.6.1; for 12a see §9.6.2, for 12b §9.6.3, for 12c §9.6.4, for 12d §9.6.5, for 12e §9.6.6, for 12f §9.6.7, for 12g §9.6.8.
 
 ---
 

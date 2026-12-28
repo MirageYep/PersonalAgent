@@ -193,7 +193,7 @@ minor). `targetSdk` stays 37. CI installs `platforms;android-37.2`.
 - **Images** are stored as JPEG (quality 85, long edge at most 1,568 px) from fresh pixels, so no metadata survives.
   At most 8 per message and the 20 newest per request. If a model has no vision or a file is gone, the message says
   "[1 image not included]" instead.
-- **Search** uses `LIKE`, not FTS: FTS tokenizers do not split Chinese text. No schema change.
+- **Search** uses `LIKE`, not FTS: FTS tokenizers do not split Chinese text. No schema change. (Replaced by DEC-033.)
 - **Not done here:** the model glyph in thread rows (providers have no glyphs), and "Remember this" and the persona per
   thread, which come with Phase 7.
 - **Rename dialog has no UI test.** Robolectric measures any text field in an `AlertDialog` forever. On the emulator
@@ -1430,3 +1430,46 @@ equal, so Compose kept the first one, which still saw an empty field.
 - 1.9.0 calls an encrypted file "not a Cupcake backup".
 - Not tried there: a reboot, TalkBack, scanning or attaching a photo with the lock "at once", keyboard shortcuts while
   locked, "Hide screen contents" and a restore (unit tests cover the last two).
+
+## DEC-033: Phase 12b search (2026-12-28)
+
+12b makes the search understand several words, finds notes too and gives the messages an index, as planned in PLAN
+§9.6.3. The open questions have their defaults, which the owner can change in review: an index of up to four times the
+size of the messages, words from their beginning first, notes in the drawer but no memories, no tool that searches old
+chats, simplified and traditional characters are not the same, release 1.15.0.
+
+**Choices:** the eleven decisions of PLAN §9.6.3. In short: one rule for every search, all words in any order, the index
+proposes and Kotlin decides, the index has a file of its own, and it may fail while a search may not.
+
+**Measured before the index was built** (`api36`, debug build, 500 chats, 20,000 messages, 16.7 MB of text): a frequent word
+310 to 430 ms, a rare one about 190 ms, a missing one 100 to 260 ms. All are over the 50 ms of the plan. `LIKE` alone
+takes 146 ms there, far more than the 9 to 13 ms on a PC, and a different query did not help. So the index was built.
+
+**With the index** (same phone and data): a rare word 3 to 45 ms, a frequent one 130 to 220 ms, of which SQLite needs 12
+and comparing the texts the rest. A missing word still takes about 200 ms, because then the middle of words is looked
+for with `LIKE`. Filling takes 47 s, and `search.db` gets 58 MB, 3.4 times the text. Made-up words are the worst case.
+
+**Differences from the plan**
+- A row of the index also has the size of the text and the message's number in the chat. The size shows a continued reply
+  whose new text the index never heard of, because Android ended Cupcake. The number keeps the order of equal times.
+- Commits 2 and 3 are one, and so are 4 and 5.
+- `MessageWatcher` also has `clear()`, and `deleted()` is called `changed()`: interrupted replies report there too.
+
+**Found by the tests and on the emulator**
+- `eather` (the middle of "weather") took 6.5 s: every candidate was compared, although the index had already ruled out
+  the beginning of a word. Now 0.34 s.
+- The write-ahead log kept 56 MB after filling. It is emptied now.
+- "Delete everything" waited until the index was full. The comparison now works in short steps and stops when it is
+  outdated. Before that, a backup that came in while the index filled would have been missed for a while.
+- An export ended without a word when its page was left, and the file was cut off. This was so before.
+- A search in the closed drawer took the first Back on Home. This was so before.
+
+**On the emulator** (minified build, except for the first two)
+- Ended while filling: the next start goes on. With 35 MB of the file overwritten, all chats were there, the search found
+  the word without the index, and the next start made a new one.
+- Upgrade from 1.6.1 through 1.9.0 and a build of 12a: every row kept, no network call, found at once.
+- The rows of the plan's table that can be typed with `adb`; Chinese queries only in unit tests and goldens.
+- A reply is found while it is written, and after its process was killed. Delete, Undo and deleting for good. The app
+  lock over an open search. `search_notes`. After "Delete everything" while filling, a frequent word was in none of the
+  four files.
+- Not tried there: TalkBack, landscape, a real phone.

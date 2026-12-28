@@ -35,6 +35,10 @@ Ollama or LM Studio and enter its address.
   a passphrase** to encrypt it, for example for a cloud folder. Cupcake does not store the passphrase and cannot reset it:
   without it the file is lost, while the data on your phone are not affected. A file without a passphrase is not
   encrypted, so keep it somewhere safe. The [plan](docs/PLAN.md) describes the file format ("The encrypted file", §9.6.2).
+- **Search:** at the top of the chats drawer, over titles, messages and notes. All words have to be there, in any order;
+  quotation marks find them side by side (`"long run"`). A word is found from its beginning. In Chinese, put a space
+  between words to look for each of them. An index on your phone keeps it fast and takes about 1.5 to 4 times the space of
+  your messages.
 - **App lock:** Settings → App lock. Cupcake then opens only with your fingerprint, your face or your phone's screen lock.
   That keeps out somebody who holds your unlocked phone. It does not encrypt your data, and a restored backup never
   changes it. Your PIN, pattern or password always works as the second way. If you remove the phone's screen lock,

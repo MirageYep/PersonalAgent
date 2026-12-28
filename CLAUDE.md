@@ -229,6 +229,11 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Encrypted backups: `CipherHeader` and `TinkBackupCipher` are a file format (PLAN §9.6.2). `backup/v1.cupcake` is never
   written again; a change needs a new container version that still reads the old one. A `Passphrase` is never stored,
   logged or put into a state or an event.
+- Search (PLAN §9.6.3, DEC-033): `SearchText` and `SearchQuery` decide for the drawer, Notes, Memory and `search_notes` what a
+  word is and what is found. The index (`MessageIndex`) lives in `search.db`, never in `cupcake.db`: Android deletes a
+  damaged database. It only proposes, `SearchRepositoryImpl` compares the texts, and what is in `missing` is read from the
+  chats. Whoever writes, deletes or restores messages tells `MessageWatcher`, which never waits or throws. A change of
+  `SearchText` raises `SearchDatabase.VERSION`; there is no migration. `integrity-check` only in tests.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.
