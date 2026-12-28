@@ -51,6 +51,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.schedule.TaskCost
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.domain.today.DayLine
@@ -137,8 +138,10 @@ import io.github.mirageyep.personalagent.feature.tasks.TaskUi
 import io.github.mirageyep.personalagent.feature.tasks.TasksActions
 import io.github.mirageyep.personalagent.feature.tasks.TasksScreen
 import io.github.mirageyep.personalagent.feature.tasks.TasksUiState
+import io.github.mirageyep.personalagent.feature.threads.FoundUi
 import io.github.mirageyep.personalagent.feature.threads.HitUi
 import io.github.mirageyep.personalagent.feature.threads.JournalRowUi
+import io.github.mirageyep.personalagent.feature.threads.NoteHitUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
@@ -666,28 +669,72 @@ class ScreenshotTest {
     @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
     fun threads_dark() = snap("threads_dark", darkTheme = true) { Threads(threadList) }
 
+    private fun marked(text: String, typed: String) = Snippets.around(text, SearchQuery.of(typed)!!)
+
+    private val found =
+        ThreadsUiState(
+            query = "long run",
+            groups = threadList.groups,
+            found =
+                FoundUi(
+                    "long run",
+                    severalWords = true,
+                    threads =
+                        listOf(ThreadRowUi("4", "First long run in the snow", "Dec 2", marks = listOf(6..9, 11..13))),
+                    notes =
+                        listOf(
+                            NoteHitUi(
+                                "n",
+                                "Running shoes",
+                                listOf(0..2),
+                                marked("Good for a long run, up to 30 km. Size 43.", "long run"),
+                                "Nov 30"
+                            )
+                        ),
+                    messages =
+                        listOf(
+                            HitUi(
+                                "1",
+                                "m",
+                                "Half-marathon plan",
+                                marked(
+                                    "Sure. This keeps your rest day and moves the **long run** to Sunday.",
+                                    "long run"
+                                ),
+                                "21:40"
+                            )
+                        ),
+                    more = true
+                )
+        )
+
     @Test
-    fun threads_search() = snap("threads_search") {
+    fun threads_search() = snap("threads_search") { Threads(found) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun threads_search_dark() = snap("threads_search_dark", darkTheme = true) { Threads(found) }
+
+    @Test
+    fun threads_search_fontScale2() = snap("threads_search_font2x", fontScale = 2f) { Threads(found) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun threads_search_zh() = snap("threads_search_zh") {
+        val hit = HitUi("1", "m", "周末去哪儿", marked("上海周六的**天气**不错，适合去公园。", "上海 天气"), "21:40")
         Threads(
             ThreadsUiState(
-                query = "run",
+                query = "上海 天气",
                 groups = threadList.groups,
-                foundThreads = listOf(ThreadRowUi("4", "First run in the snow", "Dec 2")),
-                foundMessages =
-                    listOf(
-                        HitUi(
-                            "1",
-                            "m",
-                            "Half-marathon plan",
-                            Snippets.around(
-                                "Sure. This keeps your rest day and moves the **long run** to Sunday.",
-                                "run"
-                            ),
-                            "21:40"
-                        )
-                    )
+                found = FoundUi("上海 天气", true, messages = listOf(hit))
             )
         )
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun threads_search_empty() = snap("threads_search_empty") {
+        Threads(ThreadsUiState(query = "上海天气", groups = threadList.groups, found = FoundUi("上海天气", tip = true)))
     }
 
     @Test

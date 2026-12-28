@@ -17,6 +17,8 @@ import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
 import io.github.mirageyep.personalagent.domain.schedule.Repeat
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
+import io.github.mirageyep.personalagent.domain.search.SearchText
 import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.BadArgs
 import io.github.mirageyep.personalagent.domain.tools.CommandRisk
@@ -251,24 +253,15 @@ class EverydayToolExecutor(
     }
 
     private suspend fun search(query: String, zone: ZoneId): Pair<String, Int> {
-        val terms = query.split(Regex("\\s+")).filter {
-            it.isNotEmpty()
-        }.take(MAX_TERMS).map { it.take(MAX_TERM_CHARS) }
-        if (terms.isEmpty()) {
+        val wanted = SearchQuery.of(query)
+        if (wanted == null) {
             val newest = notes.newest(MAX_RESULTS)
             if (newest.isEmpty()) return EverydayResults.NO_NOTES to 0
             return listing(EverydayResults.newest(newest.size), newest, emptyList(), zone) to newest.size
         }
-        val found =
-            notes.search(terms.maxBy { it.length }, MAX_CANDIDATES)
-                .filter { n -> terms.all { t -> n.title.contains(t, ignoreCase = true) || n.body.contains(t, true) } }
-                .sortedWith(
-                    compareByDescending<Note> { n -> terms.any { n.title.contains(it, ignoreCase = true) } }
-                        .thenByDescending { it.updatedAt }
-                )
-                .take(MAX_RESULTS)
+        val found = notes.search(wanted, MAX_RESULTS)
         if (found.isEmpty()) return EverydayResults.noMatch(query) to 0
-        return listing(EverydayResults.matches(query, found.size), found, terms, zone) to found.size
+        return listing(EverydayResults.matches(query, found.size), found, wanted.parts, zone) to found.size
     }
 
     private fun listing(header: String, found: List<Note>, terms: List<String>, zone: ZoneId): String = header + "\n" +
@@ -277,11 +270,12 @@ class EverydayToolExecutor(
             EverydayResults.listEntry(i + 1, note, zone, excerpt, more)
         }
 
-    /** About 300 characters around the first match, or the start; the second value counts what is left out. */
+    /** About 300 characters around the first match, or the start; the second value counts what is left out. [terms] are folded. */
     internal fun excerpt(body: String, terms: List<String>): Pair<String, Int> {
         val text = body.replace(Regex("\\s+"), " ").trim()
         if (text.length <= EXCERPT_CHARS) return text to 0
-        val hit = terms.mapNotNull { t -> text.indexOf(t, ignoreCase = true).takeIf { it >= 0 } }.minOrNull() ?: 0
+        val folded = SearchText.fold(text)
+        val hit = terms.mapNotNull { t -> folded.indexOf(t).takeIf { it >= 0 } }.minOrNull() ?: 0
         var start = (hit - EXCERPT_CHARS / 3).coerceIn(0, text.length - EXCERPT_CHARS)
         var end = start + EXCERPT_CHARS
         // Never cut a surrogate pair.
@@ -473,9 +467,6 @@ class EverydayToolExecutor(
 
     companion object {
         const val MAX_RESULTS = 10
-        const val MAX_CANDIDATES = 200
-        const val MAX_TERMS = 8
-        const val MAX_TERM_CHARS = 100
         const val EXCERPT_CHARS = 300
         const val TITLE_CHARS = 60
         const val MAX_MEMORY_CHARS = 200

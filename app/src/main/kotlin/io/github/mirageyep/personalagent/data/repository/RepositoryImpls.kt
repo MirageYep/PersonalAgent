@@ -12,7 +12,6 @@ import io.github.mirageyep.personalagent.data.db.dao.ModelDao
 import io.github.mirageyep.personalagent.data.db.dao.PersonaDao
 import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
 import io.github.mirageyep.personalagent.data.db.dao.UsageDao
-import io.github.mirageyep.personalagent.data.db.dao.likeContains
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
@@ -181,16 +180,6 @@ constructor(
 
     override suspend fun nextSeq(conversationId: String) = messages.nextSeq(conversationId)
 
-    override suspend fun search(query: String): List<Conversation> {
-        if (query.isBlank()) return emptyList()
-        return conversations.search(likeContains(query.trim())).map { it.toDomain() }
-    }
-
-    override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> {
-        if (query.isBlank()) return emptyList()
-        return conversations.searchMessages(likeContains(query.trim()), limit).map(::hit)
-    }
-
     override suspend fun writtenSince(since: Long) = conversations.writtenSince(since).map(::hit)
 
     override suspend fun writtenBetween(from: Long, until: Long): List<MessageHit> {
@@ -253,11 +242,6 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
     override fun observeLastRun() = dao.observeLastRun().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun takenBack() = dao.takenBack().toSet()
-
-    override suspend fun search(query: String): List<Memory> {
-        if (query.isBlank()) return emptyList()
-        return dao.search(likeContains(query.trim())).map { it.toDomain() }
-    }
 
     override suspend fun deleteAll() = dao.deleteAll()
 }

@@ -52,6 +52,8 @@ import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.repository.VectorRepository
+import io.github.mirageyep.personalagent.domain.search.NoteSearch
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.today.Brief
 import java.io.InputStream
 import java.io.OutputStream
@@ -109,10 +111,6 @@ class MemConversations : ConversationRepository {
         messages.update { it - ThreadPath.descendants(it.values.toList(), id) }
 
     override suspend fun nextSeq(conversationId: String) = (messagesOf(conversationId).maxOfOrNull { it.seq } ?: -1) + 1
-
-    override suspend fun search(query: String): List<Conversation> = emptyList()
-
-    override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
 
     override suspend fun lastWrittenAt(until: Long): Long? = conversations.value.values.flatMap { c ->
         messagesOf(c.id).filter { it.role == MessageRole.USER && it.taskId == null }
@@ -458,8 +456,6 @@ class MemMemories(vararg initial: Memory) : MemoryRepository {
         r.mapValues { (id, m) -> if (id in ids) m.copy(useCount = m.useCount + 1, lastUsedAt = at) else m }
     }
 
-    override suspend fun search(query: String) = rows.value.values.filter { it.content.contains(query, true) }
-
     override suspend fun deleteAll() {
         rows.value = emptyMap()
         events.value = emptyList()
@@ -491,8 +487,8 @@ class MemNotes(vararg initial: Note) : NoteRepository {
 
     private fun newestFirst(list: Collection<Note>) = list.sortedByDescending { it.updatedAt }
 
-    override fun observeNotes(query: String) = rows.map { r ->
-        newestFirst(r.values.filter { query.isBlank() || it.matches(query.trim()) })
+    override fun observeNotes(query: SearchQuery?) = rows.map { r ->
+        newestFirst(r.values.filter { query == null || NoteSearch.matches(it, query) })
     }
 
     override suspend fun get(id: String) = rows.value[id]
@@ -501,15 +497,13 @@ class MemNotes(vararg initial: Note) : NoteRepository {
 
     override suspend fun delete(id: String): Note? = rows.value[id]?.also { rows.update { r -> r - id } }
 
-    override suspend fun search(term: String, limit: Int) =
-        newestFirst(rows.value.values.filter { term.isBlank() || it.matches(term.trim()) }).take(limit)
+    override suspend fun search(query: SearchQuery, limit: Int) =
+        NoteSearch.find(newestFirst(rows.value.values), query, limit)
 
     override suspend fun createdBetween(from: Long, until: Long) =
         rows.value.values.filter { it.createdAt in from until until }.sortedBy { it.createdAt }
 
     override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
-
-    private fun Note.matches(q: String) = title.contains(q, ignoreCase = true) || body.contains(q, ignoreCase = true)
 }
 
 class MemLifeMap : LifeMapRepository {

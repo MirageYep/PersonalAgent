@@ -22,6 +22,7 @@ import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.today.Brief
 import io.github.mirageyep.personalagent.domain.usage.UsageStretch
 import io.github.mirageyep.personalagent.domain.usage.UsageSum
@@ -103,12 +104,6 @@ interface ConversationRepository {
 
     suspend fun nextSeq(conversationId: String): Int
 
-    /** Case-insensitive search over titles and message text. */
-    suspend fun search(query: String): List<Conversation>
-
-    /** Messages whose text contains [query], newest first. */
-    suspend fun searchMessages(query: String, limit: Int = 100): List<MessageHit>
-
     /**
      * What the user wrote since [since], oldest first: only the visible branch of each chat, without incognito chats,
      * chats whose persona uses no memory, and the prompts of scheduled tasks.
@@ -143,6 +138,15 @@ interface ConversationRepository {
 
     /** Archives the chats of a scheduled task, except [keep], pinned ones and those the user answered. */
     suspend fun archiveUnanswered(taskId: String, keep: String)
+}
+
+/** Finds what was said (PLAN §9.6.3). */
+interface SearchRepository {
+    /** By title, the last used first. */
+    suspend fun chats(query: SearchQuery): List<Conversation>
+
+    /** Newest first, archived chats and other versions of an answer too, but never the prompts of scheduled tasks. */
+    suspend fun messages(query: SearchQuery, limit: Int): List<MessageHit>
 }
 
 data class MessageHit(
@@ -181,8 +185,6 @@ interface MemoryRepository {
 
     /** Counts a use without changing the date of the memory. */
     suspend fun markUsed(ids: List<String>, at: Long)
-
-    suspend fun search(query: String): List<Memory>
 
     suspend fun deleteAll()
 }
@@ -271,8 +273,8 @@ interface CatalogRepository {
 }
 
 interface NoteRepository {
-    /** Newest first; with a [query], only notes whose title or text contains it. */
-    fun observeNotes(query: String = ""): Flow<List<Note>>
+    /** Newest first; with a [query], only notes that have all of it. */
+    fun observeNotes(query: SearchQuery? = null): Flow<List<Note>>
 
     suspend fun get(id: String): Note?
 
@@ -281,8 +283,8 @@ interface NoteRepository {
     /** Returns the deleted note, for Undo. */
     suspend fun delete(id: String): Note?
 
-    /** Notes whose title or text contains [term], newest first. */
-    suspend fun search(term: String, limit: Int): List<Note>
+    /** Those with a word in the title first, then the newest. */
+    suspend fun search(query: SearchQuery, limit: Int): List<Note>
 
     suspend fun newest(limit: Int): List<Note>
 

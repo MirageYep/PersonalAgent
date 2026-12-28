@@ -64,6 +64,8 @@ object TestDatabaseModule {
 
     @Provides fun noteDao(db: AppDatabase) = db.noteDao()
 
+    @Provides fun searchDao(db: AppDatabase) = db.searchDao()
+
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 
     @Provides fun modeDao(db: AppDatabase) = db.modeDao()

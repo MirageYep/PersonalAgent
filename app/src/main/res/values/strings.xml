@@ -379,10 +379,17 @@
 
     <!-- Threads -->
     <string name="action_undo">Undo</string>
-    <string name="threads_search">Search threads and messages</string>
+    <string name="threads_search">Search threads, messages and notes</string>
     <string name="search_clear">Clear search</string>
     <string name="threads_search_empty">Nothing found</string>
-    <string name="threads_search_empty_body">No thread or message contains “%1$s”.</string>
+    <string name="threads_search_empty_body">No thread, message or note contains “%1$s”.</string>
+    <string name="threads_search_empty_words">No thread, message or note has all of these words. Try fewer, or another spelling.</string>
+    <string name="threads_search_tip">Put a space between words to look for each of them.</string>
+    <string name="threads_search_newest">Only the newest %1$d messages are shown.</string>
+    <plurals name="threads_search_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
     <string name="threads_messages">Messages</string>
     <string name="threads_pinned">Pinned</string>
     <string name="threads_yesterday">Yesterday</string>

@@ -4,17 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.repository.NoteRepository
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.tools.everyday.EverydayToolExecutor
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,14 +39,15 @@ class NotesViewModel
 constructor(
     private val notes: NoteRepository,
     private val clock: Clock,
-    private val ids: IdGenerator
+    private val ids: IdGenerator,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val query = MutableStateFlow("")
 
     val data: StateFlow<NotesData> =
         combine(
             query.flatMapLatest { q ->
-                notes.observeNotes(q).map { q to it }
+                notes.observeNotes(SearchQuery.of(q)).flowOn(dispatcher).map { q to it }
             },
             notes.observeNotes()
         ) { (q, shown), all ->

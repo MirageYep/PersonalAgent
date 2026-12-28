@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
 import io.github.mirageyep.personalagent.domain.chat.HelperCost
 import io.github.mirageyep.personalagent.domain.chat.HelperCosts
 import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
@@ -26,13 +27,17 @@ import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
+import io.github.mirageyep.personalagent.domain.search.SearchText
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -70,7 +75,8 @@ constructor(
     memories: MemoryRepository,
     lifeMap: LifeMapRepository,
     private val manager: MemoryManager,
-    private val clock: Clock
+    private val clock: Clock,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val filter = MutableStateFlow(MemoryFilter())
 
@@ -84,6 +90,7 @@ constructor(
             val active = all.filter { it.status == MemoryStatus.ACTIVE }
             val archived = all.filter { it.status == MemoryStatus.ARCHIVED }
             val replaced = active.filter { it.supersededById != null }.groupBy({ it.supersededById }, { it.content })
+            val query = SearchQuery.of(f.query)
             MemoryData(
                 loading = false,
                 review = all.filter { it.status == MemoryStatus.PENDING }.map { m ->
@@ -94,14 +101,14 @@ constructor(
                 filter = f,
                 shown =
                     (if (f.archived) archived else active).filter {
-                        it.content.contains(f.query.trim(), ignoreCase = true)
+                        query == null || query.find(SearchText.plain(it.content)) != null
                     },
                 total = active.size,
                 archivedCount = archived.size,
                 tidied = tidied(run, all),
                 lifeMap = map.isNotEmpty() || LifeMap.usable(active).size >= LifeMap.MIN_MEMORIES
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryData())
+        }.flowOn(dispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryData())
 
     private fun tidied(run: List<MemoryEvent>, all: List<Memory>): TidiedRun? {
         val first = run.firstOrNull()?.takeIf { clock.now() - it.at < TIDIED_SHOWN_MS } ?: return null

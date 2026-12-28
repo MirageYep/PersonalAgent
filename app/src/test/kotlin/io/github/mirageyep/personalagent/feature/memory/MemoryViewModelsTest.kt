@@ -60,7 +60,9 @@ class MemoryViewModelsTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, MemLifeMap(), manager, { now }).also { vm ->
+    private fun TestScope.memoryViewModel() = MemoryViewModel(memories, MemLifeMap(), manager, {
+        now
+    }, dispatcher).also { vm ->
         backgroundScope.launch { vm.data.collect {} }
     }
 

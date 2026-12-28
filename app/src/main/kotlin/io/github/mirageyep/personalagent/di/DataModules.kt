@@ -37,6 +37,7 @@ import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.VectorRepositoryImpl
+import io.github.mirageyep.personalagent.data.search.SearchRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
@@ -54,6 +55,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
+import io.github.mirageyep.personalagent.domain.repository.SearchRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
@@ -100,6 +102,8 @@ object DatabaseModule {
     @Provides fun usageDao(db: AppDatabase) = db.usageDao()
 
     @Provides fun noteDao(db: AppDatabase) = db.noteDao()
+
+    @Provides fun searchDao(db: AppDatabase) = db.searchDao()
 
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 
@@ -169,6 +173,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun conversations(impl: ConversationRepositoryImpl): ConversationRepository
+
+    @Binds
+    abstract fun search(impl: SearchRepositoryImpl): SearchRepository
 
     @Binds @Singleton
     abstract fun vectors(impl: VectorRepositoryImpl): VectorRepository

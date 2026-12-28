@@ -1287,11 +1287,13 @@ constructor(
  * The visible answer (or question) text, without thinking: adjacent text parts (the blocks of one cited answer) are joined as they are, text parts with other
  * parts between them by a blank line.
  */
-fun Message.text(): String {
+fun Message.text(): String = parts.text()
+
+fun List<MessagePart>.text(): String {
     val sb = StringBuilder()
     var textSeen = false
     var previousWasText = false
-    for (part in parts) {
+    for (part in this) {
         if (part.type == PartType.TEXT) {
             if (textSeen && !previousWasText) sb.append("\n\n")
             sb.append(part.text.orEmpty())

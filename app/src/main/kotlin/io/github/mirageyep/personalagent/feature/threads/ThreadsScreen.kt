@@ -51,16 +51,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -76,7 +80,6 @@ import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.domain.model.Conversation
-import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
@@ -89,7 +92,9 @@ data class ThreadRowUi(
     val timeText: String,
     val snippet: String? = null,
     val pinned: Boolean = false,
-    val archived: Boolean = false
+    val archived: Boolean = false,
+    /** Places in the title that a search found. */
+    val marks: List<IntRange> = emptyList()
 )
 
 /** The journal's own row. [chat] is null when the next tap makes it. */
@@ -103,6 +108,29 @@ data class HitUi(
     val timeText: String
 )
 
+data class NoteHitUi(
+    val id: String,
+    val title: String,
+    val marks: List<IntRange>,
+    val excerpt: Snippets.Excerpt,
+    val timeText: String
+)
+
+data class FoundUi(
+    /** What was typed for this search. */
+    val typed: String,
+    /** More than one word, or words in quotation marks. */
+    val severalWords: Boolean = false,
+    /** A long Chinese run: spaces could find more. */
+    val tip: Boolean = false,
+    val threads: List<ThreadRowUi> = emptyList(),
+    val notes: List<NoteHitUi> = emptyList(),
+    val messages: List<HitUi> = emptyList(),
+    val more: Boolean = false
+) {
+    val count: Int get() = threads.size + notes.size + messages.size
+}
+
 data class ThreadsUiState(
     val loading: Boolean = false,
     val archived: Boolean = false,
@@ -111,12 +139,12 @@ data class ThreadsUiState(
     val journal: JournalRowUi? = null,
     val groups: List<Pair<ThreadGroup, List<ThreadRowUi>>> = emptyList(),
     /** Null until a search has finished. */
-    val foundThreads: List<ThreadRowUi>? = null,
-    val foundMessages: List<HitUi> = emptyList()
+    val found: FoundUi? = null
 )
 
 class ThreadsActions(
     val onOpen: (conversationId: String, messageId: String?) -> Unit = { _, _ -> },
+    val onOpenNote: (id: String) -> Unit = {},
     val onOpenJournal: () -> Unit = {},
     val onSearch: (String) -> Unit = {},
     val onShowArchived: (Boolean) -> Unit = {},
@@ -139,18 +167,26 @@ fun Conversation.toRow(context: Context, snippet: String? = null) = ThreadRowUi(
     archived = archived
 )
 
-private fun MessageHit.toUi(context: Context, query: String) = HitUi(
-    conversationId,
-    messageId,
-    conversationTitle?.takeIf { it.isNotBlank() } ?: context.getString(R.string.thread_untitled),
-    Snippets.around(text, query),
-    context.timeText(at)
+private fun SearchResults.toUi(context: Context) = FoundUi(
+    typed = typed,
+    severalWords = query.parts.size > 1,
+    tip = query.isLongRun,
+    threads = threads.map { it.thread.toRow(context).copy(marks = it.marks) },
+    notes = notes.map { NoteHitUi(it.id, it.title, it.marks, it.excerpt, context.timeText(it.at)) },
+    messages =
+        messages.map {
+            val title = it.title?.takeIf(String::isNotBlank) ?: context.getString(R.string.thread_untitled)
+            HitUi(it.conversationId, it.messageId, title, it.excerpt, context.timeText(it.at))
+        },
+    more = more
 )
 
 @Composable
 fun ThreadsRoute(
     onOpenChat: (conversationId: String, messageId: String?) -> Unit,
+    onOpenNote: (id: String) -> Unit,
     onOpenSettings: () -> Unit,
+    handlesBack: Boolean,
     viewModel: ThreadsViewModel = hiltViewModel()
 ) {
     val data by viewModel.state.collectAsStateWithLifecycle()
@@ -189,8 +225,9 @@ fun ThreadsRoute(
         rememberTextExport("text/markdown") { ok ->
             scope.launch { snackbar.showSnackbar(if (ok) exported else exportFailed) }
         }
+    val found = remember(data.results, context) { data.results?.toUi(context) }
     val state =
-        remember(data, query, archived, context, journalTitle) {
+        remember(data, found, query, archived, context, journalTitle) {
             ThreadsUiState(
                 loading = data.loading,
                 archived = archived,
@@ -201,17 +238,18 @@ fun ThreadsRoute(
                         JournalRowUi(j.chat?.title?.takeIf { it.isNotBlank() } ?: journalTitle, row)
                     },
                 groups = data.groups.map { g -> g.group to g.threads.map { it.toRow(context, data.previews[it.id]) } },
-                foundThreads = data.results?.threads?.map { it.toRow(context) },
-                foundMessages = data.results?.messages.orEmpty().map { it.toUi(context, query) }
+                found = found
             )
         }
     ThreadsScreen(
         state = state,
         snackbar = snackbar,
         onOpenSettings = onOpenSettings,
+        handlesBack = handlesBack,
         actions =
             ThreadsActions(
                 onOpen = onOpenChat,
+                onOpenNote = onOpenNote,
                 onOpenJournal = { viewModel.openJournal(journalTitle) { onOpenChat(it, null) } },
                 onSearch = viewModel::search,
                 onShowArchived = viewModel::showArchived,
@@ -231,7 +269,7 @@ fun ThreadsRoute(
 }
 
 /**
- * The chats, in the drawer that slides in from Home: by date, with search over titles and messages, the archive, and
+ * The chats, in the drawer that slides in from Home: by date, with search over titles, messages and notes, the archive, and
  * Settings in the bottom corner. Long press a chat for everything else.
  */
 @Composable
@@ -240,10 +278,12 @@ fun ThreadsScreen(
     actions: ThreadsActions,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    /** False while the drawer is closed: a search that nobody sees must not take Back from Home. */
+    handlesBack: Boolean = true
 ) {
     var renaming by remember { mutableStateOf<ThreadRowUi?>(null) }
-    BackHandler(enabled = state.query.isNotEmpty() || state.archived) {
+    BackHandler(enabled = handlesBack && (state.query.isNotEmpty() || state.archived)) {
         if (state.query.isNotEmpty()) actions.onSearch("") else actions.onShowArchived(false)
     }
     Box(modifier.fillMaxSize()) {
@@ -473,13 +513,15 @@ private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, onRename: () -
 
 @Composable
 private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
-    val threads = state.foundThreads ?: return
-    if (threads.isEmpty() && state.foundMessages.isEmpty()) {
+    val found = state.found ?: return
+    ResultsAnnouncer(found)
+    val threads = found.threads
+    if (found.count == 0) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(
                 icon = R.drawable.ic_search,
                 title = stringResource(R.string.threads_search_empty),
-                body = stringResource(R.string.threads_search_empty_body, state.query.trim())
+                body = emptyText(found)
             )
         }
         return
@@ -498,36 +540,97 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions) {
                 )
             }
             items(threads, key = { "t" + it.id }) { row ->
-                ThreadRow(row, { actions.onOpen(row.id, null) }, rowWidth, inset = Spacing.l, highlight = state.query)
+                ThreadRow(row, { actions.onOpen(row.id, null) }, rowWidth, inset = Spacing.l)
             }
         }
-        if (state.foundMessages.isNotEmpty()) {
+        if (found.notes.isNotEmpty()) {
+            item(key = "notes") {
+                SectionHeader(stringResource(R.string.nav_notes), rowWidth.padding(horizontal = Spacing.l))
+            }
+            items(found.notes, key = { "n" + it.id }) { note ->
+                ListTextRow(
+                    title = {
+                        Text(
+                            highlighted(note.title, note.marks),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    subtitle = { Excerpt(note.excerpt) },
+                    timeText = note.timeText,
+                    onClick = { actions.onOpenNote(note.id) },
+                    modifier = rowWidth,
+                    inset = Spacing.l
+                )
+            }
+        }
+        if (found.messages.isNotEmpty()) {
             item(key = "messages") {
                 SectionHeader(
                     stringResource(R.string.threads_messages),
                     rowWidth.padding(horizontal = Spacing.l)
                 )
             }
-            items(state.foundMessages, key = { "m" + it.messageId }) { hit ->
+            items(found.messages, key = { "m" + it.messageId }) { hit ->
                 ListTextRow(
                     title = { Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1) },
-                    subtitle = {
-                        Text(
-                            highlighted(hit.excerpt.text, hit.excerpt.match),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                    subtitle = { Excerpt(hit.excerpt) },
                     timeText = hit.timeText,
                     onClick = { actions.onOpen(hit.conversationId, hit.messageId) },
                     modifier = rowWidth,
                     inset = Spacing.l
                 )
             }
+            if (found.more) {
+                item(key = "more") {
+                    Text(
+                        stringResource(R.string.threads_search_newest, ThreadsViewModel.MAX_MESSAGES),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = rowWidth.padding(horizontal = Spacing.l, vertical = Spacing.m)
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun Excerpt(excerpt: Snippets.Excerpt) = Text(
+    highlighted(excerpt.text, excerpt.matches),
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 3,
+    overflow = TextOverflow.Ellipsis
+)
+
+@Composable
+private fun emptyText(found: FoundUi): String {
+    val text =
+        if (found.severalWords) {
+            stringResource(R.string.threads_search_empty_words)
+        } else {
+            stringResource(R.string.threads_search_empty_body, found.typed)
+        }
+    return if (found.tip) text + "\n\n" + stringResource(R.string.threads_search_tip) else text
+}
+
+/** Tells screen readers how much a search found, once it has finished and not at every letter. */
+@Composable
+private fun ResultsAnnouncer(found: FoundUi) {
+    val text =
+        if (found.count == 0) {
+            stringResource(R.string.threads_search_empty)
+        } else {
+            pluralStringResource(R.plurals.threads_search_results, found.count, found.count)
+        }
+    Box(
+        Modifier.size(1.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = text
+        }
+    )
 }
 
 /** [inset] is the horizontal padding inside the row; use zero where the parent already pads its content. */
@@ -537,15 +640,13 @@ fun ThreadRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
-    highlight: String = "",
     onLongClick: (() -> Unit)? = null,
     @DrawableRes icon: Int? = null
 ) {
-    val at = if (highlight.isBlank()) -1 else row.title.indexOf(highlight.trim(), ignoreCase = true)
     ListTextRow(
         title = {
             Text(
-                highlighted(row.title, if (at < 0) null else at until at + highlight.trim().length),
+                highlighted(row.title, row.marks),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = if (row.snippet == null) 2 else 1,
                 overflow = TextOverflow.Ellipsis
@@ -618,18 +719,15 @@ private fun ListTextRow(
 }
 
 @Composable
-private fun highlighted(text: String, range: IntRange?) = buildAnnotatedString {
-    if (range == null || range.last >= text.length) {
-        append(text)
-        return@buildAnnotatedString
-    }
-    append(text.substring(0, range.first))
-    withStyle(
+private fun highlighted(text: String, marks: List<IntRange>): AnnotatedString {
+    val style =
         SpanStyle(
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             background = MaterialTheme.colorScheme.secondaryContainer,
             fontWeight = FontWeight.SemiBold
         )
-    ) { append(text.substring(range)) }
-    append(text.substring(range.last + 1))
+    return buildAnnotatedString {
+        append(text)
+        marks.filter { it.last < text.length }.forEach { addStyle(style, it.first, it.last + 1) }
+    }
 }

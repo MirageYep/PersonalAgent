@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.Clock
+import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
 import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.journal.JournalState
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
-import io.github.mirageyep.personalagent.domain.repository.MessageHit
+import io.github.mirageyep.personalagent.domain.repository.NoteRepository
+import io.github.mirageyep.personalagent.domain.repository.SearchRepository
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
@@ -16,6 +19,7 @@ import io.github.mirageyep.personalagent.domain.threads.ThreadGroups
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -27,15 +31,42 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class ThreadGroupUi(val group: ThreadGroup, val threads: List<Conversation>)
 
-data class SearchResults(val threads: List<Conversation> = emptyList(), val messages: List<MessageHit> = emptyList()) {
-    val isEmpty: Boolean get() = threads.isEmpty() && messages.isEmpty()
-}
+/** [marks] are the places in the title. */
+data class FoundThread(val thread: Conversation, val marks: List<IntRange>)
+
+data class FoundNote(
+    val id: String,
+    val title: String,
+    val marks: List<IntRange>,
+    val excerpt: Snippets.Excerpt,
+    val at: Long
+)
+
+data class FoundMessage(
+    val conversationId: String,
+    val messageId: String,
+    val title: String?,
+    val excerpt: Snippets.Excerpt,
+    val at: Long
+)
+
+/** What a search found, with the marks of the query it was made for. */
+data class SearchResults(
+    val query: SearchQuery,
+    val typed: String,
+    val threads: List<FoundThread> = emptyList(),
+    val notes: List<FoundNote> = emptyList(),
+    val messages: List<FoundMessage> = emptyList(),
+    /** There are older messages that are not in [messages]. */
+    val more: Boolean = false
+)
 
 data class ThreadsData(
     val loading: Boolean = true,
@@ -56,7 +87,10 @@ constructor(
     private val conversations: ConversationRepository,
     private val actions: ThreadActions,
     private val journal: Journal,
-    private val clock: Clock
+    private val search: SearchRepository,
+    private val notes: NoteRepository,
+    private val clock: Clock,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val _archived = MutableStateFlow(false)
     val archived: StateFlow<Boolean> = _archived.asStateFlow()
@@ -76,21 +110,44 @@ constructor(
         }
 
     private val results: Flow<SearchResults?> =
-        _query.flatMapLatest { raw ->
-            val q = raw.trim()
-            if (q.isEmpty()) {
+        _query.flatMapLatest { typed ->
+            val query = SearchQuery.of(typed)
+            if (query == null) {
                 flowOf(null)
             } else {
                 flow {
                     delay(SEARCH_DELAY_MS) // wait for a pause in typing
-                    val titles =
-                        conversations.search(q)
-                            .filter { it.title.orEmpty().contains(q, ignoreCase = true) && !actions.isPending(it.id) }
-                    val hits = conversations.searchMessages(q).filterNot { actions.isPending(it.conversationId) }
-                    emit(SearchResults(titles, hits))
-                }
+                    emit(find(query, typed.trim()))
+                }.flowOn(dispatcher)
             }
         }
+
+    /** Excerpts are made here and not on the screen: they read whole messages. */
+    private suspend fun find(query: SearchQuery, typed: String): SearchResults {
+        val messages = search.messages(query, MAX_MESSAGES + 1)
+        return SearchResults(
+            query,
+            typed,
+            threads =
+                search.chats(query).filterNot { actions.isPending(it.id) }
+                    .map { FoundThread(it, query.marks(it.title.orEmpty())) },
+            notes =
+                notes.search(query, Int.MAX_VALUE).map {
+                    FoundNote(it.id, it.title, query.marks(it.title), Snippets.around(it.body, query), it.updatedAt)
+                },
+            messages =
+                messages.take(MAX_MESSAGES).filterNot { actions.isPending(it.conversationId) }.map {
+                    FoundMessage(
+                        it.conversationId,
+                        it.messageId,
+                        it.conversationTitle,
+                        Snippets.around(it.text, query),
+                        it.at
+                    )
+                },
+            more = messages.size > MAX_MESSAGES
+        )
+    }
 
     val state: StateFlow<ThreadsData> =
         combine(groups, conversations.observePreviews(), results, journal.state) { g, previews, r, j ->
@@ -125,7 +182,8 @@ constructor(
         onReady(ThreadMarkdown.fileName(title) + ".md", text)
     }
 
-    private companion object {
-        const val SEARCH_DELAY_MS = 200L
+    companion object {
+        const val MAX_MESSAGES = 100
+        private const val SEARCH_DELAY_MS = 200L
     }
 }

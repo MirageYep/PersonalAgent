@@ -183,8 +183,13 @@ fun CupcakeApp(
                             tasksState = tasks,
                             drawer = {
                                 ThreadsRoute(
+                                    handlesBack = drawer.isOpen,
                                     onOpenChat = { id, messageId ->
                                         navigator.navigate(ChatKey(id, messageId))
+                                        scope.launch { drawer.close() }
+                                    },
+                                    onOpenNote = {
+                                        navigator.navigate(NotesKey(it))
                                         scope.launch { drawer.close() }
                                     },
                                     onOpenSettings = {

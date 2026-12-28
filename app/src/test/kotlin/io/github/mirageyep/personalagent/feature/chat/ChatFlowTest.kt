@@ -100,7 +100,7 @@ class ChatFlowTest {
         click("Chats")
         awaitText("A short title")
         // Opening the drawer does not bring up the keyboard for search.
-        rule.onNode(hasSetTextAction() and hasText("Search threads and messages")).assertIsNotFocused()
+        rule.onNode(hasSetTextAction() and hasText("Search threads, messages and notes")).assertIsNotFocused()
         rule.onNodeWithText("A short title").performClick()
         awaitText("And the weekend?")
         rule.onNodeWithText("Plan my week").performScrollTo()

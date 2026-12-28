@@ -15,6 +15,7 @@ import io.github.mirageyep.personalagent.data.db.dao.NoteDao
 import io.github.mirageyep.personalagent.data.db.dao.PersonaDao
 import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
 import io.github.mirageyep.personalagent.data.db.dao.ReminderDao
+import io.github.mirageyep.personalagent.data.db.dao.SearchDao
 import io.github.mirageyep.personalagent.data.db.dao.TaskDao
 import io.github.mirageyep.personalagent.data.db.dao.UsageDao
 import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
@@ -85,6 +86,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun briefDao(): BriefDao
 
     abstract fun lifeMapDao(): LifeMapDao
+
+    abstract fun searchDao(): SearchDao
 
     companion object {
         const val NAME = "cupcake.db"

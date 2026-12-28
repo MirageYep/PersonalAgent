@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.domain.threads
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.testing.testConversation
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -74,23 +75,47 @@ class ThreadLogicTest {
     @Test
     fun `excerpts surround the match and mark it`() {
         val long = "word ".repeat(40) + "the **Long Run** is on Sunday " + "tail ".repeat(60)
-        val e = Snippets.around(long, "long run")
+        val e = around(long, "\"long run\"")
         assertThat(e.text).startsWith("…word")
         assertThat(e.text).endsWith("…")
-        assertThat(e.text.substring(e.match!!)).isEqualTo("Long Run")
+        assertThat(e.marked()).containsExactly("Long Run")
         assertThat(e.text.length).isLessThan(150)
 
-        val start = Snippets.around("Long run first", "LONG")
+        val start = around("Long run first", "LONG")
         assertThat(start.text).isEqualTo("Long run first")
-        assertThat(start.match).isEqualTo(0..3)
+        assertThat(start.matches).containsExactly(0..3)
 
-        val cjk = Snippets.around("很".repeat(100) + "长跑" + "好".repeat(10), "长跑")
-        assertThat(cjk.text.substring(cjk.match!!)).isEqualTo("长跑")
+        val cjk = around("很".repeat(100) + "长跑" + "好".repeat(10), "长跑")
+        assertThat(cjk.marked()).containsExactly("长跑")
 
-        // The text matched in the database only through a marker; nothing to highlight.
-        assertThat(Snippets.around("a **b** c", "**b").match).isNull()
-        assertThat(Snippets.around("", "x").text).isEmpty()
+        // The middle of a word is marked only if no word begins like that.
+        assertThat(around("rerun and run", "run").matches).containsExactly(10..12)
+        assertThat(around("a rerun", "run").marked()).containsExactly("run")
+        assertThat(around("a **b** c", "nothing").matches).isEmpty()
+        assertThat(around("", "x").text).isEmpty()
     }
+
+    @Test
+    fun `an excerpt shows the most words together, and cuts marks at its end`() {
+        val far = "tea first. " + "word ".repeat(60) + "then tea with milk. " + "tail ".repeat(40) + "milk and tea"
+        assertThat(around(far, "milk tea").marked()).containsExactly("tea", "milk").inOrder()
+        assertThat(around(far, "milk tea").text).contains("then tea with milk")
+        // Of equal ones the first.
+        assertThat(around("tea " + "word ".repeat(60) + "tea", "tea").text).startsWith("tea word")
+
+        val long = around("x".repeat(100) + " " + "y".repeat(100), "\"" + "y".repeat(100) + "\"")
+        assertThat(long.text.last()).isEqualTo('y')
+        val cut = around("a " + "z".repeat(200), "z".repeat(100))
+        assertThat(cut.matches.last().last).isLessThan(cut.text.length - 1)
+        repeat(300) { n ->
+            val text = "ab ".repeat(n)
+            around(text, "ab").run { matches.forEach { assertThat(this.text.substring(it)).isEqualTo("ab") } }
+        }
+    }
+
+    private fun around(markdown: String, typed: String) = Snippets.around(markdown, SearchQuery.of(typed)!!)
+
+    private fun Snippets.Excerpt.marked() = matches.map { text.substring(it) }
 
     @Test
     fun `file names are safe`() {
