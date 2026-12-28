@@ -234,6 +234,12 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   damaged database. It only proposes, `SearchRepositoryImpl` compares the texts, and what is in `missing` is read from the
   chats. Whoever writes, deletes or restores messages tells `MessageWatcher`, which never waits or throws. A change of
   `SearchText` raises `SearchDatabase.VERSION`; there is no migration. `integrity-check` only in tests.
+- Speech (PLAN §9.6.4, DEC-034): `android.speech` only in `data/speech`. `VoiceSetup` decides who listens, the phone before
+  its speech app, and the consent for an app belongs to that app. While Cupcake listens there is no live region and no
+  changing label, because TalkBack's words would get into the text. Losing the audio focus ends reading, not listening.
+  Home stays composed under the drawer and the Tasks page: `LocalPageCovered` tells. Debug builds have a recognizer that
+  needs no sound (`FakeRecognitionService`, an answer per language): `adb shell settings put secure
+  voice_recognition_service io.github.mirageyep.personalagent.debug/io.github.mirageyep.personalagent.FakeRecognitionService`.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.
