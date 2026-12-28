@@ -11,7 +11,9 @@ import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.search.SearchText
 import io.github.mirageyep.personalagent.testing.testConversation
+import java.io.File
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,6 +102,32 @@ class MessageIndexTest {
     }
 
     @Test
+    fun `clearing does not wait until everything is in the index`() = world {
+        repeat(1_500) { say("m$it", "secret word$it café") }
+        restart()
+        until { indexed().size >= 50 }
+        db.clearAllTables()
+        index.clear()
+        assertThat(count("SELECT COUNT(*) FROM message_terms")).isEqualTo(0)
+        settle()
+        assertThat(count("SELECT COUNT(*) FROM message_search_segdir")).isEqualTo(0)
+    }
+
+    @Test
+    fun `a backup that comes in while the index fills is found at once`() = world {
+        repeat(1_500) { say("m$it", "word$it café") }
+        restart()
+        until { indexed().size >= 50 }
+        say("new", "word0 again", into = beside)
+        index.restored()
+        while (index.missing == null) {
+            assertThat(found("word0")).containsExactly("m0", "new")
+            delay(5)
+        }
+        assertThat(found("word0")).containsExactly("m0", "new")
+    }
+
+    @Test
     fun `an index that fails costs nothing but its speed`() = world {
         say("a", "one café")
         watch()
@@ -111,6 +139,15 @@ class MessageIndexTest {
         assertThat(found("one")).containsExactly("b", "a").inOrder()
         chats.deleteMessage("a")
         assertThat(found("one")).containsExactly("b")
+    }
+
+    @Test
+    fun `a big fill leaves no big log`() = world(file = true) {
+        repeat(MessageIndex.MANY + 10) { say("m$it", "word$it café") }
+        restart()
+        settle()
+        val file = ApplicationProvider.getApplicationContext<Context>().getDatabasePath(SearchDatabase.NAME)
+        assertThat(File(file.path + "-wal").length()).isLessThan(file.length() / 4)
     }
 
     @Test

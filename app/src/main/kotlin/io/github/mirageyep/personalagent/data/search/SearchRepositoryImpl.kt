@@ -35,8 +35,9 @@ constructor(
         val fromIndex = indexed(query)
         var hits = if (fromIndex == null) emptyList() else firstOf(fromIndex, query, limit)
         if (hits.isEmpty()) {
-            // Without the index, or because only the middle of a word is left.
-            hits = firstOf(dao.messagesWith(likeContains(query.longest)), query, limit)
+            // Without the index, or because it knows that only the middle of a word is left.
+            val all = dao.messagesWith(likeContains(query.longest))
+            hits = firstOf(all, query, limit, anywhere = fromIndex != null)
         }
         if (BuildConfig.DEBUG) {
             // Never what was looked for or found.
@@ -60,7 +61,13 @@ constructor(
             .sortedWith(compareByDescending(FoundRow::at).thenByDescending(FoundRow::seq)).map { it.id }
     }
 
-    private suspend fun firstOf(ids: List<String>, query: SearchQuery, limit: Int): List<MessageHit> {
+    /** With [anywhere] the middle of a word is as good as its beginning, and the first [limit] hits are enough. */
+    private suspend fun firstOf(
+        ids: List<String>,
+        query: SearchQuery,
+        limit: Int,
+        anywhere: Boolean = false
+    ): List<MessageHit> {
         val found = ArrayList<MessageHit>()
         // Shown only if no word begins with what was typed.
         val inTheMiddle = ArrayList<MessageHit>()
@@ -68,7 +75,7 @@ constructor(
             val rows = dao.texts(batch).groupBy { it.messageId }
             for (hit in batch.mapNotNull { rows[it]?.toHit() }) {
                 val plain = SearchText.plain(hit.text)
-                if (query.find(plain, anywhere = false) != null) {
+                if (query.find(plain, anywhere) != null) {
                     found += hit
                     if (found.size == limit) return found
                 } else if (found.isEmpty() && inTheMiddle.size < limit && query.find(plain) != null) {
@@ -84,7 +91,7 @@ constructor(
 
     private companion object {
         /** Read and compared together. The next keystroke ends a search between two of them. */
-        const val BATCH = 100
+        const val BATCH = 40
     }
 }
 

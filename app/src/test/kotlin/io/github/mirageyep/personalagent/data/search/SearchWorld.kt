@@ -58,6 +58,9 @@ class SearchWorld(file: Boolean = false) {
         watching = scope.launch { index.watch() }
     }
 
+    /** Writes past the index, as a restore does. */
+    val beside = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+
     /** A search beside an index that never starts. */
     fun withoutIndex() = SearchRepositoryImpl(
         db.searchDao(),
@@ -99,8 +102,9 @@ class SearchWorld(file: Boolean = false) {
         chat: String = "c1",
         task: String? = null,
         status: MessageStatus = MessageStatus.COMPLETE,
-        at: Int = seq++
-    ) = chats.saveMessage(
+        at: Int = seq++,
+        into: ConversationRepositoryImpl = chats
+    ) = into.saveMessage(
         Message(
             id = id,
             conversationId = chat,

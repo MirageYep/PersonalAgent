@@ -51,7 +51,9 @@ constructor(
         val ready: Boolean = false,
         val off: Boolean = false,
         val open: Map<String, Long> = emptyMap(),
-        val turn: Long = 0
+        val turn: Long = 0,
+        /** Goes up when a comparison that is running has become worthless. */
+        val epoch: Int = 0
     )
 
     private val terms = db.termsDao()
@@ -82,9 +84,11 @@ constructor(
     override fun changed() = send(Event.Changed)
 
     override fun restored() {
-        state.update { it.copy(ready = false) }
+        outdate()
         send(Event.Restored)
     }
+
+    private fun outdate() = state.update { it.copy(ready = false, epoch = it.epoch + 1) }
 
     private fun send(event: Event) {
         if (!state.value.off) events.trySend(event)
@@ -94,13 +98,13 @@ constructor(
     suspend fun watch() {
         gate.await()
         orOff {
-            work.withLock { compare() }
+            compare()
             var changed = false
             while (true) {
                 when (val event = next(waitForQuiet = changed)) {
                     null, Event.Restored -> {
                         changed = false
-                        work.withLock { compare() }
+                        compare()
                     }
 
                     Event.Changed -> changed = true
@@ -124,17 +128,33 @@ constructor(
         if (waitForQuiet) onTimeout(QUIET_MS) { null }
     }
 
-    /** Finds out what is missing or too much, whatever happened before. */
+    /**
+     * Finds out what is missing or too much, whatever happened before. In short steps, so that [clear] never waits for
+     * long. Once it is outdated it stops: the event that is waiting starts it again.
+     */
     private suspend fun compare() {
+        val epoch = state.value.epoch
+
+        suspend fun step(block: suspend () -> Unit) = work.withLock {
+            (state.value.epoch == epoch).also { if (it) block() }
+        }
         val finished = chats.finished()
         val indexed = terms.indexed().associate { it.id to it.size }
         val gone = indexed.keys - finished.mapTo(HashSet()) { it.id }
-        gone.chunked(BATCH).forEach { terms.remove(it) }
         val new = finished.filter { indexed[it.id] != it.size }
-        new.chunked(BATCH).forEach { write(it) }
-        if (gone.isNotEmpty() || new.size > MANY) terms.optimize()
+        for (ids in gone.chunked(BATCH)) if (!step { terms.remove(ids) }) return
+        for (entries in new.chunked(BATCH)) if (!step { write(entries) }) return
+        if (gone.isNotEmpty() || new.size > MANY) {
+            step {
+                terms.optimize()
+                // Otherwise the log keeps the size of the whole index until the app ends.
+                db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            }
+        }
         val unfinished = chats.unfinished().associateWith { 0L }
-        state.update { s -> s.copy(ready = true, open = unfinished + s.open.filterValues { it > 0 }) }
+        state.update { s ->
+            if (s.epoch == epoch) s.copy(ready = true, open = unfinished + s.open.filterValues { it > 0 }) else s
+        }
     }
 
     /** The size was read before the text: if the text has changed in between, the next comparison sees it. */
@@ -152,7 +172,7 @@ constructor(
 
     /** No word stays behind: if emptying fails, the file goes. */
     override suspend fun clear() {
-        state.update { it.copy(ready = false) }
+        outdate()
         work.withLock {
             try {
                 terms.removeAll()
