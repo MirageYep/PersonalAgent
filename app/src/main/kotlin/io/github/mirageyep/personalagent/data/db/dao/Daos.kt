@@ -26,6 +26,7 @@ import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
+import io.github.mirageyep.personalagent.data.search.FoundRow
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
@@ -283,6 +284,35 @@ interface SearchDao {
     )
     suspend fun messagesWith(pattern: String): List<String>
 
+    /** [messagesWith] for a few messages, also with their places among the hits. */
+    @Query(
+        """SELECT m.id AS message_id, m.created_at AS at, m.seq FROM messages m
+           WHERE m.id IN (:ids) AND m.task_id IS NULL AND EXISTS (
+               SELECT 1 FROM message_parts p
+               WHERE p.message_id = m.id AND p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\')"""
+    )
+    suspend fun messagesWithin(ids: List<String>, pattern: String): List<FoundRow>
+
+    /** What belongs into the index, newest first. */
+    @Query(
+        """SELECT m.id, m.created_at AS at, m.seq, COALESCE(SUM(LENGTH(p.text)), 0) AS size
+           FROM messages m LEFT JOIN message_parts p ON p.message_id = m.id AND p.type = 'TEXT'
+           WHERE m.task_id IS NULL AND m.status NOT IN ('PENDING', 'STREAMING')
+           GROUP BY m.id ORDER BY m.created_at DESC, m.seq DESC"""
+    )
+    suspend fun finished(): List<SearchEntryRow>
+
+    @Query(
+        """SELECT m.id, m.created_at AS at, m.seq, COALESCE(SUM(LENGTH(p.text)), 0) AS size
+           FROM messages m LEFT JOIN message_parts p ON p.message_id = m.id AND p.type = 'TEXT'
+           WHERE m.id IN (:ids) AND m.task_id IS NULL AND m.status NOT IN ('PENDING', 'STREAMING')
+           GROUP BY m.id"""
+    )
+    suspend fun finishedOf(ids: List<String>): List<SearchEntryRow>
+
+    @Query("SELECT id FROM messages WHERE task_id IS NULL AND status IN ('PENDING', 'STREAMING')")
+    suspend fun unfinished(): List<String>
+
     /** One row for each part, because parts between two texts decide how the texts are joined. */
     @Query(
         """SELECT m.conversation_id AS conversationId, m.id AS messageId, c.title AS conversationTitle,
@@ -293,6 +323,8 @@ interface SearchDao {
     )
     suspend fun texts(ids: List<String>): List<SearchTextRow>
 }
+
+data class SearchEntryRow(val id: String, val at: Long, val seq: Int, val size: Int)
 
 data class SearchTextRow(
     val conversationId: String,

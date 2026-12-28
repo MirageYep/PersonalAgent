@@ -18,11 +18,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-/** The database proposes messages, and [SearchQuery.find] decides (PLAN §9.6.3). */
+/** The index proposes messages, the chats those that it does not have, and [SearchQuery.find] decides (PLAN §9.6.3). */
 class SearchRepositoryImpl
 @Inject
 constructor(
     private val dao: SearchDao,
+    private val index: MessageIndex,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher
 ) : SearchRepository {
     override suspend fun chats(query: SearchQuery): List<Conversation> = withContext(dispatcher) {
@@ -31,13 +32,32 @@ constructor(
 
     override suspend fun messages(query: SearchQuery, limit: Int): List<MessageHit> = withContext(dispatcher) {
         val start = System.nanoTime()
-        val ids = dao.messagesWith(likeContains(query.longest))
-        val hits = firstOf(ids, query, limit)
+        val fromIndex = indexed(query)
+        var hits = if (fromIndex == null) emptyList() else firstOf(fromIndex, query, limit)
+        if (hits.isEmpty()) {
+            // Without the index, or because only the middle of a word is left.
+            hits = firstOf(dao.messagesWith(likeContains(query.longest)), query, limit)
+        }
         if (BuildConfig.DEBUG) {
             // Never what was looked for or found.
-            Log.d("Search", "${ids.size} candidates, ${hits.size} hits, ${(System.nanoTime() - start) / 1_000_000} ms")
+            Log.d(
+                "Search",
+                "${fromIndex?.size ?: "no"} candidates of the index, ${hits.size} hits, ${(System.nanoTime() - start) / 1_000_000} ms"
+            )
         }
         hits
+    }
+
+    /** All that can have the words, newest first. Null when the index cannot say. */
+    private suspend fun indexed(query: SearchQuery): List<String>? {
+        val match = query.match ?: return null
+        // Asked twice: a message can come into the index, or leave it, while it is searched.
+        val before = index.missing ?: return null
+        val found = index.find(match) ?: return null
+        val open = before + (index.missing ?: return null)
+        val written = open.chunked(BATCH).flatMap { dao.messagesWithin(it, likeContains(query.longest)) }
+        return (found.filter { it.id !in open } + written)
+            .sortedWith(compareByDescending(FoundRow::at).thenByDescending(FoundRow::seq)).map { it.id }
     }
 
     private suspend fun firstOf(ids: List<String>, query: SearchQuery, limit: Int): List<MessageHit> {
@@ -59,13 +79,15 @@ constructor(
         return found.ifEmpty { inTheMiddle }
     }
 
-    private fun List<SearchTextRow>.toHit(): MessageHit {
-        val parts = sortedBy { it.idx }.map { MessagePart("", it.messageId, it.idx, it.type, text = it.text) }
-        return first().run { MessageHit(conversationId, messageId, conversationTitle, archived, parts.text(), at) }
-    }
+    private fun List<SearchTextRow>.toHit(): MessageHit =
+        first().run { MessageHit(conversationId, messageId, conversationTitle, archived, messageText(), at) }
 
     private companion object {
         /** Read and compared together. The next keystroke ends a search between two of them. */
         const val BATCH = 100
     }
 }
+
+/** The text of one message, as `Message.text()` makes it. */
+internal fun List<SearchTextRow>.messageText(): String =
+    sortedBy { it.idx }.map { MessagePart("", it.messageId, it.idx, it.type, text = it.text) }.text()

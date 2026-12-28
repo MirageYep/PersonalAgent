@@ -37,6 +37,9 @@ import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.VectorRepositoryImpl
+import io.github.mirageyep.personalagent.data.search.MessageIndex
+import io.github.mirageyep.personalagent.data.search.MessageWatcher
+import io.github.mirageyep.personalagent.data.search.SearchDatabase
 import io.github.mirageyep.personalagent.data.search.SearchRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
@@ -85,6 +88,13 @@ object DatabaseModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .addMigrations(*ALL_MIGRATIONS)
+            .build()
+
+    @Provides
+    @Singleton
+    fun searchDatabase(@ApplicationContext context: Context): SearchDatabase =
+        Room.databaseBuilder(context, SearchDatabase::class.java, SearchDatabase.NAME)
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides fun providerDao(db: AppDatabase) = db.providerDao()
@@ -176,6 +186,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun search(impl: SearchRepositoryImpl): SearchRepository
+
+    @Binds
+    abstract fun messageWatcher(impl: MessageIndex): MessageWatcher
 
     @Binds @Singleton
     abstract fun vectors(impl: VectorRepositoryImpl): VectorRepository

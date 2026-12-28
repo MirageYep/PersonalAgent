@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
 import io.github.mirageyep.personalagent.data.db.dao.UsageDao
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
+import io.github.mirageyep.personalagent.data.search.MessageWatcher
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
@@ -149,7 +150,8 @@ class ConversationRepositoryImpl
 @Inject
 constructor(
     private val conversations: ConversationDao,
-    private val messages: MessageDao
+    private val messages: MessageDao,
+    private val watcher: MessageWatcher = MessageWatcher.None
 ) : ConversationRepository {
     override fun observeConversations(archived: Boolean) =
         conversations.observeList(archived).map { rows -> rows.map { it.toDomain() } }
@@ -168,15 +170,22 @@ constructor(
 
     private suspend fun write(conversation: Conversation) = conversations.save(conversation.toEntity())
 
-    override suspend fun deleteConversation(id: String) = conversations.delete(id)
+    override suspend fun deleteConversation(id: String) = conversations.delete(id).also { watcher.changed() }
 
     override fun observeMessages(conversationId: String): Flow<List<Message>> =
         messages.observeForConversation(conversationId).map { rows -> rows.map { it.toDomain() } }
 
-    override suspend fun saveMessage(message: Message) =
-        messages.save(message.toEntity(), message.parts.map { it.copy(messageId = message.id).toEntity() })
+    override suspend fun saveMessage(message: Message) {
+        watcher.saving(message.id)
+        try {
+            messages.save(message.toEntity(), message.parts.map { it.copy(messageId = message.id).toEntity() })
+        } finally {
+            val writing = message.status == MessageStatus.PENDING || message.status == MessageStatus.STREAMING
+            watcher.saved(message.id, finished = !writing)
+        }
+    }
 
-    override suspend fun deleteMessage(id: String) = messages.delete(id)
+    override suspend fun deleteMessage(id: String) = messages.delete(id).also { watcher.changed() }
 
     override suspend fun nextSeq(conversationId: String) = messages.nextSeq(conversationId)
 
@@ -208,7 +217,7 @@ constructor(
         listOf(MessageStatus.PENDING, MessageStatus.STREAMING),
         MessageStatus.INTERRUPTED,
         createdBefore
-    )
+    ).also { if (it > 0) watcher.changed() }
 
     override suspend fun markAllLearned() = conversations.markAllLearned()
 

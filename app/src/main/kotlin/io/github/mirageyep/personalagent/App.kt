@@ -8,6 +8,7 @@ import dagger.hilt.android.HiltAndroidApp
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.data.background.BackgroundReplies
+import io.github.mirageyep.personalagent.data.search.MessageIndex
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
 import io.github.mirageyep.personalagent.data.tile.ModelTile
 import io.github.mirageyep.personalagent.domain.memory.MemoryVectors
@@ -42,6 +43,8 @@ class App :
 
     @Inject lateinit var memoryVectors: Lazy<MemoryVectors>
 
+    @Inject lateinit var messageIndex: Lazy<MessageIndex>
+
     override fun onCreate() {
         super.onCreate()
         visibility.register(this)
@@ -51,5 +54,6 @@ class App :
         appScope.launch { backgroundReplies.get().watch() }
         appScope.launch { modelTile.get().watch() }
         appScope.launch { memoryVectors.get().watch() }
+        appScope.launch { messageIndex.get().watch() }
     }
 }

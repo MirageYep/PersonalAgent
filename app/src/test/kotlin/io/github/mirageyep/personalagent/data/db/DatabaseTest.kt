@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.data.db
 
 import android.app.Application
+import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -22,7 +23,10 @@ import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.data.search.MessageIndex
+import io.github.mirageyep.personalagent.data.search.SearchDatabase
 import io.github.mirageyep.personalagent.data.search.SearchRepositoryImpl
+import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.memory.LifePage
@@ -447,7 +451,10 @@ class DatabaseTest {
         assertThat(repo.writtenSince(41)).isEmpty()
 
         // Search finds the reply to a task and what the user said there, but not the prompt.
-        val search = SearchRepositoryImpl(db.searchDao(), Dispatchers.Unconfined)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val words = Room.inMemoryDatabaseBuilder(context, SearchDatabase::class.java).build()
+        val index = MessageIndex(words, db.searchDao(), StartupGate(), context)
+        val search = SearchRepositoryImpl(db.searchDao(), index, Dispatchers.Unconfined)
         // (Replies here repeat what was said.)
         assertThat(search.messages(SearchQuery.of("the prompt")!!, 10).map { it.messageId }).containsExactly("task-0-1")
         assertThat(search.messages(SearchQuery.of("an answer")!!, 10).map { it.messageId })
