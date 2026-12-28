@@ -62,6 +62,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Deleting a memory also deletes the archived ones it replaced. **Undo** brings all of them back.
 
 ### Fixed
+- After the phone was rotated, or the theme or language changed, Cupcake no longer believes that it is still on screen
+  when you leave it. Until it was started anew, replies could break off in the background, and notifications that wait
+  for your approval did not show. This was so since 1.4.0.
 - After **Use again** on an archived memory, a later change could delete the memory that had replaced it for good.
 - Deleting a chat of more than about 1,000 messages no longer closes Cupcake, and neither does **Delete everything** when
   there is such a chat.
