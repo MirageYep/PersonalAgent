@@ -289,6 +289,18 @@ class BackgroundRepliesTest {
     }
 
     @Test
+    fun `a task that asks again at once after a refusal gets the service`() {
+        endReply()
+        leave()
+        val both = scope.async { replies.keep("t1") {} to replies.keep("t1") {} }
+        startRequest()
+        replies.onRefused()
+        run(startRequest())
+        waitFor("the second one to end") { both.isCompleted }
+        assertThat(runBlocking { both.await() }).isEqualTo(false to true)
+    }
+
+    @Test
     fun `a task does not begin when Android never starts the service`() = runTest {
         endReply()
         leave()

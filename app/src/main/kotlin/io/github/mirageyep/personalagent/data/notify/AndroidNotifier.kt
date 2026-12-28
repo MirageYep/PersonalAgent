@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
+import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.notify.ApprovalKind
 import io.github.mirageyep.personalagent.domain.notify.ApprovalSummary
@@ -21,10 +22,6 @@ import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -110,7 +107,14 @@ constructor(
                 // Made by hand, or its chat is gone.
                 else -> null
             }
-        val wasDue = if (late) context.getString(R.string.notify_reminder_late, time(reminder.dueAt)) else null
+        val wasDue = if (late) {
+            context.getString(
+                R.string.notify_reminder_late,
+                clockTime(context, reminder.dueAt)
+            )
+        } else {
+            null
+        }
         val text =
             listOfNotNull(wasDue, if (late) setIn?.replaceFirstChar { it.lowercaseChar() } else setIn)
                 .joinToString(" · ").ifEmpty { null }
@@ -121,8 +125,7 @@ constructor(
                 .build()
         val tag = REMINDER_TAG + reminder.id
         val notification =
-            NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-                .setSmallIcon(R.drawable.ic_stat_cupcake)
+            builder(CHANNEL_REMINDERS, tag)
                 .setContentTitle(reminder.text)
                 .setContentText(text)
                 .setWhen(reminder.dueAt)
@@ -170,8 +173,7 @@ constructor(
                 .build()
         val tag = TASK_TAG + notice.taskId
         val notification =
-            NotificationCompat.Builder(context, CHANNEL_TASKS)
-                .setSmallIcon(R.drawable.ic_stat_cupcake)
+            builder(CHANNEL_TASKS, tag)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -193,8 +195,7 @@ constructor(
                 .setContentTitle(context.getString(R.string.notify_checkin_public))
                 .build()
         val notification =
-            NotificationCompat.Builder(context, CHANNEL_CHECK_INS)
-                .setSmallIcon(R.drawable.ic_stat_cupcake)
+            builder(CHANNEL_CHECK_INS, CHECK_IN_TAG)
                 .setContentTitle(context.resources.getStringArray(R.array.check_in_questions)[question])
                 .setAutoCancel(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -245,8 +246,7 @@ constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
         val notification =
-            NotificationCompat.Builder(context, CHANNEL_APPROVALS)
-                .setSmallIcon(R.drawable.ic_stat_cupcake)
+            builder(CHANNEL_APPROVALS, tag)
                 .setContentTitle(context.getString(approvalTitle(ApprovalSummary.kind(w.preview))))
                 .setContentText(ApprovalSummary.line(w.preview))
                 .setSubText(w.title)
@@ -301,6 +301,14 @@ constructor(
 
     override fun cancelAll() = manager.cancelAll()
 
+    /**
+     * What [post] shows under [tag], in a group of its own. Android 16 collects notifications without a group and lets
+     * only the first of them make a sound, so a reminder would come in silence while an older one is still there.
+     */
+    private fun builder(channel: String, tag: String) = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_stat_cupcake)
+        .setGroup(tag)
+
     private fun post(tag: String, notification: Notification) {
         if (!allowed()) return
         try {
@@ -334,10 +342,6 @@ constructor(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
-
-    private fun time(atMillis: Long): String = DateTimeFormatter.ofLocalizedTime(
-        FormatStyle.SHORT
-    ).format(Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()))
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"

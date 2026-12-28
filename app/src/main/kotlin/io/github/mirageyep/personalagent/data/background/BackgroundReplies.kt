@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.core.common.DefaultDispatcher
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.schedule.BackgroundWork
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,8 +50,13 @@ constructor(
 
     private var service: ReplyService? = null
 
-    /** The ids of [keep]. */
+    /**
+     * The calls of [keep] that go on, each under a name of its own. A task that asks again right after a refusal would
+     * change nothing under the old name, and nobody would start the service for it.
+     */
     private val tasks = MutableStateFlow<Set<String>>(emptySet())
+
+    private val calls = AtomicInteger()
 
     private enum class Start { NONE, UP, REFUSED }
 
@@ -70,7 +76,8 @@ constructor(
     override suspend fun keep(id: String, block: suspend () -> Unit): Boolean {
         // An older refusal says nothing about this start: an exact alarm may start the service, most others may not.
         start.compareAndSet(Start.REFUSED, Start.NONE)
-        tasks.update { it + id }
+        val call = "$id#${calls.incrementAndGet()}"
+        tasks.update { it + call }
         try {
             val kept =
                 withTimeoutOrNull(START_MS) {
@@ -81,7 +88,7 @@ constructor(
             block()
             return true
         } finally {
-            tasks.update { it - id }
+            tasks.update { it - call }
         }
     }
 

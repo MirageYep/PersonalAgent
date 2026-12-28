@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
-import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -156,14 +155,30 @@ class AndroidNotifierTest {
         assertThat(taskNotification()).isSameInstanceAs(loud)
         notifier.showTask(news.copy(text = "Silent"))
         assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Silent")
-        // How a notification of a channel with sound says that it makes none.
-        assertThat(loud.group to taskNotification().group).isEqualTo(null to NotificationCompat.GROUP_KEY_SILENT)
+        assertThat(loud.makesNoSound() to taskNotification().makesNoSound()).isEqualTo(false to true)
     }
 
     @Test
     fun `in quiet hours a task is silent too`() {
         notifier.showTask(news.copy(silent = true))
-        assertThat(taskNotification().group).isEqualTo(NotificationCompat.GROUP_KEY_SILENT)
+        assertThat(taskNotification().makesNoSound()).isTrue()
+    }
+
+    /** How a notification of a channel with sound says that it makes none. */
+    private fun Notification.makesNoSound() = groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+
+    /** Android 16 collects those without a group, and only the first of them makes a sound. */
+    @Test
+    fun `every notification has a group of its own, so that each can make a sound`() {
+        notifier.showReminder(reminder, null, late = false)
+        notifier.showReminder(reminder.copy(id = "r2"), null, late = false)
+        notifier.showTask(news)
+        notifier.showCheckIn(0)
+        notifier.approvalWaiting("c1", "call_1", null, command)
+        val shown = shadowOf(system).allNotifications
+        assertThat(shown.map { it.group })
+            .containsExactly("reminder:r1", "reminder:r2", "task:t1", "checkin", "approval:c1")
+        assertThat(shown.filter { it.makesNoSound() }).isEmpty()
     }
 
     private fun checkIn() = shadowOf(system).getNotification("checkin", 0)
