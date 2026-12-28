@@ -18,10 +18,17 @@ import io.github.mirageyep.personalagent.core.common.cutText
  *
  * [value] usually comes back a little later than it was typed. Putting it into the field then would undo what was typed
  * in the meantime, so only values this field did not send itself are taken over.
+ *
+ * With [saved] the text is part of the state that Android writes to disk. Secrets must not be: after a rotation the
+ * ViewModel brings them back, and after the end of the process they are gone.
  */
 @Composable
-internal fun rememberLinkedTextFieldState(value: String, onValueChange: (String) -> Unit): TextFieldState {
-    val state = rememberTextFieldState(value)
+internal fun rememberLinkedTextFieldState(
+    value: String,
+    onValueChange: (String) -> Unit,
+    saved: Boolean = true
+): TextFieldState {
+    val state = if (saved) rememberTextFieldState(value) else remember { TextFieldState(value) }
     val sent = remember { ArrayDeque<String>() }
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onValueChange)

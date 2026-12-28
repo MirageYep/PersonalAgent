@@ -22,7 +22,7 @@ fun SecureTextField(
     isError: Boolean = false
 ) {
     OutlinedSecureTextField(
-        state = rememberLinkedTextFieldState(value, onValueChange),
+        state = rememberLinkedTextFieldState(value, onValueChange, saved = false),
         modifier = modifier,
         label = label?.let { l -> { l() } },
         placeholder = placeholder,
