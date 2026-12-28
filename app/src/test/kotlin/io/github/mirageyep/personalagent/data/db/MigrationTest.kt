@@ -28,6 +28,7 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.testing.testTask
 import java.io.File
 import kotlinx.coroutines.flow.first
@@ -248,7 +249,7 @@ class MigrationTest {
         // The new tables work and point at the old thread.
         val notes = NoteRepositoryImpl(db.noteDao())
         notes.save(Note("n1", "Boiler", "Serviced in October", "c1", "m1", 1, 1))
-        assertThat(notes.search("october", 10).map { it.id }).containsExactly("n1")
+        assertThat(notes.search(SearchQuery.of("october")!!, 10).map { it.id }).containsExactly("n1")
         val reminders = ReminderRepositoryImpl(db.reminderDao())
         reminders.save(
             Reminder(

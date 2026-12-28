@@ -26,9 +26,11 @@ import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
+import io.github.mirageyep.personalagent.data.search.FoundRow
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import kotlinx.coroutines.flow.Flow
@@ -173,24 +175,6 @@ interface ConversationDao : TargetDao {
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteUnlinked(id: String)
 
-    @Query(
-        """SELECT * FROM conversations WHERE title LIKE :pattern ESCAPE '\'
-           OR id IN (SELECT m.conversation_id FROM messages m JOIN message_parts p ON p.message_id = m.id
-                     WHERE p.type = 'TEXT' AND m.task_id IS NULL AND p.text LIKE :pattern ESCAPE '\')
-           ORDER BY COALESCE(last_message_at, created_at) DESC"""
-    )
-    suspend fun search(pattern: String): List<ConversationEntity>
-
-    @Query(
-        """SELECT m.conversation_id AS conversationId, m.id AS messageId, c.title AS conversationTitle,
-                  c.archived AS archived, p.text AS text, m.created_at AS at
-           FROM message_parts p JOIN messages m ON m.id = p.message_id
-                JOIN conversations c ON c.id = m.conversation_id
-           WHERE p.type = 'TEXT' AND m.task_id IS NULL AND p.text LIKE :pattern ESCAPE '\'
-           GROUP BY m.id ORDER BY m.created_at DESC, m.seq DESC LIMIT :limit"""
-    )
-    suspend fun searchMessages(pattern: String, limit: Int): List<MessageHitRow>
-
     /** Follows the visible branches back to :since. Prompts of scheduled tasks are left out. */
     @Query(
         """WITH RECURSIVE path(id, parent_id) AS (
@@ -283,6 +267,74 @@ data class MessageHitRow(
     val archived: Boolean,
     val text: String?,
     val at: Long
+)
+
+/** Reads what a search compares. The rules are in `domain/search`. */
+@Dao
+interface SearchDao {
+    @Query("SELECT * FROM conversations WHERE title != '' ORDER BY COALESCE(last_message_at, created_at) DESC")
+    suspend fun titled(): List<ConversationEntity>
+
+    /** Newest first. */
+    @Query(
+        """SELECT m.id FROM messages m WHERE m.task_id IS NULL AND EXISTS (
+               SELECT 1 FROM message_parts p
+               WHERE p.message_id = m.id AND p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\')
+           ORDER BY m.created_at DESC, m.seq DESC"""
+    )
+    suspend fun messagesWith(pattern: String): List<String>
+
+    /** [messagesWith] for a few messages, also with their places among the hits. */
+    @Query(
+        """SELECT m.id AS message_id, m.created_at AS at, m.seq FROM messages m
+           WHERE m.id IN (:ids) AND m.task_id IS NULL AND EXISTS (
+               SELECT 1 FROM message_parts p
+               WHERE p.message_id = m.id AND p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\')"""
+    )
+    suspend fun messagesWithin(ids: List<String>, pattern: String): List<FoundRow>
+
+    /** What belongs into the index, newest first. */
+    @Query(
+        """SELECT m.id, m.created_at AS at, m.seq, COALESCE(SUM(LENGTH(p.text)), 0) AS size
+           FROM messages m LEFT JOIN message_parts p ON p.message_id = m.id AND p.type = 'TEXT'
+           WHERE m.task_id IS NULL AND m.status NOT IN ('PENDING', 'STREAMING')
+           GROUP BY m.id ORDER BY m.created_at DESC, m.seq DESC"""
+    )
+    suspend fun finished(): List<SearchEntryRow>
+
+    @Query(
+        """SELECT m.id, m.created_at AS at, m.seq, COALESCE(SUM(LENGTH(p.text)), 0) AS size
+           FROM messages m LEFT JOIN message_parts p ON p.message_id = m.id AND p.type = 'TEXT'
+           WHERE m.id IN (:ids) AND m.task_id IS NULL AND m.status NOT IN ('PENDING', 'STREAMING')
+           GROUP BY m.id"""
+    )
+    suspend fun finishedOf(ids: List<String>): List<SearchEntryRow>
+
+    @Query("SELECT id FROM messages WHERE task_id IS NULL AND status IN ('PENDING', 'STREAMING')")
+    suspend fun unfinished(): List<String>
+
+    /** One row for each part, because parts between two texts decide how the texts are joined. */
+    @Query(
+        """SELECT m.conversation_id AS conversationId, m.id AS messageId, c.title AS conversationTitle,
+                  c.archived AS archived, m.created_at AS at, p.idx AS idx, p.type AS type,
+                  CASE WHEN p.type = 'TEXT' THEN p.text END AS text
+           FROM messages m JOIN conversations c ON c.id = m.conversation_id JOIN message_parts p ON p.message_id = m.id
+           WHERE m.id IN (:ids)"""
+    )
+    suspend fun texts(ids: List<String>): List<SearchTextRow>
+}
+
+data class SearchEntryRow(val id: String, val at: Long, val seq: Int, val size: Int)
+
+data class SearchTextRow(
+    val conversationId: String,
+    val messageId: String,
+    val conversationTitle: String?,
+    val archived: Boolean,
+    val at: Long,
+    val idx: Int,
+    val type: PartType,
+    val text: String?
 )
 
 data class PreviewRow(val conversationId: String, val text: String?)
@@ -415,9 +467,6 @@ interface MemoryDao {
 
     @Query("SELECT * FROM memory_events WHERE memory_id = :memoryId ORDER BY at, rowid")
     suspend fun events(memoryId: String): List<MemoryEventEntity>
-
-    @Query("""SELECT * FROM memories WHERE content LIKE :pattern ESCAPE '\' ORDER BY updated_at DESC""")
-    suspend fun search(pattern: String): List<MemoryEntity>
 
     /** Everything one run of tidying up changed, oldest first. */
     @Query("SELECT * FROM memory_events WHERE run_id = :runId ORDER BY at, rowid")
@@ -564,11 +613,8 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC")
     fun observeAll(): Flow<List<NoteEntity>>
 
-    @Query(
-        """SELECT * FROM notes WHERE title LIKE :pattern ESCAPE '\' OR body LIKE :pattern ESCAPE '\'
-           ORDER BY updated_at DESC, rowid DESC"""
-    )
-    fun observeMatching(pattern: String): Flow<List<NoteEntity>>
+    @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC")
+    suspend fun all(): List<NoteEntity>
 
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun get(id: String): NoteEntity?
@@ -582,12 +628,6 @@ interface NoteDao {
     /** Deletes a note and returns it, for Undo. */
     @Transaction
     suspend fun take(id: String): NoteEntity? = get(id)?.also { delete(id) }
-
-    @Query(
-        """SELECT * FROM notes WHERE title LIKE :pattern ESCAPE '\' OR body LIKE :pattern ESCAPE '\'
-           ORDER BY updated_at DESC, rowid DESC LIMIT :limit"""
-    )
-    suspend fun search(pattern: String, limit: Int): List<NoteEntity>
 
     @Query("SELECT * FROM notes WHERE created_at >= :from AND created_at < :until ORDER BY created_at")
     suspend fun createdBetween(from: Long, until: Long): List<NoteEntity>

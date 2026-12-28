@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.data.catalog.CatalogRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.ProfileRepositoryImpl
 import io.github.mirageyep.personalagent.data.datastore.SettingsRepositoryImpl
 import io.github.mirageyep.personalagent.data.db.AppDatabase
+import io.github.mirageyep.personalagent.data.search.SearchDatabase
 import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
@@ -48,6 +49,11 @@ object TestDatabaseModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
 
+    @Provides
+    @Singleton
+    fun searchDatabase(@ApplicationContext context: Context): SearchDatabase =
+        Room.inMemoryDatabaseBuilder(context, SearchDatabase::class.java).allowMainThreadQueries().build()
+
     @Provides fun providerDao(db: AppDatabase) = db.providerDao()
 
     @Provides fun modelDao(db: AppDatabase) = db.modelDao()
@@ -63,6 +69,8 @@ object TestDatabaseModule {
     @Provides fun usageDao(db: AppDatabase) = db.usageDao()
 
     @Provides fun noteDao(db: AppDatabase) = db.noteDao()
+
+    @Provides fun searchDao(db: AppDatabase) = db.searchDao()
 
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 

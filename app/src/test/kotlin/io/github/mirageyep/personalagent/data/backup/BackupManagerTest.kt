@@ -19,6 +19,7 @@ import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.data.search.MessageWatcher
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupCodec
 import io.github.mirageyep.personalagent.domain.backup.BackupError
@@ -116,7 +117,18 @@ class BackupManagerTest {
         val taskAlarms =
             TaskManager(tasks, alarms, { error("unused") }, notifier, conversations, profile, settings, clock, scope)
         val checkIns = CheckIns(settings, conversations, profile, alarms, notifier, clock)
-        val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
+        val told = mutableListOf<String>()
+        private val watcher =
+            object : MessageWatcher {
+                override fun restored() {
+                    told += "restored"
+                }
+
+                override suspend fun clear() {
+                    told += "clear"
+                }
+            }
+        val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined, watcher)
         val manager =
             BackupManager(
                 storage,
@@ -474,8 +486,11 @@ class BackupManagerTest {
         assertThat(new.alarms.alarms).isEmpty()
         new.taskAlarms.setEnabled("news", true)
         assertThat(new.alarms.alarms.keys).containsExactly(key)
+        assertThat(new.told).containsExactly("restored")
 
         new.manager.deleteEverything()
+        // The index of the messages hears of both.
+        assertThat(new.told).containsExactly("restored", "clear").inOrder()
         assertThat(new.alarms.alarms).isEmpty()
         assertThat(new.tasks.getTask("news")).isNull()
     }

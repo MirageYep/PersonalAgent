@@ -12,9 +12,9 @@ import io.github.mirageyep.personalagent.data.db.dao.ModelDao
 import io.github.mirageyep.personalagent.data.db.dao.PersonaDao
 import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
 import io.github.mirageyep.personalagent.data.db.dao.UsageDao
-import io.github.mirageyep.personalagent.data.db.dao.likeContains
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
+import io.github.mirageyep.personalagent.data.search.MessageWatcher
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
@@ -150,7 +150,8 @@ class ConversationRepositoryImpl
 @Inject
 constructor(
     private val conversations: ConversationDao,
-    private val messages: MessageDao
+    private val messages: MessageDao,
+    private val watcher: MessageWatcher = MessageWatcher.None
 ) : ConversationRepository {
     override fun observeConversations(archived: Boolean) =
         conversations.observeList(archived).map { rows -> rows.map { it.toDomain() } }
@@ -169,27 +170,24 @@ constructor(
 
     private suspend fun write(conversation: Conversation) = conversations.save(conversation.toEntity())
 
-    override suspend fun deleteConversation(id: String) = conversations.delete(id)
+    override suspend fun deleteConversation(id: String) = conversations.delete(id).also { watcher.changed() }
 
     override fun observeMessages(conversationId: String): Flow<List<Message>> =
         messages.observeForConversation(conversationId).map { rows -> rows.map { it.toDomain() } }
 
-    override suspend fun saveMessage(message: Message) =
-        messages.save(message.toEntity(), message.parts.map { it.copy(messageId = message.id).toEntity() })
+    override suspend fun saveMessage(message: Message) {
+        watcher.saving(message.id)
+        try {
+            messages.save(message.toEntity(), message.parts.map { it.copy(messageId = message.id).toEntity() })
+        } finally {
+            val writing = message.status == MessageStatus.PENDING || message.status == MessageStatus.STREAMING
+            watcher.saved(message.id, finished = !writing)
+        }
+    }
 
-    override suspend fun deleteMessage(id: String) = messages.delete(id)
+    override suspend fun deleteMessage(id: String) = messages.delete(id).also { watcher.changed() }
 
     override suspend fun nextSeq(conversationId: String) = messages.nextSeq(conversationId)
-
-    override suspend fun search(query: String): List<Conversation> {
-        if (query.isBlank()) return emptyList()
-        return conversations.search(likeContains(query.trim())).map { it.toDomain() }
-    }
-
-    override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> {
-        if (query.isBlank()) return emptyList()
-        return conversations.searchMessages(likeContains(query.trim()), limit).map(::hit)
-    }
 
     override suspend fun writtenSince(since: Long) = conversations.writtenSince(since).map(::hit)
 
@@ -219,7 +217,7 @@ constructor(
         listOf(MessageStatus.PENDING, MessageStatus.STREAMING),
         MessageStatus.INTERRUPTED,
         createdBefore
-    )
+    ).also { if (it > 0) watcher.changed() }
 
     override suspend fun markAllLearned() = conversations.markAllLearned()
 
@@ -253,11 +251,6 @@ constructor(private val dao: MemoryDao) : MemoryRepository {
     override fun observeLastRun() = dao.observeLastRun().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun takenBack() = dao.takenBack().toSet()
-
-    override suspend fun search(query: String): List<Memory> {
-        if (query.isBlank()) return emptyList()
-        return dao.search(likeContains(query.trim())).map { it.toDomain() }
-    }
 
     override suspend fun deleteAll() = dao.deleteAll()
 }

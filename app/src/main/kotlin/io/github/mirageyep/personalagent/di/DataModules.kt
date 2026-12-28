@@ -37,6 +37,10 @@ import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.VectorRepositoryImpl
+import io.github.mirageyep.personalagent.data.search.MessageIndex
+import io.github.mirageyep.personalagent.data.search.MessageWatcher
+import io.github.mirageyep.personalagent.data.search.SearchDatabase
+import io.github.mirageyep.personalagent.data.search.SearchRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
@@ -54,6 +58,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
+import io.github.mirageyep.personalagent.domain.repository.SearchRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
@@ -85,6 +90,13 @@ object DatabaseModule {
             .addMigrations(*ALL_MIGRATIONS)
             .build()
 
+    @Provides
+    @Singleton
+    fun searchDatabase(@ApplicationContext context: Context): SearchDatabase =
+        Room.databaseBuilder(context, SearchDatabase::class.java, SearchDatabase.NAME)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+
     @Provides fun providerDao(db: AppDatabase) = db.providerDao()
 
     @Provides fun modelDao(db: AppDatabase) = db.modelDao()
@@ -100,6 +112,8 @@ object DatabaseModule {
     @Provides fun usageDao(db: AppDatabase) = db.usageDao()
 
     @Provides fun noteDao(db: AppDatabase) = db.noteDao()
+
+    @Provides fun searchDao(db: AppDatabase) = db.searchDao()
 
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 
@@ -169,6 +183,12 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun conversations(impl: ConversationRepositoryImpl): ConversationRepository
+
+    @Binds
+    abstract fun search(impl: SearchRepositoryImpl): SearchRepository
+
+    @Binds
+    abstract fun messageWatcher(impl: MessageIndex): MessageWatcher
 
     @Binds @Singleton
     abstract fun vectors(impl: VectorRepositoryImpl): VectorRepository

@@ -1,29 +1,46 @@
 package io.github.mirageyep.personalagent.domain.threads
 
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
+import io.github.mirageyep.personalagent.domain.search.SearchText
+
 /** Short, single-line excerpts of messages for lists and search results. */
 object Snippets {
     private const val BEFORE = 30
     private const val LENGTH = 140
-    private val whitespace = Regex("\\s+")
 
-    data class Excerpt(val text: String, val match: IntRange?)
+    /** [matches] are the places to mark. */
+    data class Excerpt(val text: String, val matches: List<IntRange>)
 
-    /** The text around the first match of [query], with the match's position for highlighting. */
-    fun around(markdown: String, query: String): Excerpt {
+    /** Of all parts of the text that begin at a match, the one with the most different words of [query]. */
+    fun around(markdown: String, query: SearchQuery): Excerpt {
         val text = plain(markdown)
-        val wanted = query.trim()
-        val at = if (wanted.isEmpty()) -1 else text.indexOf(wanted, ignoreCase = true)
-        if (at < 0) return Excerpt(cut(text, 0), null)
-        val from = startBefore(text, at)
+        val anywhere = query.places(text, anywhere = false) == null
+        val places = query.places(text, anywhere) ?: return Excerpt(cut(text, 0), emptyList())
+        var from = 0
+        var most = 0
+        places.forEachIndexed { i, first ->
+            val start = startBefore(text, first.range.first)
+            val words = HashSet<Int>()
+            var next = i
+            while (next < places.size && places[next].range.last < start + LENGTH) words += places[next++].part
+            if (words.size > most) {
+                most = words.size
+                from = start
+            }
+        }
         val prefix = if (from > 0) "…" else ""
         val excerpt = prefix + cut(text, from)
-        val start = prefix.length + at - from
-        val end = minOf(start + wanted.length, excerpt.length)
-        return Excerpt(excerpt, if (start < end) start until end else null)
+        // Not on the "…" at the end.
+        val last = if (text.length - from > LENGTH) excerpt.length - 2 else excerpt.lastIndex
+        val matches =
+            query.find(text, anywhere).orEmpty()
+                .map { it.first - from + prefix.length..minOf(it.last - from + prefix.length, last) }
+                .filter { it.first >= prefix.length && !it.isEmpty() }
+        return Excerpt(excerpt, matches)
     }
 
     /** One line without the most common Markdown markers. */
-    fun plain(markdown: String): String = MarkdownText.strip(markdown).replace(whitespace, " ").trim()
+    fun plain(markdown: String): String = SearchText.plain(markdown)
 
     /** Starts at a word, unless there is no space nearby (Chinese, Japanese). */
     private fun startBefore(text: String, at: Int): Int {

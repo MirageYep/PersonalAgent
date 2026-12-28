@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.data.db
 
 import android.app.Application
+import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +23,10 @@ import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
+import io.github.mirageyep.personalagent.data.search.MessageIndex
+import io.github.mirageyep.personalagent.data.search.SearchDatabase
+import io.github.mirageyep.personalagent.data.search.SearchRepositoryImpl
+import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
 import io.github.mirageyep.personalagent.domain.memory.LifePage
@@ -62,6 +67,7 @@ import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.schedule.Recurrence
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.usage.UsageDays
 import io.github.mirageyep.personalagent.domain.usage.UsageRange
 import io.github.mirageyep.personalagent.domain.usage.UsageSum
@@ -74,6 +80,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -255,22 +262,7 @@ class DatabaseTest {
     }
 
     @Test
-    fun `search matches titles and message text and treats wildcards literally`() = runTest {
-        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
-        repo.saveConversation(conversation("c1", "Weekend plans"))
-        repo.saveConversation(conversation("c2", "Budget"))
-        repo.saveConversation(conversation("c3", "Other"))
-        repo.saveMessage(message("m2", null, "save 50% each month", 0, conversationId = "c2"))
-        repo.saveMessage(message("m3", null, "save 50 dollars", 0, conversationId = "c3"))
-
-        assertThat(repo.search("weekend").map { it.id }).containsExactly("c1")
-        assertThat(repo.search("50%").map { it.id }).containsExactly("c2")
-        assertThat(repo.search("50_").map { it.id }).isEmpty()
-        assertThat(repo.search("  ")).isEmpty()
-    }
-
-    @Test
-    fun `message search, previews and image paths`() = runTest {
+    fun `previews and image paths`() = runTest {
         val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
         repo.saveConversation(conversation("c1", "Weekend plans").copy(activeLeafId = "a2"))
         repo.saveConversation(conversation("c2", null).copy(activeLeafId = "b1", archived = true))
@@ -279,15 +271,6 @@ class DatabaseTest {
         val picture = MessagePart("b1-1", "b1", 1, PartType.IMAGE, localPath = "pic.jpg")
         val b1 = message("b1", null, "a run\nand a run again", 2, conversationId = "c2")
         repo.saveMessage(b1.copy(parts = b1.parts + picture))
-
-        val hits = repo.searchMessages("run")
-        assertThat(hits.map { it.messageId }).containsExactly("b1", "a1").inOrder() // newest first, one per message
-        assertThat(hits[0].archived).isTrue()
-        assertThat(hits[0].conversationTitle).isNull()
-        assertThat(hits[1].conversationTitle).isEqualTo("Weekend plans")
-        assertThat(repo.searchMessages("run", limit = 1)).hasSize(1)
-        assertThat(repo.searchMessages(" ")).isEmpty()
-        assertThat(repo.searchMessages("r_n")).isEmpty()
 
         // The failed reply has no text, so the question is shown.
         assertThat(repo.observePreviews().first())
@@ -468,9 +451,13 @@ class DatabaseTest {
         assertThat(repo.writtenSince(41)).isEmpty()
 
         // Search finds the reply to a task and what the user said there, but not the prompt.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val words = Room.inMemoryDatabaseBuilder(context, SearchDatabase::class.java).build()
+        val index = MessageIndex(words, db.searchDao(), StartupGate(), context)
+        val search = SearchRepositoryImpl(db.searchDao(), index, Dispatchers.Unconfined)
         // (Replies here repeat what was said.)
-        assertThat(repo.searchMessages("the prompt").map { it.messageId }).containsExactly("task-0-1")
-        assertThat(repo.searchMessages("an answer").map { it.messageId })
+        assertThat(search.messages(SearchQuery.of("the prompt")!!, 10).map { it.messageId }).containsExactly("task-0-1")
+        assertThat(search.messages(SearchQuery.of("an answer")!!, 10).map { it.messageId })
             .containsExactly("task-1-0", "task-1-1")
 
         // For the check-in every chat counts, but still not what a task asked.
@@ -600,7 +587,6 @@ class DatabaseTest {
 
         assertThat(repo.observeMemories().first().map { it.id }).containsExactly("a")
         assertThat(repo.getMemory("a")!!.importance).isEqualTo(5)
-        assertThat(repo.search("5%").map { it.id }).containsExactly("b")
 
         repo.addEvent(
             MemoryEvent(
@@ -710,17 +696,20 @@ class DatabaseTest {
         notes.save(note("n3", "菜谱", "番茄炒蛋：先炒蛋", updatedAt = 2))
         notes.save(note("n4", "Path", "C:\\temp\\x_y", updatedAt = 4))
 
+        suspend fun found(typed: String) = notes.search(SearchQuery.of(typed)!!, 10).map { it.id }
         assertThat(notes.observeNotes().first().map { it.id }).containsExactly("n4", "n2", "n3", "n1").inOrder()
-        assertThat(notes.observeNotes("boiler").first().map { it.id }).containsExactly("n1")
-        assertThat(notes.observeNotes("  ").first()).hasSize(4)
-        assertThat(notes.search("october", 10).map { it.id }).containsExactly("n1")
-        assertThat(notes.search("炒蛋", 10).map { it.id }).containsExactly("n3")
-        assertThat(notes.search("菜", 10).map { it.id }).containsExactly("n3")
-        assertThat(notes.search("50%", 10).map { it.id }).containsExactly("n2")
-        assertThat(notes.search("5_", 10)).isEmpty()
-        assertThat(notes.search("\\temp", 10).map { it.id }).containsExactly("n4")
-        assertThat(notes.search("x_y", 10).map { it.id }).containsExactly("n4")
-        assertThat(notes.search("", 2).map { it.id }).containsExactly("n4", "n2").inOrder()
+        assertThat(notes.observeNotes(SearchQuery.of("boiler")).first().map { it.id }).containsExactly("n1")
+        assertThat(found("october")).containsExactly("n1")
+        assertThat(found("炒蛋")).containsExactly("n3")
+        assertThat(found("菜")).containsExactly("n3")
+        assertThat(found("50%")).containsExactly("n2")
+        assertThat(found("5_")).isEmpty()
+        assertThat(found("\\temp")).containsExactly("n4")
+        assertThat(found("x_y")).containsExactly("n4")
+        // A word in the title comes first, although n2 is newer.
+        notes.save(note("n5", "October", "Plans", updatedAt = 0))
+        assertThat(found("october")).containsExactly("n5", "n1").inOrder()
+        assertThat(notes.search(SearchQuery.of("o")!!, 2)).hasSize(2)
         assertThat(notes.newest(1).map { it.id }).containsExactly("n4")
     }
 

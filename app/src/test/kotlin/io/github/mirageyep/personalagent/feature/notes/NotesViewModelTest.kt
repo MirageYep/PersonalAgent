@@ -29,7 +29,7 @@ class NotesViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel() = NotesViewModel(notes, { now }, { "id${next++}" }).also { vm ->
+    private fun TestScope.viewModel() = NotesViewModel(notes, { now }, { "id${next++}" }, dispatcher).also { vm ->
         backgroundScope.launch { vm.data.collect {} }
     }
 

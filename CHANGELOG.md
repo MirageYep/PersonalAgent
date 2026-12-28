@@ -60,8 +60,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Backups with a passphrase** (Settings → Your data → Protect with a passphrase): the file is encrypted on your phone.
   Cupcake does not store the passphrase, so a file whose passphrase is lost cannot be opened by anybody. Older versions
   of Cupcake cannot read such a file. Files without a passphrase work as before.
+- **Search for several words:** type them in any order, or put them in quotation marks to find them side by side. Case,
+  accents and full-width letters do not matter, Chinese is found without spaces, and every found word is marked.
+- **Notes in the search:** the search in the chats drawer finds your notes too, and a tap opens them.
+- An index makes the search fast when you have many messages. It fills itself in the background after the update, stays
+  on your phone, is in no backup, and takes about 1.5 to 4 times the space of your messages.
 
 ### Changed
+- In messages, a word is now found from its beginning: `book` finds "books", and "notebook" only if nothing begins with
+  it. Titles, notes and memories still find the middle of words.
 - An import link that you share with Cupcake opens the import page. Before, it went to the message field.
 - Cupcake asks for the camera permission the first time you scan.
 - A tap on a reminder on the Tasks page now changes it. Its chat opens from there.
@@ -87,6 +94,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Times follow Android's choice of 12 or 24 hours, not only the language.
 - Saving a mode or a persona whose model had been deleted meanwhile no longer closes Cupcake. The default takes its
   place.
+- An export goes on when you leave its page. Before, it stopped without a word and left a file that was cut off.
+- Typing in the search no longer stutters with many results, and old results are no longer marked with the new words.
+- A search that was left open in the closed chats drawer no longer takes the first Back on Home.
 
 ## [1.9.0] - 2026-12-23
 

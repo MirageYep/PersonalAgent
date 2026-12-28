@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.core.security.SecretStore
 import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.db.mapper.toEntity
+import io.github.mirageyep.personalagent.data.search.MessageWatcher
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.backup.RestorePlan
@@ -20,7 +21,8 @@ class BackupStorageImpl
 constructor(
     private val db: AppDatabase,
     private val secrets: SecretStore,
-    @param:IoDispatcher private val io: CoroutineDispatcher
+    @param:IoDispatcher private val io: CoroutineDispatcher,
+    private val watcher: MessageWatcher = MessageWatcher.None
 ) : BackupStorage {
     private val dao = db.backupDao()
 
@@ -61,11 +63,12 @@ constructor(
         dao.addModes(add.modes.map { it.toEntity() })
         dao.addTasks(add.tasks.map { it.toEntity() })
         result
-    }
+    }.also { watcher.restored() }
 
     override suspend fun deleteEverything() = withContext(io) {
         db.conversationDao().unlinkAllMessages()
         db.clearAllTables()
+        watcher.clear()
         secrets.observeNames().first().forEach { secrets.remove(it) }
     }
 }

@@ -1,6 +1,9 @@
 package io.github.mirageyep.personalagent.feature.threads
 
 import android.app.Application
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
+import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import org.junit.Rule
@@ -32,6 +36,7 @@ class ThreadsScreenTest {
     private val actions =
         ThreadsActions(
             onOpen = { id, message -> log += "open $id $message" },
+            onOpenNote = { log += "note $it" },
             onSearch = { log += "search $it" },
             onShowArchived = { log += "archived $it" },
             onRename = { id, title -> log += "rename $id $title" },
@@ -78,26 +83,64 @@ class ThreadsScreenTest {
     }
 
     @Test
-    fun `search shows threads and messages and opens the message`() {
+    fun `search shows threads, notes and messages and opens them`() {
         launch()
-        rule.onNodeWithText("Search threads and messages").performTextInput("sun")
+        rule.onNodeWithText("Search threads, messages and notes").performTextInput("sun")
         rule.waitForIdle()
         assertThat(log).containsExactly("search sun")
         log.clear()
         state =
             state.copy(
                 query = "sun",
-                foundThreads = listOf(ThreadRowUi("3", "Sunny days", "Dec 1")),
-                foundMessages = listOf(HitUi("1", "m7", "Long run", Snippets.around("On Sunday", "sun"), "21:40"))
+                found =
+                    FoundUi(
+                        "sun",
+                        threads = listOf(ThreadRowUi("3", "Sunny days", "Dec 1", marks = listOf(0..2))),
+                        notes = listOf(NoteHitUi("n1", "Garden", emptyList(), around("Needs sun"), "Dec 2")),
+                        messages = listOf(HitUi("1", "m7", "Long run", around("On Sunday"), "21:40")),
+                        more = true
+                    )
             )
+        rule.onNodeWithContentDescription("3 results").assertExists()
+        rule.onNodeWithText("Only the newest 100 messages are shown.").assertIsDisplayed()
+        rule.onNodeWithText("Needs sun").performClick()
+        assertThat(log).containsExactly("note n1")
+        log.clear()
         rule.onNodeWithText("Sunny days").assertIsDisplayed()
         rule.onNodeWithText("On Sunday").performClick()
         assertThat(log).containsExactly("open 1 m7")
-        state = state.copy(foundThreads = emptyList(), foundMessages = emptyList())
+        state = state.copy(query = "sunny", found = FoundUi("sun"))
         rule.onNodeWithText("Nothing found").assertIsDisplayed()
+        // The text belongs to the search that has finished.
+        rule.onNodeWithText("No thread, message or note contains “sun”.").assertIsDisplayed()
+        state = state.copy(found = FoundUi("sun moon", severalWords = true))
+        rule.onNodeWithText("has all of these words", substring = true).assertIsDisplayed()
+        state = state.copy(found = FoundUi("上海天气", tip = true))
+        rule.onNodeWithText("Put a space between words", substring = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("Clear search").performClick()
         assertThat(log.last()).isEqualTo("search ")
     }
+
+    @Test
+    fun `Back ends a search only while the drawer is open`() {
+        var open by mutableStateOf(false)
+        var left = 0
+        lateinit var back: OnBackPressedDispatcher
+        state = state.copy(query = "sun")
+        rule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            BackHandler { left++ }
+            CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions, handlesBack = open) }
+        }
+        rule.runOnIdle { back.onBackPressed() }
+        assertThat(left to log.size).isEqualTo(1 to 0)
+        open = true
+        rule.runOnIdle { back.onBackPressed() }
+        assertThat(left).isEqualTo(1)
+        assertThat(log).containsExactly("search ")
+    }
+
+    private fun around(text: String) = Snippets.around(text, SearchQuery.of("sun")!!)
 
     @Test
     fun `the archive has its own empty state`() {
