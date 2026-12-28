@@ -114,8 +114,10 @@ These override anything else in this document that conflicts with them.
   - Touch keyboard: Enter inserts a newline (setting "Enter to send" is off by default).
   - Hardware keyboard: Enter sends, Shift+Enter inserts a newline.
   - The attach button is disabled with an explanation when the model lacks vision.
+  - Microphone (Phase 12c), off until turned on: the phone writes down what is said. The text goes into the field and is never sent by itself (§9.6.4).
 - **Message actions** (long-press or overflow):
   - Copy; Copy as Markdown; Share.
+  - Read aloud (Phase 12c): the phone's own voice, without the internet.
   - Regenerate (assistant) creates a sibling variant.
   - Edit (user) creates a branch.
   - Delete removes the message and its descendants.
@@ -132,7 +134,7 @@ These override anything else in this document that conflicts with them.
 - The list is grouped as Pinned / Today / Yesterday / Previous 7 days / Older.
 - Each row shows title, a snippet of the last message, relative time and the model glyph.
 - Swipe actions: archive, delete (with undo snackbar). Long-press: rename, pin, persona, export thread as Markdown.
-- Search covers titles and message text (case-insensitive `LIKE` in the MVP, with `%`/`_` escaped). Results show highlighted snippets and jump to the message.
+- Search covers titles, notes and message text (Phase 12b; titles and messages with `LIKE` before that): several words in any order, words side by side in quotation marks, Chinese without spaces. Case, accents and full width do not matter. Results mark every found word and jump to the message or the note (§9.6.3).
 - Titles are generated automatically after the first exchange by the utility model. Fallback is the first 40 characters of the first message. The user can rename.
 
 ### 2.3 Providers and models (CC Switch-style, headline feature)
@@ -303,7 +305,7 @@ All opt-in:
 
 ### 2.8 Settings
 - **Appearance:** theme System/Light/Dark, wallpaper colors toggle, chat text size 85–130%, density.
-- **Chat:** Enter to send, show thinking, show usage footer, default persona, default effort.
+- **Chat:** Enter to send, speaking instead of typing and its language (12c), show thinking, show usage footer, default persona, default effort.
 - **Models:** link to Providers, utility model, usage and prices (9d), modes (9e).
 - **Memory:** Learning on/off, review mode, tidying up (now or weekly, 11c), find by meaning (11c), budget, profile, forget all.
 - **Check-ins and quiet hours** (11a): daily check-in, weekly reflection, quiet hours.
@@ -322,6 +324,7 @@ All opt-in:
 - With everyday tools (Phase 10b), the text of web pages and notes a chat reads goes to the chat's provider. Claude's web search runs at Anthropic, so searches and their results go through Anthropic. Notes and reminders stay on the device and in backups; lock screens show only "Reminder". From Phase 11a, a task with "Add my week" also sends the week's reminders and note titles to its provider. A task that writes in the journal does not send the journal. Lock screens show nothing of a task or a check-in.
 - With prompt caching (Phase 9a), Anthropic keeps a processed copy of the start of a chat in memory for up to an hour.
 - The camera is used only while the page for scanning a QR code is open (Phase 9f). Its picture is read on the device and neither stored nor sent.
+- The microphone is open only after a tap, for one utterance, and never while Cupcake is not on the screen (Phase 12c). The phone writes down what is said. Where it cannot, its speech app does, after a sheet has named it; that app may send the audio to its own servers. Cupcake gets only the text and stores no recording. Answers are read aloud only with voices that need no internet (§9.6.4).
 - A key that comes with a CC Switch link stays in memory until the user imports it, then goes to the SecretStore only.
 - With the app lock (Phase 12a), Cupcake opens only after Android has checked a fingerprint, a face or the phone's screen lock. Cupcake learns only the result. While it is on, reminders, task results and approvals name no content, also on an unlocked phone. The lock is a door: it does not encrypt the database (§9.6.2).
 - A backup can be encrypted with a passphrase (Phase 12a), on the phone, with PBKDF2 and Tink's streaming AES-GCM. The passphrase is stored nowhere and cannot be reset. API keys are in no backup, encrypted or not.
@@ -783,7 +786,11 @@ All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are st
 
 Version 13 (Phase 11c) adds `memory_events.run_id`, the tables `memory_embeddings(memory_id PK, space, content_hash, vector BLOB)` and `life_pages(topic PK, sentences, model, created_at)` (neither in backups), and the DataStore keys `memoryTidy`, `memoryTidiedAt`, `memoryTidiedUntil`, `meaning` and `lifeMapAuto`; see §9.5.4.
 
-Later tables: `briefs(day, text, made_from, model, created_at)` (version 12, not in backups), and FTS4 `message_fts` over part text. (`notes` and `reminders` arrive in version 5, Phase 10b.)
+Later tables: `briefs(day, text, made_from, model, created_at)` (version 12, not in backups). (`notes` and `reminders` arrive in version 5, Phase 10b.)
+
+**The search index (Phase 12b)** is a database of its own, `search.db`, version 1: `message_terms(id PK, message_id UNIQUE, at, terms)` and the FTS4 table `message_search(terms)` over it. It is made from the messages, is in no backup and can be deleted at any time; see §9.6.3.
+
+Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNotifications`, `encryptBackups` (§9.6.2); `voiceInput`, `voiceService`, `voiceLanguage` (§9.6.4).
 
 **Active path:** `ThreadPath.compute(allMessages, activeLeafId)` is a pure Kotlin function that walks parent pointers from the leaf. Siblings are messages with the same parent.
 - To switch variant to sibling S: descend from S by picking the most recently created child at each level until reaching a leaf, then set `active_leaf_id`.
@@ -797,7 +804,7 @@ Later tables: `briefs(day, text, made_from, model, created_at)` (version 12, not
 **Migration strategy:**
 1. Use the `androidx.room` Gradle plugin with `room { schemaDirectory("$projectDir/schemas"); generateKotlin = true }`. Commit `app/schemas/**`.
 2. DB v1 is frozen at the end of Phase 2. After the user installs any build on a real device, **every** schema change needs an `@AutoMigration` (with a spec for renames and deletes) or a manual `Migration`, plus a test using `room-testing`'s `MigrationTestHelper` under Robolectric. **VERIFY** schema asset wiring for unit tests; if needed, add `sourceSets["test"].assets.srcDir("$projectDir/schemas")`.
-3. Never use `fallbackToDestructiveMigration` in release builds. In debug it is allowed only before v0.1.0.
+3. Never use `fallbackToDestructiveMigration` in release builds. In debug it is allowed only before v0.1.0. The search index (`search.db`, Phase 12b) is the one exception: it holds nothing that is not in the chats.
 4. DataStore keeps a `schemaVersion` key and runs migration functions on read.
 5. The JSON backup format is versioned separately and works as a portable migration path.
 6. The later move to Room 3 (`androidx.room3`) is its own chore phase: imports, `@ColumnTypeConverter`, `setDriver(AndroidSQLiteDriver())`, and suspend `Migration.migrate(SQLiteConnection)`. Postponed until 3.1 is stable (§9.6.1).
@@ -1319,7 +1326,7 @@ PersonalAgent/
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
 - **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity**, in three releases (§9.5): 11a scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders and snooze (1.11.0, schema 11); 11b My day and On this day on Home, journal with rolling summaries (1.12.0, schema 12); 11c tidying up memories, finding them by meaning, Life map (1.13.0, schema 13).
-- **Phase 12, platform polish**, in seven releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0, schema 14); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0, schema 15); 12g a baseline profile (1.20.0). Room 3 and more languages are postponed (§9.6.1).
+- **Phase 12, platform polish**, in seven releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0, schema 14); 12g a baseline profile (1.20.0). Room 3 and more languages are postponed (§9.6.1).
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
 
 ### 9.1 CI workflow (`.github/workflows/ci.yml`)
@@ -7920,25 +7927,25 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 - No Google Play services. A permission is asked for only when the user taps what needs it. English and Simplified Chinese.
 - Each step can be released by itself, with its migration, both locales, goldens and a check on `api36`.
 
-**Why it is split.** The roadmap left nine items to this phase, and 9b a tenth. They touch different parts (the app shell, the database, the wire formats, other processes) and hardly share code. So each group has its own branch, PR and release and meets the Definition of Done (§9). 12a is specified in full in §9.6.2. The other steps follow in §9.6.3 to §9.6.8, each before its work starts.
+**Why it is split.** The roadmap left nine items to this phase, and 9b a tenth. They touch different parts (the app shell, the database, the wire formats, other processes) and hardly share code. So each group has its own branch, PR and release and meets the Definition of Done (§9). 12a to 12c are specified in full in §9.6.2 to §9.6.4. The other steps follow in §9.6.5 to §9.6.8, each before its work starts.
 
 #### 9.6.1 Sub-milestones and order
 
 | Step | Branch | Proposed release | Scope | Size | Room |
 |---|---|---|---|---|---|
 | 12a | `phase/12a-lock-backups` | 1.14.0 | App lock; notifications without details; backups with a passphrase | M–L, 9 commits | 13 |
-| 12b | `phase/12b-search` | 1.15.0 | Search with FTS4: several words, Chinese, notes as well | M–L | 14 |
-| 12c | `phase/12c-voice` | 1.16.0 | Speaking instead of typing; reading answers aloud | M | 14 |
-| 12d | `phase/12d-widgets` | 1.17.0 | Two widgets: write, My day | M | 14 |
-| 12e | `phase/12e-large-screens` | 1.18.0 | Two panes from 840 dp: chats, settings, Life map | L | 14 |
-| 12f | `phase/12f-settings-in-chat` | 1.19.0 | Level and persona changes without a cache miss (Anthropic, OpenAI) | M–L | 15 |
-| 12g | `phase/12g-startup` | 1.20.0 | Baseline profile | S–M | 15 |
+| 12b | `phase/12b-search` | 1.15.0 | Search with FTS4: several words, Chinese, notes as well | M–L, 6 commits | 13, the index apart |
+| 12c | `phase/12c-voice` | 1.16.0 | Speaking instead of typing; reading answers aloud | M, 5 commits | 13 |
+| 12d | `phase/12d-widgets` | 1.17.0 | Two widgets: write, My day | M | 13 |
+| 12e | `phase/12e-large-screens` | 1.18.0 | Two panes from 840 dp: chats, settings, Life map | L | 13 |
+| 12f | `phase/12f-settings-in-chat` | 1.19.0 | Level and persona changes without a cache miss (Anthropic, OpenAI) | M–L | 14 |
+| 12g | `phase/12g-startup` | 1.20.0 | Baseline profile | S–M | 14 |
 
 These are versionCodes 19 to 25. The owner decides about every release.
 
 **Why this order**
-1. **12a first: the lock and the backups.** The lock decides what notifications and widgets may show, so 12d needs it. And a backup that may leave the phone should exist before 12b changes the database again. 12a itself needs no new schema.
-2. **12b next: search.** It is the largest change of the database in this phase, and comes while all screens are still as they are.
+1. **12a first: the lock and the backups.** The lock decides what notifications and widgets may show, so 12d needs it. And a backup that may leave the phone should exist before the database changes again (12f). 12a itself needs no new schema.
+2. **12b next: search.** It changes how everything is found, and comes while all screens are still as they are. The database of the chats stays as it is, because the index has a file of its own.
 3. **12c before 12e.** It changes the composer and the message menu. 12e then moves finished parts around.
 4. **12d after the lock.** It is small and stands outside of the app's screens.
 5. **12e late.** It changes the app shell and most goldens. 12a has already taken the screens' state out of `NavDisplay`, which makes it smaller.
@@ -8362,11 +8369,643 @@ The release commit follows separately.
 11. The fix of `AppVisibility` at once, as a PR of its own? [Yes, it concerns published versions]
 12. Release as 1.14.0 (versionCode 19)? [Yes]
 
+#### 9.6.3 Phase 12b: search
+
+**Goal.** What was said or noted once is found again, in English and in Chinese:
+- **several words** in any order, words side by side in quotation marks, and Chinese without spaces;
+- **notes as well,** in the same list as chats and messages;
+- **fast after years of chats,** with an index that stays on the phone.
+
+Nothing of this is sent anywhere, and no model is asked.
+
+**Scope**
+- One rule for what a search finds. The drawer, the Notes page, Memory and the tool `search_notes` use it.
+- The drawer's search shows chats, notes and messages, and marks every word it found.
+- An index of all messages (FTS4) in a database file of its own. It fills itself after the update, after a restore and after anything that went wrong.
+- Excerpts are made off the main thread. Today the main thread makes them again at every keystroke, from up to 100 whole messages.
+
+**Not in scope**
+- A search by meaning (§9.6.1); best hits first; filters by date, persona or chat.
+- Thinking, tool results and attached files. As today, only what stands in a message as text is found.
+- Memories, reminders and the sentences of "My day" in the drawer.
+- A tool that lets a model search old chats.
+- Marks inside the opened chat. It opens at the message, as today.
+- Word stems (run = ran), typing errors, pinyin, simplified = traditional characters.
+- The search fields for models and providers.
+
+Branch `phase/12b-search`, from `main` with 12a merged. One PR. No new commit scope, no new dependency. Size M–L, 6 commits. Room stays 13; the index is a database of its own, version 1. Proposed release **1.15.0** (versionCode 20); the owner decides.
+
+**Changed from the roadmap:** §5 planned a table `message_fts` next to the chats. The index gets its own file instead (decision 5). So schema 14 is left for 12f.
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **FTS4 does not split Chinese.** Its tokenizers `simple` and `unicode61` take a whole run of characters as one word. That is why DEC-009 chose `LIKE`. The tokenizer `icu` knows a dictionary, but Room's documentation says that some phones lack it.
+- **Every phone has FTS4.** Android builds SQLite with FTS3 and FTS4, but without FTS5, and its compatibility tests check FTS4 with `simple`. The versions go from 3.32 on Android 12 to 3.50 on Android 17.
+- **Words in quotation marks** are plain words in a `MATCH`, even `"or"`. With a star inside, `"week*"`, they match a beginning. Several in a row mean that all have to be there.
+- **`content=`** keeps only the index in the FTS table. What has to leave it is read from the table behind it, so the entry has to go before the row does. Room's triggers for `contentEntity` do that.
+- **`VACUUM` may renumber the rows** of a table without an `INTEGER PRIMARY KEY`.
+- **A damaged index counts as a damaged database.** SQLite reports `SQLITE_CORRUPT_VTAB`. Android looks only at the lower eight bits, sees `SQLITE_CORRUPT` and calls the handler for damaged files. The default of `androidx.sqlite` deletes the whole file, and neither Room nor Cupcake changes that.
+
+**Our code and the libraries** (read)
+- `ThreadsViewModel` waits 200 ms. Then it reads all messages twice: once to keep only the chats whose title matches, once for the messages.
+- `ThreadsRoute` calls `Snippets.around` inside a `remember` that depends on the query. So it runs on the main thread at every keystroke, and marks the hits of the last search with the new query.
+- `ConversationDao.searchMessages` shows any one matching part of a message.
+- Messages are written in two places: `ConversationRepositoryImpl.saveMessage` and `BackupStorageImpl.restore`. A reply at work is saved every 300 ms. A continued reply goes back to `STREAMING` under the same id.
+- `persist` in `GenerationCoordinator` swallows every error but a cancellation. If the index threw inside of `saveMessage`, the reply would be lost without a word.
+- Notes are searched with `LIKE`, memories with `contains`. `MemoryRepository.search` is used by tests only.
+
+**Tried in memory on a PC** (SQLite 3.45.1 with Python, with the rules below)
+- More than 9,000 random searches in random texts with English, Chinese, accents, signs and Markdown: the index proposed every text that a comparison with all texts finds.
+- 4,286 searches between random saves, continued replies, deletions and process ends: none missed a message.
+- 20,000 made-up messages with 15.6 MB of text: `LIKE` takes 9 to 13 ms, the index 0.6 to 7 ms, `optimize` 0.4 s.
+- The index takes about 1.5 times the space of an English text, and 3.7 times that of a Chinese one.
+- Deleted words stay in the file until `optimize`; merging in small steps does not remove them. When the table behind the index is empty, `rebuild` does.
+
+**Assumed (VERIFY)**
+- **Without an index a search is too slow after some years.** Measured before the index is built, see below.
+- **Room's compiler accepts** `message_search MATCH :match` and `INSERT INTO message_search(message_search) VALUES('optimize')`. If not, these functions get `@SkipQueryVerification`.
+- **A damaged index costs only `search.db`.** Check: a test with a file and a damaged row in `message_search_segdir`, and acceptance 9.
+- **`clear()` leaves no word in the index with SQLite 3.32 too.** Check: a test (Robolectric brings 3.32.2), and acceptance 11.
+- **Filling the index goes unnoticed.** 20,000 messages should take less than a minute on a phone. Check: acceptance 3. If typing or scrolling stutters: smaller batches with a pause between them.
+
+##### Decisions
+1. **One rule for every search.** What a word is and what counts as found is decided in one place in `domain`. So the drawer, Notes, Memory and `search_notes` never disagree.
+2. **All words have to be there, in any order.** Whoever wants them side by side uses quotation marks. The newest come first, as in every list of Cupcake, and there is no score that nobody can explain.
+3. **A word counts from its beginning.** `ear` should not find every "year". Chinese counts anywhere, because nothing shows where a word begins. Only if no message has it like that, the middle of a word counts as well. In titles, notes and memories it always does: they are few.
+4. **The index proposes, Kotlin decides.** Every candidate is compared with its text. So SQLite's idea of a word does not matter, and whatever is shown as found is really there, with a mark.
+5. **The index has a file of its own.** Next to the chats, one damaged page of the index would make Android delete all of them, and an error in a trigger could keep a chat from being deleted. In its own file it can be thrown away at any time. The schema of the chats stays as it is, and tidying up the index never holds up a reply.
+6. **The index may fail, a search may not.** What the index does not have is read from the chats. That covers the time while it fills itself, a reply that is being written, and every error. The user never reads "still indexing".
+7. **Saving a message never waits for the index,** and never fails because of it.
+8. **Each word is stored once per message.** Nobody counts them, and it saves a tenth to a sixth of the space.
+9. **What is deleted leaves the index too,** its words included.
+10. **Notes belong in the same list.** People remember what they wrote, not where. Memories stay out: they have a page of their own, and a sensitive one should not turn up next to a chat by chance.
+11. **First measure, then build.** Several words, notes and marks work without the index. It costs space, so it has to earn it.
+
+##### What a search finds
+
+| Typed | Found |
+|---|---|
+| `weekend trip` | Both words, in any order: "a trip at the weekend" |
+| `week` | week, weekly, weekend. A word counts from its beginning |
+| `"long run"` or `“long run”` | The two side by side. A missing second mark means: to the end |
+| `上海 天气` | Both, in any order |
+| `上海天气` | These four characters in a row, and not 上海的天气 |
+| `菜` | 菜单 and 做菜. Chinese counts anywhere |
+| `iPhone手机` | 买iPhone手机壳 |
+| `50%`, `r_n`, `C++` | Exactly these characters |
+| `cafe`, `ＡＢＣ`, `don't` | café, abc, don’t |
+| `ather` | weather, but only if no word begins like that |
+| An emoji alone | Every message with it |
+| Only spaces or quotation marks | The list of chats, as without a search |
+
+```kotlin
+// domain/search
+object SearchText {
+    /** What is compared and shown: without the signs of Markdown, in one line, letters composed (NFC). */
+    fun plain(markdown: String): String
+    /** For comparing. As long as [plain], so a place in one is the same place in the other. */
+    fun fold(plain: String): String
+    /** Every word once, for the index. */
+    fun terms(plain: String): Set<String>
+}
+
+/** What has to be in a text. */
+class SearchQuery private constructor(val parts: List<String>, val match: String?, val longest: String) {
+    // match: for FTS4; null without a single letter or digit
+    // longest: for LIKE; the longest piece as it was typed, without spaces and apostrophes
+    /** Where the parts stand, in order and without overlaps. Null if one of them is missing. */
+    fun find(plain: String, anywhere: Boolean = true): List<IntRange>?
+    companion object {
+        fun of(typed: String): SearchQuery?     // null: nothing to look for
+    }
+}
+```
+- **`plain`** is `MarkdownText.strip` in one line. So a search finds what the reader sees: `上海天气` also when half of it is bold, and `"long run"` across a line break.
+- **`fold`** goes character by character: lower case; Latin letters without their accents (U+00C0–024F, U+1E00–1EFF); full width (U+FF01–FF5E) as normal width; every kind of space as a space; ’ and ‘ as '.
+- **Parts.** The query is split at spaces, except between quotation marks. At most 8 parts of 100 characters, as `search_notes` has today.
+- **Words of a text.** A run of letters and digits is one word, cut after 40. Letters for which `ContextWindowPlanner.isCjk` is true become all pairs of neighbours, and the last one of the run alone: 上海天气 gives 上海, 海天, 天气 and 气.
+- **Words of a query** are made the same way. The word at the end of a part gets a star: `foo.bar` becomes `"foo" "bar*"`. Of a Chinese run only the pairs count. A single character gets a star, `"菜*"`, and so finds every pair that begins with it.
+- **`find`** looks for each part as a whole. With `anywhere = false`, a part that begins with a letter or digit outside of `isCjk` must not stand right behind another one.
+
+##### How messages are found
+```kotlin
+// domain/repository
+interface SearchRepository {
+    suspend fun chats(query: SearchQuery): List<Conversation>                       // by title, the last used first
+    suspend fun messages(query: SearchQuery, limit: Int = 100): List<MessageHit>    // newest first
+}
+// NoteRepository
+fun observeNotes(query: SearchQuery? = null): Flow<List<Note>>
+suspend fun search(query: SearchQuery, limit: Int): List<Note>                      // title first, then the newest
+```
+1. **Candidates.** The index gives the messages that have all words. Those it does not have are looked through with `LIKE` and `longest`. If the index cannot be used, or `match` is null, these are all messages.
+2. **Comparing.** Their texts are read 100 at a time, newest first, and compared with `find(…, anywhere = false)`, until there are 100 hits.
+3. **If there is none:** all messages once more with `LIKE`, compared with `anywhere = true`.
+
+- The text of a message is what `Message.text()` makes of its parts. So a sentence that the citations of a web search cut into pieces is found whole, and one message is one hit.
+- As today, prompts of scheduled tasks are never found. Archived chats and the other versions of an answer are.
+- **`LIKE` alone knows no accents and no Markdown.** There `cafe` does not find café, and `上海天气` is missed if half of it is bold. With the index this concerns only a message that is being written, and the first minutes after the update or a restore.
+- Titles, notes (title and text together) and memories are compared in Kotlin, always with `anywhere = true` and off the main thread. There are hundreds of them, not tens of thousands.
+- What nothing uses any more goes: `ConversationRepository.search` and `searchMessages`, `MemoryRepository.search`, their queries, and both `LIKE` queries of `NoteDao`.
+- **Excerpts.** `Snippets.around(markdown, query)` gives `Excerpt(text, matches: List<IntRange>)`. Of all windows of 140 characters it takes the one with the most different parts, and of equal ones the first.
+
+##### Measure before building the index
+- After commit 3, on `api36` with the large backup of the acceptance: a frequent word, a rare one, and one that is nowhere. In debug builds `SearchRepositoryImpl` logs the time and the numbers of candidates and hits, never a word of the query or a text.
+- The emulator computes as fast as the PC. A phone is several times slower; that is an estimate.
+- **All three under 50 ms:** commits 4 and 5 fall away. Everything else stays, and DEC-033 and the roadmap say so. Nothing later depends on the index.
+- **Otherwise:** go on.
+
+##### The index
+```kotlin
+// data/search: SearchDatabase, "search.db", version 1
+@Entity(tableName = "message_terms", indices = [Index("message_id", unique = true)])
+data class MessageTermsEntity(
+    /** The index points to this number, so VACUUM must not change it. */
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "message_id") val messageId: String,
+    val at: Long,           // created_at of the message, for the order
+    val terms: String       // SearchText.terms with spaces between them
+)
+
+@Fts4(contentEntity = MessageTermsEntity::class, matchInfo = FtsOptions.MatchInfo.FTS3)
+@Entity(tableName = "message_search")
+data class MessageSearchEntity(val terms: String)
+
+// TermsDao
+@Query("""SELECT t.message_id FROM message_search JOIN message_terms t ON t.id = message_search.rowid
+          WHERE message_search MATCH :match ORDER BY t.at DESC, t.id DESC""")
+suspend fun find(match: String): List<String>
+```
+```kotlin
+/** Hears of every change of the messages. Never waits, never throws. */
+interface MessageWatcher {
+    fun saving(id: String)                      // before a message is written
+    fun saved(id: String, finished: Boolean)    // after it
+    fun deleted()                               // a message or a chat went
+    fun restored()                              // a backup came in
+    object None : MessageWatcher { /* … */ }    // the default in constructors, for tests
+}
+
+@Singleton
+class MessageIndex(terms: TermsDao, chats: SearchDao, gate: StartupGate) : MessageWatcher {
+    /** Messages that a search has to read itself. Null: all of them. */
+    val missing: StateFlow<Set<String>?>
+    suspend fun find(match: String): List<String>?      // ids, newest first; null: the index cannot be used
+    suspend fun watch()                                 // started in App, like MemoryVectors
+    suspend fun clear()                                 // "Delete everything"
+}
+```
+- **All work is done one after the other** in `watch()`. First it waits for the `StartupGate` and compares. Then it does what the repositories report, in their order. Until the first comparison is done, `missing` is null.
+- **Comparing:** the ids of all finished messages against the ids in the index. Rows without a message go. Messages without a row come in, newest first, 50 in one transaction. `optimize` follows if something was deleted or more than 500 rows came in.
+- **`saving(id)`** puts the id into `missing` at once. The first time it also has an old row removed, because a continued reply gets new text. **`saved(id, finished = true)`** has the text read from the chats and its row written; then the id leaves `missing`.
+- **`deleted()`** has the index compared after 10 quiet seconds. **`restored()`** makes `missing` null and compares at once.
+- **Any exception** but a cancellation turns the index off until the next start: `missing` is null, and `find` answers null.
+- A text without any letter gets a row without words, so nobody looks for it again.
+- `SearchDatabase` is built with `fallbackToDestructiveMigration(dropAllTables = true)`. Whoever changes `SearchText` raises its version, and the index fills itself anew.
+
+| What happens | What it means |
+|---|---|
+| First start after the update | The index is empty and fills itself in the background. Until then every search reads the chats |
+| A message is sent; a reply ends, is stopped or fails | Its words are in the index a moment later. Until then the search reads the message itself |
+| A reply is being written or continued | The search finds what is there so far |
+| A message or a chat is deleted | It is gone from every search at once, because hits are read from the chats. Its words leave the index after 10 quiet seconds |
+| Undo | Nothing was deleted yet |
+| A backup is restored | Everything in it is found at once. The index catches up |
+| Android ends Cupcake at any moment | The next start compares and repairs |
+| The disk is full, the file is damaged, any other error | Every search reads the chats until the next start. Android may delete `search.db`; the chats are in another file |
+| "Delete everything" | The rows go, `rebuild` empties the index, `clearAllTables()` tidies the file. If that fails, the file is deleted |
+| An incognito chat | Is found like any other. Neither the chat nor the index leaves the phone |
+| The app lock closes | The drawer is not composed. The query and its results are back after the check. The index goes on |
+
+##### The drawer, Notes, Memory and the tool
+- **`ThreadsViewModel`** gets `SearchRepository`, `NoteRepository` and `@DefaultDispatcher`. Its results carry their own query, the marks and the finished excerpts. The screen only adds the time.
+- **The drawer** shows Threads, Notes and Messages; empty sections are left out. A note shows its title, the excerpt and when it was changed. A tap closes the drawer and opens the note (`NotesKey(id)`). Every found place is marked, in titles too.
+- **More than 100 messages:** a last line says that only the newest are shown.
+- **Nothing found:** the text of today for one word, another one for several. If one part is a run of four or more Chinese characters, a tip about spaces is added.
+- **Notes and Memory** look as before and follow the new rule.
+- **`search_notes`** keeps its description and its schema byte by byte, so no prompt cache is lost. Results and their excerpts look as before. New is only what counts as found.
+
+##### UI and strings
+- No new icon and no animation. The marks keep their color in light and dark theme. The excerpt has up to three lines and the title two, also at font scale 2.
+- TalkBack hears the number of results once a search has finished (polite, as `CompletionAnnouncer` does it), not at every letter.
+- Reused: `nav_threads`, `nav_notes`, `threads_messages`, `threads_search_empty`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `threads_search` (changed) | Search threads, messages and notes | 搜索对话、消息和笔记 |
+| `threads_search_empty_body` (changed) | No thread, message or note contains “%1$s”. | 没有对话、消息或笔记包含“%1$s”。 |
+| `threads_search_empty_words` | No thread, message or note has all of these words. Try fewer, or another spelling. | 没有对话、消息或笔记同时包含这些词。可以减少词数，或换一种写法。 |
+| `threads_search_tip` | Put a space between words to look for each of them. | 用空格把词分开，就可以分别查找每个词。 |
+| `threads_search_newest` | Only the newest %1$d messages are shown. | 仅显示最新的 %1$d 条消息。 |
+| `threads_search_results` (plural) | %1$d result(s) | %1$d 条结果 |
+
+##### Data model, migration, backups, layering
+- **Database of the chats:** no change. Schema 13 stays.
+- **`search.db`:** new, version 1, two tables. Its schema file is committed. It never gets a migration, because everything in it is made from the chats.
+- **New settings:** none.
+- **Backups** stay at version 1. The index is in none.
+- **"Delete everything":** `BackupStorageImpl.deleteEverything` calls `clear()` after the chats are gone. An error there does not stop it.
+- **Layering:** `domain/search` (`SearchText`, `SearchQuery`), `domain/repository` (`SearchRepository`), `data/search` (`SearchDatabase`, `TermsDao`, `MessageWatcher`, `MessageIndex`, `SearchRepositoryImpl`), `SearchDao` next to the other DAOs of the chats. `DatabaseModule` and `TestDatabaseModule` provide both databases. `domain` knows nothing of an index.
+- **Manifest:** no change.
+
+##### Testing
+- **Without waiting:** the 200 ms and the 10 s run on the test's clock. Room's queries run in Robolectric with SQLite 3.32.2.
+- **New tests:**
+  - `SearchTextTest`: every rule of `fold`, the same length for random texts, NFC and NFD, words of mixed texts, 40 characters, characters outside of the basic plane.
+  - `SearchQueryTest`: every row of the first table; open quotation marks; a ninth part; 101 characters; `or`, `near`, `*`, `-x`, `terms:x` as plain words; random input never throws.
+  - `SearchRepositoryTest`: each fixed text with and without the index; order and limit; prompts of tasks never, archived chats and other versions yes; a chat that was just deleted.
+  - `MessageIndexTest`: every row of the second table. Random saves, continued replies, deletions and restarts against a comparison with all texts. A DAO that throws. A damaged row in a file: the chats' file is still there and the search goes on. `clear()` leaves both shadow tables empty. `integrity-check` after the random work, only here. `EXPLAIN QUERY PLAN` uses the virtual table.
+  - `ThreadsViewModelTest`: 200 ms, the newer query wins, results keep their query, chats that are being deleted are left out.
+- **Changed tests:** `ThreadLogicTest` (excerpts: the best window, several marks, marks at the cut), `DatabaseTest` (its search tests move), `BackupManagerTest` (a restored message is found, "Delete everything" empties the index), `NotesViewModelTest`, `MemoryViewModelsTest`, `EverydayToolsTest`, `ThreadsScreenTest`. `EverydaySchemasTest` stays as it is.
+- **Screens:** new goldens `threads_search_zh`, `threads_search_dark`, `threads_search_font2x`, `threads_search_empty`. Recorded again: `threads_search`, and every `threads_*` that shows the field with its new hint.
+- **Fake server:** unchanged.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. A script outside of the repository writes the large backup: a plain file (version 1) with 500 chats and 20,000 made-up messages, half English and half Chinese, about 15 MB of text.
+1. After commit 3: restore the large backup and measure as described above.
+2. Upgrade from the published version and from a 12a build, with chats and notes in both languages. Search right after the start: everything is found.
+3. With the large backup: how long filling takes, how big `search.db` gets (`adb shell run-as <package> ls -l databases`), and whether typing and scrolling stay smooth meanwhile.
+4. Every row of the first table. `adb` cannot type Chinese, so it comes from an imported chat by copy and paste.
+5. A `slow` reply: a word of its first lines is found while it is being written. The same after Stop, and after `drop` with Continue for a word of the second half.
+6. `am kill` in the middle of a `slow` reply, and in the middle of filling. After the start everything is found.
+7. Delete a chat while its hits are shown: they go at once, and Undo brings them back. Without Undo they stay away, also after a restart.
+8. Restore a backup into a phone with chats: old and new ones are found at once.
+9. Debug build: stop Cupcake and overwrite some pages of `search.db` with `run-as … dd`. After the start all chats are there and searches work. After one more start the index is full again.
+10. A note in the drawer opens and Back leads home. More than 100 hits show the last line. The empty texts for one word, for several and for a long Chinese run.
+11. "Delete everything", once while the index fills. Then `strings` finds no word of a chat in `search.db`. New messages are found.
+12. The app lock closes over an open search: after the check, the same query and hits.
+13. Notes, Memory and `demo everyday` with `search_notes`: as before. The tools in the request are the same bytes as in 1.14.0.
+14. TalkBack says the number of results once. Both languages, dark theme, font scale 2, landscape; the minified build.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 12b, search`
+2. `feat(threads): search for several words, and in notes too`: `SearchText`, `SearchQuery`, `SearchRepository` over `LIKE`, the drawer, excerpts off the main thread.
+3. `feat(ui): the same search on Notes, in Memory and for search_notes`. What nothing uses any more goes.
+4. After measuring: `feat(db): an index of the messages in a file of its own`: `SearchDatabase`, `MessageIndex`, its start, deleting, restoring, "Delete everything". No search uses it yet.
+5. `feat(threads): search messages through the index`
+6. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- Every row of the first table holds in the drawer, in English and Chinese. Titles, notes and memories follow the same rule, but always count the middle of words.
+- Every hit shows at least one mark, in its title or its excerpt.
+- A message is found from the moment it is on the screen, whatever state the index is in.
+- No error of the index loses a message, keeps a chat from being deleted, or touches `cupcake.db`.
+- Typing in the search does no work on the main thread that grows with the number or length of the hits.
+- After "Delete everything" no word is left in the index. It is in no backup.
+- The request of `search_notes` is unchanged.
+- Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **The index misses a message, and nobody notices.** Mitigation: every candidate rule is tested against a comparison with all texts, and what the index does not have is read from the chats.
+2. **The index damages the chats.** Mitigation: a file of its own. The worst case is an index that has to be made again.
+3. **It takes a lot of space with Chinese.** Mitigation: measured before, each word once per message, and the README says how much it is.
+4. **Filling it costs battery after the update.** Mitigation: once, in small steps, in the background.
+5. **Somebody misses hits in the middle of words** ("notebook" for `book`). Mitigation: they come when nothing begins like that, always in titles and notes, and the changelog says so. See question 2.
+6. **Comparing takes long** when many messages have the letters and few have the sign, as with `C++`. Mitigation: 100 at a time, newest first, and the next keystroke ends it. If acceptance 4 is slow, parts with a sign are first looked for with `LIKE` among the candidates.
+7. **A strange query breaks FTS.** Mitigation: only words that Cupcake made itself go into a `MATCH`, each in quotation marks.
+
+##### What 12b leaves for the later steps
+- **12e:** the search moves with the list into the left pane. Its results are a list like any other.
+- **12f:** the next schema of the chats is 14.
+- **Later:** a search by meaning would be a second source of candidates in `SearchRepository`.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-033 "Phase 12b search":** the eleven decisions, what was measured, the VERIFY outcomes, anything cut. It replaces "Search uses `LIKE`, not FTS" of DEC-009.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: several words, quotation marks and notes in the search; every found word is marked. Changed: a word counts from its beginning. Fixed: typing in the search stuttered with many hits, and old hits were marked with the new query.
+- **`README.md`:** what the search understands, and how much space the index takes.
+- **`CLAUDE.md`:** the index lives in `search.db`, never in `cupcake.db`; whoever writes, deletes or restores messages tells `MessageWatcher`; a change of `SearchText` raises the version of `SearchDatabase`; `integrity-check` only in tests.
+
+##### Open questions (defaults in brackets)
+1. An index that takes 1.5 to 4 times the space of the messages? [Yes, if the measurement says so]
+2. Words from their beginning first, and the middle only if nothing else is found? [Yes]
+3. Notes in the drawer's search? [Yes]
+4. Memories, reminders and the sentences of "My day" too? [No]
+5. A tool that lets a model search old chats? [No: it would send old chats to a provider]
+6. Simplified and traditional characters as the same? [No]
+7. Best hits first instead of the newest? [No]
+8. Release as 1.15.0 (versionCode 20)? [Yes]
+
+#### 9.6.4 Phase 12c: speaking and reading aloud
+
+**Goal.** Cupcake can be used when typing or reading is hard, in the kitchen or on the way:
+- **speak instead of typing:** the phone writes down what you say, and you send it yourself;
+- **read aloud:** an answer, in the phone's own voice.
+
+No provider is involved, so neither costs anything.
+
+**Scope**
+- A microphone in the composer, on Home and in chats, once the user turned it on. Until then there is an entry in the plus menu.
+- A sheet before the first time that says who listens and what they get.
+- "Read aloud" in the menu of an answer, and a bar to stop it.
+- The switch and the language in Settings → Chat, and a section on the privacy page.
+
+**Not in scope**
+- Speech recognition or voices of a provider (§9.6.1); a conversation by voice; a wake word.
+- A microphone in a widget, in the tile, in a notification or on the lock screen.
+- Sending by itself; going on after a pause; commands such as "new line".
+- Reading every new answer by itself, or in the background; pausing; a speed of its own (Android's settings have one).
+- Speaking in notes, memories and other fields. A keyboard with its own microphone works there as before.
+- Storing, attaching or sending recordings.
+
+Branch `phase/12c-voice`, from `main` with 12b merged. One PR. No new commit scope, no new dependency. Size M, 5 commits. Room stays 13. Proposed release **1.16.0** (versionCode 21); the owner decides.
+
+##### Facts relied on (checked 2026-12-28)
+
+**Documentation** (§9.6.9)
+- **Two kinds of recognizers.** `SpeechRecognizer.createOnDeviceSpeechRecognizer` (Android 12) hears and writes on the phone, if its maker built one in (`isOnDeviceRecognitionAvailable`). Every other one is the service of an app, chosen in Android's settings. About it Android says that it is likely to stream the audio to remote servers.
+- **The first kind may go.** The reference marks its two functions as deprecated from the next Android version on and points to `EXTRA_PREFER_OFFLINE`, which a service may ignore. SDK 37.2 does not mark them yet.
+- **Languages.** `checkRecognitionSupport` says which ones a recognizer has or can load, `triggerModelDownload` loads one. Both exist from Android 13 on.
+- **One utterance.** A recognizer ends at a pause. Its length can be asked for, but a service may ignore that.
+- **The microphone** needs `RECORD_AUDIO`, also when the service of another app records for us. Android shows its green mark. If the microphone is turned off in Quick Settings, only silence arrives.
+- **Visibility.** Speech and voice services are found only with `<queries>` in the manifest.
+- **Voices.** `TextToSpeech.getVoices()` tells the language of each voice, whether it needs the internet, and whether it still has to be loaded. One call takes at most `getMaxSpeechInputLength()` characters.
+- **Sound.** Android 17 lets an app play only while it is on the screen or has a foreground service. `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE` is meant for speech recognition: nobody else should play meanwhile.
+- `TextClassifier.detectLanguage` works on the phone.
+
+**Our code and the libraries** (read)
+- Home and chats use the same `Composer`. Its lower row has the chips, which shrink, then `more` (the plus) and Send, 48 dp each.
+- A message that could not be sent comes back into the field through `state.unsent` and `onUnsentTaken`. So nothing is lost while the page is not composed. Heard text can take the same way.
+- `PlusMenu` is shared by Home and chats. `availableActions` decides what the menu of a message has. The quick buttons under an answer are only Copy and Regenerate.
+- Models to follow: `ScanRoute` for a permission in all its states, `ToolsBanner` for a row above the composer, `CompletionAnnouncer` for a single announcement.
+- `MarkdownText.strip` keeps code and writes a link as "label (address)". That is right for copying, not for listening.
+- In AOSP the chosen recognizer stands in `Settings.Secure` under `voice_recognition_service`, which apps may read.
+- `app/src/debug` has a manifest and sources of its own. A service for tests can live there and is in no release.
+
+**Assumed (VERIFY)**
+- **What `api36` has:** `adb shell cmd package query-services -a android.speech.RecognitionService`, and the same with `android.intent.action.TTS_SERVICE`. Without a voice, reading is checked by the tests and on a real phone.
+- **Real recognizers understand our request.** The emulator runs without sound, so it can only show the test service. Check on the owner's phone before the release.
+- **TalkBack keeps quiet while the microphone is in use.** If it does not, its words get into the text. So nothing is announced and no label changes while Cupcake listens. Check with TalkBack on the phone.
+- **`com.android.settings.TTS_SETTINGS` opens the voices.** It is in AOSP, but not documented. If a phone does not know it: `ACTION_INSTALL_TTS_DATA`, then Android's settings.
+- **The chips stay readable** next to three buttons, at 360 dp and font scale 2. Check: goldens. If not, the microphone takes the place of Send while the field is empty.
+- **`detectLanguage` answers without Google's apps.** If not, the phone's language counts.
+
+##### Decisions
+1. **Only what the phone has.** No provider hears or speaks, so there is no price and no new place where data go.
+2. **The phone itself comes first, an app second.** What can be written down on the phone stays there. The speech app is asked only where the phone cannot do it.
+3. **The sheet names who listens,** and the consent belongs to that app. If another one is chosen in Android's settings later, Cupcake asks again.
+4. **Off until turned on.** The entry in the plus menu leads there. After that the microphone is one tap away, on Home and in chats.
+5. **Cupcake never sends what it heard.** The text goes into the field, and the user reads it before it leaves the phone. While Cupcake listens, Send waits.
+6. **One tap, one utterance.** It ends at a pause or with a second tap, and another tap adds more. So the microphone is never open for longer than somebody speaks.
+7. **Cupcake gets text, no sound.** It records nothing, so there is nothing to store, back up or delete.
+8. **What was heard is not lost.** After an error, or when the user leaves, the text so far goes into the field. Only the cross drops it.
+9. **Silence while listening.** No announcement and no sound of ours. A short vibration marks the beginning and the end.
+10. **The language is easy to change.** Many users speak two. A chip shows the language while Cupcake listens, and Settings remember it.
+11. **Only voices that work without the internet.** Otherwise reading aloud would send answers to somebody the user never chose.
+12. **Listening and reading end when Cupcake leaves the screen,** and when the app lock closes. Nothing goes on in a pocket. A rotation is not leaving.
+13. **Read is what a person would read:** the text of the answer. A block of code is one word, a link is its label. Thinking, tools and sources are left out.
+14. **The settings belong to the phone.** Another phone has another speech app, and a restored file must not turn a microphone on.
+
+##### Who listens
+```kotlin
+// domain/speech
+sealed interface Recognizer {
+    data object OnPhone : Recognizer
+    data class SpeechApp(val packageName: String, val label: String) : Recognizer
+}
+data class SpeechLanguage(val tag: String, val state: State) {
+    enum class State { READY, LOADING, LOADABLE, ONLINE }
+}
+enum class SpeechError { NOTHING_HEARD, NO_PERMISSION, NO_LANGUAGE, UNREACHABLE, BUSY, STOPPED }
+
+sealed interface SpeechEvent {
+    data object Ready : SpeechEvent
+    data class Level(val value: Float) : SpeechEvent            // 0..1
+    data class Partial(val text: String) : SpeechEvent
+    data class Heard(val text: String) : SpeechEvent            // the last event
+    data class Failed(val error: SpeechError) : SpeechEvent     // the last event
+}
+
+interface SpeechInput {
+    suspend fun recognizers(): List<Recognizer>                              // empty: the phone has none
+    suspend fun languages(recognizer: Recognizer): List<SpeechLanguage>?     // null: it does not say
+    fun listen(recognizer: Recognizer, language: String): Flow<SpeechEvent>  // cancelling drops everything
+    fun finish()                                                             // what was said still comes
+    suspend fun load(language: String): Boolean                              // Android may ask the user
+}
+```
+
+| The phone | Who listens |
+|---|---|
+| Writes down itself and has the language | The phone |
+| Writes down itself and can load the language | The phone, after **Download** |
+| Writes down itself, but not this language, and has a speech app | The speech app, after its own sheet |
+| Has only a speech app | The speech app, after its sheet |
+| Has neither | Nobody. The menu has no entry, and Settings say why |
+
+- **`VoiceChoice.pick`** decides this and is pure Kotlin. Where a recognizer does not say its languages, as on Android 12, it is tried. After `NO_LANGUAGE` the next row counts, until Cupcake starts anew.
+- **The language:** the one chosen in Settings, else the first of the phone's languages that the recognizer has. `SpeechLanguages.match` compares language, script and region. `cmn` counts as `zh`, and `zh-Hans` as `zh-CN`.
+- **`AndroidSpeechInput`** asks for free speech in that language, with partial results, with punctuation from Android 13 on, and without hiding strong words. `EXTRA_PREFER_OFFLINE` is set only where the phone itself listens: it means "only offline".
+- It works on the main thread with a new `SpeechRecognizer` for each utterance, and ends with `cancel()` and `destroy()` whatever happens. Nothing for 5 seconds after the start or after `finish()` means `STOPPED`. After two minutes it finishes by itself.
+- It asks for exclusive audio focus, so that music pauses, and gives it back at the end. **It does not react to losing the focus:** the speech app may ask for it itself.
+- **Errors of Android:** 6 and 7 are `NOTHING_HEARD`, 9 `NO_PERMISSION`, 12 and 13 `NO_LANGUAGE`, 1, 2 and 4 `UNREACHABLE`, 8 and 10 `BUSY`, all others `STOPPED`.
+
+##### Speaking
+- **The first time.** "Speak" in the plus menu, or the switch in Settings, opens the sheet. **Turn on** stores `voiceInput = true` and, for a speech app, its package in `voiceService`. Then Android asks for the microphone. From the plus menu, Cupcake listens right after that.
+- **The button** stands between the plus and Send, also while a sent message is being edited. The entry in the plus menu goes away.
+- **While listening** a strip lies in the composer above the text: a dot that follows the voice, "Listening…", the chip with the language, a cross, and up to three lines of what was heard. The button shows a check mark. Before the recognizer is ready the strip says "One moment…", so nobody speaks too early.
+- **The text** goes where the cursor is, or in place of the selected text. `Dictation.join(before, spoken, after)` puts a space between Latin words, and none next to Chinese characters, line breaks or an opening bracket. The cursor stands behind it. The keyboard stays as it was.
+- **`VoiceViewModel`**, one for Home and one for each chat, holds the state. `heard` stays in it until the field has taken it. `ChatViewModel` and `TodayViewModel` do not change.
+- **Leaving** is `LifecycleStartEffect` with `onStopOrDispose`, unless the activity `isChangingConfigurations`.
+
+| What happens | What it means |
+|---|---|
+| A pause, or a tap on the check mark | The end. The text goes into the field |
+| The cross | Dropped. The field is as before |
+| Another language in the chip | Listening begins anew in that language. What was heard in the wrong one is dropped |
+| Nobody speaks, or the microphone is off in Quick Settings | A line says that nothing was heard, with **Retry** |
+| Rotation, a new theme | It goes on |
+| Another page, Home, the app lock, a call that fills the screen, two minutes | The end. The text so far goes into the field |
+| No network, the recognizer is busy or does not answer | A line with the reason and **Retry**. The text so far goes into the field |
+| The language is missing | A line with **Download**, or **Use “…”** if there is a speech app |
+| The permission is refused | A line with **Allow microphone**. If Android does not ask any more, **Open app settings** |
+| The permission was taken back later | The next tap asks again |
+| The speech app is gone, or another one was chosen | The sheet comes again and names the new one |
+| A reply is being written | Speaking works. Send waits, as today |
+| An incognito chat | The same. The speech app does not learn of it and treats the audio as always |
+| Android ends Cupcake | What was not in the field yet is gone. The draft is as before |
+| A restored backup, with or without its settings | The phone keeps its own three settings |
+| "Delete everything" | Speaking is off again. Android's permission stays until the user takes it back |
+
+##### Reading aloud
+```kotlin
+// domain/speech
+data class Spoken(val text: String, val language: String?)      // null: the letters do not tell
+
+object SpokenText {
+    /** Sentence by sentence, at most 400 characters each. [codeWord] stands for a block of code. */
+    fun pieces(markdown: String, codeWord: String): List<Spoken>
+}
+
+interface Speaker {
+    val state: StateFlow<SpeakerState>                          // Quiet, Reading(id), NoVoice(language), Failed
+    suspend fun possible(): Boolean                             // the phone has an app that speaks
+    fun read(id: String, pieces: List<Spoken>)                  // ends what was read before
+    fun stop()
+}
+```
+- **Where:** `MessageAction.READ_ALOUD` after Share, for finished answers with text, and only if the phone can speak. For the answer that is being read it is `STOP_READING`. There is no new button under an answer.
+- **What:** a block of code is the word "Code."; code inside a sentence is read. A link is its label, a bare address its host. A link whose label is only a number or a sign is left out. A table is read row by row. Headings and list items end like a sentence.
+- **In which voice:** kana mean Japanese, Hangul Korean, and at least a fifth of Han characters Chinese, paragraph by paragraph. For everything else `detectLanguage` is asked once per answer. `Voices.pick` takes only voices that are loaded and need no internet: first the one chosen in Android's settings if it speaks the language, then one of the phone's region, then the best. Speed and pitch are Android's.
+- **`AndroidSpeaker`** starts the voice app at the first reading and lets it go when the chat closes. It asks for `AUDIOFOCUS_GAIN_TRANSIENT` as media with speech, so the volume keys work as usual.
+- **`ReadingBar`** lies above the composer, built like `ToolsBanner`: "Reading aloud" and **Stop**.
+
+| What happens | What it means |
+|---|---|
+| Another answer is read, or listening begins | The first one stops |
+| The end, **Stop**, another page, leaving Cupcake, the app lock closes | It stops. There is no going on later |
+| Rotation | It goes on |
+| A call, another app plays, the headphones are unplugged | It stops, so nothing private comes out of the speaker |
+| The answer is deleted, or another version is shown | It stops |
+| No voice for the language works without the internet | A line says so, with **Voices** for Android's settings |
+| The voice app does not start within 5 seconds, or fails | A line says so |
+| TalkBack is on | Both work. TalkBack reads the page as before |
+| The answer names a sensitive memory | It is read like the rest, but only because the user tapped |
+
+##### UI and strings
+- New icons `ic_mic` and `ic_volume_up` (Material Symbols, like the others).
+- **Settings → Chat**, after "Enter sends the message": the switch, with a line that says who listens. Without any recognizer it is disabled and says why. While it is on, a row with the language opens the list: "Like your phone" first, then the phone's languages, then the others by name. If a recognizer does not say its languages, the list has the phone's, English and Chinese.
+- **TalkBack:** the button is always called "Speak"; only the label of its action changes to "finish speaking". The strip is no live region. After the end, one polite announcement says what was added.
+- **Vibration:** `ToggleOn` when the recognizer is ready, `ToggleOff` at the end, `Reject` for an error, if the phone allows touch feedback.
+- **Reduced motion:** the dot has one size. **Font scale 2:** strip, bar and lines wrap, and the sheet scrolls. **Dark theme:** no colors of its own.
+- Reused: `action_cancel` (the sheet and the cross), `chat_retry`, `composer_stop` (the bar), `termux_app_settings`.
+
+| id | en | zh-rCN |
+|---|---|---|
+| `voice_speak` / `voice_speak_about` | Speak / Your phone writes down what you say | 语音输入 / 手机会把你说的话转成文字 |
+| `voice_title` (sheet and switch) / `voice_turn_on` | Speak instead of typing / Turn on | 用语音代替打字 / 开启 |
+| `voice_about_phone` | Your phone writes down what you say by itself, without the internet. Cupcake gets only the text and stores no recording. The text goes into the input field, and you send it yourself. | 手机会在本地把你说的话转成文字，无需联网。Cupcake 只会得到文字，不会保存录音。文字会出现在输入框中，由你自己发送。 |
+| `voice_about_app` | “%1$s”, the speech app of your phone, listens and writes down what you say. It may send the recording to its own servers. Cupcake gets only the text and stores no recording. The text goes into the input field, and you send it yourself. | 手机的语音识别应用“%1$s”会聆听并把你说的话转成文字。它可能会把录音发送到自己的服务器。Cupcake 只会得到文字，不会保存录音。文字会出现在输入框中，由你自己发送。 |
+| `voice_starting` / `voice_listening` | One moment… / Listening… | 请稍候… / 正在聆听… |
+| `voice_finish` (label of the action) | finish speaking | 结束说话 |
+| `voice_added` | Added to your message: %1$s | 已添加到消息：%1$s |
+| `voice_nothing` | Nothing was heard. Is the microphone turned off in Quick Settings? | 没有听到声音。快捷设置中的麦克风是否已关闭？ |
+| `voice_permission` / `voice_allow` | Cupcake needs the microphone to hear you. / Allow microphone | Cupcake 需要使用麦克风才能听到你说话。 / 允许使用麦克风 |
+| `voice_no_language` / `voice_load` | Your phone cannot write down %1$s yet. / Download | 手机目前还不能识别%1$s。 / 下载 |
+| `voice_loading` | Your phone is downloading %1$s. Please try again in a while. | 手机正在下载%1$s语音包，请稍后再试。 |
+| `voice_use_app` | Use “%1$s” | 使用“%1$s” |
+| `voice_unreachable` | The speech app cannot reach its servers. | 语音识别应用无法连接到它的服务器。 |
+| `voice_busy` | The microphone or the speech recognition is in use. Please try again in a moment. | 麦克风或语音识别正在使用中，请稍后再试。 |
+| `voice_stopped` | The speech recognition has stopped. | 语音识别已停止。 |
+| `voice_on_phone` / `voice_with_app` / `voice_none` | On your phone, without the internet / With “%1$s”, the speech app of your phone / This phone has no speech recognition | 在手机上识别，无需联网 / 使用手机的语音识别应用“%1$s” / 此手机没有语音识别功能 |
+| `voice_language` / `voice_language_phone` | Language you speak / Like your phone (%1$s) | 你说的语言 / 跟随手机（%1$s） |
+| `voice_language_loadable` / `voice_language_online` | Can be downloaded / Needs the internet | 可下载 / 需要联网 |
+| `message_read` / `message_read_stop` / `read_now` | Read aloud / Stop reading / Reading aloud | 朗读 / 停止朗读 / 正在朗读 |
+| `read_code` | Code. | 代码。 |
+| `read_no_voice` / `read_voices` | Your phone has no voice for %1$s that works without the internet. / Voices | 手机没有可离线使用的%1$s语音。 / 语音设置 |
+| `read_failed` | Your phone cannot read aloud right now. | 手机暂时无法朗读。 |
+| `settings_chat_summary` (changed) | Enter key, voice, thinking, effort, caching | 回车键、语音输入、思考过程与强度、用量、缓存 |
+| `privacy_voice_title` | Microphone and speech | 麦克风与语音 |
+| `privacy_voice_body` | Cupcake listens only after you tap the microphone, and stops when you pause, finish or leave. Your phone writes down what you say. Where it cannot do that by itself, its speech app does, after you agreed; that app may send the recording to its own servers. Cupcake gets only the text and stores no recording. If you have an answer read aloud, the voice app of your phone gets its text. Cupcake uses only voices that work without the internet. | 只有在你点按麦克风后，Cupcake 才会聆听；停顿、说完或离开时就会停止。手机会把你说的话转成文字。如果手机无法自行完成，则在你同意后由它的语音识别应用处理，该应用可能会把录音发送到自己的服务器。Cupcake 只会得到文字，不会保存录音。朗读回答时，手机的语音应用会得到回答的文字。Cupcake 只使用无需联网的语音。 |
+
+##### Data model, migration, backups, layering
+- **Database:** no change. Schema 13 stays.
+- **New settings:** `@Transient voiceInput = false`, `@Transient voiceService: String? = null`, `@Transient voiceLanguage: String? = null` (null: like the phone). Each needs its field, its key and both directions in `SettingsDataStore`.
+- **Backups** stay at version 1. The three settings are in no file, and `BackupManager.restore` keeps the phone's own, like those of the app lock.
+- **"Delete everything"** needs nothing new: `AppSettings()` turns speaking off.
+- **Layering:** `domain/speech` (the interfaces, `VoiceChoice`, `SpeechLanguages`, `Dictation`, `SpokenText`, `Voices`), `data/speech` (`AndroidSpeechInput`, `AndroidSpeaker`), `core/ui` (`MicrophonePermission.kt`, after the pattern of `ScanRoute`), `feature/voice` (`VoiceViewModel`, `VoiceSheet`, `ListeningStrip`, `VoiceLine`, `ReadingBar`). `Composer` gets a slot `voice` between `more` and Send, `PlusMenu` gets `onSpeak: (() -> Unit)? = null`. `ArchitectureTest` learns that `android.speech.` is only in `data/speech`.
+- **Manifest:** `RECORD_AUDIO`; `android.hardware.microphone`, not required; `<queries>` with `android.speech.RecognitionService` and `android.intent.action.TTS_SERVICE`.
+
+##### Testing
+- **Without waiting or speaking:** `FakeSpeechInput` and `FakeSpeaker` say what the test wants. The 5 seconds and the 2 minutes run on the test's clock.
+- **A test service** in `app/src/debug`, `FakeRecognitionService`, needs no sound. It answers by language: English and Chinese with a sentence in steps, German with silence, French with a network error, Spanish has to be loaded first, Italian never answers. `adb shell settings put secure voice_recognition_service <package>/<class>` chooses it. `AndroidSpeechInput` puts a service of its own package first; a release has none.
+- **New tests:**
+  - `DictationTest` (English, Chinese, mixed, a selection, line breaks, brackets), `SpeechLanguagesTest`, `VoiceChoiceTest` (every row of the first table), `SpokenTextTest` (code, links, tables, lists, mixed languages, long sentences), `VoicesTest`.
+  - `AndroidSpeechInputTest` with Robolectric's `ShadowSpeechRecognizer`: the request for each recognizer, every error, no answer, cancelling destroys the recognizer, losing the focus changes nothing.
+  - `AndroidSpeakerTest` with `ShadowTextToSpeech`: the order, only offline voices, focus, unplugged headphones, a failed start, letting go.
+  - `VoiceViewModelTest`: every row of the two tables on speaking and reading that needs no screen.
+- **Changed tests:** `ChatScreenTest` (no microphone until it is on; Send and Enter wait; the text lands at the cursor and in an edited message; nothing is a live region while listening; the button keeps its name; both menu entries; the bar), `PlusMenuTest`, `SettingsTest`, `PreferencesRepositoriesTest`, `BackupManagerTest` (what the phone keeps), `CupcakeAppTest` (locking ends both), `ArchitectureTest`.
+- **Screens:** new goldens `voice_sheet_phone`, `voice_sheet_app` (also `_zh`, `_font2x`), `voice_languages`, `chat_voice`, `chat_listening` (also `_dark`, `_zh`, `_font2x`), `chat_voice_language_missing`, `today_listening`, `chat_reading` (also `_font2x`), `plus_bubble_speak`. As in DEC-009 the contents of the sheets are tested, not the sheets. Recorded again: `chat_settings`, `chat_settings_zh`, `settings_*`, `privacy`.
+- **Fake server:** unchanged. A reply that should be read with code, a link and a table comes from an imported chat.
+
+##### Emulator acceptance
+
+`api36`, prepared as in §9.4.20, with the fake server. Note the value of `voice_recognition_service` first, and set it back at the end.
+1. Upgrade from the published version and from a 12b build: no microphone, no question, and `dumpsys package` shows that `RECORD_AUDIO` is not granted. The composer looks as before.
+2. List the services of the image. With what it has: is the entry "Speak" there, and whom does the sheet name?
+3. Choose the test service. The sheet names it; **Cancel** changes nothing. **Turn on**, refuse the microphone twice: the line, then **Open app settings**. Allow it there and come back.
+4. Speak English: the steps in the strip, then the text at the cursor, in the middle of a draft too. The server's log stays empty until Send. The same on Home and while editing a sent message.
+5. Chinese with the chip: no spaces next to the characters. The language is still there after a restart.
+6. The cross, the check mark, silence, no network, a language to load, a service that never answers. Each shows its row of the table.
+7. While listening: rotate, change the theme, go Home, open another page, let the app lock close ("At once"). The text so far is in the field afterwards.
+8. While a `slow` reply is being written: speak, Stop, Send.
+9. Read an answer in English and one in Chinese, with code, a link and a table. The bar shows, `dumpsys audio` shows the focus, and both are gone after the end. Without sound the order is checked in the tests.
+10. **Stop**, a second answer, another page, Home, the app lock, deleting the answer: it stops each time. A rotation does not stop it.
+11. Disable the voice app with `pm disable-user`: the menu entry is gone after coming back. The same for the only recognizer: the switch is disabled and says why.
+12. Restore a backup with its settings: speaking and its language stay as they were. "Delete everything" turns it off.
+13. Both languages, dark theme, font scale 2, 360 dp, landscape; the minified build. Its manifest has no test service.
+
+**On a real phone, before the release:** speak in both languages with what the phone has, once in airplane mode; with TalkBack on, look for its words in the text; have an answer read in both languages; unplug the headphones while it reads; take a call.
+
+##### Work breakdown
+
+Each commit keeps the full check green and adds both locales for new strings.
+1. `docs(plan): specify Phase 12c, speaking and reading aloud`
+2. `feat(chat): let the phone write down speech`: `SpeechInput`, languages, `Dictation`, the permission, the manifest, the test service. Nothing shows it yet.
+3. `feat(chat): speak instead of typing`: the view model, the sheet, the strip, both composers, Settings, the privacy page, what a restore keeps.
+4. `feat(chat): read answers aloud`
+5. `docs: decisions, changelog, README, CLAUDE.md`
+
+The release commit follows separately.
+
+##### Acceptance criteria
+- Until it is turned on, nothing looks different but one entry in the plus menu, and no permission is asked for.
+- The microphone opens only after a tap. It is closed after every way out: pause, check mark, cross, error, leaving, lock.
+- Before audio goes to an app, a sheet has named that app. Another app needs another yes.
+- No sound is stored or sent by Cupcake, and no heard text leaves the field by itself.
+- Heard text is lost only through the cross, through another language, or when Android ends Cupcake.
+- An answer is read only with a voice that needs no internet, and never while Cupcake is not on the screen.
+- While Cupcake listens, nothing is announced and no label changes.
+- Goldens reviewed, string parity green, every control labelled.
+
+##### Risks
+1. **A speech app sends the audio away.** Mitigation: the phone itself comes first, the sheet says it before, and the consent belongs to that app.
+2. **Android takes the on-device functions away.** Mitigation: they are behind `Recognizer.OnPhone`. If only "prefer offline" is left, every phone gets the sheet of a speech app, because the promise of the other one could not be kept.
+3. **A recognizer never answers.** Mitigation: 5 seconds, 2 minutes, `destroy()` in every case, Retry.
+4. **TalkBack's words get into the text.** Mitigation: decision 9, one name for the button, a check on a real phone.
+5. **The wrong language writes nonsense.** Mitigation: the chip shows the language while listening, and nothing is sent without the user.
+6. **A private answer is read out in public.** Mitigation: only after a tap, a bar with Stop, and it stops when the headphones go.
+7. **A voice says it works offline but does not.** Mitigation: Cupcake can only believe the voice, and the privacy page names the app that gets the text.
+8. **The composer gets crowded.** Mitigation: the button comes only after turning it on, and there is a fallback for narrow screens.
+9. **The emulator has no sound.** Mitigation: the test service, shadows in the tests, and one short check on the owner's phone.
+
+##### What 12c leaves for the later steps
+- **12d:** a widget may open the composer, but never the microphone.
+- **12e:** strip and bar belong to the pane with the chat. Closing that pane ends both.
+- **Later:** a conversation by voice, or voices of a provider, would need a price and a consent of their own.
+
+##### Where deviations go
+- **`docs/DECISIONS.md` DEC-034 "Phase 12c speaking and reading aloud":** the fourteen decisions, what `api36` has, the outcome on the real phone, anything cut.
+- **`CHANGELOG.md` `[Unreleased]`:** Added: speaking instead of typing; reading answers aloud; the permission for the microphone and when it is asked for.
+- **`README.md`:** who listens, what a speech app may do with the audio, and what to install if a phone has no recognizer or no voice. The list of permissions.
+- **`CLAUDE.md`:** `android.speech` only in `data/speech`; no live region and no changing label while listening; losing the audio focus does not end listening; the test service and how to choose it.
+
+##### Open questions (defaults in brackets)
+1. A microphone of our own, although many keyboards have one? [Yes: ours says who listens, and not every keyboard has one]
+2. The phone's speech app where the phone cannot do it alone? [Yes, after naming it]
+3. The microphone always visible, also before it is turned on? [No]
+4. Send by itself after speaking? [No]
+5. Go on listening after a pause? [No]
+6. Voices that need the internet? [No]
+7. Read every new answer by itself, or go on in the background? [No]
+8. A button for reading under each answer? [No, the menu is enough]
+9. Speaking in notes and memories too? [No]
+10. A check on the owner's phone before the release? [Yes]
+11. Release as 1.16.0 (versionCode 21)? [Yes]
+
 #### 9.6.9 Sources (checked 2026-12-28)
 
 - Lock, Android's documentation: [BiometricPrompt.Builder](https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.Builder), [Activity](https://developer.android.com/reference/android/app/Activity) (`isChangingConfigurations`, `setRecentsScreenshotEnabled`), [KeyguardManager](https://developer.android.com/reference/android/app/KeyguardManager), [Settings](https://developer.android.com/reference/android/provider/Settings), [decorators in Navigation 3](https://developer.android.com/guide/navigation/navigation-3/naventrydecorators) with the [recipe for several back stacks](https://github.com/android/nav3-recipes), [androidx.biometric releases](https://developer.android.com/jetpack/androidx/releases/biometric), [Identity Check](https://support.google.com/android/answer/15146908). The order of a rotation: [ActivityThread](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/ActivityThread.java).
 - Android's own app lock, press only: [9to5Google, 2026-08-14](https://9to5google.com/2026/08/14/android-17-qpr2-app-lock/), [Droid Life, 2026-11-18](https://www.droid-life.com/2026/11/18/app-lock-is-back-on-android-17-heres-how-i-got-it/).
 - Encryption: [OWASP on storing passwords](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [SecretKeyFactory](https://developer.android.com/reference/javax/crypto/SecretKeyFactory), [RFC 7914](https://www.rfc-editor.org/rfc/rfc7914) §11 (test vectors), [RFC 8265](https://www.rfc-editor.org/rfc/rfc8265) §4.2, [Tink's streaming AES-GCM](https://developers.google.com/tink/streaming-aead/aes_gcm_hkdf_streaming).
+- Search: [FTS3 and FTS4](https://www.sqlite.org/fts3.html), [VACUUM](https://www.sqlite.org/lang_vacuum.html), [Fts4 in Room](https://developer.android.com/reference/kotlin/androidx/room/Fts4), [FtsOptions](https://developer.android.com/reference/kotlin/androidx/room/FtsOptions), [SQLite versions in Android](https://developer.android.com/reference/android/database/sqlite/package-summary). In Android's sources: [how SQLite is built](https://android.googlesource.com/platform/external/sqlite/+/refs/heads/main/dist/Android.bp), [the compatibility tests for FTS](https://android.googlesource.com/platform/cts/+/refs/heads/main/tests/tests/database/src/android/database/sqlite/cts/SQLiteFtsTest.java), [which errors count as damage](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/jni/android_database_SQLiteCommon.cpp), [who then calls the handler](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/database/sqlite/SQLiteQuery.java), [the default handler of androidx.sqlite](https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/sqlite/sqlite/src/androidMain/kotlin/androidx/sqlite/db/SupportSQLiteOpenHelper.android.kt).
+- Speaking: [SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer), [RecognizerIntent](https://developer.android.com/reference/android/speech/RecognizerIntent), [RecognitionListener](https://developer.android.com/reference/android/speech/RecognitionListener), [RecognitionSupport](https://developer.android.com/reference/android/speech/RecognitionSupport), [ModelDownloadListener](https://developer.android.com/reference/android/speech/ModelDownloadListener), [package visibility](https://developer.android.com/training/package-visibility/use-cases), [explaining access to the microphone](https://developer.android.com/training/permissions/explaining-access). In Android's sources: [which recognizer is taken](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/speech/SpeechRecognizerImpl.java), [RecognitionService](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/speech/RecognitionService.java), [Settings](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/provider/Settings.java) (`voice_recognition_service`).
+- Reading aloud: [TextToSpeech](https://developer.android.com/reference/android/speech/tts/TextToSpeech), [TextToSpeech.Engine](https://developer.android.com/reference/android/speech/tts/TextToSpeech.Engine), [Voice](https://developer.android.com/reference/android/speech/tts/Voice), [UtteranceProgressListener](https://developer.android.com/reference/android/speech/tts/UtteranceProgressListener), [AudioManager](https://developer.android.com/reference/android/media/AudioManager), [sound in the background on Android 17](https://developer.android.com/about/versions/17/changes/bg-audio), [TextClassifier](https://developer.android.com/reference/android/view/textclassifier/TextClassifier). The page for voices: [manifest of Android's Settings](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/main/AndroidManifest.xml).
 - Room 3: [releases](https://developer.android.com/jetpack/androidx/releases/room3).
 
 ---
@@ -8432,7 +9071,7 @@ The release commit follows separately.
 - Phase 11a questions, with defaults: see §9.5.2.
 - Phase 11b questions, with defaults: see §9.5.3.
 - Phase 11c questions, with defaults: see §9.5.4.
-- Phase 12 questions, with defaults: see §9.6.1; for 12a see §9.6.2.
+- Phase 12 questions, with defaults: see §9.6.1; for 12a see §9.6.2, for 12b §9.6.3, for 12c §9.6.4.
 
 ---
 
