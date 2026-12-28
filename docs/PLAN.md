@@ -512,6 +512,7 @@ interface ChatAdapter {
     val format: ApiFormat
     fun stream(target: ResolvedTarget, request: ChatRequest): Flow<StreamEvent>   // cold; cancel = collector cancel
     suspend fun listModels(provider: ResolvedProvider): List<RemoteModel>
+    suspend fun embed(provider: ResolvedProvider, request: EmbeddingRequest): EmbeddingResult // 11c; formats without one throw
 }
 enum class CallPurpose { CHAT, TITLE, MEMORY, TEST, SUMMARY }
 interface LlmGateway {
@@ -735,7 +736,7 @@ Now: {EEE, d MMM yyyy HH:mm} ({zoneId}). Locale: {locale}.
 Style: concise, warm, plain language. Reply in the language the user writes in.
 Format: the app renders Markdown, so use it to make replies easy to scan (headings, lists, bold, tables, fenced code with a language tag); keep short conversational replies short.
 ```
-Every message that a scheduled task sent (`messages.task_id`, before 11b the first one of its chat) carries a fixed `<scheduled_task>` block after `<sent_at>` (§9.5.2). In the journal later requests get a short form of it, and a journal with a summary has `<earlier_entries>` before the first `<sent_at>`. Both, and the prompts for the summary and for the sentences on Home, are in §9.5.3. In the journal the memories in the system prompt change after a pause of 6 hours.
+Every message that a scheduled task sent (`messages.task_id`, before 11b the first one of its chat) carries a fixed `<scheduled_task>` block after `<sent_at>` (§9.5.2). In the journal later requests get a short form of it, and a journal with a summary has `<earlier_entries>` before the first `<sent_at>`. Both, and the prompts for the summary and for the sentences on Home, are in §9.5.3. In the journal the memories in the system prompt change after a pause of 6 hours. The prompts for tidying up memories and for the Life map are in §9.5.4. When memories became one, the new one takes their place in open chats.
 
 Built-in Companion persona prompt: "Warm, curious and grounded. Ask at most one gentle follow-up question, and only when it truly helps. Notice progress. Avoid filler and therapy-speak."
 
@@ -773,6 +774,8 @@ All ids are `TEXT` UUIDs. Times are epoch milliseconds (`INTEGER`). Enums are st
 | `message_parts` | id PK, message_id, idx, type (TEXT/THINKING/IMAGE/TOOL_CALL/TOOL_RESULT), text, mime_type, local_path, width, height, tool_call_id, tool_name, tool_args_json, tool_result_json, is_error, signature, replay_format, replay_model_id, replay_json | FK message_id CASCADE; UNIQUE(message_id, idx) |
 | `memories` | id PK, content, type, importance, status, pinned, sensitive, source (EXTRACTED/USER/IMPORTED), source_conversation_id, source_message_id, superseded_by_id, created_at, updated_at, last_used_at, use_count | FKs SET NULL; idx(status, type), idx(updated_at) |
 | `memory_events` | id PK, memory_id, action (CREATED/UPDATED/DELETED/APPROVED/REJECTED/RESTORED), old_content, new_content, conversation_id, at, run_id (11c) | FK memory_id CASCADE, idx(run_id) |
+| `memory_embeddings` (11c) | memory_id PK, space, content_hash, vector BLOB | FK memory_id CASCADE |
+| `life_pages` (11c) | topic PK, sentences JSON, model, created_at | |
 | `usage_events` | id PK, at, purpose, provider_id, model_id_snapshot, conversation_id, in/out/cache_read/cache_write/reasoning tokens, cost_usd | idx(at) |
 
 Version 13 (Phase 11c) adds `memory_events.run_id`, the tables `memory_embeddings(memory_id PK, space, content_hash, vector BLOB)` and `life_pages(topic PK, sentences, model, created_at)` (neither in backups), and the DataStore keys `memoryTidy`, `memoryTidiedAt`, `memoryTidiedUntil`, `meaning` and `lifeMapAuto`; see §9.5.4.
@@ -7924,8 +7927,8 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 4. **Android 17 LAN blocking shows up as timeouts.** Explicit permission flow plus an error hint. The installed emulator is API 36 and cannot exercise this. Test the decision logic in unit tests, and install an API 37 system image (find it with `sdkmanager --list | grep android-37`) for manual verification.
 5. **Keystore invalidation loses keys.** Detected and shown as "re-enter key". Keys are never backed up by design.
 6. **Markdown re-render cost on long streams.** Throttling plus a plain-text fallback above 8k characters.
-7. **Hidden spend from background utility calls.** Cheapest default utility model, `usage_events`, their cost by purpose on the usage page (9d), and the ability to pause learning.
-8. **Memory quality, privacy and prompt injection.** Visible and editable memories, the review mode, a sensitive filter, explicit "may be outdated" framing, and incognito. Post-MVP tools treat fetched content as untrusted and require approvals. Tools (Phase 10a): approvals, workspace confinement and the untrusted-data rule (§9.2.7).
+7. **Hidden spend from background utility calls.** Cheapest default utility model, `usage_events`, their cost by purpose on the usage page (9d), and the ability to pause learning. Tidying up makes at most three calls a week by itself, and all of 11c's calls have purposes of their own.
+8. **Memory quality, privacy and prompt injection.** Visible and editable memories, the review mode, a sensitive filter, explicit "may be outdated" framing, and incognito. Post-MVP tools treat fetched content as untrusted and require approvals. Tools (Phase 10a): approvals, workspace confinement and the untrusted-data rule (§9.2.7). Tidying up never changes protected memories without a review, and it can be undone (§9.5.4).
 11. **Termux bridge fragility** (permission, background start, Doze). See §9.2.13.
 9. **The agent's habits from older APIs** (Room/Navigation 2, kotlinOptions, kapt). This plan pins exact APIs. When a symbol is unknown, fetch the official docs.
 10. **Screenshot flakiness.** Bundled fonts, Linux-recorded goldens and a threshold.

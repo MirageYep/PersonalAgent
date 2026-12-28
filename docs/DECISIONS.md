@@ -1348,3 +1348,42 @@ model, and everything is off until the user turns it on.
   unlinked first, in the same transaction, so the schema stays as it is.
 - With 3,000 messages the journal opens in about a second, and typing while a reply is written takes as long as in an
   empty chat. So all messages are loaded, and the plan's limit of 500 was not needed.
+
+## DEC-031: Phase 11c memory choices (2026-12-28)
+
+11c puts memories in order, finds them by meaning and shows them as a Life map, as planned in PLAN §9.5.4. As for the phases
+before it, the owner asked for the rest of the plan without a separate approval of each step, so the open questions have
+their defaults, which the owner can change in review: the weekly run follows a chat, it changes memories without a review
+unless reviews are on or the memory is protected, past events stay, only first questions are compared by meaning (also
+those of tasks), there is no topic for health, the archived memories go with the one that replaced them, neither vectors
+nor the map are in backups, release 1.13.0.
+
+**Choices:** the ten decisions of PLAN §9.5.4. In short: one operation joins memories, every change belongs to a run that can
+be undone, protected memories wait for a review, words always work, an embedding model is measured when it is chosen, and
+everything is off until the user turns it on.
+
+**Differences from the plan**
+- `TidyGroups.next` gives one call at a time instead of a list of calls, so that each sees what the one before changed.
+- A map from an answer that was cut off is kept if at least three of its sentences are good. Otherwise somebody with many
+  memories might never get one.
+- The Life map keeps the model's name instead of its id, because the page shows it.
+- The line of a run on the Memory page shows for seven days.
+
+**Checked against the docs, not against the services**
+- The wire formats of OpenAI and Gemini come from their documentation, and the answers in the tests are hand-written. No
+  real embedding model was called, because the project has no keys. So the distance of 0.05 that a model needs in the test,
+  the cosines of real models and the real costs are estimates.
+- Gemini's page shows no token counts for `batchEmbedContents`. Without them Usage says that the cost is unknown.
+
+**On the emulator** (`api36`, a minified build with the fake server)
+- An update from 1.6.1 through a build of 11b to 11c kept every memory and marked the edited one as the user's.
+- A question without a common word found its memory with an embedding model, and did not without one. With a model that
+  needs 5 seconds the first answer came about 1.3 seconds later than before (one try each).
+- 300 memories took two runs: three calls each, and the second found the pair that was newest. The scroll times say
+  nothing, because this emulator draws in software.
+- The weekly run followed the learning on a locked phone, joined a pair and wrote the Life map again. For that the time of
+  the last run was set back by 8 days in the settings file, since changing the clock freezes the emulator.
+- Not tried there: a restart during a run, a wrong key, a backup and its restore (unit tests cover it), TalkBack.
+
+**Known from 11b:** a tap on Send in the very moment a scheduled run begins in the journal can hit Stop, which then stands
+in the same place. The run stops, and the text stays in the field.
