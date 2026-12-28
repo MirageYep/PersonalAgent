@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.domain.model
 
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -67,7 +68,10 @@ data class AppSettings(
     val quietTo: Int = 7 * 60,
     /** One chat for all days (`Journal`), and which one it is, or was before it was turned off. */
     val journal: Boolean = false,
-    val journalId: String? = null
+    val journalId: String? = null,
+    /** The card "My day" on Home (`DayList`), and the day for which it was closed. */
+    val dayCard: Boolean = false,
+    @Transient val dayClosedOn: LocalDate? = null
 ) {
     fun isJournal(conversationId: String) = journal && conversationId == journalId
 

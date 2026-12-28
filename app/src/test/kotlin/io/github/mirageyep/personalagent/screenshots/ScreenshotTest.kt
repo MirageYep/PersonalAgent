@@ -46,6 +46,8 @@ import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.schedule.TaskCost
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
+import io.github.mirageyep.personalagent.domain.today.DayLine
+import io.github.mirageyep.personalagent.domain.today.DayList
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.FileContent
 import io.github.mirageyep.personalagent.feature.attachments.SentFiles
@@ -123,6 +125,7 @@ import io.github.mirageyep.personalagent.navigation.HomeHost
 import io.github.mirageyep.personalagent.navigation.SidePageState
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.Rule
@@ -206,7 +209,13 @@ class ScreenshotTest {
                 )
         )
     private val todaySettings =
-        TodaySettingsState(loading = false, journal = true, helper = "Claude Haiku 4.5", summaryCost = 0.028)
+        TodaySettingsState(
+            loading = false,
+            day = true,
+            journal = true,
+            helper = "Claude Haiku 4.5",
+            summaryCost = 0.028
+        )
     private val memories =
         MemoryUiState(
             review =
@@ -277,6 +286,45 @@ class ScreenshotTest {
             )
         )
     }
+
+    private val dayStart = 1_798_416_000_000L
+
+    /** 28 Dec 2026 in UTC. */
+    private fun clock(hour: Int, minute: Int) = dayStart + (hour * 60 + minute) * 60_000L
+
+    private val withDay =
+        ready.copy(
+            journal = true,
+            day =
+                DayList(
+                    LocalDate.of(2026, 12, 28),
+                    ZoneId.of("UTC"),
+                    listOf(
+                        DayLine.Due("Water the plants", clock(8, 0), missed = true),
+                        DayLine.Due("Call Ana about the concert tickets", clock(19, 30), missed = false),
+                        DayLine.Due("Take out the paper", clock(20, 0), missed = false),
+                        DayLine.Result("Morning news", clock(7, 31), failed = false, chatId = null, messageId = null),
+                        DayLine.Result("Flight prices", clock(7, 0), failed = true, chatId = null, messageId = null),
+                        DayLine.Goal("User trains for a half marathon in April")
+                    ),
+                    more = 2,
+                    until = clock(19, 30)
+                )
+        )
+
+    @Test
+    fun today_day() = snap("today_day") { Today(withDay) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun today_day_dark() = snap("today_day_dark", darkTheme = true) { Today(withDay) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_day_zh() = snap("today_day_zh") { Today(withDay.copy(userName = "小林")) }
+
+    @Test
+    fun today_day_fontScale2() = snap("today_day_font2x", fontScale = 2f) { Today(withDay) }
 
     private val tasks =
         TasksUiState(

@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.feature.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,6 +65,8 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.today.DayLine
+import io.github.mirageyep.personalagent.domain.today.DayList
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
@@ -111,7 +115,9 @@ data class TodayUiState(
     val terminal: Boolean = false,
     val modes: List<ModeUi> = emptyList(),
     /** There is a journal, with a button of its own. */
-    val journal: Boolean = false
+    val journal: Boolean = false,
+    /** The card "My day"; null while it is off, closed or empty. */
+    val day: DayList? = null
 )
 
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
@@ -133,7 +139,10 @@ class TodayActions(
     val onPersonaClick: () -> Unit = {},
     val onIncognito: (Boolean) -> Unit = {},
     val onMode: (String) -> Unit = {},
-    val onManageModes: () -> Unit = {}
+    val onManageModes: () -> Unit = {},
+    val onCloseDay: () -> Unit = {},
+    val onOpenTasks: () -> Unit = {},
+    val onOpenResult: (DayLine.Result) -> Unit = {}
 )
 
 @Composable
@@ -145,9 +154,12 @@ fun TodayRoute(
     onOpenSessions: () -> Unit,
     onOpenMemory: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
+    onOpenTasks: () -> Unit = {},
+    onOpenRun: (id: String, messageId: String?) -> Unit = { id, _ -> onOpenChat(id) },
     request: LaunchRequest? = null,
     onRequestConsumed: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
+    days: DayViewModel = hiltViewModel(),
     switcher: ModelSwitcherViewModel =
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:today") {
             it.create(null)
@@ -155,6 +167,7 @@ fun TodayRoute(
 ) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
+    val day by days.day.collectAsStateWithLifecycle()
     val images by viewModel.draftImages.collectAsStateWithLifecycle()
     val files by viewModel.draftFiles.collectAsStateWithLifecycle()
     val pickImages = rememberImagePicker(viewModel::addImages)
@@ -218,7 +231,8 @@ fun TodayRoute(
                 incognito = data.incognito,
                 terminal = data.terminal,
                 modes = data.modes,
-                journal = data.journal
+                journal = data.journal,
+                day = day.takeIf { data.hasModels }
             ),
         actions =
             TodayActions(
@@ -246,7 +260,10 @@ fun TodayRoute(
                 onPersonaClick = { choosingPersona = true },
                 onIncognito = viewModel::setIncognito,
                 onMode = viewModel::setMode,
-                onManageModes = onOpenModes
+                onManageModes = onOpenModes,
+                onCloseDay = { day?.let { days.close(it.day) } },
+                onOpenTasks = onOpenTasks,
+                onOpenResult = { days.open(it, onOpenRun, onOpenTasks) }
             ),
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
@@ -275,6 +292,7 @@ fun TodayRoute(
  * Home: a short greeting in the middle, and the composer at the bottom. The chats are in the drawer behind the menu
  * button; at the top end are the journal, Notes, Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(
     state: TodayUiState,
@@ -314,6 +332,17 @@ fun TodayScreen(
                                     Text(stringResource(R.string.providers_add))
                                 }
                             }
+                        )
+                    }
+                    // While the keyboard is open the greeting and what is typed have the room.
+                    if (state.day != null && !WindowInsets.isImeVisible) {
+                        DayCard(
+                            state.day,
+                            actions,
+                            Modifier
+                                .widthIn(max = Spacing.contentMaxWidth)
+                                .padding(horizontal = Spacing.l)
+                                .padding(bottom = Spacing.l)
                         )
                     }
                 }

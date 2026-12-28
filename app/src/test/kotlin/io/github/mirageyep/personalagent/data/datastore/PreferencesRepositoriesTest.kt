@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -156,6 +157,9 @@ class PreferencesRepositoriesTest {
         repo.update { it.copy(journalId = null) }
         assertThat(repo.settings.first().journalId).isNull()
         repo.update { it.copy(journal = false) }
+        val day = LocalDate.of(2026, 12, 28)
+        repo.update { it.copy(dayCard = true, dayClosedOn = day) }
+        assertThat(repo.settings.first().run { dayCard to dayClosedOn }).isEqualTo(true to day)
 
         repo.update { AppSettings(checkInAt = 1_440, quietFrom = -1, quietTo = 9_999) }
         assertThat(repo.settings.first()).isEqualTo(AppSettings())

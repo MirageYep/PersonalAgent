@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
@@ -75,7 +76,9 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             quietFrom = minutes(this[Keys.quietFrom], d.quietFrom),
             quietTo = minutes(this[Keys.quietTo], d.quietTo),
             journal = this[Keys.journal] ?: d.journal,
-            journalId = this[Keys.journalId]
+            journalId = this[Keys.journalId],
+            dayCard = this[Keys.dayCard] ?: d.dayCard,
+            dayClosedOn = this[Keys.dayClosedOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         )
     }
 
@@ -117,6 +120,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.quietTo] = s.quietTo
         this[Keys.journal] = s.journal
         setOrRemove(Keys.journalId, s.journalId)
+        this[Keys.dayCard] = s.dayCard
+        setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
     }
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
@@ -176,6 +181,8 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val quietTo = intPreferencesKey("quietTo")
         val journal = booleanPreferencesKey("journal")
         val journalId = stringPreferencesKey("journalId")
+        val dayCard = booleanPreferencesKey("dayCard")
+        val dayClosedOn = stringPreferencesKey("dayClosedOn")
     }
 
     companion object {

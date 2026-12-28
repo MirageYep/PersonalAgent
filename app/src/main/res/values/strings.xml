@@ -1265,6 +1265,14 @@
     <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
     <string name="today_settings_title">Today and journal</string>
     <string name="settings_today_summary">Your day on Home, journal</string>
+    <string name="day_title">My day</string>
+    <string name="day_about">A card on Home with today\'s reminders, results of your tasks and one of your goals. It is put together on this device and costs nothing.</string>
+    <string name="day_close">Hide until tomorrow</string>
+    <string name="day_result">Finished at %1$s</string>
+    <plurals name="day_more">
+        <item quantity="one">%1$d more under Tasks</item>
+        <item quantity="other">%1$d more under Tasks</item>
+    </plurals>
     <string name="journal_title">Journal</string>
     <string name="journal_about">One chat for all your days, with a button on Home. Answers to check-ins go there, and tasks can write there. Turned off, it is an ordinary chat.</string>
     <string name="journal_empty_title">What was today like?</string>

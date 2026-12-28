@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 
 data class TodaySettingsState(
     val loading: Boolean = true,
+    val day: Boolean = false,
     val journal: Boolean = false,
     /** The helper model that sums up the journal; null while no model can answer. */
     val helper: String? = null,
@@ -35,7 +36,7 @@ data class TodaySettingsState(
 class TodaySettingsViewModel
 @Inject
 constructor(
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     models: ModelRepository,
     providers: ProviderRepository,
     private val journal: Journal,
@@ -53,6 +54,7 @@ constructor(
             val helper = state.chat?.let { helper(it) }
             TodaySettingsState(
                 loading = false,
+                day = s.dayCard,
                 journal = s.journal,
                 helper = helper?.model?.displayName,
                 summaryCost = helper?.let { cost(it) }
@@ -74,6 +76,8 @@ constructor(
         ),
         helper.model.pricing
     )
+
+    fun setDay(on: Boolean) = viewModelScope.launch { settings.update { it.copy(dayCard = on, dayClosedOn = null) } }
 
     /** [title] is for a journal that has to be made first. */
     fun setJournal(on: Boolean, title: String) {

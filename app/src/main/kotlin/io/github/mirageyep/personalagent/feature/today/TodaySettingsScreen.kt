@@ -20,7 +20,11 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 
 /** Everything the page can ask for. Defaults do nothing, which keeps previews and tests short. */
-class TodaySettingsActions(val onBack: () -> Unit = {}, val onJournal: (Boolean) -> Unit = {})
+class TodaySettingsActions(
+    val onBack: () -> Unit = {},
+    val onDay: (Boolean) -> Unit = {},
+    val onJournal: (Boolean) -> Unit = {}
+)
 
 @Composable
 fun TodaySettingsRoute(onBack: () -> Unit, viewModel: TodaySettingsViewModel = hiltViewModel()) {
@@ -28,7 +32,11 @@ fun TodaySettingsRoute(onBack: () -> Unit, viewModel: TodaySettingsViewModel = h
     val journalTitle = stringResource(R.string.journal_title)
     TodaySettingsScreen(
         state,
-        TodaySettingsActions(onBack = onBack, onJournal = { viewModel.setJournal(it, journalTitle) })
+        TodaySettingsActions(
+            onBack = onBack,
+            onDay = { viewModel.setDay(it) },
+            onJournal = { viewModel.setJournal(it, journalTitle) }
+        )
     )
 }
 
@@ -41,6 +49,14 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
     ) { padding ->
         if (state.loading) return@Scaffold
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            RowGroup {
+                SwitchRow(
+                    title = stringResource(R.string.day_title),
+                    supporting = stringResource(R.string.day_about),
+                    checked = state.day,
+                    onChange = actions.onDay
+                )
+            }
             RowGroup {
                 SwitchRow(
                     title = stringResource(R.string.journal_title),

@@ -319,7 +319,8 @@
         "quietFrom": 60,
         "quietTo": 480,
         "journal": true,
-        "journalId": "c1"
+        "journalId": "c1",
+        "dayCard": true
     },
     "notes": [
         {

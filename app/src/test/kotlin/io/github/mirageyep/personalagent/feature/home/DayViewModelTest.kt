@@ -1,0 +1,94 @@
+package io.github.mirageyep.personalagent.feature.home
+
+import app.cash.turbine.test
+import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.today.DayLine
+import io.github.mirageyep.personalagent.testing.ChatWorld
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DayViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private lateinit var w: ChatWorld
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private suspend fun TestScope.viewModel(on: Boolean = true): DayViewModel {
+        w = ChatWorld(this, AppSettings(dayCard = on)) { currentTime }
+        for ((id, at) in listOf("soon" to MINUTE, "later" to 3 * HOUR, "tomorrow" to DAY + HOUR)) {
+            w.reminderRows.save(Reminder(id, id, at, "UTC", createdAt = 0, updatedAt = 0))
+        }
+        return DayViewModel(
+            w.reminderRows,
+            w.taskRows,
+            w.memories,
+            w.profile,
+            w.settings,
+            w.conversations
+        ) { currentTime }
+    }
+
+    @Test
+    fun `it moves on when a reminder has passed, leaves when closed, and comes back the next day`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.day.test {
+                assertThat(awaitItem()).isNull()
+                assertThat(awaitItem()!!.lines.map { (it as DayLine.Due).text }).containsExactly("soon", "later")
+                val second = awaitItem()!!
+                assertThat(currentTime).isAtLeast(MINUTE)
+                assertThat(currentTime).isLessThan(2 * MINUTE)
+                assertThat(second.lines.map { (it as DayLine.Due).text }).containsExactly("later")
+                vm.close(second.day)
+                assertThat(awaitItem()).isNull()
+                assertThat((awaitItem()!!.lines.single() as DayLine.Due).text).isEqualTo("tomorrow")
+                assertThat(currentTime).isAtLeast(DAY)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `there is none while it is off`() = runTest(dispatcher) {
+        val vm = viewModel(on = false)
+        vm.day.test {
+            assertThat(awaitItem()).isNull()
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `a result opens its chat, or the tasks page when that is gone`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val chat = w.coordinator.startConversation("News")
+        w.coordinator.awaitReply(chat)
+        val opened = mutableListOf<String>()
+        for (id in listOf(chat, "gone", null)) {
+            vm.open(DayLine.Result("News", 0, false, id, "m"), { c, m -> opened += "$c $m" }, { opened += "tasks" })
+            runCurrent()
+        }
+        assertThat(opened).containsExactly("$chat m", "tasks", "tasks").inOrder()
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
+        const val DAY = 24 * HOUR
+    }
+}

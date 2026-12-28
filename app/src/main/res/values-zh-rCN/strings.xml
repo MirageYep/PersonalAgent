@@ -1229,6 +1229,13 @@
     <string name="settings_checkins_summary">每日问候、每周回顾、免打扰时段</string>
     <string name="today_settings_title">今天与日记</string>
     <string name="settings_today_summary">首页上的今天、日记</string>
+    <string name="day_title">我的一天</string>
+    <string name="day_about">首页上的一张卡片，显示今天的提醒、任务的结果和你的一个目标。内容在此设备上整理，没有费用。</string>
+    <string name="day_close">今天不再显示</string>
+    <string name="day_result">%1$s 完成</string>
+    <plurals name="day_more">
+        <item quantity="other">“任务”中还有 %1$d 个</item>
+    </plurals>
     <string name="journal_title">日记</string>
     <string name="journal_about">一个记录每一天的对话，首页上有打开它的按钮。每日问候的回答会写在这里，任务也可以写进来。关闭后，它就是一个普通对话。</string>
     <string name="journal_empty_title">今天过得怎么样？</string>

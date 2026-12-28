@@ -257,7 +257,8 @@ class BackupTest {
                     quietFrom = 60,
                     quietTo = 480,
                     journal = true,
-                    journalId = "c1"
+                    journalId = "c1",
+                    dayCard = true
                 ),
             notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
             reminders =
