@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
 import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEventEntity
@@ -147,13 +148,31 @@ interface ConversationDao : TargetDao {
         )
     )
 
+    /** With its messages. See [unlinkMessages]. */
+    @Transaction
+    suspend fun delete(id: String) {
+        unlinkMessages(id)
+        deleteUnlinked(id)
+    }
+
+    /**
+     * Every message links to the one before it, and deleting one deletes what follows. SQLite follows such links only
+     * 1,000 levels deep and then fails, so before a long chat goes its messages forget each other.
+     */
+    @Query("UPDATE messages SET parent_id = NULL WHERE conversation_id = :id AND parent_id IS NOT NULL")
+    suspend fun unlinkMessages(id: String)
+
+    /** The same for all chats. */
+    @Query("UPDATE messages SET parent_id = NULL WHERE parent_id IS NOT NULL")
+    suspend fun unlinkAllMessages()
+
     @Query("DELETE FROM conversations WHERE id = :id")
-    suspend fun delete(id: String)
+    suspend fun deleteUnlinked(id: String)
 
     @Query(
         """SELECT * FROM conversations WHERE title LIKE :pattern ESCAPE '\'
            OR id IN (SELECT m.conversation_id FROM messages m JOIN message_parts p ON p.message_id = m.id
-                     WHERE p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\')
+                     WHERE p.type = 'TEXT' AND m.task_id IS NULL AND p.text LIKE :pattern ESCAPE '\')
            ORDER BY COALESCE(last_message_at, created_at) DESC"""
     )
     suspend fun search(pattern: String): List<ConversationEntity>
@@ -163,12 +182,12 @@ interface ConversationDao : TargetDao {
                   c.archived AS archived, p.text AS text, m.created_at AS at
            FROM message_parts p JOIN messages m ON m.id = p.message_id
                 JOIN conversations c ON c.id = m.conversation_id
-           WHERE p.type = 'TEXT' AND p.text LIKE :pattern ESCAPE '\'
+           WHERE p.type = 'TEXT' AND m.task_id IS NULL AND p.text LIKE :pattern ESCAPE '\'
            GROUP BY m.id ORDER BY m.created_at DESC, m.seq DESC LIMIT :limit"""
     )
     suspend fun searchMessages(pattern: String, limit: Int): List<MessageHitRow>
 
-    /** Follows the visible branches back to :since. The prompt of a scheduled task has `seq` 0. */
+    /** Follows the visible branches back to :since. Prompts of scheduled tasks are left out. */
     @Query(
         """WITH RECURSIVE path(id, parent_id) AS (
                SELECT m.id, m.parent_id FROM conversations c JOIN messages m ON m.id = c.active_leaf_id
@@ -181,14 +200,42 @@ interface ConversationDao : TargetDao {
                   t.text AS text, m.created_at AS at
            FROM path JOIN messages m ON m.id = path.id JOIN conversations c ON c.id = m.conversation_id
                 JOIN message_parts t ON t.message_id = m.id AND t.type = 'TEXT'
-           WHERE m.role = 'USER' AND (c.task_id IS NULL OR m.seq > 0)
+           WHERE m.role = 'USER' AND m.task_id IS NULL
            ORDER BY m.created_at, m.seq"""
     )
     suspend fun writtenSince(since: Long): List<MessageHitRow>
 
+    /** The longest of one day, whether they are visible or not: see [visibleOf]. Reads only that day. */
     @Query(
-        """SELECT MAX(m.created_at) FROM messages m JOIN conversations c ON c.id = m.conversation_id
-           WHERE m.role = 'USER' AND m.created_at <= :until AND (c.task_id IS NULL OR m.seq > 0)"""
+        """SELECT c.id AS conversationId, m.id AS messageId, c.title AS conversationTitle, c.archived AS archived,
+                  t.text AS text, m.created_at AS at
+           FROM messages m CROSS JOIN conversations c ON c.id = m.conversation_id
+                LEFT JOIN personas p ON p.id = c.persona_id
+                JOIN message_parts t ON t.message_id = m.id AND t.type = 'TEXT'
+           WHERE m.created_at >= :from AND m.created_at < :until AND m.role = 'USER' AND m.task_id IS NULL
+             AND c.incognito = 0 AND c.tools_enabled = 0 AND COALESCE(p.uses_memory, 1) = 1
+           ORDER BY LENGTH(t.text) DESC, m.id LIMIT 20"""
+    )
+    suspend fun longestBetween(from: Long, until: Long): List<MessageHitRow>
+
+    /** Which of [messageIds], all of the chats [chatIds] and not older than [from], are on the visible branch. */
+    @Query(
+        """WITH RECURSIVE path(id, parent_id) AS (
+               SELECT m.id, m.parent_id FROM conversations c JOIN messages m ON m.id = c.active_leaf_id
+               WHERE c.id IN (:chatIds) AND m.created_at >= :from
+               UNION ALL
+               SELECT m.id, m.parent_id FROM path JOIN messages m ON m.id = path.parent_id
+               WHERE m.created_at >= :from)
+           SELECT id FROM path WHERE id IN (:messageIds)"""
+    )
+    suspend fun visibleOf(chatIds: List<String>, messageIds: List<String>, from: Long): List<String>
+
+    @Query("SELECT MIN(created_at) FROM messages")
+    suspend fun oldestMessageAt(): Long?
+
+    @Query(
+        """SELECT MAX(m.created_at) FROM messages m
+           WHERE m.role = 'USER' AND m.created_at <= :until AND m.task_id IS NULL"""
     )
     suspend fun lastWrittenAt(until: Long): Long?
 
@@ -216,11 +263,11 @@ interface ConversationDao : TargetDao {
     )
     suspend fun markAllLearned()
 
-    /** The task's own prompt has `seq` 0. */
+    /** A message of the user, not the task's own prompt, is an answer. */
     @Query(
         """UPDATE conversations SET archived = 1
            WHERE task_id = :taskId AND id != :keep AND archived = 0 AND pinned = 0 AND NOT EXISTS (
-               SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id AND m.role = 'USER' AND m.seq > 0)"""
+               SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id AND m.role = 'USER' AND m.task_id IS NULL)"""
     )
     suspend fun archiveUnanswered(taskId: String, keep: String)
 }
@@ -263,8 +310,28 @@ interface MessageDao {
         if (parts.isNotEmpty()) insertParts(parts)
     }
 
-    @Query("DELETE FROM messages WHERE id = :id")
-    suspend fun delete(id: String)
+    /** A message and all that follow it, in every branch. In parts, see [ConversationDao.unlinkMessages]. */
+    @Transaction
+    suspend fun delete(id: String) {
+        val parts = withFollowing(id).chunked(500)
+        parts.forEach { unlink(it) }
+        parts.forEach { deleteUnlinked(it) }
+    }
+
+    @Query(
+        """WITH RECURSIVE sub(id) AS (
+               SELECT id FROM messages WHERE id = :id
+               UNION ALL
+               SELECT m.id FROM sub JOIN messages m ON m.parent_id = sub.id)
+           SELECT id FROM sub"""
+    )
+    suspend fun withFollowing(id: String): List<String>
+
+    @Query("UPDATE messages SET parent_id = NULL WHERE id IN (:ids)")
+    suspend fun unlink(ids: List<String>)
+
+    @Query("DELETE FROM messages WHERE id IN (:ids)")
+    suspend fun deleteUnlinked(ids: List<String>)
 
     @Query("SELECT COALESCE(MAX(seq), -1) + 1 FROM messages WHERE conversation_id = :conversationId")
     suspend fun nextSeq(conversationId: String): Int
@@ -417,6 +484,9 @@ interface NoteDao {
     )
     suspend fun search(pattern: String, limit: Int): List<NoteEntity>
 
+    @Query("SELECT * FROM notes WHERE created_at >= :from AND created_at < :until ORDER BY created_at")
+    suspend fun createdBetween(from: Long, until: Long): List<NoteEntity>
+
     @Query("SELECT * FROM notes ORDER BY updated_at DESC, rowid DESC LIMIT :limit")
     suspend fun newest(limit: Int): List<NoteEntity>
 }
@@ -550,3 +620,22 @@ interface BackupDao {
 /** Builds a `%…%` LIKE pattern that matches [query] literally (use with `ESCAPE '\'`). */
 fun likeContains(query: String): String =
     "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+@Dao
+interface BriefDao {
+    @Query("SELECT * FROM briefs ORDER BY day DESC LIMIT 1")
+    fun observe(): Flow<BriefEntity?>
+
+    /** Replaces the one of an earlier day. */
+    @Transaction
+    suspend fun save(brief: BriefEntity) {
+        clear()
+        insert(brief)
+    }
+
+    @Insert
+    suspend fun insert(brief: BriefEntity)
+
+    @Query("DELETE FROM briefs")
+    suspend fun clear()
+}

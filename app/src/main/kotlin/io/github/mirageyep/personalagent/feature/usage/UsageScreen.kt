@@ -380,4 +380,5 @@ private fun UsagePurpose.labelRes() = when (this) {
     UsagePurpose.TEST -> R.string.usage_purpose_test
     UsagePurpose.SUMMARY -> R.string.usage_purpose_summary
     UsagePurpose.TASK -> R.string.usage_purpose_task
+    UsagePurpose.BRIEF -> R.string.day_title
 }

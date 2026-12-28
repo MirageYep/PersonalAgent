@@ -132,6 +132,10 @@ class AndroidNotifierTest {
         notifier.showTask(news.copy(chatId = "c2", text = null))
         assertThat(shadowOf(system).size()).isEqualTo(1)
         assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Tap to read the answer.")
+        // In the journal it opens at the run.
+        notifier.showTask(news.copy(messageId = "m1"))
+        assertThat(shadowOf(taskNotification().contentIntent).savedIntent.getStringExtra(AppIntents.EXTRA_MESSAGE_ID))
+            .isEqualTo("m1")
     }
 
     @Test

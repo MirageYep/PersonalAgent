@@ -196,7 +196,7 @@ class BackupTest {
             messages =
                 toolSample.messages.map { m ->
                     if (m.id != "b") {
-                        m
+                        m.copy(taskId = "t1".takeIf { m.role == MessageRole.USER })
                     } else {
                         val replay = { json: String ->
                             MessagePart(
@@ -255,7 +255,13 @@ class BackupTest {
                     checkIn = true,
                     checkInAt = 1_290,
                     quietFrom = 60,
-                    quietTo = 480
+                    quietTo = 480,
+                    journal = true,
+                    journalId = "c1",
+                    dayCard = true,
+                    dayText = true,
+                    moments = true,
+                    hiddenDays = setOf("2025-12-28")
                 ),
             notes = listOf(Note("n1", "Boiler", "Serviced in October", "c1", "b", createdAt = 7, updatedAt = 8)),
             reminders =
@@ -272,7 +278,9 @@ class BackupTest {
                         repeat = "weekly 7 18:00"
                     )
                 ),
-            threads = toolSample.threads.map { it.copy(taskId = "t1") },
+            threads = toolSample.threads.map {
+                it.copy(taskId = "t1", summary = "They talked about tea.", summaryThroughId = "b")
+            },
             models =
                 toolSample.models.map {
                     it.copy(
@@ -308,6 +316,7 @@ class BackupTest {
                         modelRef = "m1",
                         effort = ReasoningEffort.HIGH,
                         withWeek = true,
+                        inJournal = true,
                         run = TaskRun()
                     )
                 )
@@ -508,6 +517,20 @@ class BackupTest {
     }
 
     @Test
+    fun `the prompt of a task in an older file is marked, and a summary needs its last message`() {
+        val answered = listOf(message("a", null, 0), message("b", "a", 1), message("c", "b", 2))
+        val run = sample.threads.single().copy(taskId = "news", summary = "Before.", summaryThroughId = "b")
+        val plan = BackupMerge.plan(sample.copy(threads = listOf(run), messages = answered), StoredData(), NOW)
+        assertThat(plan.add.messages.map { it.taskId }).containsExactly("news", null, null).inOrder()
+        assertThat(plan.add.threads.single()).isEqualTo(run)
+
+        val own = sample.copy(threads = listOf(run.copy(taskId = null)), messages = answered.take(1))
+        val torn = BackupMerge.plan(own, StoredData(), NOW).add
+        assertThat(torn.messages.single().taskId).isNull()
+        assertThat(torn.threads.single().run { summary to summaryThroughId }).isEqualTo(null to null)
+    }
+
+    @Test
     fun `notes and reminders are restored, missed reminders say so, and local addresses stay off`() {
         val once = everydaySample.reminders[0].copy(repeat = null)
         val backup =
@@ -645,11 +668,12 @@ class BackupTest {
         val old = Json { ignoreUnknownKeys = true }
         val calls = old.parseToJsonElement(text).jsonObject.getValue("usage")
         val read = old.decodeFromJsonElement(ListSerializer(OldCall.serializer()), calls)
-        assertThat(read.filter { it.id != it.purpose.name }).containsExactly(OldCall("TASK", OldPurpose.CHAT))
+        assertThat(read.filter { it.id != it.purpose.name })
+            .containsExactly(OldCall("TASK", OldPurpose.CHAT), OldCall("BRIEF", OldPurpose.CHAT))
         assertThat(read).hasSize(UsagePurpose.entries.size)
         assertThat(decode(text).usage).isEqualTo(usage)
         // Files of those versions have no "kind"; calls they know are still written without one.
-        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(1)
+        assertThat(calls.jsonArray.count { "kind" in it.jsonObject }).isEqualTo(2)
     }
 
     @Test

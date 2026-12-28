@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -80,6 +82,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
+import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
@@ -102,6 +105,7 @@ import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.checkins.quoteCheckIn
 import io.github.mirageyep.personalagent.feature.memory.MemoryEditorSheet
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
@@ -122,6 +126,8 @@ import kotlinx.coroutines.launch
 class ChatActions(
     val onBack: () -> Unit = {},
     val onSend: (String) -> Unit = {},
+    val onUnsentTaken: () -> Unit = {},
+    val onSummary: (String) -> Unit = {},
     val onStop: () -> Unit = {},
     val onModelClick: () -> Unit = {},
     val onError: (ChatMessageUi, ErrorAction) -> Unit = { _, _ -> },
@@ -172,6 +178,9 @@ fun ChatRoute(
     onOpenModes: () -> Unit,
     onOpenMemory: () -> Unit,
     focusMessageId: String? = null,
+    /** The question of a check-in for the composer, once. */
+    checkIn: Int? = null,
+    onCheckInConsumed: () -> Unit = {},
     onOpenToolSettings: () -> Unit = {},
     onSetUpTermux: () -> Unit = {},
     onOpenNote: ((String) -> Unit)? = null,
@@ -229,6 +238,8 @@ fun ChatRoute(
         state = state,
         snackbar = snackbar,
         focusMessageId = focusMessageId,
+        checkIn = checkIn,
+        onCheckInConsumed = onCheckInConsumed,
         models = models,
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
@@ -236,6 +247,8 @@ fun ChatRoute(
             ChatActions(
                 onBack = onBack,
                 onSend = { viewModel.send(it) },
+                onUnsentTaken = viewModel::takeUnsent,
+                onSummary = { viewModel.correctSummary(it) },
                 onStop = { viewModel.stop() },
                 onModelClick = { switching = true },
                 onError = { message, action ->
@@ -349,6 +362,8 @@ fun ChatScreen(
     draft: TextFieldState = rememberTextFieldState(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     focusMessageId: String? = null,
+    checkIn: Int? = null,
+    onCheckInConsumed: () -> Unit = {},
     /** Every model there is to choose from, and this thread's choice. */
     models: SwitcherUiState = SwitcherUiState(),
     modelMenuOpen: Boolean = false,
@@ -365,6 +380,7 @@ fun ChatScreen(
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
     var toolsSheet by rememberSaveable { mutableStateOf(false) }
+    var summarySheet by rememberSaveable { mutableStateOf(false) }
 
     // Turning terminal mode on shows its sheet: whether Termux is ready, and the project folder.
     fun setTools(on: Boolean) {
@@ -385,6 +401,27 @@ fun ChatScreen(
     BackHandler(enabled = editing != null) { stopEditing() }
     val composerFocus = remember { FocusRequester() }
     LaunchedEffect(editing) { if (editing != null) composerFocus.requestFocus() }
+    LaunchedEffect(state.unsent) {
+        val text = state.unsent ?: return@LaunchedEffect
+        if (editing != null) {
+            parked = listOf(text, parked).filter { it.isNotBlank() }.joinToString("\n")
+        } else {
+            draft.edit {
+                replace(0, 0, if (length == 0) text else text + "\n")
+                placeCursorAtEnd()
+            }
+        }
+        actions.onUnsentTaken()
+    }
+    val questions = stringArrayResource(R.array.check_in_questions)
+    LaunchedEffect(checkIn) {
+        if (checkIn == null) return@LaunchedEffect
+        // The field may hold a sent message that is being changed; the question belongs to a new one.
+        if (editing != null) stopEditing()
+        draft.quoteCheckIn(questions, checkIn)
+        composerFocus.requestFocus()
+        onCheckInConsumed()
+    }
 
     Scaffold(
         modifier = modifier,
@@ -411,7 +448,12 @@ fun ChatScreen(
                             modifier = Modifier.padding(horizontal = Spacing.xs).size(20.dp)
                         )
                     }
-                    ThreadMenu(state, actions) { setTools(!state.toolsOn) }
+                    ThreadMenu(
+                        state,
+                        actions,
+                        onTools = { setTools(!state.toolsOn) },
+                        onSummary = { summarySheet = true }
+                    )
                 }
             )
         },
@@ -530,6 +572,7 @@ fun ChatScreen(
                 focusMessageId = focusMessageId,
                 onImage = { viewing = it },
                 onFile = { reading = it },
+                onSummary = { summarySheet = true },
                 onUsedMemories = { usedMemories = it },
                 onMessage = { message, action ->
                     when (action) {
@@ -579,6 +622,19 @@ fun ChatScreen(
                     actions.onOpenMemory()
                 }
             )
+        }
+    }
+    if (summarySheet) {
+        state.summary?.let { summary ->
+            CupcakeSheet(onDismiss = { summarySheet = false }) { close ->
+                SummaryContent(
+                    summary,
+                    onSave = {
+                        actions.onSummary(it)
+                        close()
+                    }
+                )
+            }
         }
     }
     if (toolsSheet) {
@@ -649,7 +705,7 @@ private fun EditingHeader(onCancel: () -> Unit) {
 }
 
 @Composable
-private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit) {
+private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit, onSummary: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -673,10 +729,13 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
         }
         ActionMenu(open, { open = false }) {
             item(R.string.thread_rename, R.drawable.ic_edit) { renaming = true }
-            if (state.pinned) {
-                item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
-            } else {
-                item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
+            when {
+                // It has a place of its own in the drawer.
+                state.journal -> Unit
+
+                state.pinned -> item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
+
+                else -> item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
             }
             item(
                 if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
@@ -690,6 +749,7 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
             if (state.toolGrants.isNotEmpty()) {
                 item(R.string.thread_menu_ask_again, R.drawable.ic_lock) { actions.onClearToolGrants() }
             }
+            if (state.summary != null) item(R.string.summary_title, R.drawable.ic_description, onClick = onSummary)
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
             item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
         }
@@ -717,6 +777,7 @@ private fun MessageList(
     focusMessageId: String?,
     onImage: (ImageUi) -> Unit,
     onFile: (TextFile) -> Unit,
+    onSummary: () -> Unit,
     onUsedMemories: (List<MemoryUi>) -> Unit,
     onMessage: (ChatMessageUi, MessageAction) -> Unit
 ) {
@@ -746,7 +807,10 @@ private fun MessageList(
         }
     val last = state.messages.lastOrNull()
     val end = state.messages.size // index of the trailing spacer
-    LaunchedEffect(last?.id) { if (last != null && last.streaming) follow = true }
+    // The answer to a task is not what the user in the journal waits for.
+    val toTask = state.journal && state.messages.getOrNull(state.messages.size - 2)?.taskId != null
+    LaunchedEffect(last?.id) { if (last != null && last.streaming && !toTask) follow = true }
+    LaunchedEffect(state.focusGone) { if (state.focusGone) follow = true }
     val focusIndex = if (focusMessageId == null) -1 else state.messages.indexOfFirst { it.id == focusMessageId }
     var focused by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focusIndex) {
@@ -771,6 +835,14 @@ private fun MessageList(
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (state.journal && !state.loading && state.messages.isEmpty()) {
+            EmptyState(
+                icon = R.drawable.ic_menu_book,
+                title = stringResource(R.string.journal_empty_title),
+                body = stringResource(R.string.journal_empty_body),
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().nestedScroll(detachOnScrollUp),
@@ -785,6 +857,10 @@ private fun MessageList(
                         .fillMaxWidth()
                         .highlightOnce(message.id == focusMessageId)
                 ) {
+                    if (message.id == state.summary?.beforeId) {
+                        SummaryDivider(onSummary, Modifier.padding(bottom = Spacing.l))
+                    }
+                    message.day?.let { DayLine(it, Modifier.padding(bottom = Spacing.l)) }
                     if (message.id == state.windowStartId) WindowDivider(Modifier.padding(bottom = Spacing.l))
                     if (message.fromUser) {
                         UserMessage(

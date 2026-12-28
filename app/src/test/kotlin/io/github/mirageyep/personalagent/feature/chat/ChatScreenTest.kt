@@ -300,4 +300,40 @@ class ChatScreenTest {
         state = state.copy(vision = false, draftImages = state.draftImages.copy(loading = 0))
         send.assertIsNotEnabled()
     }
+
+    @Test
+    fun `text that was not sent goes back before what is typed since`() {
+        var taken = 0
+        var state by mutableStateOf(ChatUiState(loading = false, modelName = "Sonnet"))
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) { ChatScreen(state, ChatActions(onUnsentTaken = { taken++ })) }
+        }
+        rule.onNode(hasSetTextAction()).performTextInput("and more")
+        state = state.copy(unsent = "Good night")
+        rule.waitForIdle()
+        rule.onNodeWithText("Good night\nand more").assertExists()
+        assertThat(taken).isEqualTo(1)
+    }
+
+    @Test
+    fun `the summary opens from its line and from the menu, and can be corrected`() {
+        val saved = mutableListOf<String>()
+        val state =
+            ChatUiState(
+                loading = false,
+                journal = true,
+                summary = SummaryUi("User bakes.", through = 0, beforeId = "q"),
+                messages = listOf(question)
+            )
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) { ChatScreen(state, ChatActions(onSummary = { saved += it })) }
+        }
+        rule.onNodeWithText("Earlier entries are sent as a summary").performClick()
+        rule.onNodeWithText("User bakes.").performTextReplacement("User bakes bread.")
+        rule.onNodeWithText("Save").performClick()
+        rule.waitForIdle()
+        assertThat(saved).containsExactly("User bakes bread.")
+        rule.onNodeWithContentDescription("Thread options").performClick()
+        rule.onNodeWithText("Summary of earlier entries").assertExists()
+    }
 }

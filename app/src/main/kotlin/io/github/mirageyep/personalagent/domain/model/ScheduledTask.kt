@@ -28,6 +28,8 @@ data class ScheduledTask(
     val enabled: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Writes in the journal, while there is one, with the journal's persona and model (PLAN §9.5.3). */
+    val inJournal: Boolean = false,
     /** Belongs to this phone, so it is not in backups. */
     @Transient val run: TaskRun = TaskRun()
 ) {
@@ -65,5 +67,7 @@ data class TaskRun(
     /** The chat of the newest run, as soon as there is one; it may have been deleted. */
     val lastChatId: String? = null,
     /** Null when it is not known. */
-    val lastCostUsd: Double? = null
+    val lastCostUsd: Double? = null,
+    /** Its prompt in [lastChatId], while it may need another attempt or when that chat is the journal. */
+    val lastMessageId: String? = null
 )

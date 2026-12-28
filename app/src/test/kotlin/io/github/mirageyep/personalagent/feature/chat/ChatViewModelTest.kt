@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
+import io.github.mirageyep.personalagent.domain.chat.ThreadSummarizer
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.llm.StopReason
@@ -45,15 +46,19 @@ import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemProviders
 import io.github.mirageyep.personalagent.testing.MemReminders
 import io.github.mirageyep.personalagent.testing.MemSettings
+import io.github.mirageyep.personalagent.testing.MemTasks
 import io.github.mirageyep.personalagent.testing.MemUsage
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testMode
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testTask
 import io.github.mirageyep.personalagent.testing.testToolBox
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -102,6 +107,7 @@ class ChatViewModelTest {
             TargetResolver(providers, models, personas, settings),
             gateway,
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, MemCatalog())),
+            ThreadSummarizer(gateway, UtilityModel(providers, models, settings, MemCatalog()), MemProfile()),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             testToolBox(FakeShellRunner(), ids, Clock { currentTime }),
@@ -139,6 +145,7 @@ class ChatViewModelTest {
             { currentTime },
             { "r" }
         ),
+        MemTasks(testTask("news").copy(name = "Morning news")),
         FakeNotifier(),
         dispatcher
     )
@@ -330,6 +337,26 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `what a task sent says so, also when the task is gone`() = runTest(dispatcher) {
+        val c = coordinator()
+        val id = c.startConversation("Find good news.", taskId = "news")
+        c.awaitReply(id)
+        c.send(id, "Thanks")
+        c.awaitReply(id)
+        chat(id, c).state.test {
+            val shown = awaitUntil { it.messages.size == 4 && it.messages.first().taskName != null }.messages
+            assertThat(shown.map { it.taskId to it.taskName })
+                .containsExactly("news" to "Morning news", null to null, null to null, null to null).inOrder()
+        }
+        val other = c.startConversation("Find good news.", taskId = "gone")
+        c.awaitReply(other)
+        chat(other, c).state.test {
+            val first = awaitUntil { it.messages.isNotEmpty() }.messages.first()
+            assertThat(first.taskId to first.taskName).isEqualTo("gone" to null)
+        }
+    }
+
+    @Test
     fun `picked images are sent with the message`() = runTest(dispatcher) {
         val c = coordinator()
         val id = c.startConversation("Hi")
@@ -406,6 +433,25 @@ class ChatViewModelTest {
             c.send(id, "Again")
             awaitUntil { !it.generating && it.messages.size == 4 }
             assertThat(gateway.streamed.last().second.system).contains("You are Coach")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `text that could not be sent comes back`() = runTest(dispatcher) {
+        val go = CompletableDeferred<Unit>()
+        gateway.reply = { go.await() }
+        val c = coordinator()
+        val id = c.startConversation("Hi")
+        val vm = chat(id, c)
+        vm.state.test {
+            awaitUntil { it.generating }
+            vm.send("Good night")
+            assertThat(awaitUntil { it.unsent != null }.unsent).isEqualTo("Good night")
+            vm.takeUnsent()
+            awaitUntil { it.unsent == null }
+            go.complete(Unit)
+            awaitUntil { !it.generating }
             cancelAndIgnoreRemainingEvents()
         }
     }

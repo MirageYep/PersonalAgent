@@ -182,7 +182,7 @@ constructor(
                 .setSilent(onScreen || notice.silent)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(public)
-                .setContentIntent(openIntent(notice.chatId, tag))
+                .setContentIntent(openIntent(notice.chatId, tag, notice.messageId))
                 .build()
         post(tag, notification)
     }
@@ -319,11 +319,15 @@ constructor(
     }
 
     /** Opens the chat, or the Tasks page when there is none (any more). */
-    private fun openIntent(conversationId: String?, tag: String): PendingIntent = if (conversationId == null) {
-        open(AppIntents.ACTION_OPEN_TASKS, tag)
-    } else {
-        open(AppIntents.ACTION_OPEN_CHAT, tag) { putExtra(AppIntents.EXTRA_CONVERSATION_ID, conversationId) }
-    }
+    private fun openIntent(conversationId: String?, tag: String, messageId: String? = null): PendingIntent =
+        if (conversationId == null) {
+            open(AppIntents.ACTION_OPEN_TASKS, tag)
+        } else {
+            open(AppIntents.ACTION_OPEN_CHAT, tag) {
+                putExtra(AppIntents.EXTRA_CONVERSATION_ID, conversationId)
+                messageId?.let { putExtra(AppIntents.EXTRA_MESSAGE_ID, it) }
+            }
+        }
 
     private fun open(action: String, tag: String, extras: Intent.() -> Unit = {}): PendingIntent {
         val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)

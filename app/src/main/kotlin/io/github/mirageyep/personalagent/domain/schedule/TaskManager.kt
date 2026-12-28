@@ -241,7 +241,8 @@ constructor(
                     retryAt = lease,
                     lastDay = day,
                     failures = task.run.failures,
-                    lastChatId = task.run.lastChatId.takeIf { attempt > 1 }
+                    lastChatId = task.run.lastChatId.takeIf { attempt > 1 },
+                    lastMessageId = task.run.lastMessageId.takeIf { attempt > 1 }
                 )
             )
         tasks.saveTask(claimed)
@@ -256,7 +257,13 @@ constructor(
         run.job =
             scope.launch {
                 try {
-                    runner.get().run(task, chatId, byHand, Progress(task.id, run))
+                    runner.get().run(
+                        task,
+                        chatId,
+                        byHand,
+                        Progress(task.id, run),
+                        promptId = task.run.lastMessageId.takeIf { chatId != null }
+                    )
                 } finally {
                     run.up.complete(Unit)
                     run.chat.complete(null)
@@ -273,12 +280,17 @@ constructor(
             run.up.complete(Unit)
         }
 
-        override suspend fun chat(id: String) {
-            run.chat.complete(id)
-            // From now on another attempt goes on in it.
+        override fun opens(chatId: String) {
+            run.chat.complete(chatId)
+        }
+
+        override suspend fun sent(chatId: String, promptId: String) {
+            // From now on another attempt goes on there.
             locked {
                 if (runs[taskId] === run && run.scheduled) {
-                    tasks.getTask(taskId)?.let { tasks.saveTask(it.copy(run = it.run.copy(lastChatId = id))) }
+                    tasks.getTask(taskId)?.let {
+                        tasks.saveTask(it.copy(run = it.run.copy(lastChatId = chatId, lastMessageId = promptId)))
+                    }
                 }
             }
         }
@@ -310,7 +322,7 @@ constructor(
         // Android refused the last attempt, but an earlier one had started.
         val end =
             if (ended.result == TaskResult.REFUSED && !run.byHand && state.lastChatId != null) {
-                RunEnd(TaskResult.FAILED, state.lastChatId)
+                RunEnd(TaskResult.FAILED, state.lastChatId, messageId = state.lastMessageId)
             } else {
                 ended
             }
@@ -334,7 +346,8 @@ constructor(
                         lastAt = now,
                         lastResult = end.result,
                         lastChatId = end.chatId,
-                        lastCostUsd = end.costUsd
+                        lastCostUsd = end.costUsd,
+                        lastMessageId = end.messageId
                     )
                 )
             tasks.saveTask(after)
@@ -346,6 +359,7 @@ constructor(
                     taskId = task.id,
                     name = task.name,
                     chatId = end.chatId,
+                    messageId = end.messageId,
                     text = end.text?.let(::excerpt),
                     failed = !done,
                     paused = task.enabled && !after.enabled,

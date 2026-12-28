@@ -42,10 +42,13 @@ constructor(
     private val scheduler: MemoryScheduler,
     private val clock: Clock
 ) {
-    /** [path] ends with the question to answer. */
-    suspend fun plan(conversation: Conversation, persona: Persona?, path: List<Message>): MemoryPlan {
+    /** [whole] ends with the question to answer. */
+    suspend fun plan(conversation: Conversation, persona: Persona?, whole: List<Message>): MemoryPlan {
         if (!isAllowed(conversation, persona)) return MemoryPlan()
         val s = settings.settings.first()
+        // A chat that never ends would use up its budget, so the journal starts over after a pause.
+        val own = if (conversation.taskId == null) withoutRuns(whole) else whole
+        val path = if (s.isJournal(conversation.id)) sincePause(own) else own
         val active = memories.observeMemories().first().associateBy { it.id }
         val firstQuestion = path.firstOrNull { it.role == MessageRole.USER }?.id
         val system = ArrayList<Memory>()
@@ -100,11 +103,27 @@ constructor(
     }
 
     /** Marks everything up to this reply as not to be learned from. */
-    suspend fun skip(conversationId: String, replyId: String) {
+    private suspend fun skip(conversationId: String, replyId: String) {
         conversations.updateConversation(conversationId) { it.copy(memoryCursorMessageId = replyId) }
     }
 
     companion object {
+        /** By then no provider has the journal in its cache any more. */
+        private const val PAUSE_MS = 6 * 60 * 60 * 1000L
+
+        /** Runs of tasks between the user's messages pick memories for themselves. */
+        private fun withoutRuns(path: List<Message>): List<Message> {
+            val runs = path.dropLast(1).filter { it.taskId != null }.mapTo(HashSet()) { it.id }
+            return if (runs.isEmpty()) path else path.filter { it.id !in runs && it.parentId !in runs }
+        }
+
+        /** From the user's first question after the last long pause between two of them. */
+        private fun sincePause(path: List<Message>): List<Message> {
+            val asked = path.filter { it.role == MessageRole.USER && it.taskId == null }
+            val first = asked.zipWithNext().lastOrNull { (a, b) -> b.createdAt - a.createdAt > PAUSE_MS }?.second
+            return if (first == null) path else path.dropWhile { it.id != first.id }
+        }
+
         fun isAllowed(conversation: Conversation, persona: Persona?) =
             !conversation.incognito && persona?.usesMemory != false
     }

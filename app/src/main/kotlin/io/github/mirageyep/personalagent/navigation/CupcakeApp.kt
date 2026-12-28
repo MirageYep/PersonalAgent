@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -20,6 +21,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.mirageyep.personalagent.BuildConfig
+import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideBack
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideOver
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
@@ -54,6 +56,7 @@ import io.github.mirageyep.personalagent.feature.settings.SettingsRoute
 import io.github.mirageyep.personalagent.feature.tasks.TaskEditorRoute
 import io.github.mirageyep.personalagent.feature.tasks.TasksRoute
 import io.github.mirageyep.personalagent.feature.threads.ThreadsRoute
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsRoute
 import io.github.mirageyep.personalagent.feature.tools.TermuxSetupRoute
 import io.github.mirageyep.personalagent.feature.tools.ToolsSettingsRoute
 import io.github.mirageyep.personalagent.feature.usage.PricesRoute
@@ -98,6 +101,9 @@ fun CupcakeApp(
 
     // For Today, which may have to be brought back first.
     var todayRequest by remember { mutableStateOf<LaunchRequest?>(null) }
+    // For the journal: its chat and the question. Not in its key, which would bring the question back later.
+    var journalRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val journalTitle = stringResource(R.string.journal_title)
     LaunchedEffect(request) {
         if (request == null) return@LaunchedEffect
         when (request) {
@@ -105,12 +111,25 @@ fun CupcakeApp(
 
             is LaunchRequest.OpenChat -> {
                 showHome()
-                navigator.navigate(ChatKey(request.conversationId))
+                navigator.navigate(ChatKey(request.conversationId, request.messageId))
             }
 
             LaunchRequest.OpenSettings -> {
                 showHome()
                 navigator.navigate(SettingsKey)
+            }
+
+            is LaunchRequest.CheckIn -> {
+                val journal = viewModel.journal(journalTitle)
+                if (journal == null) {
+                    showHome()
+                    todayRequest = request
+                } else {
+                    navigator.showChat(journal)
+                    scope.launch { drawer.close() }
+                    scope.launch { tasks.close() }
+                    journalRequest = journal to request.question
+                }
             }
 
             LaunchRequest.OpenTasks -> {
@@ -172,7 +191,7 @@ fun CupcakeApp(
                             },
                             tasks = {
                                 TasksRoute(
-                                    onOpenChat = { navigator.navigate(ChatKey(it)) },
+                                    onOpenChat = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
                                     onEditTask = { navigator.navigate(TaskEditorKey(it)) },
                                     onBack = { scope.launch { tasks.close() } }
                                 )
@@ -186,6 +205,9 @@ fun CupcakeApp(
                                 onOpenSessions = { scope.launch { drawer.open() } },
                                 onOpenMemory = { navigator.navigate(MemoryKey) },
                                 onOpenNotes = { navigator.navigate(NotesKey()) },
+                                onOpenNote = { navigator.navigate(NotesKey(it)) },
+                                onOpenTasks = { scope.launch { tasks.open() } },
+                                onOpenRun = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
                                 request = todayRequest,
                                 onRequestConsumed = { todayRequest = null }
                             )
@@ -216,6 +238,8 @@ fun CupcakeApp(
                         ChatRoute(
                             conversationId = key.conversationId,
                             focusMessageId = key.messageId,
+                            checkIn = journalRequest?.takeIf { it.first == key.conversationId }?.second,
+                            onCheckInConsumed = { journalRequest = null },
                             onBack = { navigator.back() },
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
@@ -266,6 +290,7 @@ fun CupcakeApp(
                             onOpenMemory = { navigator.navigate(MemorySettingsKey) },
                             onOpenProfile = { navigator.navigate(ProfileKey) },
                             onOpenCheckIns = { navigator.navigate(CheckInsKey) },
+                            onOpenToday = { navigator.navigate(TodaySettingsKey) },
                             onOpenAppearance = { navigator.navigate(AppearanceKey) },
                             onOpenChatSettings = { navigator.navigate(ChatSettingsKey) },
                             onOpenTools = { navigator.navigate(ToolsSettingsKey) },
@@ -291,6 +316,7 @@ fun CupcakeApp(
                             onEditTask = { navigator.navigate(TaskEditorKey(it)) }
                         )
                     }
+                    entry<TodaySettingsKey> { TodaySettingsRoute(onBack = { navigator.back() }) }
                     entry<PrivacyKey> { PrivacyScreen(onBack = { navigator.back() }) }
                     entry<LicensesKey> { LicensesRoute(onBack = { navigator.back() }) }
                     entry<ProvidersKey> {

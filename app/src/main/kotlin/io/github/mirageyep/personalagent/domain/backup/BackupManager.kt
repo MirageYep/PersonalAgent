@@ -147,16 +147,23 @@ constructor(
         fun about(current: UserProfile) =
             if ((replaceSettings && !theirs.isEmpty) || current.isEmpty) theirs else current
         val zone = PromptBuilder.zone(about(profile.profile.first()))
-        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now(), zone) }
+        val plan =
+            settings.settings.first().journalId.let { journal ->
+                storage.restore { BackupMerge.plan(opened.backup, it, clock.now(), zone, journal) }
+            }
         settings.update { current ->
             if (replaceSettings) {
                 plan.settings.copy(
                     activeModelRef = plan.settings.activeModelRef ?: current.activeModelRef,
-                    utilityModelRef = plan.settings.utilityModelRef ?: current.utilityModelRef
+                    utilityModelRef = plan.settings.utilityModelRef ?: current.utilityModelRef,
+                    hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )
             } else {
                 current.copy(
                     activeModelRef = current.activeModelRef ?: plan.settings.activeModelRef,
+                    // Whether there is a journal is a setting, which chat it is belongs to the chats.
+                    journalId = plan.settings.journalId,
+                    hiddenDays = current.hiddenDays + plan.settings.hiddenDays,
                     onboardingDone = true
                 )
             }

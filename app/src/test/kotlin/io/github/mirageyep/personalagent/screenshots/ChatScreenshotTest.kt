@@ -27,12 +27,14 @@ import io.github.mirageyep.personalagent.feature.chat.ChatScreen
 import io.github.mirageyep.personalagent.feature.chat.ChatUiState
 import io.github.mirageyep.personalagent.feature.chat.MessageDetails
 import io.github.mirageyep.personalagent.feature.chat.MessageDetailsContent
+import io.github.mirageyep.personalagent.feature.chat.SummaryUi
 import io.github.mirageyep.personalagent.feature.chat.Variants
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
+import java.time.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,6 +134,36 @@ class ChatScreenshotTest {
         show { Chat(conversation) }
         composeRule.onNodeWithText("Thought for 6 seconds").performClick()
         capture("chat_light")
+    }
+
+    @Test
+    fun chat_task() {
+        show {
+            Chat(
+                conversation.copy(
+                    title = "Morning news",
+                    messages =
+                        listOf(
+                            ChatMessageUi(
+                                "0",
+                                fromUser = true,
+                                text = "Find one good piece of news.",
+                                taskId = "news",
+                                taskName = "Morning news"
+                            ),
+                            ChatMessageUi("1", fromUser = false, text = "A lost dog in Oslo is home again."),
+                            ChatMessageUi("2", fromUser = true, text = "Where had it been?"),
+                            ChatMessageUi("3", fromUser = false, text = "With a baker, three streets away."),
+                            ChatMessageUi("4", fromUser = true, text = "Say good evening.", taskId = "gone")
+                        )
+                )
+            )
+        }
+        composeRule.onNodeWithText("Find one good piece of news.").assertDoesNotExist()
+        composeRule.onNodeWithText("Sent by the task “Morning news”").performClick()
+        composeRule.onNodeWithText("Find one good piece of news.").assertExists()
+        composeRule.onNodeWithText("Sent by a scheduled task").assertExists()
+        capture("chat_task")
     }
 
     @Test
@@ -379,5 +411,42 @@ class ChatScreenshotTest {
             )
         }
         capture("chat_memory")
+    }
+
+    private val journal = conversation.copy(title = "Journal", journal = true, messages = emptyList())
+
+    @Test
+    fun journal_empty() {
+        show { Chat(journal) }
+        capture("journal_empty")
+    }
+
+    @Test
+    fun journal() {
+        show {
+            Chat(
+                journal.copy(
+                    summary = SummaryUi("", through = 0, beforeId = "3"),
+                    messages =
+                        listOf(
+                            ChatMessageUi(
+                                "1",
+                                fromUser = true,
+                                text = "Mia called. We will bake together on Sunday.",
+                                day = LocalDate.of(2026, 12, 23)
+                            ),
+                            ChatMessageUi("2", fromUser = false, text = "That sounds lovely. What will you bake?"),
+                            ChatMessageUi(
+                                "3",
+                                fromUser = true,
+                                text = "Cinnamon rolls! They came out a little dark.",
+                                day = LocalDate.of(2026, 12, 27)
+                            ),
+                            ChatMessageUi("4", fromUser = false, text = "The dark ones are often the best.")
+                        )
+                )
+            )
+        }
+        capture("journal")
     }
 }

@@ -49,6 +49,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
@@ -66,6 +67,9 @@ import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.modes.modeCatalog
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,6 +77,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -97,6 +102,10 @@ data class ChatMessageUi(
     val images: List<ImageUi> = emptyList(),
     /** The text files sent with a user message. */
     val files: List<TextFile> = emptyList(),
+    /** The scheduled task that sent it, not the user. */
+    val taskId: String? = null,
+    /** Its name; null when the task is gone. */
+    val taskName: String? = null,
     val variants: Variants = Variants(),
     /** Replies only. */
     val details: MessageDetails? = null,
@@ -114,7 +123,10 @@ data class ChatMessageUi(
     /** A tool of this reply changed files or ran a command; regenerating does not undo that. */
     val changedThings: Boolean = false,
     /** Input tokens read from the prompt cache. */
-    val cachedTokens: Int? = null
+    val cachedTokens: Int? = null,
+    val sentAt: Long = 0,
+    /** In the journal, on the first message of a day. */
+    val day: LocalDate? = null
 ) {
     val streaming: Boolean get() = status == MessageStatus.STREAMING || status == MessageStatus.PENDING
 }
@@ -134,6 +146,15 @@ data class MessageDetails(
     val cacheWrite1hTokens: Int? = null
 )
 
+/** What stands for the older entries of the journal. */
+data class SummaryUi(
+    val text: String,
+    /** When the last message was written that it covers. */
+    val through: Long,
+    /** The first message that is sent whole. */
+    val beforeId: String?
+)
+
 data class ChatUiState(
     val loading: Boolean = true,
     /** The conversation was deleted. */
@@ -141,6 +162,14 @@ data class ChatUiState(
     val title: String = "",
     val pinned: Boolean = false,
     val incognito: Boolean = false,
+    /** The message to open it at does not exist (any more). */
+    val focusGone: Boolean = false,
+    /** Could not be sent and belongs back into the composer. */
+    val unsent: String? = null,
+    /** The chat for all days, which shows dates and cannot be pinned. */
+    val journal: Boolean = false,
+    /** Set while the model gets a summary in place of older entries, also after the journal was switched off. */
+    val summary: SummaryUi? = null,
     val persona: Persona? = null,
     val personas: List<Persona> = emptyList(),
     val modes: List<ModeUi> = emptyList(),
@@ -195,6 +224,7 @@ constructor(
     private val tools: ToolExecutor,
     reminderRows: ReminderRepository,
     private val reminders: RemindersManager,
+    tasks: TaskRepository,
     private val notifier: Notifier,
     @DefaultDispatcher dispatcher: CoroutineDispatcher
 ) : ViewModel() {
@@ -212,7 +242,9 @@ constructor(
         val variants: Map<String, Variants> = emptyMap(),
         val memories: Map<String, Memory> = emptyMap(),
         /** Message id → what was learned there. */
-        val remembered: Map<String, List<RememberedUi>> = emptyMap()
+        val remembered: Map<String, List<RememberedUi>> = emptyMap(),
+        /** The message to show first was deleted. */
+        val focusGone: Boolean = false
     )
 
     private val events = MutableStateFlow<List<MemoryEvent>>(emptyList())
@@ -228,7 +260,8 @@ constructor(
             val path = ThreadPath.compute(all, c.activeLeafId)
             val byId = known.associateBy { it.id }
             events.value = e
-            Thread(c, path, variantsOf(all, path), byId, rememberedIn(path, byId, e))
+            val gone = focusMessageId != null && all.none { it.id == focusMessageId }
+            Thread(c, path, variantsOf(all, path), byId, rememberedIn(path, byId, e), gone)
         }
 
     private val catalog = modeCatalog(modes, providers, models, personas)
@@ -246,6 +279,8 @@ constructor(
         combine(reminderRows.observeForConversation(conversationId), notificationsOn) { list, on ->
             list.associateBy { it.id } to on
         }
+
+    private val taskNames = tasks.observeTasks().map { all -> all.associate { it.id to it.name } }
 
     private val chat =
         combine(thread, replies, coordinator.windowStart, catalog, settings.settings) {
@@ -268,6 +303,9 @@ constructor(
                 title = conversation.title.orEmpty(),
                 pinned = conversation.pinned,
                 incognito = conversation.incognito,
+                journal = s.isJournal(conversationId),
+                focusGone = t.focusGone,
+                summary = summaryOf(conversation, t.path),
                 persona = persona,
                 personas = c.personas,
                 modes = c.rows(s, now = next),
@@ -310,9 +348,29 @@ constructor(
                 workspaceDir = conversation.workspaceDir,
                 toolGrants = conversation.toolGrants
             )
-        }.combine(chatReminders) { state, (byId, on) ->
-            if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
-        }.flowOn(dispatcher)
+        }.map { state -> if (state.journal) state.copy(messages = state.messages.withDays()) else state }
+            .combine(chatReminders) { state, (byId, on) ->
+                if (state.missing) state else state.copy(reminders = byId, notificationsOn = on)
+            }.combine(taskNames) { state, names ->
+                if (state.messages.none { it.taskId != null }) return@combine state
+                state.copy(messages = state.messages.map { m -> m.taskId?.let { m.copy(taskName = names[it]) } ?: m })
+            }.flowOn(dispatcher)
+
+    private fun summaryOf(conversation: Conversation, path: List<Message>): SummaryUi? {
+        val fold = path.indexOfFirst { it.id == conversation.summaryThroughId }
+        if (fold < 0) return null
+        return SummaryUi(conversation.summary.orEmpty(), path[fold].createdAt, path.getOrNull(fold + 1)?.id)
+    }
+
+    /** Marks the first message of each day of the phone's calendar. */
+    private fun List<ChatMessageUi>.withDays(): List<ChatMessageUi> {
+        val zone = ZoneId.systemDefault()
+        var before: LocalDate? = null
+        return map { m ->
+            val day = Instant.ofEpochMilli(m.sentAt).atZone(zone).toLocalDate()
+            if (day == before) m else m.copy(day = day).also { before = day }
+        }
+    }
 
     private fun toolBlock(model: ModelConfig?, provider: Provider?, s: AppSettings, shell: ShellStatus?): ToolBlock? =
         when {
@@ -355,9 +413,12 @@ constructor(
         coordinator.continueReply(conversationId, messageId)
     }
 
+    /** Text that was not sent, because a run of a task had just begun in this chat. It goes back into the composer. */
+    private val unsent = MutableStateFlow<String?>(null)
+
     val state: StateFlow<ChatUiState> =
-        combine(chat, draft.state, fileDraft.state) { c, images, files ->
-            c.copy(draftImages = images, draftFiles = files)
+        combine(chat, draft.state, fileDraft.state, unsent) { c, images, files, text ->
+            c.copy(draftImages = images, draftFiles = files, unsent = text)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
     init {
@@ -378,7 +439,14 @@ constructor(
         if (!coordinator.send(conversationId, text, images, files)) {
             draft.restore(images)
             fileDraft.restore(files)
+            unsent.value = text.takeIf { it.isNotBlank() }
         }
+    }
+
+    fun correctSummary(text: String) = viewModelScope.launch { coordinator.correctSummary(conversationId, text) }
+
+    fun takeUnsent() {
+        unsent.value = null
     }
 
     fun addImages(uris: List<String>) = draft.add(uris)
@@ -486,6 +554,7 @@ constructor(
         id = id,
         fromUser = role == MessageRole.USER,
         text = text(),
+        sentAt = createdAt,
         status = status,
         thinking =
             parts.filter { it.type == PartType.THINKING && !it.text.isNullOrBlank() }
@@ -503,6 +572,7 @@ constructor(
         errorMessage = errorMessage,
         images = images().map { it.toUi(attachments) },
         files = files(),
+        taskId = taskId,
         variants = variants,
         details =
             if (role == MessageRole.USER) {

@@ -218,7 +218,7 @@ fun ModeEntity.toDomain() = ChatMode(id, name, personaId, modelRef, effort, sort
 
 // ---- Conversation ----
 
-fun Conversation.toEntity(summary: String? = null, summaryThroughId: String? = null) = ConversationEntity(
+fun Conversation.toEntity() = ConversationEntity(
     id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
     memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
     summary, summaryThroughId, toolsEnabled, workspaceDir, toolGrants.takeIf { it.isNotEmpty() }?.joinToString(","),
@@ -228,7 +228,8 @@ fun Conversation.toEntity(summary: String? = null, summaryThroughId: String? = n
 fun ConversationEntity.toDomain() = Conversation(
     id, title, titleSource, personaId, modelOverrideRef, effortOverride, activeLeafId, pinned, archived, incognito,
     memoryCursorMessageId, createdAt, updatedAt, lastMessageAt, totalInTokens, totalOutTokens, totalCostUsd,
-    toolsEnabled, workspaceDir, toolGrants?.split(",")?.filter { it.isNotBlank() }.orEmpty(), taskId
+    toolsEnabled, workspaceDir, toolGrants?.split(",")?.filter { it.isNotBlank() }.orEmpty(), taskId,
+    summary, summaryThroughId
 )
 
 // ---- Message ----
@@ -261,7 +262,8 @@ fun Message.toEntity() = MessageEntity(
     errorMessage = errorMessage,
     memoryIdsUsed = memoryIdsUsed.joinToString(","),
     webSearchRequests = usage?.webSearchRequests,
-    cacheWrite1hTokens = usage?.cacheWrite1hTokens
+    cacheWrite1hTokens = usage?.cacheWrite1hTokens,
+    taskId = taskId
 )
 
 fun MessagePart.toEntity() = MessagePartEntity(
@@ -325,7 +327,8 @@ fun MessageWithParts.toDomain(): Message {
         errorCode = m.errorCode,
         errorMessage = m.errorMessage,
         memoryIdsUsed = m.memoryIdsUsed.split(',').filter { it.isNotBlank() },
-        parts = parts.sortedBy { it.idx }.map { it.toDomain() }
+        parts = parts.sortedBy { it.idx }.map { it.toDomain() },
+        taskId = m.taskId
     )
 }
 
@@ -403,12 +406,14 @@ fun ReminderEntity.toDomain() = Reminder(
 fun ScheduledTask.toEntity() = ScheduledTaskEntity(
     id, name, prompt, schedule, personaId, modelRef, effort, withWeek, enabled, createdAt, updatedAt, run.since,
     run.attempt, run.retryAt, run.lastDay?.toString(), run.failures, run.lastAt, run.lastResult, run.lastChatId,
-    run.lastCostUsd
+    run.lastCostUsd, inJournal, run.lastMessageId
 )
 
 fun ScheduledTaskEntity.toDomain() = ScheduledTask(
     id, name, prompt, schedule, personaId, modelRef, effort, withWeek, enabled, createdAt, updatedAt,
+    inJournal,
     TaskRun(
-        since, attempt, retryAt, lastDay?.let(LocalDate::parse), failures, lastAt, lastResult, lastChatId, lastCostUsd
+        since, attempt, retryAt, lastDay?.let(LocalDate::parse), failures, lastAt, lastResult, lastChatId, lastCostUsd,
+        lastMessageId
     )
 )

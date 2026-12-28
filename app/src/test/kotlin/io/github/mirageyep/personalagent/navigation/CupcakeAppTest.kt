@@ -35,9 +35,11 @@ import dagger.hilt.android.testing.HiltTestApplication
 import io.github.mirageyep.personalagent.HiltTestActivity
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.backup.BackupManager
+import io.github.mirageyep.personalagent.domain.journal.Journal
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
+import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
@@ -67,6 +69,10 @@ class CupcakeAppTest {
     @Inject lateinit var personas: PersonaRepository
 
     @Inject lateinit var backups: BackupManager
+
+    @Inject lateinit var journal: Journal
+
+    @Inject lateinit var chats: ConversationRepository
 
     @Inject lateinit var gateway: FakeLlmGateway
 
@@ -174,6 +180,29 @@ class CupcakeAppTest {
         request = LaunchRequest.CheckIn(2)
         await("> What is on your mind?\n\nCake\n\n> What went well lately?\n\n")
         assertThat(gateway.streamed).isEmpty()
+    }
+
+    @Test
+    fun `with a journal a check-in goes there, and what is typed stays`() {
+        hilt.inject()
+        runBlocking { journal.setOn(true, "Journal") }
+        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.CheckIn(0))
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+        await("> How are you today?\n\n")
+        await("What was today like?")
+        composeRule.onNodeWithText("> How are you today?\n\n").assertIsFocused().performTextInput("Fine")
+        request = LaunchRequest.CheckIn(1)
+        await("> How are you today?\n\nFine\n\n> What is on your mind?\n\n")
+        assertThat(gateway.streamed).isEmpty()
+
+        // Back on Home, its button leads to the same chat.
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Journal").performClick()
+        await("What was today like?")
+        assertThat(runBlocking { chats.observeConversations().first() }).hasSize(1)
     }
 
     private fun openLink(link: String) {

@@ -34,6 +34,7 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
@@ -46,6 +47,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
+import io.github.mirageyep.personalagent.domain.today.Brief
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.delay
@@ -108,14 +110,19 @@ class MemConversations : ConversationRepository {
     override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
 
     override suspend fun lastWrittenAt(until: Long): Long? = conversations.value.values.flatMap { c ->
-        messagesOf(c.id).filter { it.role == MessageRole.USER && (c.taskId == null || it.seq > 0) }
+        messagesOf(c.id).filter { it.role == MessageRole.USER && it.taskId == null }
     }.map { it.createdAt }.filter { it <= until }.maxOrNull()
 
     /** It does not know what memory a persona uses. */
+    override suspend fun writtenBetween(from: Long, until: Long): List<MessageHit> =
+        writtenSince(from).filter { it.at < until && conversations.value[it.conversationId]?.toolsEnabled != true }
+
+    override suspend fun oldestMessageAt(): Long? = messages.value.values.minOfOrNull { it.createdAt }
+
     override suspend fun writtenSince(since: Long): List<MessageHit> =
         conversations.value.values.filter { !it.incognito }.flatMap { c ->
             ThreadPath.compute(messagesOf(c.id), c.activeLeafId)
-                .filter { it.role == MessageRole.USER && it.createdAt >= since && (c.taskId == null || it.seq > 0) }
+                .filter { it.role == MessageRole.USER && it.createdAt >= since && it.taskId == null }
                 .map { MessageHit(c.id, it.id, c.title, c.archived, it.text(), it.createdAt) }
         }.sortedBy { it.at }
 
@@ -139,7 +146,7 @@ class MemConversations : ConversationRepository {
 
     override suspend fun archiveUnanswered(taskId: String, keep: String) = conversations.update { all ->
         all.mapValues { (id, c) ->
-            val answered = messagesOf(id).any { it.role == MessageRole.USER && it.seq > 0 }
+            val answered = messagesOf(id).any { it.role == MessageRole.USER && it.taskId == null }
             if (c.taskId != taskId || id == keep || c.pinned || answered) c else c.copy(archived = true)
         }
     }
@@ -455,7 +462,20 @@ class MemNotes(vararg initial: Note) : NoteRepository {
     override suspend fun search(term: String, limit: Int) =
         newestFirst(rows.value.values.filter { term.isBlank() || it.matches(term.trim()) }).take(limit)
 
+    override suspend fun createdBetween(from: Long, until: Long) =
+        rows.value.values.filter { it.createdAt in from until until }.sortedBy { it.createdAt }
+
     override suspend fun newest(limit: Int) = newestFirst(rows.value.values).take(limit)
 
     private fun Note.matches(q: String) = title.contains(q, ignoreCase = true) || body.contains(q, ignoreCase = true)
+}
+
+class MemBriefs : BriefRepository {
+    val row = MutableStateFlow<Brief?>(null)
+
+    override fun observe() = row
+
+    override suspend fun save(brief: Brief) {
+        row.value = brief
+    }
 }

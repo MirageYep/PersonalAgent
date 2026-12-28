@@ -47,6 +47,13 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
         }
     }
 
+    /** The chat, over Home. If it is open already, it comes back as the user left it. */
+    fun showChat(conversationId: String) {
+        val i = backStack.indexOfLast { it is ChatKey && it.conversationId == conversationId }
+        if (i < 0) home() else while (backStack.size > i + 1) backStack.removeAt(backStack.lastIndex)
+        if (i < 0) navigate(ChatKey(conversationId))
+    }
+
     /** Pops one screen. Returns false when already at the root, meaning the app should exit. */
     fun back(): Boolean {
         if (backStack.size <= 1) return false

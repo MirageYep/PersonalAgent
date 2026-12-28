@@ -142,6 +142,23 @@ None of this happens until you set it up.
   "Unrestricted". After a force stop nothing comes until you open Cupcake again. A daily task that is more than 6 hours
   late is skipped, others after at most a day, and the Tasks page says so.
 
+## Today and the journal
+
+All of this is off until you turn it on in Settings → Today and journal.
+
+- **My day:** a card on Home with today's reminders, what your tasks have found and one of your goals. It is put together
+  on your phone and costs nothing.
+- **A few sentences:** once a day, when you open Home, the helper model puts that card into words. It gets only what the
+  card lists. The page shows about what this costs in a month with your helper model.
+- **On this day:** what you wrote on this date 1, 3 or 6 months or some years ago, in a chat or a note. It is found on
+  your phone, and nothing is sent. Incognito chats, chats with terminal mode and short messages do not show, and you can
+  hide a date for good.
+- **Journal:** one chat for all your days, opened with the book on Home. Answers to check-ins go there, and a task can
+  write there instead of making a new chat each time. A task sees only its own prompt, never your entries.
+- **What the journal costs:** every message sends the newest entries. Once they pass about 24,000 tokens, the helper model
+  sums up the older ones, and from then on your model gets the summary in their place. The entries stay, and you can
+  read, correct or empty the summary from the chat's menu.
+
 ## Coding with Termux
 
 Cupcake can work on small coding tasks on your phone: it reads and changes files and runs commands in

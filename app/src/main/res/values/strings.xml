@@ -410,6 +410,8 @@
 
     <!-- Message actions -->
     <string name="message_more">More actions</string>
+    <string name="message_from_task">Sent by the task “%1$s”</string>
+    <string name="message_from_task_gone">Sent by a scheduled task</string>
     <string name="message_copy">Copy</string>
     <string name="message_copy_markdown">Copy as Markdown</string>
     <string name="message_share">Share</string>
@@ -595,7 +597,7 @@
     <string name="helper_title">Helper model</string>
     <string name="helper_automatic">Automatic</string>
     <string name="helper_automatic_summary">A small model from the provider each chat uses</string>
-    <string name="helper_summary">Names threads and finds things to remember. A model you choose here receives text from all chats.</string>
+    <string name="helper_summary">Names threads, finds things to remember, and writes the journal\'s summary and the sentences about your day. A model you choose here receives text from all chats.</string>
 
     <!-- Phase 8: shortcuts -->
     <string name="shortcut_new_thread">New thread</string>
@@ -674,7 +676,7 @@
     <string name="privacy_local_title">On this device</string>
     <string name="privacy_local_body">Cupcake has no account and no server of its own. Chats, images, memories and settings are stored only on this device and are left out of Android\'s cloud backup and device transfer.</string>
     <string name="privacy_sent_title">What is sent</string>
-    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads and finds things to remember; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
+    <string name="privacy_sent_body">Messages go to the provider of the model you chose, together with the thread so far, the persona, “About you” and the memories that fit. A helper model names threads, finds things to remember and, if you use them, writes the journal\'s summary and the sentences about your day; unless you choose one, it belongs to the same provider. What a provider does with this is covered by its own privacy policy. Cupcake contains no analytics, ads or crash reporting.</string>
     <string name="privacy_keys_title">API keys</string>
     <string name="privacy_keys_body">Keys are encrypted with a key held by Android\'s keystore. They are sent only to the provider they belong to and are never part of an export.</string>
     <string name="privacy_memory_title">Memory</string>
@@ -1014,6 +1016,7 @@
     <string name="privacy_reminders_body">Notes and reminders are stored only on this device and in your backups. Android shows reminders as notifications; the lock screen shows only the word “Reminder”.</string>
     <string name="privacy_tasks_title">Scheduled tasks</string>
     <string name="privacy_tasks_body">At the times you set, a scheduled task sends its prompt to the provider of its model, like a message from you, with “About you” and memories that fit. “Add my week” also sends what you wrote in the last 7 days. Daily check-ins send nothing.</string>
+    <string name="privacy_today_body">The card on Home and “On this day” are put together on this device. With “Add a few sentences” the card\'s lines go to the helper model once a day, and again when you tap for it. When the journal gets long, its older entries go to the helper model, which writes a summary. From then on the journal\'s model gets the summary in their place.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
@@ -1107,6 +1110,8 @@
     <string name="task_no_tools">This model cannot use tools, so a task cannot search the web or your notes, or open web addresses.</string>
     <string name="task_week">Add my week</string>
     <string name="task_week_about">Sends a file with what you wrote in the last 7 days, your goals, new memories, reminders and note titles. You can open it in the chat. Incognito chats are left out, and the task then does not use the web.</string>
+    <string name="task_journal">Write in the journal</string>
+    <string name="task_journal_about">Answers go into your journal instead of chats of their own, with the journal\'s persona and model. The task does not see your journal. Long daily answers make your messages there cost more.</string>
     <string name="task_cost">Roughly %1$s to %2$s a run with this model, at most about %3$s a month.</string>
     <string name="task_cost_last">The last run cost %1$s.</string>
     <string name="task_cost_unknown">The price of this model is not known, so Cupcake cannot say what a run costs.</string>
@@ -1259,6 +1264,47 @@
         <item>What is one small thing you could do for yourself?</item>
     </string-array>
     <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
+    <string name="today_settings_title">Today and journal</string>
+    <string name="settings_today_summary">Your day on Home, journal</string>
+    <string name="day_title">My day</string>
+    <string name="day_about">A card on Home with today\'s reminders, results of your tasks and one of your goals. It is put together on this device and costs nothing.</string>
+    <string name="day_close">Hide until tomorrow</string>
+    <string name="day_result">Finished at %1$s</string>
+    <string name="brief_title">Add a few sentences</string>
+    <string name="brief_about">Once a day, when you open Home, the helper model (%1$s) puts the card into words. It gets only what the card lists.</string>
+    <string name="brief_cost">About %1$s a month.</string>
+    <string name="brief_refresh">Write it again</string>
+    <string name="brief_writing">Writing…</string>
+    <string name="brief_failed">Could not write it. Tap to try again.</string>
+    <plurals name="day_more">
+        <item quantity="one">%1$d more under Tasks</item>
+        <item quantity="other">%1$d more under Tasks</item>
+    </plurals>
+    <string name="moments_title">On this day</string>
+    <string name="moments_about">Shows what you wrote on this date months or years ago. It is found on this device, and nothing is sent. Incognito chats never show.</string>
+    <string name="moment_hide">Don\'t show this day again</string>
+    <plurals name="moment_years">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <plurals name="moment_months">
+        <item quantity="one">%1$d month ago</item>
+        <item quantity="other">%1$d months ago</item>
+    </plurals>
+    <plurals name="moments_unhide">
+        <item quantity="one">Show %1$d hidden day again</item>
+        <item quantity="other">Show %1$d hidden days again</item>
+    </plurals>
+    <string name="journal_title">Journal</string>
+    <string name="journal_about">One chat for all your days, with a button on Home. Answers to check-ins go there, and tasks can write there. Turned off, it is an ordinary chat.</string>
+    <string name="journal_empty_title">What was today like?</string>
+    <string name="journal_empty_body">Write a line or two, whenever you like.</string>
+    <string name="journal_summary_about">When the journal gets long, the helper model (%1$s) sums up its older entries, so that your messages there stay quick and cheap. You can read and correct the summary.</string>
+    <string name="journal_summary_cost">About %1$s each time, which is roughly once a month with a few lines a day.</string>
+    <string name="helper_cost_unknown">The price of this model is not known.</string>
+    <string name="summary_title">Summary of earlier entries</string>
+    <string name="summary_divider">Earlier entries are sent as a summary</string>
+    <string name="summary_about">The model gets this text instead of your entries up to %1$s. The entries stay here. Your corrections go into the next summary. If you leave it empty, the model knows nothing of them.</string>
     <string name="reflection_title">Weekly reflection</string>
     <string name="reflection_about">A scheduled task that looks back on your week with you. It asks the model once a week.</string>
     <string name="reflection_prompt">Look back on my week with me. Say in a few sentences what it was about, what went well and what was hard, and how it fits my goals. Then ask me one question to think about. Use only what is in the file, and say so when there is little in it.</string>

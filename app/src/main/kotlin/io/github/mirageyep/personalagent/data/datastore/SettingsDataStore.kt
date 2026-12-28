@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
@@ -16,6 +17,7 @@ import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
@@ -73,7 +75,14 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             checkInShownAt = this[Keys.checkInShownAt],
             checkInUnanswered = this[Keys.checkInUnanswered] ?: d.checkInUnanswered,
             quietFrom = minutes(this[Keys.quietFrom], d.quietFrom),
-            quietTo = minutes(this[Keys.quietTo], d.quietTo)
+            quietTo = minutes(this[Keys.quietTo], d.quietTo),
+            journal = this[Keys.journal] ?: d.journal,
+            journalId = this[Keys.journalId],
+            dayCard = this[Keys.dayCard] ?: d.dayCard,
+            dayClosedOn = this[Keys.dayClosedOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            dayText = this[Keys.dayText] ?: d.dayText,
+            moments = this[Keys.moments] ?: d.moments,
+            hiddenDays = this[Keys.hiddenDays] ?: d.hiddenDays
         )
     }
 
@@ -113,6 +122,13 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.checkInUnanswered] = s.checkInUnanswered
         this[Keys.quietFrom] = s.quietFrom
         this[Keys.quietTo] = s.quietTo
+        this[Keys.journal] = s.journal
+        setOrRemove(Keys.journalId, s.journalId)
+        this[Keys.dayCard] = s.dayCard
+        this[Keys.dayText] = s.dayText
+        this[Keys.moments] = s.moments
+        this[Keys.hiddenDays] = s.hiddenDays
+        setOrRemove(Keys.dayClosedOn, s.dayClosedOn?.toString())
     }
 
     /** "name=POLICY,…"; entries that equal the default are left out. */
@@ -170,6 +186,13 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         val checkInUnanswered = intPreferencesKey("checkInUnanswered")
         val quietFrom = intPreferencesKey("quietFrom")
         val quietTo = intPreferencesKey("quietTo")
+        val journal = booleanPreferencesKey("journal")
+        val journalId = stringPreferencesKey("journalId")
+        val dayCard = booleanPreferencesKey("dayCard")
+        val dayText = booleanPreferencesKey("dayText")
+        val moments = booleanPreferencesKey("moments")
+        val hiddenDays = stringSetPreferencesKey("hiddenDays")
+        val dayClosedOn = stringPreferencesKey("dayClosedOn")
     }
 
     companion object {

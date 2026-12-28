@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.feature.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
@@ -63,13 +66,18 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
+import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.today.DayLine
+import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.Moment
 import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
+import io.github.mirageyep.personalagent.feature.checkins.quoteCheckIn
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
@@ -109,12 +117,21 @@ data class TodayUiState(
     val personaGreeting: String? = null,
     val incognito: Boolean = false,
     val terminal: Boolean = false,
-    val modes: List<ModeUi> = emptyList()
+    val modes: List<ModeUi> = emptyList(),
+    /** There is a journal, with a button of its own. */
+    val journal: Boolean = false,
+    /** The card "My day"; null while it is off, closed or empty. */
+    val day: DayList? = null,
+    /** Its sentences; null while they are off. */
+    val brief: BriefUi? = null,
+    /** "On this day". */
+    val moments: List<Moment> = emptyList()
 )
 
 /** Everything Today can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodayActions(
     val onOpenSessions: () -> Unit = {},
+    val onOpenJournal: () -> Unit = {},
     val onOpenNotes: () -> Unit = {},
     val onOpenMemory: () -> Unit = {},
     val onNewChat: () -> Unit = {},
@@ -130,7 +147,13 @@ class TodayActions(
     val onPersonaClick: () -> Unit = {},
     val onIncognito: (Boolean) -> Unit = {},
     val onMode: (String) -> Unit = {},
-    val onManageModes: () -> Unit = {}
+    val onManageModes: () -> Unit = {},
+    val onCloseDay: () -> Unit = {},
+    val onRewriteDay: () -> Unit = {},
+    val onOpenMoment: (Moment) -> Unit = {},
+    val onHideMoment: (Moment) -> Unit = {},
+    val onOpenTasks: () -> Unit = {},
+    val onOpenResult: (DayLine.Result) -> Unit = {}
 )
 
 @Composable
@@ -142,9 +165,13 @@ fun TodayRoute(
     onOpenSessions: () -> Unit,
     onOpenMemory: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
+    onOpenNote: (String) -> Unit = {},
+    onOpenTasks: () -> Unit = {},
+    onOpenRun: (id: String, messageId: String?) -> Unit = { id, _ -> onOpenChat(id) },
     request: LaunchRequest? = null,
     onRequestConsumed: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
+    days: DayViewModel = hiltViewModel(),
     switcher: ModelSwitcherViewModel =
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:today") {
             it.create(null)
@@ -152,6 +179,15 @@ fun TodayRoute(
 ) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
+    val day by days.day.collectAsStateWithLifecycle()
+    val brief by days.brief.collectAsStateWithLifecycle()
+    val moments by days.moments.collectAsStateWithLifecycle()
+    val context = LocalContext.current.applicationContext
+    LifecycleResumeEffect(days) {
+        // Again each time, because Android's choice of 12 or 24 hours can change.
+        days.setTimes { clockTime(context, it) }
+        onPauseOrDispose {}
+    }
     val images by viewModel.draftImages.collectAsStateWithLifecycle()
     val files by viewModel.draftFiles.collectAsStateWithLifecycle()
     val pickImages = rememberImagePicker(viewModel::addImages)
@@ -164,6 +200,7 @@ fun TodayRoute(
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val questions = stringArrayResource(R.array.check_in_questions)
+    val journalTitle = stringResource(R.string.journal_title)
     LaunchedEffect(request) {
         when (request) {
             // Handled by the app shell.
@@ -185,18 +222,9 @@ fun TodayRoute(
             }
 
             is LaunchRequest.CheckIn -> {
-                val quotes = questions.map { "> $it" }
-                // An earlier question without an answer makes room, and the answer is an ordinary chat.
-                val unused = text.text.trim().toString()
-                if (unused.isEmpty() || unused in quotes) {
-                    text.clearText()
-                    if (images.isEmpty && files.isEmpty) viewModel.reset()
-                }
-                text.edit {
-                    if (length > 0) append("\n\n")
-                    append(quotes[request.question] + "\n\n")
-                    placeCursorAtEnd()
-                }
+                // The answer is an ordinary chat.
+                val unused = text.quoteCheckIn(questions, request.question)
+                if (unused && images.isEmpty && files.isEmpty) viewModel.reset()
                 focus.requestFocus()
             }
         }
@@ -222,7 +250,11 @@ fun TodayRoute(
                 personaGreeting = data.persona?.greeting,
                 incognito = data.incognito,
                 terminal = data.terminal,
-                modes = data.modes
+                modes = data.modes,
+                journal = data.journal,
+                day = day.takeIf { data.hasModels },
+                brief = brief,
+                moments = if (data.hasModels) moments else emptyList()
             ),
         actions =
             TodayActions(
@@ -231,6 +263,7 @@ fun TodayRoute(
                     onOpenSessions()
                 },
                 onOpenMemory = onOpenMemory,
+                onOpenJournal = { viewModel.openJournal(journalTitle) },
                 onOpenNotes = onOpenNotes,
                 onNewChat = {
                     text.clearText()
@@ -249,7 +282,16 @@ fun TodayRoute(
                 onPersonaClick = { choosingPersona = true },
                 onIncognito = viewModel::setIncognito,
                 onMode = viewModel::setMode,
-                onManageModes = onOpenModes
+                onManageModes = onOpenModes,
+                onCloseDay = { days.close() },
+                onOpenMoment = { m ->
+                    m.noteId?.let(onOpenNote)
+                    m.chatId?.let { onOpenRun(it, m.messageId) }
+                },
+                onHideMoment = { days.hide(it.day) },
+                onRewriteDay = days::rewrite,
+                onOpenTasks = onOpenTasks,
+                onOpenResult = { days.open(it, onOpenRun, onOpenTasks) }
             ),
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
@@ -276,8 +318,9 @@ fun TodayRoute(
 
 /**
  * Home: a short greeting in the middle, and the composer at the bottom. The chats are in the drawer behind the menu
- * button; at the top end are Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
+ * button; at the top end are the journal, Notes, Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(
     state: TodayUiState,
@@ -290,7 +333,7 @@ fun TodayScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { HomeTopBar(actions) },
+        topBar = { HomeTopBar(state.journal, actions) },
         // The keyboard is handled below, so the composer rides on it.
         contentWindowInsets =
             WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -319,6 +362,19 @@ fun TodayScreen(
                             }
                         )
                     }
+                    // While the keyboard is open the greeting and what is typed have the room.
+                    if ((state.day != null || state.moments.isNotEmpty()) && !WindowInsets.isImeVisible) {
+                        DayCard(
+                            state.day,
+                            state.brief,
+                            state.moments,
+                            actions,
+                            Modifier
+                                .widthIn(max = Spacing.contentMaxWidth)
+                                .padding(horizontal = Spacing.l)
+                                .padding(bottom = Spacing.l)
+                        )
+                    }
                 }
             }
             TodayComposer(
@@ -341,7 +397,7 @@ fun TodayScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(actions: TodayActions) {
+private fun HomeTopBar(journal: Boolean, actions: TodayActions) {
     TopAppBar(
         title = {},
         navigationIcon = {
@@ -350,6 +406,14 @@ private fun HomeTopBar(actions: TodayActions) {
             }
         },
         actions = {
+            if (journal) {
+                IconButton(onClick = actions.onOpenJournal) {
+                    Icon(
+                        painterResource(R.drawable.ic_menu_book),
+                        contentDescription = stringResource(R.string.journal_title)
+                    )
+                }
+            }
             IconButton(onClick = actions.onOpenNotes) {
                 Icon(
                     painterResource(R.drawable.ic_sticky_note_2),

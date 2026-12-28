@@ -31,5 +31,7 @@ constructor(private val dao: NoteDao) : NoteRepository {
         return dao.search(likeContains(t), limit).map { it.toDomain() }
     }
 
+    override suspend fun createdBetween(from: Long, until: Long) = dao.createdBetween(from, until).map { it.toDomain() }
+
     override suspend fun newest(limit: Int) = dao.newest(limit).map { it.toDomain() }
 }

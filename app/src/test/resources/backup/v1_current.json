@@ -125,7 +125,9 @@
             "toolGrants": [
                 "run_shell"
             ],
-            "taskId": "t1"
+            "taskId": "t1",
+            "summary": "They talked about tea.",
+            "summaryThroughId": "b"
         }
     ],
     "messages": [
@@ -159,7 +161,8 @@
                     "height": 3,
                     "isError": false
                 }
-            ]
+            ],
+            "taskId": "t1"
         },
         {
             "id": "b",
@@ -314,7 +317,15 @@
         "checkIn": true,
         "checkInAt": 1290,
         "quietFrom": 60,
-        "quietTo": 480
+        "quietTo": 480,
+        "journal": true,
+        "journalId": "c1",
+        "dayCard": true,
+        "dayText": true,
+        "moments": true,
+        "hiddenDays": [
+            "2025-12-28"
+        ]
     },
     "notes": [
         {
@@ -412,7 +423,8 @@
             "withWeek": true,
             "enabled": true,
             "createdAt": 1,
-            "updatedAt": 1
+            "updatedAt": 1,
+            "inJournal": true
         }
     ]
 }

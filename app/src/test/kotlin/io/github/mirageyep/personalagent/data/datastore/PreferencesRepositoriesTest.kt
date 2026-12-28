@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.model.UserProfile
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -151,6 +152,18 @@ class PreferencesRepositoriesTest {
         val asked = AppSettings(checkIn = true, checkInAt = 1_439, checkInShownAt = 5, checkInUnanswered = 2)
         repo.update { asked.copy(quietFrom = 0, quietTo = 60) }
         assertThat(repo.settings.first()).isEqualTo(asked.copy(quietFrom = 0, quietTo = 60))
+        repo.update { it.copy(journal = true, journalId = "j") }
+        assertThat(repo.settings.first().isJournal("j")).isTrue()
+        repo.update { it.copy(journalId = null) }
+        assertThat(repo.settings.first().journalId).isNull()
+        repo.update { it.copy(journal = false) }
+        val day = LocalDate.of(2026, 12, 28)
+        repo.update { it.copy(dayCard = true, dayText = true, dayClosedOn = day) }
+        assertThat(repo.settings.first().run { Triple(dayCard, dayText, dayClosedOn) })
+            .isEqualTo(Triple(true, true, day))
+        repo.update { it.copy(moments = true, hiddenDays = setOf("2025-12-28", "2024-12-28")) }
+        assertThat(repo.settings.first().run { moments to hiddenDays })
+            .isEqualTo(true to setOf("2025-12-28", "2024-12-28"))
 
         repo.update { AppSettings(checkInAt = 1_440, quietFrom = -1, quietTo = 9_999) }
         assertThat(repo.settings.first()).isEqualTo(AppSettings())

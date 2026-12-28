@@ -47,6 +47,7 @@ fun SettingsRoute(
     onOpenMemory: () -> Unit,
     onOpenProfile: () -> Unit = {},
     onOpenCheckIns: () -> Unit,
+    onOpenToday: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenChatSettings: () -> Unit,
     onOpenData: () -> Unit,
@@ -79,6 +80,7 @@ fun SettingsRoute(
         onMemoryClick = onOpenMemory,
         onProfileClick = onOpenProfile,
         onCheckInsClick = onOpenCheckIns,
+        onTodayClick = onOpenToday,
         onLanguageClick = { context.openAppLanguageSettings() },
         onAppearanceClick = onOpenAppearance,
         onChatClick = onOpenChatSettings,
@@ -107,6 +109,7 @@ fun SettingsScreen(
     onMemoryClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onCheckInsClick: () -> Unit = {},
+    onTodayClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
     onChatClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
@@ -199,6 +202,13 @@ fun SettingsScreen(
                     leadingIcon = R.drawable.ic_schedule,
                     trailing = { Chevron() },
                     onClick = onCheckInsClick
+                )
+                ListRow(
+                    title = stringResource(R.string.today_settings_title),
+                    supporting = stringResource(R.string.settings_today_summary),
+                    leadingIcon = R.drawable.ic_menu_book,
+                    trailing = { Chevron() },
+                    onClick = onTodayClick
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_general)) {

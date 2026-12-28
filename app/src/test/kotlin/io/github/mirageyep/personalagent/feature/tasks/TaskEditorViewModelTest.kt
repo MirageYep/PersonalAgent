@@ -5,6 +5,7 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.TaskRun
@@ -55,6 +56,7 @@ class TaskEditorViewModelTest {
         w.models,
         w.providers,
         w.settings,
+        w.journal,
         w.alarms,
         w.notifier
     ) { "new" }
@@ -279,4 +281,25 @@ class TaskEditorViewModelTest {
         vm.refresh()
         assertThat(vm.state.value.exactAlarms).isTrue()
     }
+
+    @Test
+    fun `in the journal its model decides about the cost, and only a new reflection proposes it`() =
+        runTest(dispatcher) {
+            world()
+            val cheap =
+                testModel("cheap", modelId = "cheap", pricing = ModelPricing(inputPerMTok = 0.0, outputPerMTok = 0.0))
+            w.models.rows.value += cheap
+            val proposal = testTask(ScheduledTask.REFLECTION_ID).copy(inJournal = true)
+            assertThat(editor(proposal.id, proposal).state.value.draft?.inJournal).isFalse()
+
+            w.journal.setOn(true, "Journal")
+            val chat = checkNotNull(w.journal.open("Journal"))
+            w.conversations.updateConversation(chat) { it.copy(modelOverrideRef = "cheap") }
+            val vm = editor(proposal.id, proposal)
+            assertThat(vm.state.value.journal).isTrue()
+            assertThat(vm.state.value.draft?.inJournal).isTrue()
+            assertThat(vm.state.value.cost?.to).isEqualTo(0.0)
+            vm.setInJournal(false)
+            assertThat(vm.state.value.cost!!.to).isGreaterThan(0.0)
+        }
 }

@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.domain.model
 
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -64,8 +65,21 @@ data class AppSettings(
     @Transient val checkInUnanswered: Int = 0,
     /** Quiet hours (`QuietHours`), also across midnight; the same time twice means none. */
     val quietFrom: Int = 22 * 60,
-    val quietTo: Int = 7 * 60
+    val quietTo: Int = 7 * 60,
+    /** One chat for all days (`Journal`), and which one it is, or was before it was turned off. */
+    val journal: Boolean = false,
+    val journalId: String? = null,
+    /** The card "My day" on Home (`DayList`), and the day for which it was closed. */
+    val dayCard: Boolean = false,
+    @Transient val dayClosedOn: LocalDate? = null,
+    /** Lets the helper model write a few sentences about it (`BriefWriter`). Never turned on by a backup. */
+    val dayText: Boolean = false,
+    /** "On this day" (`Moments`), and the dates it leaves out. */
+    val moments: Boolean = false,
+    val hiddenDays: Set<String> = emptySet()
 ) {
+    fun isJournal(conversationId: String) = journal && conversationId == journalId
+
     /** Makes [ref] the default model and moves it to the front of the recents. */
     fun withActiveModel(ref: String): AppSettings = withRecentModel(ref).copy(activeModelRef = ref)
 

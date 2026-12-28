@@ -1,12 +1,17 @@
 package io.github.mirageyep.personalagent.domain.chat
 
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageRole
 
 /**
  * Branching conversation logic (PLAN §5 "Active path"). Messages form a tree through `parentId`;
  * siblings (same parent) are alternative variants from regenerate or edit. Pure functions, no I/O.
  */
 object ThreadPath {
+    /** The newest reply to one message, on whatever branch. */
+    fun newestReply(all: List<Message>, to: String?): Message? =
+        all.filter { it.parentId == to && it.role == MessageRole.ASSISTANT }.maxByOrNull { it.seq }
+
     private val newestFirst = compareByDescending<Message> { it.createdAt }.thenByDescending { it.seq }
     private val oldestFirst = compareBy<Message> { it.createdAt }.thenBy { it.seq }
 

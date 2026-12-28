@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.model.Memory
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Note
@@ -44,7 +45,9 @@ data class RestorePlan(
     /** Built-in personas the user never changed here, with the version from the backup. */
     val replacePersonas: List<Persona>,
     /** The backup's settings, pointing at models and personas that will exist. */
-    val settings: AppSettings
+    val settings: AppSettings,
+    /** The device's own journal without a single message, which gives way to the one of the file. */
+    val emptyJournalId: String? = null
 ) {
     val images: Set<String>
         get() = add.messages.flatMap { m -> m.parts.mapNotNull { it.localPath } }.toSet()
@@ -55,8 +58,17 @@ data class RestorePlan(
  * damaged, so every reference is checked: unknown ones are cleared, and messages without their parent are left out.
  */
 object BackupMerge {
-    /** [now] decides which reminders in the file were missed, [zone] when the next date of a repeating one is. */
-    fun plan(backup: Backup, device: StoredData, now: Long, zone: ZoneId = ZoneId.systemDefault()): RestorePlan {
+    /**
+     * [now] decides which reminders in the file were missed, [zone] when the next date of a repeating one is.
+     * [journalId] is the chat that is the journal on this device.
+     */
+    fun plan(
+        backup: Backup,
+        device: StoredData,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        journalId: String? = null
+    ): RestorePlan {
         val providers = backup.providers.distinctBy { it.id }.newTo(device.providers.ids { it.id }) { it.id }
         val providerIds = device.providers.ids { it.id } + providers.map { it.id }
 
@@ -118,9 +130,12 @@ object BackupMerge {
             for (m in messagesByThread[t.id].orEmpty().sortedBy { it.seq }) {
                 if (m.id in messageIds || (m.parentId != null && m.parentId !in kept)) continue
                 messageIds += m.id
-                kept[m.id] = clean(m, providerIds, refs)
+                // Before 1.12.0 only the place in the chat said that a task had sent a message.
+                val task = t.taskId.takeIf { m.seq == 0 && m.role == MessageRole.USER }
+                kept[m.id] = clean(m, providerIds, refs).copy(taskId = m.taskId ?: task)
             }
             val newest = kept.keys.lastOrNull()
+            val summed = t.summaryThroughId?.takeIf { it in kept }
             threads +=
                 t.copy(
                     personaId = t.personaId?.takeIf { it in personaIds },
@@ -129,7 +144,9 @@ object BackupMerge {
                     // Permission to skip approvals is given on this device only.
                     toolGrants = emptyList(),
                     // A cursor that is gone must not make old messages look unread.
-                    memoryCursorMessageId = t.memoryCursorMessageId?.let { if (it in kept) it else newest }
+                    memoryCursorMessageId = t.memoryCursorMessageId?.let { if (it in kept) it else newest },
+                    summary = t.summary.takeIf { summed != null },
+                    summaryThroughId = summed
                 )
             messages += kept.values
         }
@@ -204,6 +221,10 @@ object BackupMerge {
                 }
 
         val s = backup.settings
+        val ownJournal = journalId?.takeIf { id -> device.threads.any { it.id == id } }
+        val writtenIn = ownJournal != null && device.messages.any { it.conversationId == ownJournal }
+        val theirJournal = s.journalId?.takeIf { it in threadIds }
+        val journal = if (writtenIn) ownJournal else theirJournal ?: ownJournal
         return RestorePlan(
             add =
                 StoredData(
@@ -231,8 +252,11 @@ object BackupMerge {
                     webFetchLocalNetwork = false,
                     // So is what Cupcake does by itself.
                     checkIn = false,
+                    dayText = false,
+                    journalId = journal,
                     onboardingDone = true
-                )
+                ),
+            emptyJournalId = ownJournal?.takeIf { it != journal }
         )
     }
 

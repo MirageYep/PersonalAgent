@@ -27,8 +27,8 @@ sealed interface LaunchRequest {
     /** Shared text and images, put into the composer on Today. Never sent automatically. */
     data class Share(val text: String, val images: List<String>) : LaunchRequest
 
-    /** A notification about this chat was tapped: Home, then the chat over it. */
-    data class OpenChat(val conversationId: String) : LaunchRequest
+    /** A notification about this chat was tapped: Home, then the chat over it, at [messageId] if there is one. */
+    data class OpenChat(val conversationId: String, val messageId: String? = null) : LaunchRequest
 
     /** A notification without a chat was tapped: Home with the Tasks page open. */
     data object OpenTasks : LaunchRequest
@@ -64,7 +64,11 @@ sealed interface LaunchRequest {
                 TileService.ACTION_QS_TILE_PREFERENCES -> OpenSettings
 
                 AppIntents.ACTION_OPEN_CHAT ->
-                    intent.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)?.takeIf { it.isNotBlank() }?.let(::OpenChat)
+                    intent.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)?.takeIf { it.isNotBlank() }
+                        ?.let { chat ->
+                            val message = intent.getStringExtra(AppIntents.EXTRA_MESSAGE_ID)
+                            OpenChat(chat, message?.takeIf { it.isNotBlank() })
+                        }
                         ?: OpenTasks
 
                 AppIntents.ACTION_OPEN_TASKS -> OpenTasks

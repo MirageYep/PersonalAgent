@@ -46,18 +46,24 @@ import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.schedule.TaskCost
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
+import io.github.mirageyep.personalagent.domain.today.DayLine
+import io.github.mirageyep.personalagent.domain.today.DayList
+import io.github.mirageyep.personalagent.domain.today.Moment
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.FileContent
 import io.github.mirageyep.personalagent.feature.attachments.SentFiles
 import io.github.mirageyep.personalagent.feature.backup.DataScreen
 import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
+import io.github.mirageyep.personalagent.feature.chat.SummaryContent
+import io.github.mirageyep.personalagent.feature.chat.SummaryUi
 import io.github.mirageyep.personalagent.feature.chat.ToolState
 import io.github.mirageyep.personalagent.feature.chat.ToolUi
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsActions
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsScreen
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsState
 import io.github.mirageyep.personalagent.feature.gallery.GalleryScreen
+import io.github.mirageyep.personalagent.feature.home.BriefUi
 import io.github.mirageyep.personalagent.feature.home.Greeting
 import io.github.mirageyep.personalagent.feature.home.TodayScreen
 import io.github.mirageyep.personalagent.feature.home.TodayUiState
@@ -109,14 +115,19 @@ import io.github.mirageyep.personalagent.feature.tasks.TasksActions
 import io.github.mirageyep.personalagent.feature.tasks.TasksScreen
 import io.github.mirageyep.personalagent.feature.tasks.TasksUiState
 import io.github.mirageyep.personalagent.feature.threads.HitUi
+import io.github.mirageyep.personalagent.feature.threads.JournalRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
 import io.github.mirageyep.personalagent.feature.threads.ThreadsUiState
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsActions
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsScreen
+import io.github.mirageyep.personalagent.feature.today.TodaySettingsState
 import io.github.mirageyep.personalagent.navigation.HomeHost
 import io.github.mirageyep.personalagent.navigation.SidePageState
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.Rule
@@ -199,6 +210,19 @@ class ScreenshotTest {
                         )
                 )
         )
+    private val todaySettings =
+        TodaySettingsState(
+            loading = false,
+            day = true,
+            dayText = true,
+            dayHelper = "Claude Haiku 4.5",
+            dayTextCost = 0.068,
+            moments = true,
+            hiddenDays = 2,
+            journal = true,
+            helper = "Claude Haiku 4.5",
+            summaryCost = 0.028
+        )
     private val memories =
         MemoryUiState(
             review =
@@ -269,6 +293,58 @@ class ScreenshotTest {
             )
         )
     }
+
+    private val dayStart = 1_798_416_000_000L
+
+    /** 28 Dec 2026 in UTC. */
+    private fun clock(hour: Int, minute: Int) = dayStart + (hour * 60 + minute) * 60_000L
+
+    private val withDay =
+        ready.copy(
+            journal = true,
+            day =
+                DayList(
+                    LocalDate.of(2026, 12, 28),
+                    ZoneId.of("UTC"),
+                    listOf(
+                        DayLine.Due("Water the plants", clock(8, 0), missed = true),
+                        DayLine.Due("Call Ana about the concert tickets", clock(19, 30), missed = false),
+                        DayLine.Due("Take out the paper", clock(20, 0), missed = false),
+                        DayLine.Result("Morning news", clock(7, 31), failed = false, chatId = null, messageId = null),
+                        DayLine.Result("Flight prices", clock(7, 0), failed = true, chatId = null, messageId = null),
+                        DayLine.Goal("User trains for a half marathon in April")
+                    ),
+                    more = 2,
+                    until = clock(19, 30)
+                ),
+            moments =
+                listOf(
+                    Moment(
+                        LocalDate.of(2025, 12, 28),
+                        years = 1,
+                        months = 0,
+                        text = "Mia and I walked along the river until the lights came on. We should do that more."
+                    )
+                ),
+            brief = BriefUi("Call Ana about the concert tickets at 7:30 PM, and take out the paper at 8:00 PM.")
+        )
+
+    @Test
+    fun today_day() = snap("today_day") { Today(withDay) }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun today_day_dark() = snap("today_day_dark", darkTheme = true) { Today(withDay) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_day_zh() = snap("today_day_zh") { Today(withDay.copy(userName = "小林")) }
+
+    @Test
+    fun today_day_writing() = snap("today_day_writing") { Today(withDay.copy(brief = BriefUi(writing = true))) }
+
+    @Test
+    fun today_day_fontScale2() = snap("today_day_font2x", fontScale = 2f) { Today(withDay) }
 
     private val tasks =
         TasksUiState(
@@ -405,7 +481,7 @@ class ScreenshotTest {
     fun tasks_scheduled_zh() = snap("tasks_scheduled_zh") { Tasks(withScheduled) }
 
     @Composable
-    private fun TaskEditor() = TaskEditorScreen(
+    private fun TaskEditor(journal: Boolean = false) = TaskEditorScreen(
         TaskEditorState(
             loading = false,
             isNew = false,
@@ -417,10 +493,12 @@ class ScreenshotTest {
                     "weekly 25 18:00",
                     createdAt = 0,
                     updatedAt = 0,
+                    inJournal = journal,
                     run = TaskRun(lastCostUsd = 0.0213)
                 ),
             schedule = ScheduleDraft.of(Recurrence.parse("weekly 25 18:00")),
             target = TargetChoice(personas.first().id, null, null, personas),
+            journal = journal,
             cost = TaskCost(0.011, 0.11, 0.97)
         ),
         TaskEditorActions()
@@ -429,6 +507,10 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w411dp-h1000dp-xhdpi")
     fun task_editor() = snap("task_editor") { TaskEditor() }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp-xhdpi")
+    fun task_editor_journal() = snap("task_editor_journal") { TaskEditor(journal = true) }
 
     @Test
     @Config(qualifiers = "zh-rCN-w411dp-h1000dp-xhdpi")
@@ -509,6 +591,35 @@ class ScreenshotTest {
 
     @Test
     fun threads_light() = snap("threads_light") { Threads(ThreadsUiState()) }
+
+    @Test
+    fun threads_journal() = snap("threads_journal") {
+        val chat = ThreadRowUi("j", "Journal", "21:52", "Mia called. We will bake together on Sunday.")
+        Threads(threadList.copy(journal = JournalRowUi("Journal", chat)))
+    }
+
+    @Test
+    fun journal_summary_sheet() = snap("journal_summary_sheet") {
+        Surface {
+            SummaryContent(
+                SummaryUi(
+                    "Autumn 2026\n\nUser started to run with Mia, their neighbor, on 14 Sep 2026, and found it hard " +
+                        "at first.\n\nNovember 2026\n\nUser decided to change jobs and wrote to two bakeries. The " +
+                        "talk on 20 Nov 2026 went well.",
+                    through = 1_796_000_000_000,
+                    beforeId = null
+                ),
+                onSave = {}
+            )
+        }
+    }
+
+    @Test
+    fun today_settings() = snap("today_settings") { TodaySettingsScreen(todaySettings, TodaySettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun today_settings_zh() = snap("today_settings_zh") { TodaySettingsScreen(todaySettings, TodaySettingsActions()) }
 
     @Test
     fun threads_list() = snap("threads_list") { Threads(threadList) }

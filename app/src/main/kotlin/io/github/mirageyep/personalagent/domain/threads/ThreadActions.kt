@@ -45,6 +45,10 @@ constructor(
     fun observe(archived: Boolean = false): Flow<List<Conversation>> =
         combine(conversations.observeConversations(archived), pending) { list, gone -> list.filter { it.id !in gone } }
 
+    /** One thread; null when it is gone or waits to be deleted. */
+    fun observeChat(id: String): Flow<Conversation?> =
+        combine(conversations.observeConversation(id), pending) { chat, gone -> chat?.takeIf { it.id !in gone } }
+
     fun isPending(id: String) = id in pending.value
 
     suspend fun rename(id: String, title: String) {

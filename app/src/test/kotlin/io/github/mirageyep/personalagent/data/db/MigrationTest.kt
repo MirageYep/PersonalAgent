@@ -10,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
+import io.github.mirageyep.personalagent.data.db.entity.BriefEntity
 import io.github.mirageyep.personalagent.data.db.mapper.toDomain
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
@@ -216,7 +217,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `1 to 11 runs every migration`() = runTest {
+    fun `1 to 12 runs every migration`() = runTest {
         create(version = 1) { addThread() }
         val db = open(*ALL_MIGRATIONS)
         assertThreadKept(db)
@@ -600,7 +601,7 @@ class MigrationTest {
                 "updated_at" to 2
             )
         }
-        val db = open(MIGRATION_10_11)
+        val db = open(*ALL_MIGRATIONS.drop(9).toTypedArray())
         assertThreadKept(db)
         assertThat(db.conversationDao().get("c1")!!.toDomain().taskId).isNull()
         val reminders = ReminderRepositoryImpl(db.reminderDao())
@@ -627,5 +628,66 @@ class MigrationTest {
         db.modelDao().delete("p/big")
         assertThat(tasks.getTask(task.id)).isEqualTo(task.copy(personaId = null, modelRef = null))
         db.close()
+    }
+
+    @Test
+    fun `11 to 12 marks what tasks sent and nothing else`() = runTest {
+        create(version = 11) {
+            addThread()
+            fun message(id: String, chat: String, seq: Int, role: String) = add(
+                "messages",
+                "id" to id,
+                "conversation_id" to chat,
+                "seq" to seq,
+                "role" to role,
+                "status" to "COMPLETE",
+                "created_at" to seq,
+                "memory_ids_used" to ""
+            )
+            val rest = columns("conversations").drop(1).joinToString()
+            execSQL("INSERT INTO conversations SELECT 'run', $rest FROM conversations")
+            execSQL("UPDATE conversations SET task_id = 'news' WHERE id = 'run'")
+            message("prompt", "run", 0, "USER")
+            message("found", "run", 1, "ASSISTANT")
+            message("thanks", "run", 2, "USER")
+            val rows = listOf(Triple("news", "run", 5), Triple("done", "run", null), Triple("new", null, null))
+            for ((id, chat, retryAt) in rows) {
+                add(
+                    "scheduled_tasks",
+                    "id" to id,
+                    "name" to id,
+                    "prompt" to "Find good news.",
+                    "schedule" to "weekly 1 07:30",
+                    "with_week" to 0,
+                    "enabled" to 1,
+                    "created_at" to 1,
+                    "updated_at" to 1,
+                    "since" to 1,
+                    "attempt" to if (retryAt == null) 0 else 2,
+                    "retry_at" to retryAt,
+                    "failures" to 0,
+                    "last_chat_id" to chat
+                )
+            }
+        }
+        val db = open(MIGRATION_11_12)
+        assertThreadKept(db)
+        val marks = listOf("m1", "prompt", "found", "thanks").map { db.messageDao().get(it)!!.toDomain().taskId }
+        assertThat(marks).containsExactly(null, "news", null, null).inOrder()
+        val tasks = TaskRepositoryImpl(db.taskDao())
+        val news = tasks.getTask("news")!!
+        assertThat(listOf(news.inJournal, news.run.lastChatId, news.run.lastMessageId))
+            .containsExactly(false, "run", "prompt").inOrder()
+        assertThat(tasks.getTask("new")!!.run.lastMessageId).isNull()
+        // It is over, and its chat is its own.
+        assertThat(tasks.getTask("done")!!.run.lastMessageId).isNull()
+
+        for (day in listOf("2026-12-28", "2026-12-29")) db.briefDao().save(BriefEntity(day, "Calm.", "[]", "m", 1))
+        assertThat(db.briefDao().observe().first()!!.day).isEqualTo("2026-12-29")
+        db.close()
+    }
+
+    private fun SQLiteDatabase.columns(table: String) = rawQuery("PRAGMA table_info($table)", null).use { c ->
+        generateSequence { if (c.moveToNext()) c.getString(c.getColumnIndexOrThrow("name")) else null }.toList()
     }
 }

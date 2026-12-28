@@ -24,6 +24,7 @@ import io.github.mirageyep.personalagent.data.db.AppDatabase
 import io.github.mirageyep.personalagent.data.media.ContentTextFileReader
 import io.github.mirageyep.personalagent.data.media.FileAttachmentStore
 import io.github.mirageyep.personalagent.data.repository.BackupStorageImpl
+import io.github.mirageyep.personalagent.data.repository.BriefRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ConversationRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.MemoryRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ModeRepositoryImpl
@@ -39,6 +40,7 @@ import io.github.mirageyep.personalagent.domain.backup.BackupStorage
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
+import io.github.mirageyep.personalagent.domain.repository.BriefRepository
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
 import io.github.mirageyep.personalagent.domain.repository.MemoryRepository
@@ -100,6 +102,8 @@ object DatabaseModule {
     @Provides fun modeDao(db: AppDatabase) = db.modeDao()
 
     @Provides fun taskDao(db: AppDatabase) = db.taskDao()
+
+    @Provides fun briefDao(db: AppDatabase) = db.briefDao()
 }
 
 @Module
@@ -189,6 +193,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun tasks(impl: TaskRepositoryImpl): TaskRepository
+
+    @Binds
+    abstract fun briefs(impl: BriefRepositoryImpl): BriefRepository
 }
 
 @Module

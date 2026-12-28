@@ -272,6 +272,33 @@ val MIGRATION_10_11 =
         }
     }
 
+/** Marks what tasks sent, and adds what the journal and "My day" need (PLAN §9.5.3). */
+val MIGRATION_11_12 =
+    object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN task_id TEXT")
+            // Until now only the first message of a task's chat came from the task.
+            db.execSQL(
+                "UPDATE messages SET task_id = " +
+                    "(SELECT c.task_id FROM conversations c WHERE c.id = messages.conversation_id) " +
+                    "WHERE seq = 0 AND role = 'USER'"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_created_at` ON `messages` (`created_at`)")
+            db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN in_journal INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN last_message_id TEXT")
+            db.execSQL(
+                "UPDATE scheduled_tasks SET last_message_id = (SELECT m.id FROM messages m " +
+                    "WHERE m.conversation_id = scheduled_tasks.last_chat_id AND m.seq = 0) " +
+                    // Only another attempt has to know it: the chats that tasks have now are their own.
+                    "WHERE retry_at IS NOT NULL"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `briefs` (`day` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                    "`made_from` TEXT NOT NULL, `model` TEXT, `created_at` INTEGER NOT NULL, PRIMARY KEY(`day`))"
+            )
+        }
+    }
+
 /** Every migration, oldest first. */
 val ALL_MIGRATIONS =
     arrayOf(
@@ -284,5 +311,6 @@ val ALL_MIGRATIONS =
         MIGRATION_7_8,
         MIGRATION_8_9,
         MIGRATION_9_10,
-        MIGRATION_10_11
+        MIGRATION_10_11,
+        MIGRATION_11_12
     )

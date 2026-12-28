@@ -17,7 +17,9 @@ data class TaskNotice(
     /** The user started it. Then nothing is shown while Cupcake is on screen. */
     val byHand: Boolean = false,
     /** It came in quiet hours. */
-    val silent: Boolean = false
+    val silent: Boolean = false,
+    /** Where a tap opens the chat; null for its end. */
+    val messageId: String? = null
 )
 
 /**

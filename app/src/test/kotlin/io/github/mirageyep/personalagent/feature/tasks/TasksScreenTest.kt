@@ -41,7 +41,7 @@ class TasksScreenTest {
             TasksScreen(
                 state,
                 TasksActions(
-                    onOpenChat = { opened += it },
+                    onOpenChat = { id, _ -> opened += id },
                     onEditTask = { done += "edit $it" },
                     onRunTask = { done += "run $it" },
                     onTaskOn = { id, on -> done += "$id on: $on" },

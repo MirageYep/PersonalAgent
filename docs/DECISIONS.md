@@ -1306,3 +1306,45 @@ spending limit, nothing is learned from a task's prompt or reply, release 1.11.0
 - `verifyRoborazziDebug` lets changes below 1 % of the pixels pass (`changeThreshold = 0.01f`), and one changed line of
   text is less. The new text of **Export everything** went through that way. So the goldens of every screen whose texts
   change are recorded again on purpose, also when the check calls them unchanged.
+
+## DEC-030: Phase 11b today and journal choices (2026-12-28)
+
+11b adds "My day" on Home, "On this day" and a journal that tasks can write in, as planned in PLAN §9.5.3. As for 9f and
+11a, the owner asked for the rest of the plan without a separate approval of each step. The nine open questions therefore
+have their defaults, which the owner can change in review: summaries only for the journal and of a fixed size, a run
+does not read the journal, the sentences may come before the first message of the day but not for a goal alone, no
+pictures in "On this day" but archived chats, a tap hides the whole date, answers to check-ins go into the journal while
+it is on, a saved reflection stays where it is, the sentences are off after a restore, release 1.12.0.
+
+**Choices:** the ten decisions of PLAN §9.5.3. In short: a setting holds the journal's id, every message says which task
+sent it, a run in the journal sees only its own prompt, the entries stay when they are summed up, the card needs no
+model, and everything is off until the user turns it on.
+
+**Differences from the plan**
+- `Journal` has `state` and `open(): String?` instead of `observe()` and `open(): String`, because "off" and "its chat was
+  deleted" must be told apart.
+- The migration fills `last_message_id` only for tasks that wait for another attempt. Nothing reads it for others.
+- The spec's `ThreadSummarizerTest` is part of `JournalSummaryTest`, which runs a fold from the message to the request.
+- The three tries a day for the sentences are counted in memory. A new process may try three times again, but once a
+  text of today is saved, none does.
+- `Moments` finds the 20 longest texts of a date first and then asks which of them are on a visible branch. If all 20
+  belong to versions that were edited away, the date stays empty.
+- `DayList.holds` was added: everything that is true today, also reminders that have come. Without it a text about a
+  reminder would disappear the moment that reminder rings.
+
+**How it works**
+- *Runs in the journal* (`GenerationCoordinator.sendTask`): a run waits while a reply is written, up to 2 minutes and three
+  times. A new attempt sends its prompt anew at the end of the chat, so it never hides what was written meanwhile.
+- *Folding* (`SummaryCut`, `ThreadSummarizer`): from 24,000 tokens on, all but about the newest 8,000 go to the helper
+  model together with the old summary. The summary goes out in front of the first user turn that is sent. A fold that
+  failed is tried again after an hour. Deleting the last message that a summary covers empties the summary.
+- *The sentences* (`BriefWriter`): the model gets the lines of the card and the date. An answer with a number that is
+  not in them, a web address or more than 500 characters is thrown away. The text shows only while every line it was
+  made from is still true.
+
+**Found on the emulator**
+- Deleting a journal of 3,000 messages closed the app, and so did deleting any chat of more than about 1,000 messages in
+  every older version. `messages.parent_id` deletes in a cascade, and SQLite stops at 1,000 levels. Now the messages are
+  unlinked first, in the same transaction, so the schema stays as it is.
+- With 3,000 messages the journal opens in about a second, and typing while a reply is written takes as long as in an
+  empty chat. So all messages are loaded, and the plan's limit of 500 was not needed.

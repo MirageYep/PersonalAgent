@@ -87,12 +87,18 @@ constructor(
     private val settings: SettingsRepository
 ) {
     /** Throws [LlmError.NoModel] when nothing usable is configured. */
-    suspend fun resolve(conversation: Conversation): ChatTarget {
+    suspend fun resolve(conversation: Conversation): ChatTarget =
+        resolve(conversation.personaId, conversation.modelOverrideRef, conversation.effortOverride)
+
+    /** What a new chat uses when nothing is chosen for it. */
+    suspend fun defaultTarget(): ChatTarget = resolve(null, null, null)
+
+    private suspend fun resolve(personaId: String?, modelRef: String?, effort: ReasoningEffort?): ChatTarget {
         val s = settings.settings.first()
-        val persona = conversation.personaId?.let { personas.getPersona(it) } ?: defaultPersona(s)
+        val persona = personaId?.let { personas.getPersona(it) } ?: defaultPersona(s)
         val model =
             TargetSelection.pickModel(
-                conversation.modelOverrideRef,
+                modelRef,
                 persona,
                 s,
                 models.observeModels().first(),
@@ -102,7 +108,7 @@ constructor(
         return ChatTarget(
             ResolvedTarget(provider, model),
             persona,
-            TargetSelection.pickEffort(conversation.effortOverride, persona, s, model)
+            TargetSelection.pickEffort(effort, persona, s, model)
         )
     }
 

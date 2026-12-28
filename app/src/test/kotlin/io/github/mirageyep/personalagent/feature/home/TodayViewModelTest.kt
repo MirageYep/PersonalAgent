@@ -67,7 +67,8 @@ class TodayViewModelTest {
                 w.settings,
                 w.store,
                 FakeTextFileReader(),
-                w.coordinator
+                w.coordinator,
+                w.journal
             )
         backgroundScope.launch { vm.data.collect {} }
     }

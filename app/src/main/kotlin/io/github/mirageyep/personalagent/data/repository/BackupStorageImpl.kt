@@ -47,6 +47,7 @@ constructor(
         dao.addModels(add.models.map { it.toEntity() })
         dao.addPersonas(add.personas.map { it.toEntity() })
         dao.replacePersonas(result.replacePersonas.map { it.toEntity() })
+        result.emptyJournalId?.let { db.conversationDao().delete(it) }
         dao.addConversations(add.threads.map { it.toEntity() })
         // Parents come before their replies.
         dao.addMessages(add.messages.map { it.toEntity() })
@@ -63,6 +64,7 @@ constructor(
     }
 
     override suspend fun deleteEverything() = withContext(io) {
+        db.conversationDao().unlinkAllMessages()
         db.clearAllTables()
         secrets.observeNames().first().forEach { secrets.remove(it) }
     }

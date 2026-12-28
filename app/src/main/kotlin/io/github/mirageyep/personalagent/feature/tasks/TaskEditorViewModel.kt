@@ -9,6 +9,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.core.common.cutText
 import io.github.mirageyep.personalagent.domain.chat.TargetSelection
+import io.github.mirageyep.personalagent.domain.journal.Journal
+import io.github.mirageyep.personalagent.domain.journal.JournalState
 import io.github.mirageyep.personalagent.domain.llm.ToolSupport
 import io.github.mirageyep.personalagent.domain.llm.WebSearchSupport
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -64,6 +66,8 @@ data class TaskEditorState(
     val schedule: ScheduleDraft = ScheduleDraft(),
     val changed: Boolean = false,
     val target: TargetChoice = TargetChoice(null, null, null),
+    /** There is a journal to write in. */
+    val journal: Boolean = false,
     /** There are as many tasks as there may be. */
     val full: Boolean = false,
     val reach: TaskReach = TaskReach.ALL,
@@ -103,6 +107,7 @@ constructor(
     models: ModelRepository,
     providers: ProviderRepository,
     settings: SettingsRepository,
+    private val journal: Journal,
     private val alarms: AlarmScheduler,
     private val notifier: Notifier,
     private val ids: IdGenerator
@@ -119,7 +124,8 @@ constructor(
         val personas: List<Persona>,
         val models: List<ModelConfig>,
         val providers: List<Provider>,
-        val settings: AppSettings
+        val settings: AppSettings,
+        val journal: JournalState
     )
 
     private val draft = MutableStateFlow<Draft?>(null)
@@ -143,6 +149,7 @@ constructor(
                     models.observeModels(),
                     providers.observeProviders(),
                     settings.settings,
+                    journal.state,
                     ::Around
                 ),
                 tasks.observeTasks(),
@@ -157,16 +164,21 @@ constructor(
 
     private suspend fun new(): ScheduledTask {
         if (proposal == null) return ScheduledTask(ids.newId(), "", "", schedule = "", createdAt = 0, updatedAt = 0)
-        return proposal.copy(personaId = proposal.personaId?.let { personas.getPersona(it) }?.id)
+        return proposal.copy(
+            personaId = proposal.personaId?.let { personas.getPersona(it) }?.id,
+            // Without a journal the editor does not show the switch.
+            inJournal = proposal.inJournal && journal.state.first().on
+        )
     }
 
     private fun state(now: Draft, changed: Boolean, keepModel: String?, around: Around): TaskEditorState {
         val task = now.task
+        val chat = around.journal.chat?.takeIf { task.inJournal && around.journal.on }
         val next =
             TargetSelection.next(
-                task.personaId,
-                task.modelRef,
-                task.effort,
+                if (chat != null) chat.personaId else task.personaId,
+                if (chat != null) chat.modelOverrideRef else task.modelRef,
+                if (chat != null) chat.effortOverride else task.effort,
                 around.settings,
                 around.personas,
                 around.models,
@@ -209,6 +221,7 @@ constructor(
                     around.personas,
                     modelChoices(around.models, around.providers, keep = keepModel)
                 ),
+            journal = around.journal.on,
             reach =
                 when {
                     model != null && !tools -> TaskReach.NO_TOOLS
@@ -239,6 +252,8 @@ constructor(
     fun setEffort(effort: ReasoningEffort?) = change { it.copy(effort = effort) }
 
     fun setWithWeek(on: Boolean) = change { it.copy(withWeek = on) }
+
+    fun setInJournal(on: Boolean) = change { it.copy(inJournal = on) }
 
     private fun change(transform: (ScheduledTask) -> ScheduledTask) =
         draft.update { it?.copy(task = transform(it.task)) }

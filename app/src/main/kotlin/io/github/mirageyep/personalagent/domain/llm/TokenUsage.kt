@@ -101,5 +101,9 @@ enum class StopReason {
     REFUSAL,
     CANCELLED,
     UNKNOWN,
-    PAUSED
+    PAUSED;
+
+    /** The answer is not all that the model wanted to say, or not an answer. */
+    val brokenOff: Boolean
+        get() = this in setOf(MAX_TOKENS, REFUSAL, CONTENT_FILTER, CANCELLED, TOOL_USE, PAUSED)
 }
