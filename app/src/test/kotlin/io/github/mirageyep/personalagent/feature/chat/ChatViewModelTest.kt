@@ -8,6 +8,7 @@ import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
+import io.github.mirageyep.personalagent.domain.chat.ThreadSummarizer
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.llm.StopReason
@@ -106,6 +107,7 @@ class ChatViewModelTest {
             TargetResolver(providers, models, personas, settings),
             gateway,
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, MemCatalog())),
+            ThreadSummarizer(gateway, UtilityModel(providers, models, settings, MemCatalog()), MemProfile()),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             testToolBox(FakeShellRunner(), ids, Clock { currentTime }),

@@ -27,6 +27,7 @@ import io.github.mirageyep.personalagent.feature.chat.ChatScreen
 import io.github.mirageyep.personalagent.feature.chat.ChatUiState
 import io.github.mirageyep.personalagent.feature.chat.MessageDetails
 import io.github.mirageyep.personalagent.feature.chat.MessageDetailsContent
+import io.github.mirageyep.personalagent.feature.chat.SummaryUi
 import io.github.mirageyep.personalagent.feature.chat.Variants
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
@@ -425,6 +426,7 @@ class ChatScreenshotTest {
         show {
             Chat(
                 journal.copy(
+                    summary = SummaryUi("", through = 0, beforeId = "3"),
                     messages =
                         listOf(
                             ChatMessageUi(

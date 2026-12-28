@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.domain.chat
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
+import io.github.mirageyep.personalagent.core.common.cutText
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
@@ -71,7 +72,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +84,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -107,6 +111,7 @@ constructor(
     private val resolver: TargetResolver,
     private val gateway: LlmGateway,
     private val titles: TitleGenerator,
+    private val summaries: ThreadSummarizer,
     private val attachments: AttachmentStore,
     private val memory: ChatMemory,
     private val tools: ToolExecutor,
@@ -146,6 +151,15 @@ constructor(
             replies.filterValues { it.status == MessageStatus.STREAMING }.keys
                 .filterTo(HashSet()) { activity[it]?.state != ToolActivity.State.WAITING }
         }.distinctUntilChanged()
+
+    /** Held while the journal is summed up. */
+    private val folding = Mutex()
+
+    @Volatile
+    private var fold: Job? = null
+
+    /** When summing up a chat failed last. */
+    private val foldFailedAt = ConcurrentHashMap<String, Long>()
 
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<ApprovalDecision>>()
 
@@ -377,11 +391,75 @@ constructor(
     private suspend fun running(conversationId: String, to: String?): Running? =
         lock.withLock { jobs[conversationId] }?.takeIf { to == null || it.questionId == to }
 
+    /**
+     * Sums up older entries of the journal, when it has become long (PLAN §9.5.3). A long backlog takes several calls,
+     * each of which is saved. [chat] answered last, and has [room] tokens for messages.
+     */
+    private suspend fun foldJournal(conversationId: String, chat: ResolvedTarget, room: Int) {
+        if (!folding.tryLock()) return
+        try {
+            fold = currentCoroutineContext().job
+            if (foldFailedAt[conversationId]?.let { clock.now() - it < FOLD_AGAIN_MS } == true) return
+            var until: String? = null
+            while (true) {
+                if (!settings.settings.first().isJournal(conversationId)) return
+                val now = conversations.getConversation(conversationId) ?: return
+                val path = ThreadPath.compute(conversations.observeMessages(conversationId).first(), now.activeLeafId)
+                val entries =
+                    if (until == null) {
+                        SummaryCut.toFold(path, now.summaryThroughId, room)
+                    } else {
+                        // The user may have gone to another branch meanwhile.
+                        if (path.none { it.id == until }) return
+                        val rest = SummaryCut.after(path, now.summaryThroughId)
+                        rest.take(rest.indexOfFirst { it.id == until } + 1)
+                    }
+                if (entries.isEmpty()) return
+                until = entries.last().id
+                // A summary of another branch says nothing about this one.
+                val before = now.summary.takeIf { path.any { it.id == now.summaryThroughId } }
+                val new = summaries.fold(chat, before, entries)
+                if (new == null) {
+                    foldFailedAt[conversationId] = clock.now()
+                    return
+                }
+                foldFailedAt.remove(conversationId)
+                if (!saveFold(now, new)) return
+            }
+        } finally {
+            fold = null
+            folding.unlock()
+        }
+    }
+
+    /** False when the user has changed the summary meanwhile, or deleted what the new one covers. */
+    private suspend fun saveFold(before: Conversation, new: ThreadSummarizer.Fold): Boolean =
+        withContext(NonCancellable) {
+            lock.withLock {
+                val now = conversations.getConversation(before.id)
+                val same = now?.summary == before.summary && now?.summaryThroughId == before.summaryThroughId
+                val there = conversations.observeMessages(before.id).first().any { it.id == new.throughId }
+                if (now == null || !same || !there) return@withLock false
+                conversations.updateConversation(before.id) {
+                    it.copy(summary = new.text, summaryThroughId = new.throughId)
+                }
+                true
+            }
+        }
+
+    /** The user's correction. Empty means that the model knows nothing of those entries. */
+    suspend fun correctSummary(conversationId: String, text: String) = lock.withLock {
+        conversations.updateConversation(conversationId) {
+            if (it.summaryThroughId == null) it else it.copy(summary = cutText(text.trim(), ThreadSummarizer.MAX_CHARS))
+        }
+    }
+
     /** Stops every running reply and waits until the last of them has been saved. */
     suspend fun stopAll() {
         val running = lock.withLock { jobs.values.map { it.job } }
         running.forEach { it.cancel() }
         running.forEach { it.join() }
+        fold?.cancelAndJoin()
         _live.value = emptyMap()
         _toolActivity.value = emptyMap()
     }
@@ -411,7 +489,14 @@ constructor(
             val before = conversations.attachmentPaths(conversationId)
             val gone = ThreadPath.descendants(all, messageId)
             conversations.updateConversation(conversationId) {
-                it.copy(activeLeafId = leaf, memoryCursorMessageId = cursorWithout(gone, all, it.memoryCursorMessageId))
+                // Nothing deleted stays in a summary.
+                val summed = it.summaryThroughId?.takeIf { id -> id !in gone }
+                it.copy(
+                    activeLeafId = leaf,
+                    memoryCursorMessageId = cursorWithout(gone, all, it.memoryCursorMessageId),
+                    summary = it.summary.takeIf { summed != null },
+                    summaryThroughId = summed
+                )
             }
             conversations.deleteMessage(messageId)
             // An edited question shares its images with the original, so only delete what nobody uses now.
@@ -504,6 +589,9 @@ constructor(
         private var template: ChatRequest? = null
         private var history: List<LlmMessage> = emptyList()
         private var budgetText = ""
+
+        /** Stands before the first message, in place of the entries that were summed up. */
+        private var earlier = ""
 
         /** The window to plan with (smaller while OpenAI's web search is offered). */
         private var contextWindow: Int? = null
@@ -812,8 +900,13 @@ constructor(
             )
             // A reply with tool parts becomes several messages; a cut never starts inside one (it starts at a user
             // turn).
+            val sent = SummaryCut.after(path, conversation.summaryThroughId)
+            val folded = path.take(path.size - sent.size)
+            earlier =
+                conversation.summary?.takeIf { folded.isNotEmpty() && it.isNotBlank() }
+                    ?.let { ThreadSummarizer.block(it, folded.last().createdAt, zone) }.orEmpty()
             val entries =
-                (if (ownChat) path else shortRuns(path)).filter {
+                (if (ownChat) sent else shortRuns(sent)).filter {
                     it.text().isNotBlank() || it.images().isNotEmpty() || it.files().isNotEmpty() ||
                         ToolTranscript.needsTranscript(it)
                 }
@@ -848,12 +941,15 @@ constructor(
             val first =
                 ContextWindowPlanner.firstIncluded(
                     entries.map { it.second },
-                    system(known.all) + specsText, // an upper bound: memories of cut turns move to the system prompt
+                    // An upper bound: memories of cut turns move to the system prompt.
+                    system(known.all) + specsText + earlier,
                     contextWindow,
                     maxOutput,
                     modelId = model.modelId
                 )
-            val cut = entries.take(first).flatMap { known.turns[it.first.id].orEmpty() }.distinctBy { it.id }
+            val cut =
+                (folded + entries.take(first).map { it.first }).flatMap { known.turns[it.id].orEmpty() }
+                    .distinctBy { it.id }
             // A run says nothing about what the user's own messages take along.
             if (limits == null || ownChat) {
                 _windowStart.update {
@@ -862,7 +958,7 @@ constructor(
             }
             history = mergeSameRole(loadImages(entries.drop(first)))
             val systemText = system(known.system + cut)
-            budgetText = systemText + specsText
+            budgetText = systemText + specsText + earlier
             template =
                 ChatRequest(
                     modelId = model.modelId,
@@ -918,7 +1014,7 @@ constructor(
                     // Paused content goes back unchanged, open search included.
                     keepOpenServerCalls = true
                 )
-            if (current.isEmpty()) return request
+            if (current.isEmpty()) return request.copy(messages = withEarlier(history))
             val messages = history + current
             val first =
                 ContextWindowPlanner.firstIncluded(
@@ -930,7 +1026,20 @@ constructor(
                     modelId = request.modelId
                 )
             val budget = ContextWindowPlanner.budget(budgetText, contextWindow, request.maxOutputTokens)
-            return request.copy(messages = compactToolResults(messages.drop(first), budget, request.modelId))
+            return request.copy(
+                messages = withEarlier(compactToolResults(messages.drop(first), budget, request.modelId))
+            )
+        }
+
+        /** After the window's cut, so that a small window never drops the summary. */
+        private fun withEarlier(messages: List<LlmMessage>): List<LlmMessage> {
+            val i = messages.indexOfFirst { it.role == LlmRole.USER }
+            if (earlier.isEmpty() || i < 0) return messages
+            val parts = messages[i].parts
+            val images = parts.filter { it !is LlmPart.Text }
+            val text = parts.filterIsInstance<LlmPart.Text>().joinToString("\n\n") { it.text }
+            return messages.toMutableList()
+                .also { it[i] = LlmMessage(LlmRole.USER, images + LlmPart.Text(earlier + text)) }
         }
 
         /** Images as empty parts, which are enough to plan the window; [loadImages] fills in the ones that are sent. */
@@ -1044,6 +1153,11 @@ constructor(
             // are read, and those from before the run are still read.
             if (limits == null) memory.afterReply(conversationId, message.id)
             val reply = message.text()
+            if (status == MessageStatus.COMPLETE && limits == null && target != null) {
+                val maxOutput = ContextWindowPlanner.maxOutputTokens(target.model, contextWindow)
+                val room = ContextWindowPlanner.budget(budgetText, contextWindow, maxOutput)
+                scope.launch { foldJournal(conversationId, target, room) }
+            }
             if (status == MessageStatus.COMPLETE && firstExchange && target != null && reply.isNotBlank()) {
                 scope.launch { titles.generate(conversationId, target, userText, reply) }
             }
@@ -1069,6 +1183,9 @@ constructor(
     companion object {
         const val UI_INTERVAL_MS = 50L
         const val DB_INTERVAL_MS = 300L
+
+        /** After summing up failed, how long until a later reply tries it again. */
+        const val FOLD_AGAIN_MS = 60 * 60_000L
         private const val DB_EVERY_TICKS = (DB_INTERVAL_MS / UI_INTERVAL_MS).toInt()
         private const val MAX_ERROR_CHARS = 500
 

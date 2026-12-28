@@ -1233,6 +1233,12 @@
     <string name="journal_about">一个记录每一天的对话，首页上有打开它的按钮。每日问候的回答会写在这里，任务也可以写进来。关闭后，它就是一个普通对话。</string>
     <string name="journal_empty_title">今天过得怎么样？</string>
     <string name="journal_empty_body">随时写上一两句就好。</string>
+    <string name="journal_summary_about">日记变长后，辅助模型（%1$s）会为较早的内容写摘要，让你在日记中的消息保持快速、便宜。你可以查看和修改摘要。</string>
+    <string name="journal_summary_cost">每次约 %1$s；如果每天写几句，大约每月一次。</string>
+    <string name="helper_cost_unknown">此模型的价格未知。</string>
+    <string name="summary_title">较早内容的摘要</string>
+    <string name="summary_divider">更早的内容以摘要形式发送</string>
+    <string name="summary_about">对于 %1$s 及之前的内容，模型收到的是这段文字，原文仍保留在这里。你的修改会用于下一次摘要。如果留空，模型就不了解这些内容。</string>
     <string name="reflection_title">每周回顾</string>
     <string name="reflection_about">一个和你一起回顾这一周的定时任务，每周调用一次模型。</string>
     <string name="reflection_prompt">和我一起回顾这一周。用几句话说说这周的重点、哪些顺利、哪些不容易，以及与我的目标有什么关系。最后问我一个值得想一想的问题。只依据文件中的内容；如果内容很少，请直说。</string>

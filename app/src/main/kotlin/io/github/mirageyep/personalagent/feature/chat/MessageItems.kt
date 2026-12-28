@@ -565,6 +565,19 @@ internal fun DayLine(day: LocalDate, modifier: Modifier = Modifier) = Text(
     modifier = modifier.fillMaxWidth().semantics { heading() }
 )
 
+/** Where the entries end that the model gets as a summary. A tap shows it. */
+@Composable
+internal fun SummaryDivider(onClick: () -> Unit, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    HorizontalDivider(Modifier.weight(1f))
+    TextButton(onClick = onClick) {
+        Text(stringResource(R.string.summary_divider), style = MaterialTheme.typography.labelSmall)
+    }
+    HorizontalDivider(Modifier.weight(1f))
+}
+
 @Composable
 internal fun WindowDivider(modifier: Modifier = Modifier) {
     Row(

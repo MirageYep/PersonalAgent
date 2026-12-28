@@ -146,6 +146,15 @@ data class MessageDetails(
     val cacheWrite1hTokens: Int? = null
 )
 
+/** What stands for the older entries of the journal. */
+data class SummaryUi(
+    val text: String,
+    /** When the last message was written that it covers. */
+    val through: Long,
+    /** The first message that is sent whole. */
+    val beforeId: String?
+)
+
 data class ChatUiState(
     val loading: Boolean = true,
     /** The conversation was deleted. */
@@ -159,6 +168,8 @@ data class ChatUiState(
     val unsent: String? = null,
     /** The chat for all days, which shows dates and cannot be pinned. */
     val journal: Boolean = false,
+    /** Set while the model gets a summary in place of older entries, also after the journal was switched off. */
+    val summary: SummaryUi? = null,
     val persona: Persona? = null,
     val personas: List<Persona> = emptyList(),
     val modes: List<ModeUi> = emptyList(),
@@ -294,6 +305,7 @@ constructor(
                 incognito = conversation.incognito,
                 journal = s.isJournal(conversationId),
                 focusGone = t.focusGone,
+                summary = summaryOf(conversation, t.path),
                 persona = persona,
                 personas = c.personas,
                 modes = c.rows(s, now = next),
@@ -343,6 +355,12 @@ constructor(
                 if (state.messages.none { it.taskId != null }) return@combine state
                 state.copy(messages = state.messages.map { m -> m.taskId?.let { m.copy(taskName = names[it]) } ?: m })
             }.flowOn(dispatcher)
+
+    private fun summaryOf(conversation: Conversation, path: List<Message>): SummaryUi? {
+        val fold = path.indexOfFirst { it.id == conversation.summaryThroughId }
+        if (fold < 0) return null
+        return SummaryUi(conversation.summary.orEmpty(), path[fold].createdAt, path.getOrNull(fold + 1)?.id)
+    }
 
     /** Marks the first message of each day of the phone's calendar. */
     private fun List<ChatMessageUi>.withDays(): List<ChatMessageUi> {
@@ -424,6 +442,8 @@ constructor(
             unsent.value = text.takeIf { it.isNotBlank() }
         }
     }
+
+    fun correctSummary(text: String) = viewModelScope.launch { coordinator.correctSummary(conversationId, text) }
 
     fun takeUnsent() {
         unsent.value = null

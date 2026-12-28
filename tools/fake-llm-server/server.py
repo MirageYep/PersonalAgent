@@ -221,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
             reply, delay, reasoning = "Fake server chat", 0.01, ""
         elif system.startswith("You maintain long-term memory"):
             reply, delay, reasoning = memory_operations(last_user), 0.01, ""
+        elif system.startswith(SUMMARY_PROMPT):
+            reply, delay, reasoning = journal_summary(last_user), 0.01, ""
         else:
             if not body.get("tools"):
                 log("openai: 0 tools offered")
@@ -310,6 +312,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.stream_anthropic(model, [text_block("Fake server chat")], "end_turn", "title")
         if system.startswith("You maintain long-term memory"):
             return self.stream_anthropic(model, [text_block(memory_operations(last_user))], "end_turn", "memory")
+        if system.startswith(SUMMARY_PROMPT):
+            return self.stream_anthropic(model, [text_block(journal_summary(last_user))], "end_turn", "summary")
         failure = re.match(r"error (\d{3})", prompt)
         if failure:
             code = int(failure.group(1))
@@ -498,6 +502,9 @@ class Handler(BaseHTTPRequestHandler):
         if system.startswith("You maintain long-term memory"):
             out.message(memory_operations(last_user), delay=0.01)
             return out.finish(usage)
+        if system.startswith(SUMMARY_PROMPT):
+            out.message(journal_summary(last_user), delay=0.01)
+            return out.finish(usage)
 
         results = [i.get("output", "") for i in items[last + 1 :] if i.get("type") == "function_call_output"]
         searched = sum(1 for i in items[last + 1 :] if i.get("type") == "web_search_call")
@@ -618,6 +625,10 @@ class Handler(BaseHTTPRequestHandler):
             out.thought()
             out.message(memory_operations(last_user), delay=0.01)
             return out.finish(usage)
+        if system.startswith(SUMMARY_PROMPT):
+            out.thought()
+            out.message(journal_summary(last_user), delay=0.01)
+            return out.finish(usage)
 
         if offered:
             plan = tool_plan(prompt, words, results, offered)
@@ -705,6 +716,19 @@ def plain_reply(prompt, system, last_user):
     else:
         reply, delay = MARKDOWN, 0.02
     return reply, delay, THINKING if prompt.startswith("think") else ""
+
+
+SUMMARY_PROMPT = "You keep the summary of a personal journal"
+
+
+def journal_summary(request):
+    """Names the first and the last date of the entries, and keeps the first line of the summary so far."""
+    entries = request.split("<entries>")[-1]
+    days = re.findall(r"^\[(\d+ \w+ \d+)\]$", entries, re.M) or ["no date"]
+    before = re.search(r"<summary_so_far>\n(.*)", request)
+    first = before.group(1) + "\n\n" if before else ""
+    log(f"summary: {days[0]} to {days[-1]}, {len(entries)} characters, {'with' if before else 'without'} a summary")
+    return f"{first}User wrote from {days[0]} to {days[-1]}."
 
 
 def memory_operations(request):

@@ -1269,6 +1269,12 @@
     <string name="journal_about">One chat for all your days, with a button on Home. Answers to check-ins go there, and tasks can write there. Turned off, it is an ordinary chat.</string>
     <string name="journal_empty_title">What was today like?</string>
     <string name="journal_empty_body">Write a line or two, whenever you like.</string>
+    <string name="journal_summary_about">When the journal gets long, the helper model (%1$s) sums up its older entries, so that your messages there stay quick and cheap. You can read and correct the summary.</string>
+    <string name="journal_summary_cost">About %1$s each time, which is roughly once a month with a few lines a day.</string>
+    <string name="helper_cost_unknown">The price of this model is not known.</string>
+    <string name="summary_title">Summary of earlier entries</string>
+    <string name="summary_divider">Earlier entries are sent as a summary</string>
+    <string name="summary_about">The model gets this text instead of your entries up to %1$s. The entries stay here. Your corrections go into the next summary. If you leave it empty, the model knows nothing of them.</string>
     <string name="reflection_title">Weekly reflection</string>
     <string name="reflection_about">A scheduled task that looks back on your week with you. It asks the model once a week.</string>
     <string name="reflection_prompt">Look back on my week with me. Say in a few sentences what it was about, what went well and what was hard, and how it fits my goals. Then ask me one question to think about. Use only what is in the file, and say so when there is little in it.</string>

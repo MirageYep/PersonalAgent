@@ -52,6 +52,8 @@ import io.github.mirageyep.personalagent.feature.attachments.SentFiles
 import io.github.mirageyep.personalagent.feature.backup.DataScreen
 import io.github.mirageyep.personalagent.feature.backup.RestoreContent
 import io.github.mirageyep.personalagent.feature.backup.RestorePreview
+import io.github.mirageyep.personalagent.feature.chat.SummaryContent
+import io.github.mirageyep.personalagent.feature.chat.SummaryUi
 import io.github.mirageyep.personalagent.feature.chat.ToolState
 import io.github.mirageyep.personalagent.feature.chat.ToolUi
 import io.github.mirageyep.personalagent.feature.checkins.CheckInsActions
@@ -203,7 +205,8 @@ class ScreenshotTest {
                         )
                 )
         )
-    private val todaySettings = TodaySettingsState(loading = false, journal = true)
+    private val todaySettings =
+        TodaySettingsState(loading = false, journal = true, helper = "Claude Haiku 4.5", summaryCost = 0.028)
     private val memories =
         MemoryUiState(
             review =
@@ -525,6 +528,22 @@ class ScreenshotTest {
     fun threads_journal() = snap("threads_journal") {
         val chat = ThreadRowUi("j", "Journal", "21:52", "Mia called. We will bake together on Sunday.")
         Threads(threadList.copy(journal = JournalRowUi("Journal", chat)))
+    }
+
+    @Test
+    fun journal_summary_sheet() = snap("journal_summary_sheet") {
+        Surface {
+            SummaryContent(
+                SummaryUi(
+                    "Autumn 2026\n\nUser started to run with Mia, their neighbor, on 14 Sep 2026, and found it hard " +
+                        "at first.\n\nNovember 2026\n\nUser decided to change jobs and wrote to two bakeries. The " +
+                        "talk on 20 Nov 2026 went well.",
+                    through = 1_796_000_000_000,
+                    beforeId = null
+                ),
+                onSave = {}
+            )
+        }
     }
 
     @Test

@@ -72,6 +72,9 @@ class FakeLlmGateway : LlmGateway {
         emit(StreamEvent.Completed(StopReason.END_TURN, TokenUsage(inputTokens = 1_200, outputTokens = 340)))
     }
 
+    /** Runs while [complete] is on its way. */
+    var onComplete: suspend () -> Unit = {}
+
     /** Text returned by [complete], or null to fail. */
     var completion: String? = "A short title"
     val streamed = CopyOnWriteArrayList<Pair<ResolvedTarget, ChatRequest>>()
@@ -88,6 +91,7 @@ class FakeLlmGateway : LlmGateway {
         purpose: UsagePurpose
     ): CompletionResult {
         completed += target to request
+        onComplete()
         val text = completion ?: throw LlmError.ServerError(ErrorDetails(500))
         return CompletionResult(text, "", emptyList(), StopReason.END_TURN, null, null, null, 10, null)
     }

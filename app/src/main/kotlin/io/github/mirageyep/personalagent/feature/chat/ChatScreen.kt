@@ -127,6 +127,7 @@ class ChatActions(
     val onBack: () -> Unit = {},
     val onSend: (String) -> Unit = {},
     val onUnsentTaken: () -> Unit = {},
+    val onSummary: (String) -> Unit = {},
     val onStop: () -> Unit = {},
     val onModelClick: () -> Unit = {},
     val onError: (ChatMessageUi, ErrorAction) -> Unit = { _, _ -> },
@@ -247,6 +248,7 @@ fun ChatRoute(
                 onBack = onBack,
                 onSend = { viewModel.send(it) },
                 onUnsentTaken = viewModel::takeUnsent,
+                onSummary = { viewModel.correctSummary(it) },
                 onStop = { viewModel.stop() },
                 onModelClick = { switching = true },
                 onError = { message, action ->
@@ -378,6 +380,7 @@ fun ChatScreen(
     var usedMemories by remember { mutableStateOf<List<MemoryUi>?>(null) }
     var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
     var toolsSheet by rememberSaveable { mutableStateOf(false) }
+    var summarySheet by rememberSaveable { mutableStateOf(false) }
 
     // Turning terminal mode on shows its sheet: whether Termux is ready, and the project folder.
     fun setTools(on: Boolean) {
@@ -445,7 +448,12 @@ fun ChatScreen(
                             modifier = Modifier.padding(horizontal = Spacing.xs).size(20.dp)
                         )
                     }
-                    ThreadMenu(state, actions) { setTools(!state.toolsOn) }
+                    ThreadMenu(
+                        state,
+                        actions,
+                        onTools = { setTools(!state.toolsOn) },
+                        onSummary = { summarySheet = true }
+                    )
                 }
             )
         },
@@ -564,6 +572,7 @@ fun ChatScreen(
                 focusMessageId = focusMessageId,
                 onImage = { viewing = it },
                 onFile = { reading = it },
+                onSummary = { summarySheet = true },
                 onUsedMemories = { usedMemories = it },
                 onMessage = { message, action ->
                     when (action) {
@@ -613,6 +622,19 @@ fun ChatScreen(
                     actions.onOpenMemory()
                 }
             )
+        }
+    }
+    if (summarySheet) {
+        state.summary?.let { summary ->
+            CupcakeSheet(onDismiss = { summarySheet = false }) { close ->
+                SummaryContent(
+                    summary,
+                    onSave = {
+                        actions.onSummary(it)
+                        close()
+                    }
+                )
+            }
         }
     }
     if (toolsSheet) {
@@ -683,7 +705,7 @@ private fun EditingHeader(onCancel: () -> Unit) {
 }
 
 @Composable
-private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit) {
+private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit, onSummary: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -727,6 +749,7 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
             if (state.toolGrants.isNotEmpty()) {
                 item(R.string.thread_menu_ask_again, R.drawable.ic_lock) { actions.onClearToolGrants() }
             }
+            if (state.summary != null) item(R.string.summary_title, R.drawable.ic_description, onClick = onSummary)
             item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
             item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
         }
@@ -754,6 +777,7 @@ private fun MessageList(
     focusMessageId: String?,
     onImage: (ImageUi) -> Unit,
     onFile: (TextFile) -> Unit,
+    onSummary: () -> Unit,
     onUsedMemories: (List<MemoryUi>) -> Unit,
     onMessage: (ChatMessageUi, MessageAction) -> Unit
 ) {
@@ -833,6 +857,9 @@ private fun MessageList(
                         .fillMaxWidth()
                         .highlightOnce(message.id == focusMessageId)
                 ) {
+                    if (message.id == state.summary?.beforeId) {
+                        SummaryDivider(onSummary, Modifier.padding(bottom = Spacing.l))
+                    }
                     message.day?.let { DayLine(it, Modifier.padding(bottom = Spacing.l)) }
                     if (message.id == state.windowStartId) WindowDivider(Modifier.padding(bottom = Spacing.l))
                     if (message.fromUser) {

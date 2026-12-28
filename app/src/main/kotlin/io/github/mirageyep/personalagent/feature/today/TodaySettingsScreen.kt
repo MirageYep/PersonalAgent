@@ -1,7 +1,10 @@
 package io.github.mirageyep.personalagent.feature.today
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -14,6 +17,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 
 /** Everything the page can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodaySettingsActions(val onBack: () -> Unit = {}, val onJournal: (Boolean) -> Unit = {})
@@ -43,6 +47,27 @@ fun TodaySettingsScreen(state: TodaySettingsState, actions: TodaySettingsActions
                     supporting = stringResource(R.string.journal_about),
                     checked = state.journal,
                     onChange = actions.onJournal
+                )
+            }
+            if (state.journal && state.helper != null) {
+                val cost =
+                    when (state.summaryCost) {
+                        null -> stringResource(R.string.helper_cost_unknown)
+
+                        // A free model.
+                        0.0 -> null
+
+                        else ->
+                            stringResource(
+                                R.string.journal_summary_cost,
+                                CostCalculator.format(state.summaryCost)
+                            )
+                    }
+                Text(
+                    listOfNotNull(stringResource(R.string.journal_summary_about, state.helper), cost).joinToString(" "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.l)
                 )
             }
         }

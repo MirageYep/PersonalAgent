@@ -5,6 +5,7 @@ import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
 import io.github.mirageyep.personalagent.domain.chat.StartupGate
 import io.github.mirageyep.personalagent.domain.chat.TargetResolver
+import io.github.mirageyep.personalagent.domain.chat.ThreadSummarizer
 import io.github.mirageyep.personalagent.domain.chat.TitleGenerator
 import io.github.mirageyep.personalagent.domain.chat.UtilityModel
 import io.github.mirageyep.personalagent.domain.journal.Journal
@@ -110,6 +111,7 @@ class ChatWorld(scope: CoroutineScope, settings: AppSettings = AppSettings(activ
             resolver,
             gateway,
             TitleGenerator(gateway, conversations, utility),
+            ThreadSummarizer(gateway, utility, profile),
             store,
             ChatMemory(memories, conversations, personas, this.settings, scheduler, clock),
             testToolBox(shell, ids, clock, notes, manager, web, reminders),

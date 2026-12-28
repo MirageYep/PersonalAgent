@@ -90,6 +90,7 @@ class GenerationCoordinatorTest {
             TargetResolver(providers, models, personas, settings),
             gateway,
             TitleGenerator(gateway, conversations, UtilityModel(providers, models, settings, catalog)),
+            ThreadSummarizer(gateway, UtilityModel(providers, models, settings, catalog), MemProfile()),
             store,
             ChatMemory(memories, conversations, personas, settings, scheduler, Clock { currentTime }),
             testToolBox(shell, ids, clock),
