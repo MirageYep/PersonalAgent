@@ -1,6 +1,8 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
@@ -9,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import io.github.mirageyep.personalagent.core.common.cutText
 
 /**
  * A [TextFieldState] for a field whose text lives elsewhere, such as in a ViewModel.
@@ -39,4 +42,10 @@ internal fun rememberLinkedTextFieldState(value: String, onValueChange: (String)
         }
     }
     return state
+}
+
+/** Cuts a long text in the field already, so that it shows what is saved. */
+fun cutAt(max: Int) = InputTransformation {
+    val fits = cutText(asCharSequence().toString(), max).length
+    if (fits < length) delete(fits, length)
 }

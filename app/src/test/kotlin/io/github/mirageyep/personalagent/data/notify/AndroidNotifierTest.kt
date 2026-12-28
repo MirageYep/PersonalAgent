@@ -11,7 +11,9 @@ import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Before
@@ -70,13 +72,149 @@ class AndroidNotifierTest {
         assertThat(shadowOf(system).getNotification("reminder:r1", 0)).isNull()
     }
 
+    private fun textOf(tag: String) = shadowOf(system).getNotification(tag, 0).extras.getString(Notification.EXTRA_TEXT)
+
     @Test
-    fun `a late reminder without a chat says when it was due and opens the tasks page`() {
-        notifier.showReminder(reminder.copy(sourceConversationId = null), null, late = true)
-        val n = shadowOf(system).getNotification("reminder:r1", 0)
-        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).startsWith("Was due at ")
-        assertThat(n.extras.getString(Notification.EXTRA_TEXT)).endsWith(" · set in a chat")
-        assertThat(shadowOf(n.contentIntent).savedIntent.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+    fun `a reminder without a chat opens the tasks page and names no chat`() {
+        val byHand = reminder.copy(sourceConversationId = null)
+        notifier.showReminder(byHand, null, late = false)
+        assertThat(textOf("reminder:r1")).isNull()
+        notifier.showReminder(byHand, null, late = true)
+        assertThat(textOf("reminder:r1")).matches("Was due at [^·]+")
+        val open = shadowOf(shadowOf(system).getNotification("reminder:r1", 0).contentIntent).savedIntent
+        assertThat(open.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+
+        // Its chat has no title yet.
+        notifier.showReminder(reminder, null, late = true)
+        assertThat(textOf("reminder:r1")).endsWith(" · set in a chat")
+    }
+
+    @Test
+    fun `a reminder can be put off from its notification`() {
+        notifier.showReminder(reminder, "Family", late = false)
+        val actions = shadowOf(system).getNotification("reminder:r1", 0).actions
+        assertThat(actions.map { it.title.toString() }).containsExactly("In 10 min", "In 1 hour").inOrder()
+        val intents = actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertThat(intents.map { it.component?.className }.toSet())
+            .containsExactly(ReminderActionReceiver::class.java.name)
+        assertThat(intents.map { it.getStringExtra(ReminderActionReceiver.EXTRA_ID) }).containsExactly("r1", "r1")
+        assertThat(intents.map { it.getIntExtra(ReminderActionReceiver.EXTRA_MINUTES, 0) })
+            .containsExactly(10, 60).inOrder()
+    }
+
+    private val news = TaskNotice("t1", "Morning news", "c1", "A cake was baked.")
+
+    private fun taskNotification() = shadowOf(system).getNotification("task:t1", 0)
+
+    private fun Notification.text(key: String) = extras.getCharSequence(key)?.toString()
+
+    @Test
+    fun `a finished task shows its first lines, opens its chat, and names nothing on the lock screen`() {
+        assertThat(system.getNotificationChannel(AndroidNotifier.CHANNEL_TASKS).name.toString())
+            .isEqualTo("Scheduled tasks")
+        notifier.showTask(news)
+        val n = taskNotification()
+        assertThat(n.channelId).isEqualTo("tasks")
+        assertThat(
+            listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT).map {
+                n.text(it)
+            }
+        )
+            .containsExactly("Morning news", "A cake was baked.", "A cake was baked.").inOrder()
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PRIVATE)
+        assertThat(n.publicVersion.text(Notification.EXTRA_TITLE)).isEqualTo("A scheduled task has finished")
+        assertThat(n.publicVersion.text(Notification.EXTRA_TEXT)).isNull()
+        val open = shadowOf(n.contentIntent).savedIntent
+        assertThat(open.action to open.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID))
+            .isEqualTo(AppIntents.ACTION_OPEN_CHAT to "c1")
+
+        // The next one replaces it. An incognito chat gives no text.
+        notifier.showTask(news.copy(chatId = "c2", text = null))
+        assertThat(shadowOf(system).size()).isEqualTo(1)
+        assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Tap to read the answer.")
+    }
+
+    @Test
+    fun `a failed task says so, also when it is paused or never had a chat`() {
+        notifier.showTask(news.copy(text = null, failed = true))
+        assertThat(taskNotification().run { text(Notification.EXTRA_TITLE) to text(Notification.EXTRA_TEXT) })
+            .isEqualTo("“Morning news” could not run" to "Tap to see why.")
+        notifier.showTask(news.copy(chatId = null, text = null, failed = true, paused = true))
+        assertThat(taskNotification().text(Notification.EXTRA_TEXT))
+            .isEqualTo("It failed three times in a row and is now paused.")
+        assertThat(shadowOf(taskNotification().contentIntent).savedIntent.action)
+            .isEqualTo(AppIntents.ACTION_OPEN_TASKS)
+    }
+
+    @Test
+    fun `while Cupcake is on screen a task is silent, and one started by hand shows nothing`() {
+        notifier.showTask(news)
+        val loud = taskNotification()
+        visibility.onActivityStarted(Robolectric.buildActivity(Activity::class.java).setup().get())
+        notifier.showTask(news.copy(text = "Not shown", byHand = true))
+        assertThat(taskNotification()).isSameInstanceAs(loud)
+        notifier.showTask(news.copy(text = "Silent"))
+        assertThat(taskNotification().text(Notification.EXTRA_TEXT)).isEqualTo("Silent")
+        assertThat(loud.makesNoSound() to taskNotification().makesNoSound()).isEqualTo(false to true)
+    }
+
+    @Test
+    fun `in quiet hours a task is silent too`() {
+        notifier.showTask(news.copy(silent = true))
+        assertThat(taskNotification().makesNoSound()).isTrue()
+    }
+
+    /** How a notification of a channel with sound says that it makes none. */
+    private fun Notification.makesNoSound() = groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+
+    /** Android 16 collects those without a group, and only the first of them makes a sound. */
+    @Test
+    fun `every notification has a group of its own, so that each can make a sound`() {
+        notifier.showReminder(reminder, null, late = false)
+        notifier.showReminder(reminder.copy(id = "r2"), null, late = false)
+        notifier.showTask(news)
+        notifier.showCheckIn(0)
+        notifier.approvalWaiting("c1", "call_1", null, command)
+        val shown = shadowOf(system).allNotifications
+        assertThat(shown.map { it.group })
+            .containsExactly("reminder:r1", "reminder:r2", "task:t1", "checkin", "approval:c1")
+        assertThat(shown.filter { it.makesNoSound() }).isEmpty()
+    }
+
+    private fun checkIn() = shadowOf(system).getNotification("checkin", 0)
+
+    @Test
+    fun `a check-in asks its question, opens Home with it, and names nothing on the lock screen`() {
+        assertThat(notifier.showCheckIn(9)).isTrue()
+        val n = checkIn()
+        assertThat(n.channelId).isEqualTo("checkins")
+        assertThat(n.text(Notification.EXTRA_TITLE)).isEqualTo("What is one small thing you could do for yourself?")
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PRIVATE)
+        assertThat(n.publicVersion.text(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is checking in")
+        val open = shadowOf(n.contentIntent).savedIntent
+        assertThat(LaunchRequest.of(open)).isEqualTo(LaunchRequest.CheckIn(9))
+        assertThat(open.extras!!.keySet()).containsExactly(AppIntents.EXTRA_QUESTION)
+
+        // The next one replaces it.
+        assertThat(notifier.showCheckIn(0)).isTrue()
+        assertThat(shadowOf(system).size()).isEqualTo(1)
+        assertThat(LaunchRequest.of(shadowOf(checkIn().contentIntent).savedIntent)).isEqualTo(LaunchRequest.CheckIn(0))
+    }
+
+    @Test
+    fun `no check-in while Cupcake is on screen, or when its channel or all notifications are off`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        visibility.onActivityStarted(activity)
+        assertThat(notifier.showCheckIn(1)).isFalse()
+        visibility.onActivityStopped(activity)
+        val channel = system.getNotificationChannel(AndroidNotifier.CHANNEL_CHECK_INS)
+        assertThat(channel.importance).isEqualTo(NotificationManager.IMPORTANCE_DEFAULT)
+        channel.importance = NotificationManager.IMPORTANCE_NONE
+        assertThat(notifier.showCheckIn(1)).isFalse()
+        channel.importance = NotificationManager.IMPORTANCE_DEFAULT
+        shadowOf(system).setNotificationsEnabled(false)
+        assertThat(notifier.showCheckIn(1)).isFalse()
+        assertThat(checkIn()).isNull()
     }
 
     private val command = ToolPreview.Command("rm -rf build\necho done", "~/cupcake", 60, emptySet())
@@ -136,6 +274,15 @@ class AndroidNotifierTest {
         val open = shadowOf(n.contentIntent).savedIntent
         assertThat(open.action).isEqualTo(AppIntents.ACTION_OPEN_CHAT)
         assertThat(open.getStringExtra(AppIntents.EXTRA_CONVERSATION_ID)).isEqualTo("c1")
+    }
+
+    @Test
+    fun `a running task shows as quietly, without its name, and opens the tasks page`() {
+        val n = notifier.runningTask()
+        assertThat(n.channelId).isEqualTo(AndroidNotifier.CHANNEL_REPLIES)
+        assertThat(n.extras.getString(Notification.EXTRA_TITLE)).isEqualTo("Cupcake is running a task")
+        assertThat(n.visibility).isEqualTo(Notification.VISIBILITY_PUBLIC)
+        assertThat(shadowOf(n.contentIntent).savedIntent.action).isEqualTo(AppIntents.ACTION_OPEN_TASKS)
     }
 
     @Test

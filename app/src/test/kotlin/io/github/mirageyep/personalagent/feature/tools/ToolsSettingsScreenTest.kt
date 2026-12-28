@@ -89,7 +89,7 @@ class ToolsSettingsScreenTest {
     fun `permission rows show only while something is off`() {
         show(notificationsOn = false, exactAlarms = false)
         rule.onNodeWithText("Notifications are off for Cupcake").performScrollTo().performClick()
-        rule.onNodeWithText("Exact reminder times").performScrollTo().performClick()
+        rule.onNodeWithText("Exact times").performScrollTo().performClick()
         switch("Tell me when approval is needed").performClick()
         assertThat(askedNotifications to askedExact).isEqualTo(1 to 1)
         assertThat(settings.approvalNotifications).isFalse()
@@ -98,6 +98,6 @@ class ToolsSettingsScreenTest {
     @Test
     fun `with everything allowed, there are no permission rows`() {
         show()
-        assertThat(count("Notifications are off for Cupcake") + count("Exact reminder times")).isEqualTo(0)
+        assertThat(count("Notifications are off for Cupcake") + count("Exact times")).isEqualTo(0)
     }
 }

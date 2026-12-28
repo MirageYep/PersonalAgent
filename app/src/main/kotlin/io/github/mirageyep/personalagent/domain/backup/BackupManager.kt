@@ -2,12 +2,13 @@ package io.github.mirageyep.personalagent.domain.backup
 
 import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.domain.chat.GenerationCoordinator
+import io.github.mirageyep.personalagent.domain.chat.PromptBuilder
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.notify.Notifier
-import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.reminders.AlarmHandler
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
@@ -58,7 +59,7 @@ constructor(
     private val attachments: AttachmentStore,
     private val coordinator: GenerationCoordinator,
     private val scheduler: MemoryScheduler,
-    private val reminders: RemindersManager,
+    private val alarms: Set<@JvmSuppressWildcards AlarmHandler>,
     private val notifier: Notifier,
     private val clock: Clock
 ) {
@@ -80,7 +81,8 @@ constructor(
                 notes = data.notes,
                 reminders = data.reminders,
                 usage = data.usage.map { it.copy(conversationId = null) },
-                modes = data.modes
+                modes = data.modes,
+                tasks = data.tasks
             )
         val json = BackupCodec.encode(backup).toByteArray()
         if (!withImages) {
@@ -140,7 +142,12 @@ constructor(
      *   filled in: the default model, and the profile.
      */
     suspend fun restore(opened: OpenedBackup, replaceSettings: Boolean, reopen: () -> InputStream?): RestorePlan {
-        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now()) }
+        val theirs = opened.backup.profile
+
+        fun about(current: UserProfile) =
+            if ((replaceSettings && !theirs.isEmpty) || current.isEmpty) theirs else current
+        val zone = PromptBuilder.zone(about(profile.profile.first()))
+        val plan = storage.restore { BackupMerge.plan(opened.backup, it, clock.now(), zone) }
         settings.update { current ->
             if (replaceSettings) {
                 plan.settings.copy(
@@ -154,17 +161,9 @@ constructor(
                 )
             }
         }
-        profile.update { current ->
-            if ((replaceSettings && !opened.backup.profile.isEmpty) ||
-                current.isEmpty
-            ) {
-                opened.backup.profile
-            } else {
-                current
-            }
-        }
+        profile.update(::about)
         if (opened.images > 0 && plan.images.isNotEmpty()) restoreImages(plan.images, reopen)
-        reminders.rescheduleAll()
+        alarms.forEach { it.rescheduleAll() }
         return plan
     }
 
@@ -188,9 +187,10 @@ constructor(
 
     /** Back to a fresh install: chats, memories, providers, keys, images, settings and profile. */
     suspend fun deleteEverything() {
+        // Tasks first: a reply that is stopped below would otherwise end as a run and set the next alarm.
+        alarms.forEach { it.cancelAll() }
         scheduler.cancelAll()
         coordinator.stopAll()
-        reminders.cancelAllAlarms()
         notifier.cancelAll()
         storage.deleteEverything()
         settings.update { AppSettings() }

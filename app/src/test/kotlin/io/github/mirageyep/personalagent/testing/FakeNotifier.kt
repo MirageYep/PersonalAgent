@@ -3,6 +3,7 @@ package io.github.mirageyep.personalagent.testing
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.notify.TaskNotice
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.AlarmScheduler
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
@@ -31,6 +32,21 @@ class FakeNotifier : Notifier {
 
     override fun cancelReminder(id: String) {
         cancelled += id
+    }
+
+    val tasks = mutableListOf<TaskNotice>()
+
+    override fun showTask(notice: TaskNotice) {
+        tasks += notice
+    }
+
+    /** The numbers of the check-ins that were shown. */
+    val questions = mutableListOf<Int>()
+    var onScreen = false
+
+    override fun showCheckIn(question: Int): Boolean {
+        if (onScreen || !allowed) return false
+        return questions.add(question)
     }
 
     override fun cancelAll() {
@@ -72,6 +88,18 @@ class FakeAlarmScheduler : AlarmScheduler {
         alarms.remove(key)
     }
 }
+
+/** Set in chat c1. */
+fun testReminder(id: String = "r1", dueAt: Long = 1_766_131_200_000, repeat: String? = null) = Reminder(
+    id = id,
+    text = "Stretch",
+    dueAt = dueAt,
+    zoneId = "UTC",
+    sourceConversationId = "c1",
+    createdAt = 1,
+    updatedAt = 1,
+    repeat = repeat
+)
 
 class MemReminders(vararg initial: Reminder) : ReminderRepository {
     val rows = MutableStateFlow(initial.associateBy { it.id })

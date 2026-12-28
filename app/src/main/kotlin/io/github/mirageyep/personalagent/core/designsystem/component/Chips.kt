@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
@@ -101,14 +102,20 @@ private fun QuietChip(
     }
 }
 
-/** One of a few options that stay visible: a filter, a kind, an effort. */
+/** One of a few options that stay visible: a filter, a kind, an effort. With [several], more than one can be chosen. */
 @Composable
-fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    several: Boolean = false
+) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         shape = PillShape,
-        modifier = modifier
+        modifier = modifier.semantics { role = if (several) Role.Checkbox else Role.RadioButton }
     )
 }

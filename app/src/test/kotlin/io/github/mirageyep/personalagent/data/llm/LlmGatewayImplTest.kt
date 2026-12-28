@@ -412,9 +412,11 @@ class LlmGatewayImplTest {
 
     @Test
     fun `usage is recorded for background purposes only, with cost`() = runTest {
-        val adapter = FakeAdapter(scripts = List(2) { flowOf(*okEvents.toTypedArray()) })
+        val adapter = FakeAdapter(scripts = List(3) { flowOf(*okEvents.toTypedArray()) })
         val gw = gateway(adapter)
+        // Replies in chats, also those of scheduled tasks, are recorded by the coordinator.
         gw.stream(target(), request, UsagePurpose.CHAT).toList()
+        gw.stream(target(), request, UsagePurpose.TASK).toList()
         assertThat(usageRepo.events).isEmpty()
         gw.stream(target(), request, UsagePurpose.TITLE).toList()
         val event = usageRepo.events.single()

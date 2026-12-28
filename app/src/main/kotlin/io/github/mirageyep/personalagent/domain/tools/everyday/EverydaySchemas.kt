@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.domain.tools.everyday
 
 import io.github.mirageyep.personalagent.domain.llm.ToolSpec
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.schedule.Repeat
 import io.github.mirageyep.personalagent.domain.tools.SchemaJson.boolean
 import io.github.mirageyep.personalagent.domain.tools.SchemaJson.integer
 import io.github.mirageyep.personalagent.domain.tools.SchemaJson.schema
@@ -72,9 +73,10 @@ object EverydaySchemas {
     val CREATE_REMINDER =
         ToolSpec(
             EverydayTools.CREATE_REMINDER,
-            "Set a one-time reminder. At that time the phone shows a notification with the text; tapping it opens " +
-                "this chat. Give exactly one of due_at or in_minutes. Reminders do not repeat. The user can see and " +
-                "cancel reminders in the app.",
+            "Set a reminder. At that time the phone shows a notification with the text; tapping it opens this chat. " +
+                "Give exactly one of due_at or in_minutes, and repeat if it should come back. A reminder only shows " +
+                "its text: if the user wants you to do something by yourself at set times, tell them to add a task " +
+                "on the Tasks page. The user can see, change and cancel reminders in the app.",
             schema(
                 string(
                     "text",
@@ -87,6 +89,12 @@ object EverydaySchemas {
                         "or an offset such as \"+08:00\"."
                 ),
                 integer("in_minutes", "Instead of due_at: minutes from now, 1 to 525600."),
+                string(
+                    "repeat",
+                    "Only if it should come back at that time of day. weekdays: Monday to Friday. weekly, monthly " +
+                        "and yearly take their day from the first date.",
+                    enum = Repeat.entries.map { it.name.lowercase() }
+                ),
                 required = listOf("text")
             )
         )

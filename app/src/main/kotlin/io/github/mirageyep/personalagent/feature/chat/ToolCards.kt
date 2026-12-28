@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -61,10 +62,13 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.dateTime
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
+import io.github.mirageyep.personalagent.core.ui.weekdayTime
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.model.CodingTools
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.tools.AskReason
@@ -74,13 +78,14 @@ import io.github.mirageyep.personalagent.domain.tools.DiffResult
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
 import io.github.mirageyep.personalagent.domain.tools.UrlRisk
+import io.github.mirageyep.personalagent.feature.tasks.repeatText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What tool cards need besides the reply: live reminder states and the actions on cards. */
 data class ToolCardState(
-    /** Reminder id → its current state. */
-    val reminders: Map<String, ReminderStatus> = emptyMap(),
+    /** The chat's reminders by id, as they are now. */
+    val reminders: Map<String, Reminder> = emptyMap(),
     val notificationsOn: Boolean = true,
     val onCancelReminder: (String) -> Unit = {},
     val onAllowNotifications: () -> Unit = {},
@@ -359,8 +364,9 @@ private fun ToolCard(tool: ToolUi, now: () -> Long, cards: ToolCardState = ToolC
                     modifier = Modifier.size(18.dp)
                 )
                 Column(Modifier.weight(1f)) {
+                    val repeat = cards.reminders[tool.itemId]?.recurrence
                     Text(
-                        label,
+                        if (repeat == null) label else "$label · ${repeatText(repeat)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -387,7 +393,7 @@ private fun ToolCard(tool: ToolUi, now: () -> Long, cards: ToolCardState = ToolC
 private fun CardActions(tool: ToolUi, cards: ToolCardState) {
     if (tool.state != ToolState.DONE || tool.status != ToolRunStatus.OK) return
     val id = tool.itemId ?: return
-    val reminder = if (tool.name == EverydayTools.CREATE_REMINDER) cards.reminders[id] else null
+    val reminder = if (tool.name == EverydayTools.CREATE_REMINDER) cards.reminders[id]?.status else null
     val showCancel = reminder == ReminderStatus.PENDING
     val showAllow = reminder != null && !cards.notificationsOn &&
         (reminder == ReminderStatus.PENDING || reminder == ReminderStatus.MISSED)
@@ -473,21 +479,26 @@ private fun outcomeStatus(tool: ToolUi, cards: ToolCardState): Pair<Status, Stri
         "declined", "forgotten", "sensitive" -> Status.Neutral to stringResource(R.string.tool_outcome_not_saved)
 
         "set" ->
-            when (cards.reminders[tool.itemId]) {
+            when (cards.reminders[tool.itemId]?.status) {
                 ReminderStatus.CANCELLED -> Status.Neutral to stringResource(R.string.reminder_status_cancelled)
+
                 ReminderStatus.MISSED -> Status.Warning to stringResource(R.string.reminder_missed)
+
                 ReminderStatus.FIRED -> Status.Ok to stringResource(R.string.tool_done)
-                else -> Status.Ok to (tool.dueAt?.let { shortTime(it) } ?: stringResource(R.string.tool_done))
+
+                else ->
+                    Status.Ok to
+                        (
+                            (cards.reminders[tool.itemId]?.dueAt ?: tool.dueAt)?.let {
+                                weekdayTime(LocalContext.current, it)
+                            }
+                                ?: stringResource(R.string.tool_done)
+                            )
             }
 
         else -> null
     }
 }
-
-/** "Tue 18:00" in the phone's zone. */
-private fun shortTime(atMillis: Long): String =
-    java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.getDefault())
-        .format(java.time.Instant.ofEpochMilli(atMillis).atZone(java.time.ZoneId.systemDefault()))
 
 @Composable
 private fun doneStatus(tool: ToolUi): Pair<Status, String> = when (tool.status) {
@@ -631,7 +642,8 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                 is ToolPreview.ReminderChange -> {
                     Text(preview.text, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        reminderTime(preview.dueAt, preview.zone),
+                        listOfNotNull(reminderTime(preview.dueAt, preview.zone), preview.repeat?.let { repeatText(it) })
+                            .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -744,17 +756,14 @@ private fun Risks(risks: Set<CommandRisk>) {
     }
 }
 
-/** "Tue 24 Dec, 18:00" in the phone's zone, with the zone the reminder was set in when it differs. */
+/** "Dec 24, 2026, 6:00 PM" in the phone's zone, with the zone the reminder was set in when it differs. */
+@Composable
 internal fun reminderTime(dueAt: Long, zone: String): String {
+    val context = LocalContext.current
     val here = java.time.ZoneId.systemDefault()
-    val format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(
-        java.time.format.FormatStyle.MEDIUM,
-        java.time.format.FormatStyle.SHORT
-    )
-    val instant = java.time.Instant.ofEpochMilli(dueAt)
-    val local = format.format(instant.atZone(here))
+    val local = dateTime(context, dueAt, here)
     val other = runCatching { java.time.ZoneId.of(zone) }.getOrNull()?.takeIf { it.rules != here.rules }
-    return if (other == null) local else "$local (${format.format(instant.atZone(other))}, ${other.id})"
+    return if (other == null) local else "$local (${dateTime(context, dueAt, other)}, ${other.id})"
 }
 
 @Composable

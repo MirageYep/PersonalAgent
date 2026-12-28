@@ -65,6 +65,8 @@ object TestDatabaseModule {
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 
     @Provides fun modeDao(db: AppDatabase) = db.modeDao()
+
+    @Provides fun taskDao(db: AppDatabase) = db.taskDao()
 }
 
 @Module

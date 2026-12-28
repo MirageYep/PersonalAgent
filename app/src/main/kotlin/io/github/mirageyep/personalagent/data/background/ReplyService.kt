@@ -35,17 +35,22 @@ class ReplyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         // Always shown first, even when the reply has just ended: Android closes an app that skips this.
-        if (show(replies.chats)) replies.onStarted(this) else stopSelf()
+        if (show(replies.needed)) {
+            replies.onStarted(this)
+        } else {
+            replies.onRefused()
+            stopSelf()
+        }
         // Nothing to come back for after the process died: its replies are marked as interrupted.
         return START_NOT_STICKY
     }
 
     /** False when Android refuses because today's time for this kind of service is used up. */
-    fun show(chats: Set<String>): Boolean = try {
+    fun show(needed: Needed): Boolean = try {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            notifier.replying(chats),
+            if (needed.tasks.isEmpty()) notifier.replying(needed.chats) else notifier.runningTask(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
         true

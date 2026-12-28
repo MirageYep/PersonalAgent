@@ -28,6 +28,9 @@ object KnownUrls {
     /** The form addresses are compared in, or null for one `web_fetch` would refuse anyway. */
     fun normalize(url: String): String? = (WebUrlRules.check(url, allowLocal = true) as? WebUrl.Ok)?.url
 
+    /** The addresses in one text. */
+    fun inText(text: String): Set<String> = addresses(text).mapNotNullTo(HashSet(), ::normalize)
+
     /** The addresses in [messages], then in [reply], the parts of the one being written. */
     fun of(messages: List<Message>, reply: List<MessagePart> = emptyList()): Set<String> {
         val chat = Chat()

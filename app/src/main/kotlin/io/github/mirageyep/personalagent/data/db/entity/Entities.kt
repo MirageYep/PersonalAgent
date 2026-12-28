@@ -23,6 +23,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.TaskResult
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
@@ -154,7 +155,9 @@ data class ConversationEntity(
     @ColumnInfo(name = "tools_enabled", defaultValue = "0") val toolsEnabled: Boolean = false,
     @ColumnInfo(name = "workspace_dir") val workspaceDir: String? = null,
     /** Comma-separated tool names; null is none. */
-    @ColumnInfo(name = "tool_grants") val toolGrants: String? = null
+    @ColumnInfo(name = "tool_grants") val toolGrants: String? = null,
+    /** The scheduled task that started it (schema 11). No foreign key: a deleted task leaves its chats. */
+    @ColumnInfo(name = "task_id") val taskId: String? = null
 )
 
 @Entity(
@@ -345,7 +348,7 @@ data class ModeEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long
 )
 
-/** One-time reminders (schema 5, PLAN §9.3.6). Deleting the chat that set one keeps it. */
+/** Reminders (schema 5, PLAN §9.3.6). Deleting the chat that set one keeps it. */
 @Entity(
     tableName = "reminders",
     foreignKeys = [
@@ -364,5 +367,40 @@ data class ReminderEntity(
     @ColumnInfo(name = "source_message_id") val sourceMessageId: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
-    @ColumnInfo(name = "fired_at") val firedAt: Long?
+    @ColumnInfo(name = "fired_at") val firedAt: Long?,
+    /** When it comes back (schema 11); null is once. */
+    val repeat: String? = null
+)
+
+/** Scheduled tasks (schema 11, PLAN §9.5.2); from [since] on, where each one stands. */
+@Entity(
+    tableName = "scheduled_tasks",
+    foreignKeys = [
+        ForeignKey(PersonaEntity::class, ["id"], ["persona_id"], onDelete = SET_NULL),
+        ForeignKey(ModelEntity::class, ["id"], ["model_ref"], onDelete = SET_NULL)
+    ],
+    indices = [Index("persona_id"), Index("model_ref")]
+)
+data class ScheduledTaskEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val prompt: String,
+    val schedule: String,
+    @ColumnInfo(name = "persona_id") val personaId: String?,
+    @ColumnInfo(name = "model_ref") val modelRef: String?,
+    val effort: ReasoningEffort?,
+    @ColumnInfo(name = "with_week") val withWeek: Boolean,
+    val enabled: Boolean,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val since: Long,
+    val attempt: Int,
+    @ColumnInfo(name = "retry_at") val retryAt: Long?,
+    /** An ISO date. */
+    @ColumnInfo(name = "last_day") val lastDay: String?,
+    val failures: Int,
+    @ColumnInfo(name = "last_at") val lastAt: Long?,
+    @ColumnInfo(name = "last_result") val lastResult: TaskResult?,
+    @ColumnInfo(name = "last_chat_id") val lastChatId: String?,
+    @ColumnInfo(name = "last_cost_usd") val lastCostUsd: Double?
 )

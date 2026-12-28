@@ -1,6 +1,7 @@
 package io.github.mirageyep.personalagent.testing
 
 import io.github.mirageyep.personalagent.domain.chat.ThreadPath
+import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.media.Attachment
@@ -17,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.model.MemorySource
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.Message
+import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelCatalog
@@ -29,6 +31,7 @@ import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
@@ -42,6 +45,7 @@ import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.delay
@@ -103,6 +107,18 @@ class MemConversations : ConversationRepository {
 
     override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> = emptyList()
 
+    override suspend fun lastWrittenAt(until: Long): Long? = conversations.value.values.flatMap { c ->
+        messagesOf(c.id).filter { it.role == MessageRole.USER && (c.taskId == null || it.seq > 0) }
+    }.map { it.createdAt }.filter { it <= until }.maxOrNull()
+
+    /** It does not know what memory a persona uses. */
+    override suspend fun writtenSince(since: Long): List<MessageHit> =
+        conversations.value.values.filter { !it.incognito }.flatMap { c ->
+            ThreadPath.compute(messagesOf(c.id), c.activeLeafId)
+                .filter { it.role == MessageRole.USER && it.createdAt >= since && (c.taskId == null || it.seq > 0) }
+                .map { MessageHit(c.id, it.id, c.title, c.archived, it.text(), it.createdAt) }
+        }.sortedBy { it.at }
+
     override fun observePreviews(): Flow<Map<String, String>> = MutableStateFlow(emptyMap())
 
     override suspend fun attachmentPaths(conversationId: String?): Set<String> =
@@ -120,6 +136,13 @@ class MemConversations : ConversationRepository {
     }
 
     override suspend fun markInterrupted(createdBefore: Long): Int = 0
+
+    override suspend fun archiveUnanswered(taskId: String, keep: String) = conversations.update { all ->
+        all.mapValues { (id, c) ->
+            val answered = messagesOf(id).any { it.role == MessageRole.USER && it.seq > 0 }
+            if (c.taskId != taskId || id == keep || c.pinned || answered) c else c.copy(archived = true)
+        }
+    }
 }
 
 class MemSettings(initial: AppSettings = AppSettings()) : SettingsRepository {
@@ -315,6 +338,28 @@ class FakeAttachmentStore : AttachmentStore {
     override suspend fun addFile(path: String, input: InputStream, maxBytes: Long) = true
 
     override suspend fun deleteUnused(used: Set<String>, olderThan: Long) = 0
+}
+
+/** Every day at 07:30. */
+fun testTask(id: String = "task") = ScheduledTask(
+    id = id,
+    name = "Morning news",
+    prompt = "Find three good pieces of news.",
+    schedule = "weekly 1234567 07:30",
+    createdAt = 1,
+    updatedAt = 1
+)
+
+class MemTasks(vararg initial: ScheduledTask) : TaskRepository {
+    val rows = MutableStateFlow(initial.toList())
+
+    override fun observeTasks() = rows.map { l -> l.sortedBy { it.createdAt } }
+
+    override suspend fun getTask(id: String) = rows.value.firstOrNull { it.id == id }
+
+    override suspend fun saveTask(task: ScheduledTask) = rows.update { l -> l.filter { it.id != task.id } + task }
+
+    override suspend fun deleteTask(id: String) = rows.update { l -> l.filter { it.id != id } }
 }
 
 fun testConversation(id: String, at: Long, title: String? = id) = Conversation(

@@ -32,6 +32,7 @@ import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.data.work.WorkMemoryScheduler
 import io.github.mirageyep.personalagent.domain.backup.BackupStorage
@@ -49,6 +50,7 @@ import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.ReminderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
+import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.repository.UsageRepository
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -96,6 +98,8 @@ object DatabaseModule {
     @Provides fun reminderDao(db: AppDatabase) = db.reminderDao()
 
     @Provides fun modeDao(db: AppDatabase) = db.modeDao()
+
+    @Provides fun taskDao(db: AppDatabase) = db.taskDao()
 }
 
 @Module
@@ -182,6 +186,9 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun modes(impl: ModeRepositoryImpl): ModeRepository
+
+    @Binds @Singleton
+    abstract fun tasks(impl: TaskRepositoryImpl): TaskRepository
 }
 
 @Module

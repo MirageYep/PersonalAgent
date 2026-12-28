@@ -19,6 +19,7 @@ import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
 import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
+import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.model.MemoryStatus
@@ -85,8 +86,21 @@ interface ModelDao {
     suspend fun setFavorite(id: String, favorite: Boolean, at: Long)
 }
 
+/**
+ * The personas and models that other rows point to. An open editor or a task that waits may still name one that was
+ * deleted meanwhile, and SQLite refuses such a row. So the `save` functions leave it out, as deleting it does in the
+ * rows that are stored.
+ */
+interface TargetDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM personas WHERE id = :id)")
+    suspend fun hasPersona(id: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM models WHERE id = :id)")
+    suspend fun hasModel(id: String): Boolean
+}
+
 @Dao
-interface PersonaDao {
+interface PersonaDao : TargetDao {
     @Query("SELECT * FROM personas ORDER BY sort_order, created_at")
     fun observeAll(): Flow<List<PersonaEntity>>
 
@@ -95,6 +109,10 @@ interface PersonaDao {
 
     @Upsert
     suspend fun upsert(persona: PersonaEntity)
+
+    @Transaction
+    suspend fun save(persona: PersonaEntity) =
+        upsert(persona.copy(preferredModelRef = persona.preferredModelRef?.takeIf { hasModel(it) }))
 
     /** Seeding: existing rows (possibly edited by the user) are kept. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -105,7 +123,7 @@ interface PersonaDao {
 }
 
 @Dao
-interface ConversationDao {
+interface ConversationDao : TargetDao {
     @Query(
         """SELECT * FROM conversations WHERE archived = :archived
            ORDER BY pinned DESC, COALESCE(last_message_at, created_at) DESC"""
@@ -120,6 +138,14 @@ interface ConversationDao {
 
     @Upsert
     suspend fun upsert(conversation: ConversationEntity)
+
+    @Transaction
+    suspend fun save(conversation: ConversationEntity) = upsert(
+        conversation.copy(
+            personaId = conversation.personaId?.takeIf { hasPersona(it) },
+            modelOverrideRef = conversation.modelOverrideRef?.takeIf { hasModel(it) }
+        )
+    )
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: String)
@@ -141,6 +167,30 @@ interface ConversationDao {
            GROUP BY m.id ORDER BY m.created_at DESC, m.seq DESC LIMIT :limit"""
     )
     suspend fun searchMessages(pattern: String, limit: Int): List<MessageHitRow>
+
+    /** Follows the visible branches back to :since. The prompt of a scheduled task has `seq` 0. */
+    @Query(
+        """WITH RECURSIVE path(id, parent_id) AS (
+               SELECT m.id, m.parent_id FROM conversations c JOIN messages m ON m.id = c.active_leaf_id
+                   LEFT JOIN personas p ON p.id = c.persona_id
+               WHERE c.incognito = 0 AND COALESCE(p.uses_memory, 1) = 1 AND m.created_at >= :since
+               UNION ALL
+               SELECT m.id, m.parent_id FROM path JOIN messages m ON m.id = path.parent_id
+               WHERE m.created_at >= :since)
+           SELECT c.id AS conversationId, m.id AS messageId, c.title AS conversationTitle, c.archived AS archived,
+                  t.text AS text, m.created_at AS at
+           FROM path JOIN messages m ON m.id = path.id JOIN conversations c ON c.id = m.conversation_id
+                JOIN message_parts t ON t.message_id = m.id AND t.type = 'TEXT'
+           WHERE m.role = 'USER' AND (c.task_id IS NULL OR m.seq > 0)
+           ORDER BY m.created_at, m.seq"""
+    )
+    suspend fun writtenSince(since: Long): List<MessageHitRow>
+
+    @Query(
+        """SELECT MAX(m.created_at) FROM messages m JOIN conversations c ON c.id = m.conversation_id
+           WHERE m.role = 'USER' AND m.created_at <= :until AND (c.task_id IS NULL OR m.seq > 0)"""
+    )
+    suspend fun lastWrittenAt(until: Long): Long?
 
     /** Text of the active leaf; a failed or empty reply falls back to the message before it. */
     @Query(
@@ -165,6 +215,14 @@ interface ConversationDao {
                (SELECT m.id FROM messages m WHERE m.conversation_id = conversations.id ORDER BY m.seq DESC LIMIT 1)"""
     )
     suspend fun markAllLearned()
+
+    /** The task's own prompt has `seq` 0. */
+    @Query(
+        """UPDATE conversations SET archived = 1
+           WHERE task_id = :taskId AND id != :keep AND archived = 0 AND pinned = 0 AND NOT EXISTS (
+               SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id AND m.role = 'USER' AND m.seq > 0)"""
+    )
+    suspend fun archiveUnanswered(taskId: String, keep: String)
 }
 
 data class MessageHitRow(
@@ -304,7 +362,7 @@ data class UsageSumRow(
 )
 
 @Dao
-interface ModeDao {
+interface ModeDao : TargetDao {
     @Query("SELECT * FROM modes ORDER BY sort_order, created_at")
     fun observeAll(): Flow<List<ModeEntity>>
 
@@ -313,6 +371,17 @@ interface ModeDao {
 
     @Upsert
     suspend fun upsertAll(modes: List<ModeEntity>)
+
+    /** What was deleted since a mode was read becomes the default, as in the stored ones. */
+    @Transaction
+    suspend fun save(modes: List<ModeEntity>) = upsertAll(
+        modes.map { mode ->
+            mode.copy(
+                personaId = mode.personaId?.takeIf { hasPersona(it) },
+                modelRef = mode.modelRef?.takeIf { hasModel(it) }
+            )
+        }
+    )
 
     @Query("DELETE FROM modes WHERE id = :id")
     suspend fun delete(id: String)
@@ -373,6 +442,30 @@ interface ReminderDao {
     suspend fun count(status: ReminderStatus): Int
 }
 
+@Dao
+interface TaskDao : TargetDao {
+    @Query("SELECT * FROM scheduled_tasks ORDER BY created_at, rowid")
+    fun observeAll(): Flow<List<ScheduledTaskEntity>>
+
+    @Query("SELECT * FROM scheduled_tasks WHERE id = :id")
+    suspend fun get(id: String): ScheduledTaskEntity?
+
+    @Upsert
+    suspend fun upsert(task: ScheduledTaskEntity)
+
+    /** What was deleted since [task] was read becomes the default, as in the stored ones. */
+    @Transaction
+    suspend fun save(task: ScheduledTaskEntity) = upsert(
+        task.copy(
+            personaId = task.personaId?.takeIf { hasPersona(it) },
+            modelRef = task.modelRef?.takeIf { hasModel(it) }
+        )
+    )
+
+    @Query("DELETE FROM scheduled_tasks WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
 /** Whole tables, for backups. Inserting skips rows that exist, so restoring can never overwrite anything. */
 @Dao
 interface BackupDao {
@@ -408,6 +501,9 @@ interface BackupDao {
     @Query("SELECT * FROM modes ORDER BY sort_order, created_at")
     suspend fun modes(): List<ModeEntity>
 
+    @Query("SELECT * FROM scheduled_tasks ORDER BY created_at, rowid")
+    suspend fun tasks(): List<ScheduledTaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addProviders(rows: List<ProviderEntity>)
 
@@ -440,6 +536,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addModes(rows: List<ModeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTasks(rows: List<ScheduledTaskEntity>)
 
     @Upsert
     suspend fun replacePersonas(rows: List<PersonaEntity>)

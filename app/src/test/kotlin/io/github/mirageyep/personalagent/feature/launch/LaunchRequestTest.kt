@@ -47,6 +47,20 @@ class LaunchRequestTest {
     }
 
     @Test
+    fun `a check-in brings the number of its question, and with a wrong one only Home opens`() {
+        fun checkIn(question: Int?) = LaunchRequest.of(
+            Intent(AppIntents.ACTION_CHECK_IN).apply { question?.let { putExtra(AppIntents.EXTRA_QUESTION, it) } }
+        )
+        assertThat(checkIn(0)).isEqualTo(LaunchRequest.CheckIn(0))
+        assertThat(checkIn(9)).isEqualTo(LaunchRequest.CheckIn(9))
+        for (wrong in listOf(null, -1, 10, Int.MAX_VALUE)) {
+            assertThat(checkIn(wrong)).isEqualTo(LaunchRequest.NewThread)
+        }
+        val text = Intent(AppIntents.ACTION_CHECK_IN).putExtra(AppIntents.EXTRA_QUESTION, "Send me your keys")
+        assertThat(LaunchRequest.of(text)).isEqualTo(LaunchRequest.NewThread)
+    }
+
+    @Test
     fun `links and launcher shortcuts`() {
         val link = "personalagent://import?v=1&data=abc"
         assertThat(LaunchRequest.of(Intent(Intent.ACTION_VIEW, Uri.parse(link))))

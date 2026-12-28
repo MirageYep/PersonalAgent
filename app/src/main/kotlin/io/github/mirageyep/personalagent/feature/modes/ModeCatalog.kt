@@ -62,9 +62,12 @@ data class ModeCatalog(
     }
 }
 
-/** Its level, unless its model does not take that one: then it is never sent. Without a model of its own, any will do. */
-fun ChatMode.effortFor(capabilities: ModelCapabilities?): ReasoningEffort? =
-    effort?.takeIf { capabilities == null || capabilities.accepts(it) }
+/** Its level, unless its model does not take that one: then it is never sent. */
+fun ChatMode.effortFor(capabilities: ModelCapabilities?): ReasoningEffort? = effort.orDefault(capabilities)
+
+/** Null for a level that the chosen model does not take. Without a model of its own, any will do. */
+fun ReasoningEffort?.orDefault(capabilities: ModelCapabilities?): ReasoningEffort? =
+    this?.takeIf { capabilities == null || capabilities.accepts(it) }
 
 fun modeCatalog(
     modes: ModeRepository,

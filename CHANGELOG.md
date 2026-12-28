@@ -14,14 +14,38 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   the provider with its address, models and key. The page shows where your chats and the key would go, and a switch
   decides whether the key is saved. Links for MCP servers, prompts and skills are not imported. The import button on a
   relay's site does nothing on the phone: copy, share or scan the link instead.
+- **Scheduled tasks** (Tasks → **+** → New task): a prompt that Cupcake sends by itself, every day, Monday to Friday, on
+  days you choose or once a month, also while it is closed. A notification brings the answer, and every run is a chat of
+  its own. Nobody is there to ask while a task runs, so it only reads: it can search the web and your notes and open
+  addresses that you wrote in its prompt, but it never saves, changes or runs anything. The editor says roughly what a
+  run costs, and Usage lists scheduled tasks on their own.
+- **Weekly reflection** (Settings → Check-ins and quiet hours): a task that looks back on your week with you. With **Add
+  my week** a task sends a file with what you wrote in the last 7 days, your goals, new memories, reminders and note
+  titles. You can open the file in the chat. Incognito chats are left out, and a task with your week does not use the
+  web.
+- **Daily check-in:** one short question a day from a fixed list, if you turn it on. A tap puts it into the message
+  field, and nothing is sent until you answer. It stays silent when you have already written that day, and after three
+  days without an answer.
+- **Quiet hours,** 22:00 to 7:00 unless you change them: no check-ins, and task results come without a sound. Reminders
+  still ring.
+- **Reminders that repeat:** every day, Monday to Friday, every week, month or year. Ask for one in a chat or make it
+  yourself on the Tasks page. The notification can put a reminder off for 10 minutes or an hour.
+- Backups contain your tasks (database version 11). After a restore they are paused, and the check-in is off.
 
 ### Changed
 - An import link that you share with Cupcake opens the import page. Before, it went to the message field.
 - Cupcake asks for the camera permission the first time you scan.
+- A tap on a reminder on the Tasks page now changes it. Its chat opens from there.
+- A tap on a text file that you sent shows what is in it.
 
 ### Fixed
 - Text that you import is kept in memory only. Before, it was also part of the state that Android saves for the app,
   including whatever was on the clipboard when you tapped **Paste a link or JSON**.
+- Every reminder makes a sound on Android 16. Before, it came in silence while an older notification of Cupcake was still
+  there.
+- Times follow Android's choice of 12 or 24 hours, not only the language.
+- Saving a mode or a persona whose model had been deleted meanwhile no longer closes Cupcake. The default takes its
+  place.
 
 ## [1.9.0] - 2026-12-23
 

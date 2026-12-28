@@ -8,6 +8,7 @@ import androidx.core.content.IntentCompat
 import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.domain.provider.ImportReader
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
+import io.github.mirageyep.personalagent.domain.schedule.CheckIns
 
 /** What another app, a shortcut, the tile or a link asked for. Nothing here is carried out without the user. */
 sealed interface LaunchRequest {
@@ -31,6 +32,9 @@ sealed interface LaunchRequest {
 
     /** A notification without a chat was tapped: Home with the Tasks page open. */
     data object OpenTasks : LaunchRequest
+
+    /** The daily check-in was tapped: Today with this question quoted in the composer. Nothing is sent. */
+    data class CheckIn(val question: Int) : LaunchRequest
 
     /** The Quick Settings tile was pressed long: Home, then Settings over it. */
     data object OpenSettings : LaunchRequest
@@ -64,6 +68,10 @@ sealed interface LaunchRequest {
                         ?: OpenTasks
 
                 AppIntents.ACTION_OPEN_TASKS -> OpenTasks
+
+                AppIntents.ACTION_CHECK_IN ->
+                    intent.getIntExtra(AppIntents.EXTRA_QUESTION, -1).takeIf { it in 0 until CheckIns.QUESTIONS }
+                        ?.let(::CheckIn) ?: NewThread
 
                 Intent.ACTION_SEND ->
                     share(

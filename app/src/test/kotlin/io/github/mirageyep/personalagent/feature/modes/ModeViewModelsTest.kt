@@ -134,10 +134,10 @@ class ModeViewModelsTest {
             val vm = editor(MemModes())
 
             fun level() = vm.state.value.draft?.effort
-            assertThat(vm.state.value.efforts).isEqualTo(ReasoningEffort.COMMON)
+            assertThat(vm.state.value.target.efforts).isEqualTo(ReasoningEffort.COMMON)
             vm.setEffort(high)
             vm.setModel("deep")
-            assertThat(vm.state.value.efforts).containsExactly(low, high).inOrder()
+            assertThat(vm.state.value.target.efforts).containsExactly(low, high).inOrder()
             assertThat(level()).isEqualTo(high)
             vm.setModel("deeper")
             assertThat(level()).isEqualTo(high)
@@ -152,7 +152,7 @@ class ModeViewModelsTest {
             assertThat(level()).isEqualTo(max)
             vm.setModel("plain")
             assertThat(level()).isNull()
-            assertThat(vm.state.value.efforts).isEmpty()
+            assertThat(vm.state.value.target.efforts).isEmpty()
         }
 
     @Test
@@ -166,12 +166,12 @@ class ModeViewModelsTest {
         editor(modes, "model takes less now").run {
             assertThat(state.value.draft?.effort).isNull()
             assertThat(state.value.changed).isFalse()
-            assertThat(state.value.efforts).containsExactly(low, high).inOrder()
+            assertThat(state.value.target.efforts).containsExactly(low, high).inOrder()
         }
         // A provider's own value is in no list, and still set.
         editor(modes, "model is gone").run {
             assertThat(state.value.draft?.effort).isEqualTo(own)
-            assertThat(state.value.efforts).isEqualTo(ReasoningEffort.COMMON + own)
+            assertThat(state.value.target.efforts).isEqualTo(ReasoningEffort.COMMON + own)
         }
     }
 

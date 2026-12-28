@@ -14,8 +14,8 @@ interface AlarmScheduler {
 }
 
 /**
- * What runs when an alarm of one kind goes off. Reminders now; scheduled tasks later add kind "task" on the same
- * scheduler and receivers (PLAN §9.3.14).
+ * What runs when an alarm of one kind goes off: reminders, scheduled tasks and the daily check-in. A new kind needs no
+ * new scheduler or receiver, only its place in `AlarmHandlersModule`.
  */
 interface AlarmHandler {
     val kind: String
@@ -24,4 +24,7 @@ interface AlarmHandler {
 
     /** Schedules every alarm again: at app start, after a reboot or update, and when the time or zone changed. */
     suspend fun rescheduleAll()
+
+    /** Before "Delete everything" empties the tables. */
+    suspend fun cancelAll()
 }

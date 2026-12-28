@@ -116,6 +116,11 @@
             android:name=".data.notify.ApprovalActionReceiver"
             android:exported="false" />
 
+        <!-- The buttons that put a reminder off. -->
+        <receiver
+            android:name=".data.notify.ReminderActionReceiver"
+            android:exported="false" />
+
         <!-- Runs while a reply goes on in the background. -->
         <service
             android:name=".data.background.ReplyService"

@@ -18,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.model.PresetCatalog
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.usage.UsageStretch
@@ -106,6 +107,15 @@ interface ConversationRepository {
     /** Messages whose text contains [query], newest first. */
     suspend fun searchMessages(query: String, limit: Int = 100): List<MessageHit>
 
+    /**
+     * What the user wrote since [since], oldest first: only the visible branch of each chat, without incognito chats,
+     * chats whose persona uses no memory, and the prompts of scheduled tasks.
+     */
+    suspend fun writtenSince(since: Long): List<MessageHit>
+
+    /** When the user wrote last, in any chat, up to [until]. The prompts of scheduled tasks do not count. */
+    suspend fun lastWrittenAt(until: Long): Long?
+
     /** Conversation id → start of the newest text on its active branch. */
     fun observePreviews(): Flow<Map<String, String>>
 
@@ -120,6 +130,9 @@ interface ConversationRepository {
 
     /** Moves the memory cursor of every conversation to its newest message. */
     suspend fun markAllLearned()
+
+    /** Archives the chats of a scheduled task, except [keep], pinned ones and those the user answered. */
+    suspend fun archiveUnanswered(taskId: String, keep: String)
 }
 
 data class MessageHit(
@@ -228,6 +241,17 @@ interface NoteRepository {
     suspend fun search(term: String, limit: Int): List<Note>
 
     suspend fun newest(limit: Int): List<Note>
+}
+
+interface TaskRepository {
+    /** In the order they were made. */
+    fun observeTasks(): Flow<List<ScheduledTask>>
+
+    suspend fun getTask(id: String): ScheduledTask?
+
+    suspend fun saveTask(task: ScheduledTask)
+
+    suspend fun deleteTask(id: String)
 }
 
 interface ReminderRepository {

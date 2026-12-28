@@ -17,6 +17,7 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.NoteRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.llm.TokenSums
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
@@ -49,16 +50,22 @@ import io.github.mirageyep.personalagent.domain.model.ProviderOptions
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.TaskResult
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.usage.UsageDays
 import io.github.mirageyep.personalagent.domain.usage.UsageRange
 import io.github.mirageyep.personalagent.domain.usage.UsageSum
 import io.github.mirageyep.personalagent.testing.countUsage
+import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
+import io.github.mirageyep.personalagent.testing.testTask
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
 import kotlinx.coroutines.flow.first
@@ -343,6 +350,159 @@ class DatabaseTest {
     }
 
     @Test
+    fun `tasks are kept in the order they were made, with where they stand`() = runTest {
+        val repo = TaskRepositoryImpl(db.taskDao())
+        val news = testTask("news")
+        val ran =
+            testTask("week").copy(
+                schedule = "monthly 31 18:00",
+                effort = ReasoningEffort.LOW,
+                withWeek = true,
+                enabled = false,
+                createdAt = 2,
+                run =
+                    TaskRun(
+                        since = 5,
+                        attempt = 2,
+                        retryAt = 9,
+                        lastDay = LocalDate.of(2026, 12, 31),
+                        failures = 1,
+                        lastAt = 5,
+                        lastResult = TaskResult.REFUSED,
+                        lastChatId = "c1",
+                        lastCostUsd = 0.25
+                    )
+            )
+        repo.saveTask(ran)
+        repo.saveTask(news)
+        assertThat(repo.observeTasks().first()).containsExactly(news, ran).inOrder()
+        assertThat(repo.getTask("week")!!.recurrence).isEqualTo(Recurrence.Monthly(31, LocalTime.of(18, 0)))
+
+        repo.saveTask(ran.copy(run = TaskRun()))
+        assertThat(repo.getTask("week")!!.run).isEqualTo(TaskRun())
+        repo.deleteTask("week")
+        assertThat(repo.observeTasks().first()).containsExactly(news)
+    }
+
+    @Test
+    fun `a chat remembers the task that started it, and a reminder when it comes back`() = runTest {
+        val chats = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        // There is no such task: a deleted one leaves its chats.
+        chats.saveConversation(testConversation("c1", 5).copy(taskId = "news"))
+        assertThat(chats.getConversation("c1")!!.taskId).isEqualTo("news")
+
+        val reminders = ReminderRepositoryImpl(db.reminderDao())
+        val reminder =
+            Reminder("r1", "Water the plants", 5, "UTC", createdAt = 1, updatedAt = 1, repeat = "weekly 6 09:00")
+        reminders.save(reminder)
+        assertThat(reminders.get("r1")).isEqualTo(reminder)
+    }
+
+    @Test
+    fun `the user's own messages of a time, as far as memory may use them`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        PersonaRepositoryImpl(db.personaDao(), clock).ensureBuiltins()
+        val forgetful = BuiltinPersonas.all(0).first { it.id == BuiltinPersonas.CODER_ID }.copy(usesMemory = false)
+        db.personaDao().upsert(forgetful.toEntity())
+
+        /** [said] are the user's messages and when they came, each followed by a reply. */
+        suspend fun chat(id: String, vararg said: Pair<String, Long>, change: (Conversation) -> Conversation = { it }) {
+            repo.saveConversation(change(testConversation(id, 1)))
+            var parent: String? = null
+            said.forEachIndexed { i, (text, at) ->
+                for ((n, role) in listOf(MessageRole.USER, MessageRole.ASSISTANT).withIndex()) {
+                    val message = "$id-$i-$n"
+                    repo.saveMessage(
+                        Message(
+                            message,
+                            id,
+                            parent,
+                            seq = 2 * i + n,
+                            role,
+                            MessageStatus.COMPLETE,
+                            createdAt = at,
+                            parts = listOf(MessagePart("$message-p", message, 0, PartType.TEXT, text = text))
+                        )
+                    )
+                    parent = message
+                }
+            }
+            repo.updateConversation(id) { it.copy(activeLeafId = parent) }
+        }
+        chat("talk", "long ago" to 5, "first" to 10, "second" to 30)
+        chat("incognito", "secret" to 20) { it.copy(incognito = true) }
+        chat("code", "no memory" to 20) { it.copy(personaId = BuiltinPersonas.CODER_ID) }
+        chat("coach", "with memory" to 25) { it.copy(personaId = BuiltinPersonas.COACH_ID, archived = true) }
+        chat("task", "the prompt" to 22, "an answer" to 40) { it.copy(taskId = "t") }
+        // The user wrote "second" anew, which made another branch.
+        val anew = "talk-anew"
+        repo.saveMessage(
+            Message(
+                anew,
+                "talk",
+                "talk-1-1",
+                seq = 6,
+                MessageRole.USER,
+                MessageStatus.COMPLETE,
+                createdAt = 35,
+                parts =
+                    listOf(
+                        MessagePart("f", anew, 0, PartType.FILE, text = "a file", fileName = "a.txt"),
+                        MessagePart("t", anew, 1, PartType.TEXT, text = "second, better")
+                    )
+            )
+        )
+        repo.updateConversation("talk") { it.copy(activeLeafId = anew) }
+
+        val written = repo.writtenSince(10)
+        assertThat(written.map { it.text })
+            .containsExactly("first", "with memory", "second, better", "an answer").inOrder()
+        assertThat(written.last().run { conversationId to at }).isEqualTo("task" to 40L)
+        assertThat(repo.writtenSince(41)).isEmpty()
+
+        // For the check-in every chat counts, but still not what a task asked.
+        assertThat(listOf(4L, 22L, 24L, 39L, 99L).map { repo.lastWrittenAt(it) })
+            .containsExactly(null, 20L, 20L, 35L, 40L).inOrder()
+    }
+
+    @Test
+    fun `chats of a task go to the archive unless they are pinned or the user answered`() = runTest {
+        val repo = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        suspend fun chat(id: String, task: String? = "t1", pinned: Boolean = false, vararg roles: MessageRole) {
+            repo.saveConversation(testConversation(id, 1).copy(taskId = task, pinned = pinned))
+            roles.forEachIndexed { i, role ->
+                repo.saveMessage(
+                    Message(
+                        "$id-$i",
+                        id,
+                        if (i ==
+                            0
+                        ) {
+                            null
+                        } else {
+                            "$id-${i - 1}"
+                        },
+                        i,
+                        role,
+                        MessageStatus.COMPLETE,
+                        createdAt = 1
+                    )
+                )
+            }
+        }
+        val run = arrayOf(MessageRole.USER, MessageRole.ASSISTANT)
+        chat("newest", roles = run)
+        chat("unread", roles = run)
+        chat("empty")
+        chat("pinned", pinned = true, roles = run)
+        chat("answered", roles = run + run)
+        chat("other task", task = "t2", roles = run)
+        chat("own", task = null, roles = run)
+        repo.archiveUnanswered("t1", keep = "newest")
+        assertThat(repo.observeConversations(archived = true).first().map { it.id }).containsExactly("unread", "empty")
+    }
+
+    @Test
     fun `modes keep the user's order and outlive their persona and model`() = runTest {
         db.providerDao().upsert(provider().toEntity())
         db.modelDao().upsertAll(listOf(model().toEntity()))
@@ -370,6 +530,42 @@ class DatabaseTest {
 
         repo.deleteMode("quick")
         assertThat(repo.observeModes().first().map { it.id }).containsExactly("deep", "later").inOrder()
+    }
+
+    @Test
+    fun `a row saved after its persona and model were deleted gets the defaults`() = runTest {
+        db.providerDao().upsert(provider().toEntity())
+        db.modelDao().upsertAll(listOf(model().toEntity()))
+        PersonaRepositoryImpl(db.personaDao(), clock).ensureBuiltins()
+        val personas = PersonaRepositoryImpl(db.personaDao(), clock)
+        val chats = ConversationRepositoryImpl(db.conversationDao(), db.messageDao())
+        val tasks = TaskRepositoryImpl(db.taskDao())
+        val modes = ModeRepositoryImpl(db.modeDao())
+        val task = testTask("news").copy(personaId = BuiltinPersonas.COACH_ID, modelRef = "m1")
+        val mode =
+            ChatMode("deep", "Deep", BuiltinPersonas.COACH_ID, "m1", sortOrder = 0, createdAt = 1, updatedAt = 1)
+        val chat = conversation("c1").copy(personaId = BuiltinPersonas.COACH_ID, modelOverrideRef = "m1")
+        val gardener = checkNotNull(personas.getPersona(BuiltinPersonas.COACH_ID)).copy(id = "own", isBuiltin = false)
+        personas.savePersona(gardener.copy(preferredModelRef = "m1"))
+        assertThat(personas.getPersona("own")?.preferredModelRef).isEqualTo("m1")
+        tasks.saveTask(task)
+        modes.saveModes(listOf(mode))
+        assertThat(tasks.getTask("news")).isEqualTo(task)
+        assertThat(modes.getMode("deep")).isEqualTo(mode)
+
+        db.personaDao().delete(BuiltinPersonas.COACH_ID)
+        db.providerDao().delete("p1") // and its models
+        // As an editor does that was open meanwhile.
+        tasks.saveTask(task.copy(name = "Morning news"))
+        modes.saveModes(listOf(mode.copy(name = "Deeper")))
+        assertThat(tasks.getTask("news"))
+            .isEqualTo(task.copy(name = "Morning news", personaId = null, modelRef = null))
+        assertThat(modes.getMode("deep")).isEqualTo(mode.copy(name = "Deeper", personaId = null, modelRef = null))
+        personas.savePersona(gardener.copy(name = "Gardener", preferredModelRef = "m1"))
+        assertThat(personas.getPersona("own")).isEqualTo(gardener.copy(name = "Gardener", preferredModelRef = null))
+        // As a task does that has waited for its turn.
+        chats.saveConversation(chat)
+        assertThat(chats.getConversation("c1")).isEqualTo(chat.copy(personaId = null, modelOverrideRef = null))
     }
 
     @Test

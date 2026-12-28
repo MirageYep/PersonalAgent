@@ -27,6 +27,7 @@ import io.github.mirageyep.personalagent.testing.FakeWebPageFetcher
 import io.github.mirageyep.personalagent.testing.MemConversations
 import io.github.mirageyep.personalagent.testing.MemMemories
 import io.github.mirageyep.personalagent.testing.MemNotes
+import io.github.mirageyep.personalagent.testing.MemProfile
 import io.github.mirageyep.personalagent.testing.MemReminders
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -39,7 +40,15 @@ class WebFetchToolTest {
         EverydayToolExecutor(
             MemNotes(),
             MemoryManager(MemMemories(), MemConversations(), FakeMemoryScheduler(), clock, ids),
-            RemindersManager(MemReminders(), FakeAlarmScheduler(), FakeNotifier(), MemConversations(), clock, ids),
+            RemindersManager(
+                MemReminders(),
+                FakeAlarmScheduler(),
+                FakeNotifier(),
+                MemConversations(),
+                MemProfile(),
+                clock,
+                ids
+            ),
             web,
             WebPageCache(clock),
             clock,

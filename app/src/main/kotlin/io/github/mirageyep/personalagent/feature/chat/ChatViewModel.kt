@@ -18,6 +18,7 @@ import io.github.mirageyep.personalagent.domain.chat.text
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.ToolSupport
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.media.TextFileReader
 import io.github.mirageyep.personalagent.domain.memory.MemoryManager
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -35,7 +36,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
-import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolPolicy
 import io.github.mirageyep.personalagent.domain.notify.Notifier
@@ -94,8 +95,8 @@ data class ChatMessageUi(
     val errorCode: String? = null,
     val errorMessage: String? = null,
     val images: List<ImageUi> = emptyList(),
-    /** Names of the text files sent with a user message. */
-    val files: List<String> = emptyList(),
+    /** The text files sent with a user message. */
+    val files: List<TextFile> = emptyList(),
     val variants: Variants = Variants(),
     /** Replies only. */
     val details: MessageDetails? = null,
@@ -167,7 +168,7 @@ data class ChatUiState(
     /** Tools allowed without asking in this thread. */
     val toolGrants: List<String> = emptyList(),
     /** The reminders this chat set, by id. */
-    val reminders: Map<String, ReminderStatus> = emptyMap(),
+    val reminders: Map<String, Reminder> = emptyMap(),
     /** Cupcake may post notifications. */
     val notificationsOn: Boolean = true
 )
@@ -243,7 +244,7 @@ constructor(
 
     private val chatReminders =
         combine(reminderRows.observeForConversation(conversationId), notificationsOn) { list, on ->
-            list.associate { it.id to it.status } to on
+            list.associateBy { it.id } to on
         }
 
     private val chat =
@@ -501,7 +502,7 @@ constructor(
         errorCode = errorCode,
         errorMessage = errorMessage,
         images = images().map { it.toUi(attachments) },
-        files = files().map { it.name },
+        files = files(),
         variants = variants,
         details =
             if (role == MessageRole.USER) {

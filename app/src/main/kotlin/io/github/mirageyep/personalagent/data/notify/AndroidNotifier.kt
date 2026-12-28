@@ -14,15 +14,14 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.common.AppIntents
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
+import io.github.mirageyep.personalagent.core.ui.clockTime
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.notify.ApprovalKind
 import io.github.mirageyep.personalagent.domain.notify.ApprovalSummary
 import io.github.mirageyep.personalagent.domain.notify.Notifier
+import io.github.mirageyep.personalagent.domain.notify.TaskNotice
+import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,6 +61,18 @@ constructor(
                 .build()
         )
         manager.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_TASKS, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(context.getString(R.string.channel_tasks))
+                .setDescription(context.getString(R.string.channel_tasks_desc))
+                .build()
+        )
+        manager.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_CHECK_INS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName(context.getString(R.string.channel_checkins))
+                .setDescription(context.getString(R.string.channel_checkins_desc))
+                .build()
+        )
+        manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_APPROVALS, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(context.getString(R.string.channel_approvals))
                 .setDescription(context.getString(R.string.channel_approvals_desc))
@@ -76,8 +87,11 @@ constructor(
         )
     }
 
-    override fun canNotify(): Boolean = allowed() &&
-        manager.getNotificationChannelCompat(CHANNEL_REMINDERS)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+    override fun canNotify(): Boolean = allowed(CHANNEL_REMINDERS)
+
+    /** Also when the user has not turned this channel off. */
+    private fun allowed(channel: String): Boolean = allowed() &&
+        manager.getNotificationChannelCompat(channel)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
 
     private fun allowed(): Boolean = manager.areNotificationsEnabled() &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -85,15 +99,25 @@ constructor(
     override fun showReminder(reminder: Reminder, threadTitle: String?, late: Boolean) {
         if (!canNotify()) return
         val setIn =
-            threadTitle?.let { context.getString(R.string.notify_reminder_set_in, it) }
-                ?: context.getString(R.string.notify_reminder_set_in_chat)
-        val text =
-            if (late) {
-                context.getString(R.string.notify_reminder_late, time(reminder.dueAt)) + " · " +
-                    setIn.replaceFirstChar { it.lowercaseChar() }
-            } else {
-                setIn
+            when {
+                threadTitle != null -> context.getString(R.string.notify_reminder_set_in, threadTitle)
+
+                reminder.sourceConversationId != null -> context.getString(R.string.notify_reminder_set_in_chat)
+
+                // Made by hand, or its chat is gone.
+                else -> null
             }
+        val wasDue = if (late) {
+            context.getString(
+                R.string.notify_reminder_late,
+                clockTime(context, reminder.dueAt)
+            )
+        } else {
+            null
+        }
+        val text =
+            listOfNotNull(wasDue, if (late) setIn?.replaceFirstChar { it.lowercaseChar() } else setIn)
+                .joinToString(" · ").ifEmpty { null }
         val public =
             NotificationCompat.Builder(context, CHANNEL_REMINDERS)
                 .setSmallIcon(R.drawable.ic_stat_cupcake)
@@ -101,8 +125,7 @@ constructor(
                 .build()
         val tag = REMINDER_TAG + reminder.id
         val notification =
-            NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-                .setSmallIcon(R.drawable.ic_stat_cupcake)
+            builder(CHANNEL_REMINDERS, tag)
                 .setContentTitle(reminder.text)
                 .setContentText(text)
                 .setWhen(reminder.dueAt)
@@ -113,11 +136,77 @@ constructor(
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(public)
                 .setContentIntent(openIntent(reminder.sourceConversationId, tag))
+                .apply { RemindersManager.SNOOZE_MINUTES.forEach { addAction(snooze(reminder.id, it)) } }
                 .build()
         post(tag, notification)
     }
 
+    private fun snooze(id: String, minutes: Int): NotificationCompat.Action {
+        val label = if (minutes < 60) R.string.reminder_snooze_10 else R.string.reminder_snooze_60
+        val intent =
+            Intent(context, ReminderActionReceiver::class.java)
+                .setAction(ReminderActionReceiver.ACTION_SNOOZE)
+                .setIdentifier("snooze/$id/$minutes")
+                .putExtra(ReminderActionReceiver.EXTRA_ID, id)
+                .putExtra(ReminderActionReceiver.EXTRA_MINUTES, minutes)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val pending = PendingIntent.getBroadcast(context, 0, intent, flags)
+        return NotificationCompat.Action.Builder(0, context.getString(label), pending).build()
+    }
+
     override fun cancelReminder(id: String) = manager.cancel(REMINDER_TAG + id, 0)
+
+    override fun showTask(notice: TaskNotice) {
+        val onScreen = visibility.visible.value
+        if (onScreen && notice.byHand) return
+        val title = if (notice.failed) context.getString(R.string.notify_task_failed, notice.name) else notice.name
+        val text =
+            when {
+                notice.paused -> context.getString(R.string.notify_task_paused_text)
+                notice.failed -> context.getString(R.string.notify_task_failed_text)
+                else -> notice.text ?: context.getString(R.string.notify_task_done_text)
+            }
+        val public =
+            NotificationCompat.Builder(context, CHANNEL_TASKS)
+                .setSmallIcon(R.drawable.ic_stat_cupcake)
+                .setContentTitle(context.getString(R.string.notify_task_public))
+                .build()
+        val tag = TASK_TAG + notice.taskId
+        val notification =
+            builder(CHANNEL_TASKS, tag)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setSilent(onScreen || notice.silent)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(public)
+                .setContentIntent(openIntent(notice.chatId, tag))
+                .build()
+        post(tag, notification)
+    }
+
+    override fun showCheckIn(question: Int): Boolean {
+        if (visibility.visible.value || !allowed(CHANNEL_CHECK_INS)) return false
+        val public =
+            NotificationCompat.Builder(context, CHANNEL_CHECK_INS)
+                .setSmallIcon(R.drawable.ic_stat_cupcake)
+                .setContentTitle(context.getString(R.string.notify_checkin_public))
+                .build()
+        val notification =
+            builder(CHANNEL_CHECK_INS, CHECK_IN_TAG)
+                .setContentTitle(context.resources.getStringArray(R.array.check_in_questions)[question])
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(public)
+                .setContentIntent(
+                    open(AppIntents.ACTION_CHECK_IN, CHECK_IN_TAG) { putExtra(AppIntents.EXTRA_QUESTION, question) }
+                )
+                .build()
+        post(CHECK_IN_TAG, notification)
+        return true
+    }
 
     override fun approvalWaiting(conversationId: String, callId: String, threadTitle: String?, preview: ToolPreview) {
         val w = Waiting(conversationId, callId, threadTitle, preview)
@@ -137,12 +226,7 @@ constructor(
     }
 
     private fun postApproval(w: Waiting) {
-        if (!allowed() ||
-            manager.getNotificationChannelCompat(CHANNEL_APPROVALS)?.importance ==
-            NotificationManagerCompat.IMPORTANCE_NONE
-        ) {
-            return
-        }
+        if (!allowed(CHANNEL_APPROVALS)) return
         val tag = APPROVAL_TAG + w.conversationId
         val public =
             NotificationCompat.Builder(context, CHANNEL_APPROVALS)
@@ -162,8 +246,7 @@ constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
         val notification =
-            NotificationCompat.Builder(context, CHANNEL_APPROVALS)
-                .setSmallIcon(R.drawable.ic_stat_cupcake)
+            builder(CHANNEL_APPROVALS, tag)
                 .setContentTitle(context.getString(approvalTitle(ApprovalSummary.kind(w.preview))))
                 .setContentText(ApprovalSummary.line(w.preview))
                 .setSubText(w.title)
@@ -196,19 +279,35 @@ constructor(
      * What the foreground service for [chats] shows (DEC-023): nothing about their content, so lock screens show it
      * too. Android usually holds it back for 10 seconds, so a reply that ends sooner shows nothing.
      */
-    fun replying(chats: Set<String>): Notification = NotificationCompat.Builder(context, CHANNEL_REPLIES)
+    fun replying(chats: Set<String>): Notification =
+        working(R.string.notify_replying_title, R.string.notify_replying_text, chats.firstOrNull())
+
+    /** The same while a scheduled task runs; it opens the Tasks page. */
+    fun runningTask(): Notification =
+        working(R.string.notify_task_working_title, R.string.notify_task_working_text, conversationId = null)
+
+    private fun working(title: Int, text: Int, conversationId: String?) = NotificationCompat
+        .Builder(context, CHANNEL_REPLIES)
         .setSmallIcon(R.drawable.ic_stat_cupcake)
-        .setContentTitle(context.getString(R.string.notify_replying_title))
-        .setContentText(context.getString(R.string.notify_replying_text))
+        .setContentTitle(context.getString(title))
+        .setContentText(context.getString(text))
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setOngoing(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
-        .setContentIntent(openIntent(chats.firstOrNull(), REPLYING_TAG))
+        .setContentIntent(openIntent(conversationId, REPLYING_TAG))
         .build()
 
     override fun cancelAll() = manager.cancelAll()
+
+    /**
+     * What [post] shows under [tag], in a group of its own. Android 16 collects notifications without a group and lets
+     * only the first of them make a sound, so a reminder would come in silence while an older one is still there.
+     */
+    private fun builder(channel: String, tag: String) = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_stat_cupcake)
+        .setGroup(tag)
 
     private fun post(tag: String, notification: Notification) {
         if (!allowed()) return
@@ -220,16 +319,22 @@ constructor(
     }
 
     /** Opens the chat, or the Tasks page when there is none (any more). */
-    private fun openIntent(conversationId: String?, tag: String): PendingIntent {
+    private fun openIntent(conversationId: String?, tag: String): PendingIntent = if (conversationId == null) {
+        open(AppIntents.ACTION_OPEN_TASKS, tag)
+    } else {
+        open(AppIntents.ACTION_OPEN_CHAT, tag) { putExtra(AppIntents.EXTRA_CONVERSATION_ID, conversationId) }
+    }
+
+    private fun open(action: String, tag: String, extras: Intent.() -> Unit = {}): PendingIntent {
         val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val intent =
             Intent()
                 .setComponent(launcher?.component)
                 .setPackage(context.packageName)
-                .setAction(if (conversationId != null) AppIntents.ACTION_OPEN_CHAT else AppIntents.ACTION_OPEN_TASKS)
+                .setAction(action)
                 .setIdentifier("open/$tag")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        conversationId?.let { intent.putExtra(AppIntents.EXTRA_CONVERSATION_ID, it) }
+                .apply(extras)
         return PendingIntent.getActivity(
             context,
             0,
@@ -238,15 +343,15 @@ constructor(
         )
     }
 
-    private fun time(atMillis: Long): String = DateTimeFormatter.ofLocalizedTime(
-        FormatStyle.SHORT
-    ).format(Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()))
-
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
+        const val CHANNEL_TASKS = "tasks"
+        const val CHANNEL_CHECK_INS = "checkins"
         const val CHANNEL_APPROVALS = "approvals"
         const val CHANNEL_REPLIES = "replies"
         const val REMINDER_TAG = "reminder:"
+        const val TASK_TAG = "task:"
+        const val CHECK_IN_TAG = "checkin"
         const val APPROVAL_TAG = "approval:"
         private const val REPLYING_TAG = "replying"
     }

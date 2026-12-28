@@ -16,6 +16,7 @@ import io.github.mirageyep.personalagent.data.repository.ModelRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.PersonaRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ProviderRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.ReminderRepositoryImpl
+import io.github.mirageyep.personalagent.data.repository.TaskRepositoryImpl
 import io.github.mirageyep.personalagent.data.repository.UsageRepositoryImpl
 import io.github.mirageyep.personalagent.domain.backup.Backup
 import io.github.mirageyep.personalagent.domain.backup.BackupError
@@ -37,12 +38,16 @@ import io.github.mirageyep.personalagent.domain.model.PartType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
+import io.github.mirageyep.personalagent.domain.model.TaskRun
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.reminders.AlarmKey
 import io.github.mirageyep.personalagent.domain.reminders.RemindersManager
+import io.github.mirageyep.personalagent.domain.schedule.CheckIns
+import io.github.mirageyep.personalagent.domain.schedule.TaskManager
+import io.github.mirageyep.personalagent.domain.schedule.checkInTime
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.FakeAlarmScheduler
 import io.github.mirageyep.personalagent.testing.FakeNotifier
@@ -53,11 +58,13 @@ import io.github.mirageyep.personalagent.testing.testConversation
 import io.github.mirageyep.personalagent.testing.testMemory
 import io.github.mirageyep.personalagent.testing.testModel
 import io.github.mirageyep.personalagent.testing.testProvider
+import io.github.mirageyep.personalagent.testing.testTask
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +97,7 @@ class BackupManagerTest {
         val memories = MemoryRepositoryImpl(db.memoryDao())
         val usage = UsageRepositoryImpl(db.usageDao())
         val modes = ModeRepositoryImpl(db.modeDao())
+        val tasks = TaskRepositoryImpl(db.taskDao())
         val settings = MemSettings(AppSettings())
         val profile = MemProfile(UserProfile())
         private val world = ChatWorld(scope) { 5_000 }
@@ -98,7 +106,10 @@ class BackupManagerTest {
         val reminderRows = ReminderRepositoryImpl(db.reminderDao())
 
         // Over this device's database, as in the app, so a restore reaches the alarms.
-        val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, clock) { "unused" }
+        val reminders = RemindersManager(reminderRows, alarms, notifier, conversations, profile, clock) { "unused" }
+        val taskAlarms =
+            TaskManager(tasks, alarms, { error("unused") }, notifier, conversations, profile, settings, clock, scope)
+        val checkIns = CheckIns(settings, conversations, profile, alarms, notifier, clock)
         val storage = BackupStorageImpl(db, secrets, Dispatchers.Unconfined)
         val manager =
             BackupManager(
@@ -109,7 +120,7 @@ class BackupManagerTest {
                 FileAttachmentStore(app, { "new" }, Dispatchers.Unconfined),
                 world.coordinator,
                 world.scheduler,
-                reminders,
+                setOf(reminders, taskAlarms, checkIns),
                 notifier,
                 clock
             )
@@ -135,6 +146,7 @@ class BackupManagerTest {
             modes.saveModes(
                 listOf(ChatMode("o1", "Deep", BuiltinPersonas.COACH_ID, "m1", ReasoningEffort.LOW, 0, 3, 3))
             )
+            tasks.saveTask(testTask().copy(modelRef = "m1", run = TaskRun(since = 5, lastChatId = "c1")))
             settings.update { it.copy(activeModelRef = "m1", themeMode = ThemeMode.DARK) }
             profile.update { UserProfile(preferredName = "Alex") }
             folder.mkdirs()
@@ -161,8 +173,11 @@ class BackupManagerTest {
         costUsd = 0.0175
     )
 
-    /** What a backup of [this] holds: calls lose their chat. */
-    private fun StoredData.exported() = copy(usage = usage.map { it.copy(conversationId = null) })
+    /** What comes back from a backup of [this]: calls lose their chat, and tasks are paused. */
+    private fun StoredData.exported() = copy(
+        usage = usage.map { it.copy(conversationId = null) },
+        tasks = tasks.map { it.copy(enabled = false, run = TaskRun()) }
+    )
 
     private fun message(id: String, parent: String?, seq: Int, part: MessagePart) = Message(
         id,
@@ -299,6 +314,8 @@ class BackupManagerTest {
     fun `restored reminders get their alarms back, past ones are missed, and delete everything cancels them`() =
         runTest {
             val old = Device(this).apply { fill() }
+            old.checkIns.setTime(LocalTime.of(21, 30))
+            old.checkIns.setOn(true)
             fun reminder(id: String, dueAt: Long) =
                 Reminder(id, "Call $id", dueAt, "UTC", sourceConversationId = "c1", createdAt = 1, updatedAt = 1)
             old.reminderRows.save(reminder("later", 900_000))
@@ -310,12 +327,64 @@ class BackupManagerTest {
             new.restore(file)
             assertThat(new.alarms.alarms).containsExactly(AlarmKey(RemindersManager.KIND, "later"), 900_000L)
             assertThat(new.reminderRows.get("gone")!!.status).isEqualTo(ReminderStatus.MISSED)
+            // Nothing happens by itself on another phone until the user wants it there too.
+            assertThat(
+                new.settings.settings.value.run {
+                    checkIn to checkInTime
+                }
+            ).isEqualTo(false to LocalTime.of(21, 30))
+            new.checkIns.setOn(true)
+            assertThat(new.alarms.alarms).hasSize(2)
 
             new.manager.deleteEverything()
             assertThat(new.alarms.alarms).isEmpty()
             assertThat(new.notifier.cancelledAll).isEqualTo(1)
             assertThat(new.reminderRows.get("later")).isNull()
         }
+
+    @Test
+    fun `restored tasks wait for the user, and delete everything takes their alarms away`() = runTest {
+        val old = Device(this)
+        old.taskAlarms.save(testTask("news"))
+        val key = AlarmKey(TaskManager.KIND, "news")
+        assertThat(old.alarms.alarms.keys).containsExactly(key)
+        val file = old.export(images = false)
+
+        val new = Device(this)
+        new.restore(file)
+        assertThat(new.tasks.getTask("news")!!.enabled).isFalse()
+        assertThat(new.alarms.alarms).isEmpty()
+        new.taskAlarms.setEnabled("news", true)
+        assertThat(new.alarms.alarms.keys).containsExactly(key)
+
+        new.manager.deleteEverything()
+        assertThat(new.alarms.alarms).isEmpty()
+        assertThat(new.tasks.getTask("news")).isNull()
+    }
+
+    @Test
+    fun `a repeating reminder that came due gets its next date in the zone of the restored profile`() = runTest {
+        val old = Device(this).apply { fill() }
+        // The clock of both devices stands at 1970-01-01T00:00:05Z.
+        old.profile.update { it.copy(timeZoneId = "Asia/Shanghai") }
+        old.reminderRows.save(
+            Reminder(
+                "plants",
+                "Water the plants",
+                1_000,
+                "UTC",
+                createdAt = 1,
+                updatedAt = 1,
+                repeat = "weekly 4 08:30"
+            )
+        )
+        val file = old.export(images = false)
+        val new = Device(this)
+        new.restore(file)
+        val halfPastEightInShanghai = 30 * 60_000L
+        assertThat(new.reminderRows.get("plants")!!.dueAt).isEqualTo(halfPastEightInShanghai)
+        assertThat(new.alarms.alarms.values).containsExactly(halfPastEightInShanghai)
+    }
 
     @Test
     fun `delete everything leaves a fresh app`() = runTest {

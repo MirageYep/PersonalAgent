@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -161,6 +163,7 @@ fun TodayRoute(
     val text = rememberTextFieldState()
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val questions = stringArrayResource(R.array.check_in_questions)
     LaunchedEffect(request) {
         when (request) {
             // Handled by the app shell.
@@ -177,6 +180,22 @@ fun TodayRoute(
                 // What was already typed stays.
                 if (request.text.isNotEmpty()) {
                     text.edit { append(if (length == 0) request.text else "\n" + request.text) }
+                }
+                focus.requestFocus()
+            }
+
+            is LaunchRequest.CheckIn -> {
+                val quotes = questions.map { "> $it" }
+                // An earlier question without an answer makes room, and the answer is an ordinary chat.
+                val unused = text.text.trim().toString()
+                if (unused.isEmpty() || unused in quotes) {
+                    text.clearText()
+                    if (images.isEmpty && files.isEmpty) viewModel.reset()
+                }
+                text.edit {
+                    if (length > 0) append("\n\n")
+                    append(quotes[request.question] + "\n\n")
+                    placeCursorAtEnd()
                 }
                 focus.requestFocus()
             }

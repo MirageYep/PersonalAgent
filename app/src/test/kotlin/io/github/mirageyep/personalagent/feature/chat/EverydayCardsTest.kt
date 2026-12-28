@@ -17,11 +17,14 @@ import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.llm.WebSource
 import io.github.mirageyep.personalagent.domain.model.EverydayTools
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.model.Reminder
 import io.github.mirageyep.personalagent.domain.model.ReminderStatus
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.tools.AskReason
 import io.github.mirageyep.personalagent.domain.tools.ToolPreview
+import io.github.mirageyep.personalagent.testing.testReminder
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,7 +72,8 @@ class EverydayCardsTest {
         state: ToolState = ToolState.DONE,
         itemId: String? = null,
         preview: ToolPreview? = null,
-        askReason: AskReason? = null
+        askReason: AskReason? = null,
+        outcome: String = "saved"
     ) = ReplyBlock.Tool(
         ToolUi(
             id,
@@ -79,7 +83,7 @@ class EverydayCardsTest {
             state,
             if (state == ToolState.DONE) ToolRunStatus.OK else null,
             preview = preview,
-            outcome = if (state == ToolState.DONE) "saved" else null,
+            outcome = if (state == ToolState.DONE) outcome else null,
             itemId = itemId,
             dueAt = if (name == EverydayTools.CREATE_REMINDER) 1_766_131_200_000 else null,
             askReason = askReason
@@ -88,7 +92,7 @@ class EverydayCardsTest {
 
     private fun chat(
         blocks: List<ReplyBlock>,
-        reminders: Map<String, ReminderStatus> = emptyMap(),
+        reminders: Map<String, Reminder> = emptyMap(),
         notificationsOn: Boolean = true,
         generating: Boolean = false
     ) = ChatUiState(
@@ -116,7 +120,7 @@ class EverydayCardsTest {
         show(
             chat(
                 listOf(tool("c1", EverydayTools.CREATE_REMINDER, "Stretch", itemId = "r1")),
-                reminders = mapOf("r1" to ReminderStatus.PENDING),
+                reminders = mapOf("r1" to testReminder()),
                 notificationsOn = false
             )
         )
@@ -127,6 +131,41 @@ class EverydayCardsTest {
     }
 
     @Test
+    fun `a reminder's card shows how it repeats and when it comes next, as it is now`() {
+        val nextWeek = testReminder(dueAt = 1_766_131_200_000 + 6 * 86_400_000L, repeat = "weekly 4 08:00")
+        show(
+            chat(
+                listOf(tool("c1", EverydayTools.CREATE_REMINDER, "Stretch", itemId = "r1", outcome = "set")),
+                reminders = mapOf("r1" to nextWeek)
+            )
+        )
+        rule.onNodeWithText("Set reminder · Every week").assertExists()
+        // It was set for a Friday and is on Thursdays now.
+        rule.onNodeWithText("Thu 8:00\u202fAM").assertExists()
+    }
+
+    @Test
+    fun `the question before a reminder says how it will repeat`() {
+        val change =
+            ToolPreview.ReminderChange(
+                "Stretch",
+                1_766_131_200_000,
+                "UTC",
+                emptySet(),
+                Recurrence.parse("weekly 12345 08:00")
+            )
+        show(
+            chat(
+                listOf(
+                    tool("c1", EverydayTools.CREATE_REMINDER, "Stretch", state = ToolState.WAITING, preview = change)
+                ),
+                generating = true
+            )
+        )
+        rule.onNodeWithText(" · Monday to Friday", substring = true).assertExists()
+    }
+
+    @Test
     fun `a cancelled reminder offers nothing, and a saved note opens`() {
         show(
             chat(
@@ -134,7 +173,7 @@ class EverydayCardsTest {
                     tool("c1", EverydayTools.CREATE_REMINDER, "Stretch", itemId = "r1"),
                     tool("c2", EverydayTools.SAVE_NOTE, "Packing list", itemId = "n1")
                 ),
-                reminders = mapOf("r1" to ReminderStatus.CANCELLED),
+                reminders = mapOf("r1" to testReminder().copy(status = ReminderStatus.CANCELLED)),
                 notificationsOn = false
             )
         )

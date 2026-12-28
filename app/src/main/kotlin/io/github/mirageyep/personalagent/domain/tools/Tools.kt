@@ -6,6 +6,7 @@ import io.github.mirageyep.personalagent.domain.model.MemoryReviewMode
 import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.ToolKind
 import io.github.mirageyep.personalagent.domain.model.ToolRunStatus
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellStatus
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -122,8 +123,13 @@ sealed interface ToolPreview {
     data class MemoryChange(val content: String, val type: MemoryType) : ToolPreview
 
     /** A reminder `create_reminder` would set, due at [dueAt] (epoch milliseconds) in [zone]. */
-    data class ReminderChange(val text: String, val dueAt: Long, val zone: String, val risks: Set<CommandRisk>) :
-        ToolPreview
+    data class ReminderChange(
+        val text: String,
+        val dueAt: Long,
+        val zone: String,
+        val risks: Set<CommandRisk>,
+        val repeat: Recurrence? = null
+    ) : ToolPreview
 
     /** A page `web_fetch` would download; [cached] when it was read moments ago and nothing is downloaded. */
     data class Web(val url: String, val cached: Boolean, val risks: Set<UrlRisk>) : ToolPreview

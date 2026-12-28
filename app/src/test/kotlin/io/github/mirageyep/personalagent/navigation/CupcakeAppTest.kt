@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -157,6 +158,24 @@ class CupcakeAppTest {
         await("No models to switch to")
     }
 
+    @Test
+    fun `a check-in puts its question into the composer and sends nothing`() {
+        hilt.inject()
+        var request by mutableStateOf<LaunchRequest?>(LaunchRequest.CheckIn(0))
+        composeRule.setContent {
+            CupcakeTheme(reduceMotion = true) { CupcakeApp(request = request, onRequestConsumed = { request = null }) }
+        }
+        await("> How are you today?\n\n")
+        assertThat(request).isNull()
+        // A question without an answer makes room for the next one, what the user wrote does not.
+        request = LaunchRequest.CheckIn(1)
+        await("> What is on your mind?\n\n")
+        composeRule.onNodeWithText("> What is on your mind?\n\n").assertIsFocused().performTextInput("Cake")
+        request = LaunchRequest.CheckIn(2)
+        await("> What is on your mind?\n\nCake\n\n> What went well lately?\n\n")
+        assertThat(gateway.streamed).isEmpty()
+    }
+
     private fun openLink(link: String) {
         hilt.inject()
         var request by mutableStateOf<LaunchRequest?>(LaunchRequest.ImportProviders(link))
@@ -278,6 +297,29 @@ class CupcakeAppTest {
     }
 
     @Test
+    fun `a task made on the Tasks page is listed there, and a tap opens it again`() {
+        launch()
+        awaitHome()
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        await("Nothing here yet")
+        composeRule.onNodeWithText("New task").performClick()
+        await("What to do")
+        composeRule.onNode(hasText("Name") and hasSetTextAction()).performTextInput("Morning news")
+        composeRule.onNode(hasText("What to do") and hasSetTextAction()).performTextInput("Find three good stories.")
+        composeRule.onNodeWithText("Save").performClick()
+        awaitGone("What to do")
+        await("Morning news")
+        composeRule.onNodeWithText("Every day at", substring = true).assertIsDisplayed()
+
+        composeRule.onNodeWithText("Morning news").performClick()
+        await("Edit task")
+        await("Find three good stories.")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitGone("Edit task")
+        composeRule.onNodeWithText("Morning news").assertIsDisplayed()
+    }
+
+    @Test
     fun `the chats drawer opens from Today and leads to Settings, and back returns`() {
         launch()
         composeRule.onNodeWithContentDescription("Chats").performClick()
@@ -289,6 +331,35 @@ class CupcakeAppTest {
         composeRule.onNodeWithContentDescription("Back").performClick()
         awaitHome()
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the weekly reflection is a task only after it was saved`() {
+        launch()
+        runBlocking { personas.ensureBuiltins() }
+        awaitHome()
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await("No conversations yet")
+        composeRule.onNodeWithText("Settings").performClick()
+        await("Check-ins and quiet hours")
+        composeRule.onNodeWithText("Check-ins and quiet hours").performScrollTo().performClick()
+        await("Weekly reflection")
+
+        fun open() {
+            composeRule.onNodeWithText("Weekly reflection").performClick()
+            await("What to do")
+            await("Journal")
+        }
+        open()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitGone("What to do")
+        composeRule.onNodeWithText("Sunday at 6:00", substring = true).assertDoesNotExist()
+        open()
+        composeRule.onNodeWithText("Save").performClick()
+        awaitGone("What to do")
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("Sunday at 6:00", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

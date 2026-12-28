@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -26,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -52,7 +57,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import io.github.mirageyep.personalagent.R
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
+import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
+import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.media.TextFiles
 import java.io.File
 
@@ -259,16 +268,18 @@ private fun FileChip(name: String, chars: Int, onRemove: () -> Unit) {
     }
 }
 
-/** Files sent with a message, under it. */
+/** Files sent with a message, under it. A tap shows what is in one. */
 @Composable
-fun SentFiles(names: List<String>, modifier: Modifier = Modifier) {
-    if (names.isEmpty()) return
+fun SentFiles(files: List<TextFile>, onOpen: (TextFile) -> Unit, modifier: Modifier = Modifier) {
+    if (files.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs), horizontalAlignment = Alignment.End) {
-        names.forEach { name ->
+        files.forEach { file ->
             Row(
                 Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable(role = Role.Button) { onOpen(file) }
                     .padding(horizontal = Spacing.m, vertical = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -279,7 +290,7 @@ fun SentFiles(names: List<String>, modifier: Modifier = Modifier) {
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    name,
+                    file.name,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -289,3 +300,26 @@ fun SentFiles(names: List<String>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+fun FileSheet(file: TextFile, onDismiss: () -> Unit) = CupcakeSheet(onDismiss) { FileContent(file) }
+
+/** A sent file, exactly as the model gets it. */
+@Composable
+fun FileContent(file: TextFile) {
+    // Line by line, because one text of 200 KB would hold up the screen; so would a line that long.
+    val lines = remember(file) { file.text.lines().flatMap { it.chunked(MAX_LINE).ifEmpty { listOf("") } } }
+    Column {
+        SheetTitle(
+            file.name,
+            supporting = pluralStringResource(R.plurals.file_chars, file.text.length, file.text.length)
+        )
+        SelectionContainer {
+            LazyColumn(contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xl)) {
+                items(lines) { Text(it, style = CodeTextStyle) }
+            }
+        }
+    }
+}
+
+private const val MAX_LINE = 2_000

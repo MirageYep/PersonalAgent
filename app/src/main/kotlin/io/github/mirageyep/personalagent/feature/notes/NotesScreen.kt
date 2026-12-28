@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,11 +51,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.dateTime
 import io.github.mirageyep.personalagent.domain.model.Note
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
 class NotesActions(
@@ -217,7 +215,7 @@ private fun NoteCard(note: Note, modifier: Modifier, onClick: () -> Unit) {
         }
         Text(
             listOfNotNull(
-                noteDate(note.updatedAt),
+                dateTime(LocalContext.current, note.updatedAt),
                 stringResource(R.string.note_from_chat).takeIf {
                     note.sourceConversationId !=
                         null
@@ -229,7 +227,3 @@ private fun NoteCard(note: Note, modifier: Modifier, onClick: () -> Unit) {
         )
     }
 }
-
-internal fun noteDate(atMillis: Long): String =
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .format(Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()))

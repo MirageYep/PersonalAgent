@@ -84,11 +84,7 @@ class LlmGatewayImpl(
                 .catch { failure = ErrorMapper.fromThrowable(it, check.hostKind != HostKind.PUBLIC) }
                 .collect { event ->
                     if (event.isContent) sawContent = true
-                    if (event is StreamEvent.Completed &&
-                        purpose != UsagePurpose.CHAT
-                    ) {
-                        record(target, purpose, event.usage)
-                    }
+                    if (event is StreamEvent.Completed && !purpose.isReply) record(target, purpose, event.usage)
                     emit(event)
                 }
             val error = failure ?: return@flow

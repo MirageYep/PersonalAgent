@@ -46,6 +46,7 @@ fun SettingsRoute(
     onOpenPersonas: () -> Unit,
     onOpenMemory: () -> Unit,
     onOpenProfile: () -> Unit = {},
+    onOpenCheckIns: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenChatSettings: () -> Unit,
     onOpenData: () -> Unit,
@@ -77,6 +78,7 @@ fun SettingsRoute(
         onPersonasClick = onOpenPersonas,
         onMemoryClick = onOpenMemory,
         onProfileClick = onOpenProfile,
+        onCheckInsClick = onOpenCheckIns,
         onLanguageClick = { context.openAppLanguageSettings() },
         onAppearanceClick = onOpenAppearance,
         onChatClick = onOpenChatSettings,
@@ -104,6 +106,7 @@ fun SettingsScreen(
     onPersonasClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    onCheckInsClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
     onChatClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
@@ -189,6 +192,13 @@ fun SettingsScreen(
                     leadingIcon = R.drawable.ic_neurology,
                     trailing = { Chevron() },
                     onClick = onMemoryClick
+                )
+                ListRow(
+                    title = stringResource(R.string.checkins_title),
+                    supporting = stringResource(R.string.settings_checkins_summary),
+                    leadingIcon = R.drawable.ic_schedule,
+                    trailing = { Chevron() },
+                    onClick = onCheckInsClick
                 )
             }
             RowGroup(title = stringResource(R.string.settings_section_general)) {

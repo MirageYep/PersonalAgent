@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,19 +30,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
-import io.github.mirageyep.personalagent.core.designsystem.component.Choice
-import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceRow
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
+import io.github.mirageyep.personalagent.core.designsystem.component.cutAt
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.feature.personas.toChoice
-import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 import io.github.mirageyep.personalagent.feature.switcher.labelRes
 
 /** What a mode sets, in words: persona · model · level. */
@@ -184,11 +180,7 @@ private fun ModeMenu(
     }
 }
 
-/** Cuts a long name in the field already, so that it shows what is saved. */
-private val CutModeName = InputTransformation {
-    val fits = cutModeName(asCharSequence().toString()).length
-    if (fits < length) delete(fits, length)
-}
+private val CutName = cutAt(ChatMode.MAX_NAME_CHARS)
 
 class ModeEditorActions(
     val onName: (String) -> Unit = {},
@@ -245,44 +237,12 @@ fun ModeEditorScreen(state: ModeEditorState, actions: ModeEditorActions, modifie
             OutlinedTextField(
                 state = rememberLinkedTextFieldState(mode.name, actions.onName),
                 label = { Text(stringResource(R.string.persona_name)) },
-                inputTransformation = CutModeName,
+                inputTransformation = CutName,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
             )
-            val default = stringResource(R.string.persona_default)
-            RowGroup {
-                ChoiceRow(
-                    title = stringResource(R.string.plus_persona),
-                    choices = listOf(Choice(null, default)) + state.personas.map { Choice(it.id, it.name) },
-                    selected = mode.personaId,
-                    onSelect = actions.onPersona
-                )
-                ChoiceRow(
-                    title = stringResource(R.string.persona_model),
-                    choices =
-                        listOf(Choice(null, default)) +
-                            state.models.map { m ->
-                                val choice = m.toChoice()
-                                if (m.off) {
-                                    choice.copy(
-                                        label = stringResource(R.string.mode_model_off, m.name)
-                                    )
-                                } else {
-                                    choice
-                                }
-                            },
-                    selected = mode.modelRef,
-                    onSelect = actions.onModel,
-                    about = stringResource(R.string.mode_model_about)
-                )
-                ChoiceRow(
-                    title = stringResource(R.string.persona_effort),
-                    choices = effortChoices(default, state.efforts),
-                    selected = mode.effort,
-                    onSelect = actions.onEffort
-                )
-            }
+            TargetRows(state.target, actions.onPersona, actions.onModel, actions.onEffort)
         }
     }
     if (leaving) {

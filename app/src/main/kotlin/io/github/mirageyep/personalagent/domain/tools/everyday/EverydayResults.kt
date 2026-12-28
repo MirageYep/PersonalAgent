@@ -1,7 +1,11 @@
 package io.github.mirageyep.personalagent.domain.tools.everyday
 
 import io.github.mirageyep.personalagent.domain.model.Note
+import io.github.mirageyep.personalagent.domain.schedule.Recurrence
+import io.github.mirageyep.personalagent.domain.schedule.Repeat
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** Every text the everyday tools send back to the model (PLAN §9.3.3). Never empty; the wording never changes. */
 object EverydayResults {
@@ -55,6 +59,25 @@ object EverydayResults {
     fun reminderSet(due: String, zone: String, relative: String, text: String) =
         "Reminder set for $due ($zone), $relative: \"$text\"."
 
+    /** Appended to [reminderSet]. */
+    fun reminderRepeats(repeat: Recurrence): String = when (repeat) {
+        is Recurrence.Weekly ->
+            when (Repeat.of(repeat)) {
+                Repeat.DAILY -> " It repeats every day."
+                Repeat.WEEKDAYS -> " It repeats every day from Monday to Friday."
+                else -> " It repeats every ${repeat.days.first().getDisplayName(TextStyle.FULL, Locale.ENGLISH)}."
+            }
+
+        is Recurrence.Monthly ->
+            " It repeats every month on day ${repeat.day}" +
+                (if (repeat.day > 28) ", in shorter months on the last day." else ".")
+
+        is Recurrence.Yearly ->
+            " It repeats every year on ${repeat.date.dayOfMonth} " +
+                "${repeat.date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}."
+    }
+
+    val REMINDER_REPEAT = "repeat must be one of ${Repeat.entries.joinToString { it.name.lowercase() }}."
     const val REMINDER_INEXACT = " Exact alarms are not allowed on this phone, so it may come up to an hour late."
     const val REMINDER_BLOCKED =
         " Notifications are off for Cupcake, so it will only show in the app until the user allows them."

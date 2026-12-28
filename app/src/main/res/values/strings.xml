@@ -53,6 +53,7 @@
     <string name="action_move_up">Move up</string>
     <string name="action_move_down">Move down</string>
     <string name="action_save">Save</string>
+    <string name="action_ok">OK</string>
 
     <!-- Settings: models -->
     <string name="settings_section_models">Models</string>
@@ -550,7 +551,7 @@
     <string name="persona_reset_title">Reset %1$s?</string>
     <string name="persona_reset_body">Your changes to this persona are lost.</string>
     <string name="persona_delete_title">Delete %1$s?</string>
-    <string name="persona_delete_body">Chats and modes that use it continue with the default persona.</string>
+    <string name="persona_delete_body">Chats, modes and tasks that use it continue with the default persona.</string>
     <string name="persona_discard_title">Discard changes?</string>
     <string name="persona_discard_body">This persona has changes that are not saved.</string>
     <string name="persona_discard">Discard</string>
@@ -637,7 +638,7 @@
     <string name="data_working">Working…</string>
     <string name="data_backup">Backup</string>
     <string name="data_export">Export everything</string>
-    <string name="data_export_summary">Chats, memories, personas, modes, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
+    <string name="data_export_summary">Chats, memories, personas, modes, tasks, providers, usage and settings in one file. API keys are not included. The file is not encrypted.</string>
     <string name="data_images">Include images</string>
     <string name="data_images_summary">Saves a ZIP file, which can get large</string>
     <string name="data_import">Import a backup</string>
@@ -780,11 +781,21 @@
     <string name="tool_risk_sends_data">Sends data in the address</string>
     <string name="tool_risk_new_address">May be made up</string>
     <string name="channel_reminders">Reminders</string>
-    <string name="channel_reminders_desc">Reminders you set in a chat</string>
+    <string name="channel_reminders_desc">Reminders you set</string>
     <string name="notify_reminder_set_in">Set in “%1$s”</string>
     <string name="notify_reminder_set_in_chat">Set in a chat</string>
     <string name="notify_reminder_late">Was due at %1$s</string>
     <string name="notify_reminder_public">Reminder</string>
+    <string name="channel_tasks">Scheduled tasks</string>
+    <string name="channel_tasks_desc">Results of tasks that ran by themselves</string>
+    <string name="channel_checkins">Check-ins</string>
+    <string name="channel_checkins_desc">One question a day, if you turned it on</string>
+    <string name="notify_task_done_text">Tap to read the answer.</string>
+    <string name="notify_task_failed">“%1$s” could not run</string>
+    <string name="notify_task_failed_text">Tap to see why.</string>
+    <string name="notify_task_paused_text">It failed three times in a row and is now paused.</string>
+    <string name="notify_task_public">A scheduled task has finished</string>
+    <string name="notify_checkin_public">Cupcake is checking in</string>
     <string name="channel_approvals">Approvals</string>
     <string name="channel_approvals_desc">When a chat waits for you to allow a tool</string>
     <string name="notify_approval_public_title">Cupcake is waiting for you</string>
@@ -793,6 +804,8 @@
     <string name="channel_replies_desc">While Cupcake finishes a reply in the background</string>
     <string name="notify_replying_title">Cupcake is still replying</string>
     <string name="notify_replying_text">Tap to open the chat.</string>
+    <string name="notify_task_working_title">Cupcake is running a task</string>
+    <string name="notify_task_working_text">Tap to open Tasks.</string>
     <string name="web_search_done">Searched the web</string>
     <string name="web_search_running">Searching the web…</string>
     <string name="web_search_failed">Search failed</string>
@@ -824,6 +837,13 @@
     <string name="reminder_dismiss">Dismiss</string>
     <string name="reminder_status_cancelled">Cancelled</string>
     <string name="reminder_missed">Missed</string>
+    <string name="reminder_snooze_10">In 10 min</string>
+    <string name="reminder_snooze_60">In 1 hour</string>
+    <string name="repeat_daily">Every day</string>
+    <string name="repeat_weekdays">Monday to Friday</string>
+    <string name="repeat_weekly">Every week</string>
+    <string name="repeat_monthly">Every month</string>
+    <string name="repeat_yearly">Every year</string>
     <string name="notifications_off">Notifications are off for Cupcake</string>
     <string name="notifications_allow">Allow notifications</string>
     <string name="note_open">Open note</string>
@@ -921,7 +941,7 @@
     <string name="tools_about_web_fetch">Cupcake downloads the page itself, so the website sees your IP address. Its text goes to the chat\'s provider. Even when allowed, Cupcake asks for an address the model may have made up.</string>
     <string name="tools_about_search_notes">Notes it finds are sent to the chat\'s provider.</string>
     <string name="tools_about_save_note">New and changed notes show in the chat. Edit or delete them under Notes.</string>
-    <string name="tools_about_create_reminder">Shows a notification at the time. Cancel it in the chat or under Tasks.</string>
+    <string name="tools_about_create_reminder">Shows a notification at the time, once or repeatedly. Change or cancel it under Tasks.</string>
     <string name="tools_about_remember">Follows your memory review setting. Undo it in the chat.</string>
     <string name="tools_ask_after_web">After a chat reads a web page (also with a command such as curl) or searches the web, Cupcake asks before any tool saves or changes something, even tools set to Allow without asking.</string>
     <string name="tools_group_web">Web</string>
@@ -933,8 +953,8 @@
     <string name="tools_group_notifications">Notifications</string>
     <string name="tools_approval_notify">Tell me when approval is needed</string>
     <string name="tools_approval_notify_summary">A notification when a chat waits for you while Cupcake is in the background.</string>
-    <string name="tools_exact_alarms">Exact reminder times</string>
-    <string name="tools_exact_alarms_off">Off: reminders may come up to an hour late. Tap to allow.</string>
+    <string name="tools_exact_alarms">Exact times</string>
+    <string name="tools_exact_alarms_off">Off: reminders may come up to an hour late, and scheduled tasks cannot start. Tap to allow.</string>
     <string name="tools_group_coding">Coding tools (Terminal mode)</string>
     <string name="termux_setup_intro">Coding tools run in Termux, a Linux environment for Android. Cupcake sends it commands, and nothing that changes files or runs a command happens before you allow it.</string>
     <string name="termux_step_install">Install Termux from F-Droid or GitHub</string>
@@ -992,6 +1012,8 @@
     <string name="privacy_web_body">When a chat reads a web page, your phone downloads it straight from the website, like a browser: the site sees your IP address, but no cookies or accounts are sent. The page\'s text then goes to the chat\'s provider. Cupcake opens only public addresses unless you allow local ones, and by default asks before each page. With Claude on Anthropic\'s API or GPT on OpenAI\'s API, web search runs at that provider: your searches and their results go through it.</string>
     <string name="privacy_reminders_title">Notes and reminders</string>
     <string name="privacy_reminders_body">Notes and reminders are stored only on this device and in your backups. Android shows reminders as notifications; the lock screen shows only the word “Reminder”.</string>
+    <string name="privacy_tasks_title">Scheduled tasks</string>
+    <string name="privacy_tasks_body">At the times you set, a scheduled task sends its prompt to the provider of its model, like a message from you, with “About you” and memories that fit. “Add my week” also sends what you wrote in the last 7 days. Daily check-ins send nothing.</string>
     <!-- Home, drawer and tasks (DEC-016) -->
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
@@ -1041,10 +1063,10 @@
     </plurals>
     <string name="tasks_title">Tasks</string>
     <string name="tasks_empty_title">Nothing here yet</string>
-    <string name="tasks_empty_body">Reminders you set in a chat, chats in Terminal mode and chats that wait for you show up here.</string>
+    <string name="tasks_empty_body">Tasks that run by themselves, reminders, chats in Terminal mode and chats that wait for you show up here.</string>
     <string name="tasks_reminders">Reminders</string>
     <string name="tasks_chats">Chats</string>
-    <string name="tasks_notifications_off">Notifications are off, so reminders cannot pop up.</string>
+    <string name="tasks_notifications_off">Notifications are off, so reminders and results cannot pop up.</string>
     <string name="tasks_waiting_tool">Waiting: %1$s</string>
     <plurals name="tasks_steps">
         <item quantity="one">%1$d step</item>
@@ -1061,6 +1083,46 @@
     <string name="tasks_command_ok">Succeeded</string>
     <string name="tasks_command_not_run">Not run</string>
     <string name="tasks_command_failed">Failed</string>
+    <string name="tasks_scheduled">Scheduled tasks</string>
+    <string name="task_new">New task</string>
+    <string name="task_edit">Edit task</string>
+    <string name="task_next">Next: %1$s</string>
+    <string name="task_paused">Paused</string>
+    <string name="task_run_now">Run now</string>
+    <string name="task_pause">Pause</string>
+    <string name="task_resume">Resume</string>
+    <string name="task_open_last">Open last chat</string>
+    <string name="task_result_failed">Last run failed</string>
+    <string name="task_result_skipped">Last run skipped</string>
+    <string name="task_result_refused">Android did not let it start</string>
+    <string name="task_delete_body">Its chats stay. A run that is going on stops.</string>
+    <string name="task_discard_body">This task has changes that are not saved.</string>
+    <string name="task_limit">You can have 20 tasks. Delete one to add another.</string>
+    <string name="task_prompt">What to do</string>
+    <string name="task_prompt_hint">For example: Find three good pieces of news and sum each up in two sentences.</string>
+    <string name="task_time">Time</string>
+    <string name="task_tools_about">Runs while you are away, so it only reads. It can search the web and your notes as set under Settings → Tools, and open web addresses that you write above. It never saves, changes or runs anything.</string>
+    <string name="task_tools_about_week">Runs while you are away, so it only reads. It can search your notes as set under Settings → Tools. It never saves, changes or runs anything.</string>
+    <string name="task_no_search">With this model a task cannot search the web. Web addresses that you write above still work.</string>
+    <string name="task_no_tools">This model cannot use tools, so a task cannot search the web or your notes, or open web addresses.</string>
+    <string name="task_week">Add my week</string>
+    <string name="task_week_about">Sends a file with what you wrote in the last 7 days, your goals, new memories, reminders and note titles. You can open it in the chat. Incognito chats are left out, and the task then does not use the web.</string>
+    <string name="task_cost">Roughly %1$s to %2$s a run with this model, at most about %3$s a month.</string>
+    <string name="task_cost_last">The last run cost %1$s.</string>
+    <string name="task_cost_unknown">The price of this model is not known, so Cupcake cannot say what a run costs.</string>
+    <string name="task_exact_off">Android does not let Cupcake set exact alarms, so this task cannot start by itself. Tap to allow.</string>
+    <string name="repeat_title">Repeats</string>
+    <string name="repeat_never">Never</string>
+    <string name="repeat_days">Chosen days</string>
+    <string name="schedule_at">%1$s at %2$s</string>
+    <string name="schedule_month_day">On day %1$d of the month</string>
+    <string name="schedule_month_short">In shorter months on the last day.</string>
+    <string name="reminder_new">New reminder</string>
+    <string name="reminder_edit">Edit reminder</string>
+    <string name="reminder_text">Remind me of</string>
+    <string name="reminder_date">Date</string>
+    <string name="reminder_past">This time has already passed.</string>
+    <string name="reminder_limit">You can have 100 reminders. Cancel one to add another.</string>
     <string name="settings_default_model">Default model</string>
     <string name="settings_default_model_summary">New chats start with it. Choosing a model in the composer changes it too, and so does Cupcake\'s Quick Settings tile.</string>
     <string name="profile_language">Your language</string>
@@ -1128,6 +1190,7 @@
     <string name="usage_purpose_title">Chat titles</string>
     <string name="usage_purpose_memory">Memory</string>
     <string name="usage_purpose_summary">Summaries</string>
+    <string name="usage_purpose_task">Scheduled tasks</string>
     <string name="usage_purpose_test">Connection tests</string>
     <string name="usage_provider_deleted">Deleted provider</string>
     <string name="usage_tokens">Tokens and searches</string>
@@ -1172,4 +1235,31 @@
     <string name="prices_saved">Prices saved</string>
     <string name="privacy_prices_title">Prices from models.dev</string>
     <string name="privacy_prices_body">When you tap Get prices, Cupcake downloads public price lists from models.dev: one file for each of your providers that it knows, such as Anthropic or OpenAI. models.dev sees your IP address and which files you ask for, but no keys, chats or model names. Nothing is downloaded until you tap.</string>
+
+    <!-- Check-ins and quiet hours -->
+    <string name="checkins_title">Check-ins and quiet hours</string>
+    <string name="checkin_title">Daily check-in</string>
+    <string name="checkin_about">One short question a day, from a fixed list: nothing is sent, and it costs nothing. It stays silent when you have already written that day, and after three days without an answer until you write again.</string>
+    <string name="checkin_quiet">This time is within your quiet hours, so no question will come.</string>
+    <string name="quiet_title">Quiet hours</string>
+    <string name="quiet_from">From</string>
+    <string name="quiet_to">To</string>
+    <string name="quiet_about">No check-ins, and task results come without a sound. Reminders you set still ring. For no quiet hours, set both to the same time.</string>
+    <!-- One a day in turn. CheckIns.QUESTIONS says how many there are. -->
+    <string-array name="check_in_questions">
+        <item>How are you today?</item>
+        <item>What is on your mind?</item>
+        <item>What went well lately?</item>
+        <item>What has been harder than expected?</item>
+        <item>What are you looking forward to?</item>
+        <item>What would you like to remember about today?</item>
+        <item>What gives you energy at the moment?</item>
+        <item>Who have you enjoyed talking to lately?</item>
+        <item>Is there something you would like to let go of?</item>
+        <item>What is one small thing you could do for yourself?</item>
+    </string-array>
+    <string name="settings_checkins_summary">Daily question, reflection, quiet time</string>
+    <string name="reflection_title">Weekly reflection</string>
+    <string name="reflection_about">A scheduled task that looks back on your week with you. It asks the model once a week.</string>
+    <string name="reflection_prompt">Look back on my week with me. Say in a few sentences what it was about, what went well and what was hard, and how it fits my goals. Then ask me one question to think about. Use only what is in the file, and say so when there is little in it.</string>
 </resources>

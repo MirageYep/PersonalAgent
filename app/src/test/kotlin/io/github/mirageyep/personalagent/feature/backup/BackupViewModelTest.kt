@@ -71,7 +71,7 @@ class BackupViewModelTest {
                 w.store,
                 w.coordinator,
                 w.scheduler,
-                w.reminders,
+                setOf(w.reminders, w.tasks),
                 w.notifier,
                 { 1 }
             )

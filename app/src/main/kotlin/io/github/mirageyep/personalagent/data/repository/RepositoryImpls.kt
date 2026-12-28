@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.core.security.SecretValue
 import io.github.mirageyep.personalagent.data.db.dao.ConversationDao
 import io.github.mirageyep.personalagent.data.db.dao.MemoryDao
 import io.github.mirageyep.personalagent.data.db.dao.MessageDao
+import io.github.mirageyep.personalagent.data.db.dao.MessageHitRow
 import io.github.mirageyep.personalagent.data.db.dao.ModelDao
 import io.github.mirageyep.personalagent.data.db.dao.PersonaDao
 import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
@@ -168,7 +169,7 @@ constructor(
 
     private suspend fun write(conversation: Conversation) {
         val existing = conversations.get(conversation.id)
-        conversations.upsert(conversation.toEntity(existing?.summary, existing?.summaryThroughId))
+        conversations.save(conversation.toEntity(existing?.summary, existing?.summaryThroughId))
     }
 
     override suspend fun deleteConversation(id: String) = conversations.delete(id)
@@ -190,10 +191,15 @@ constructor(
 
     override suspend fun searchMessages(query: String, limit: Int): List<MessageHit> {
         if (query.isBlank()) return emptyList()
-        return conversations.searchMessages(likeContains(query.trim()), limit).map {
-            MessageHit(it.conversationId, it.messageId, it.conversationTitle, it.archived, it.text.orEmpty(), it.at)
-        }
+        return conversations.searchMessages(likeContains(query.trim()), limit).map(::hit)
     }
+
+    override suspend fun writtenSince(since: Long) = conversations.writtenSince(since).map(::hit)
+
+    override suspend fun lastWrittenAt(until: Long) = conversations.lastWrittenAt(until)
+
+    private fun hit(row: MessageHitRow) =
+        MessageHit(row.conversationId, row.messageId, row.conversationTitle, row.archived, row.text.orEmpty(), row.at)
 
     override fun observePreviews(): Flow<Map<String, String>> = conversations.observePreviews().map { rows ->
         rows.mapNotNull { r -> r.text?.let { r.conversationId to it } }.toMap()
@@ -209,6 +215,9 @@ constructor(
     )
 
     override suspend fun markAllLearned() = conversations.markAllLearned()
+
+    override suspend fun archiveUnanswered(taskId: String, keep: String) =
+        writes.withLock { conversations.archiveUnanswered(taskId, keep) }
 }
 
 class MemoryRepositoryImpl
@@ -250,7 +259,7 @@ constructor(private val dao: PersonaDao, private val clock: Clock) :
 
     override suspend fun getPersona(id: String) = dao.get(id)?.toDomain()
 
-    override suspend fun savePersona(persona: Persona) = dao.upsert(persona.toEntity())
+    override suspend fun savePersona(persona: Persona) = dao.save(persona.toEntity())
 
     override suspend fun deletePersona(id: String) = dao.delete(id)
 

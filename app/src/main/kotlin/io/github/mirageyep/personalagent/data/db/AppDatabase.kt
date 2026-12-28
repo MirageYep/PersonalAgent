@@ -13,6 +13,7 @@ import io.github.mirageyep.personalagent.data.db.dao.NoteDao
 import io.github.mirageyep.personalagent.data.db.dao.PersonaDao
 import io.github.mirageyep.personalagent.data.db.dao.ProviderDao
 import io.github.mirageyep.personalagent.data.db.dao.ReminderDao
+import io.github.mirageyep.personalagent.data.db.dao.TaskDao
 import io.github.mirageyep.personalagent.data.db.dao.UsageDao
 import io.github.mirageyep.personalagent.data.db.entity.ConversationEntity
 import io.github.mirageyep.personalagent.data.db.entity.MemoryEntity
@@ -25,10 +26,11 @@ import io.github.mirageyep.personalagent.data.db.entity.NoteEntity
 import io.github.mirageyep.personalagent.data.db.entity.PersonaEntity
 import io.github.mirageyep.personalagent.data.db.entity.ProviderEntity
 import io.github.mirageyep.personalagent.data.db.entity.ReminderEntity
+import io.github.mirageyep.personalagent.data.db.entity.ScheduledTaskEntity
 import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
 
 @Database(
-    version = 10,
+    version = 11,
     exportSchema = true,
     entities = [
         ProviderEntity::class,
@@ -42,7 +44,8 @@ import io.github.mirageyep.personalagent.data.db.entity.UsageEventEntity
         UsageEventEntity::class,
         NoteEntity::class,
         ReminderEntity::class,
-        ModeEntity::class
+        ModeEntity::class,
+        ScheduledTaskEntity::class
     ]
 )
 @TypeConverters(Converters::class)
@@ -68,6 +71,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
 
     abstract fun modeDao(): ModeDao
+
+    abstract fun taskDao(): TaskDao
 
     companion object {
         const val NAME = "cupcake.db"

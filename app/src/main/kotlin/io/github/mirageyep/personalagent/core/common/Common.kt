@@ -34,3 +34,6 @@ annotation class DefaultDispatcher
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ApplicationScope
+
+/** The first [max] characters of [text], without cutting an emoji in half. */
+fun cutText(text: String, max: Int): String = text.take(max).dropLastWhile { it.isHighSurrogate() }

@@ -1,10 +1,18 @@
 package io.github.mirageyep.personalagent.core.ui
 
+import android.content.Context
+import android.icu.text.DateFormat as IcuDateFormat
+import android.icu.util.TimeZone
+import android.text.format.DateFormat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Date
 import java.util.Locale
 
 /** 340 → "340", 1234 → "1.2K", 1200000 → "1.2M"; null → "?". */
@@ -24,3 +32,27 @@ fun mediumDate(atMillis: Long): String =
     mediumDate(Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()).toLocalDate())
 
 fun mediumDate(date: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date)
+
+/** "7:30 AM" or "07:30": with 12 or 24 hours, as Android's clock is set. */
+fun clockTime(context: Context, time: LocalTime): String = withHours(context, "", LocalDate.ofEpochDay(0).atTime(time))
+
+fun clockTime(context: Context, atMillis: Long): String = withHours(context, "", moment(atMillis))
+
+/** The same with its day of the week, such as "Tue 6:00 PM". */
+fun weekdayTime(context: Context, atMillis: Long): String = withHours(context, "EEE", moment(atMillis))
+
+/** The same with its date, such as "Dec 22, 2026, 6:00 PM". */
+fun dateTime(context: Context, atMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    withHours(context, "yMMMd", moment(atMillis, zone))
+
+private fun moment(atMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime =
+    LocalDateTime.ofInstant(Instant.ofEpochMilli(atMillis), zone)
+
+/** Android's own formatter, because its patterns have letters that java.time does not know on every version. */
+private fun withHours(context: Context, date: String, moment: LocalDateTime): String {
+    val hours = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
+    val format = IcuDateFormat.getInstanceForSkeleton(date + hours, context.resources.configuration.locales[0])
+    // The moment is already that of the right zone, so it must not be moved again.
+    format.timeZone = TimeZone.GMT_ZONE
+    return format.format(Date(moment.toInstant(ZoneOffset.UTC).toEpochMilli()))
+}

@@ -10,6 +10,7 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.Reminder
+import io.github.mirageyep.personalagent.domain.model.ScheduledTask
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.provider.ExportedProvider
@@ -43,8 +44,9 @@ data class Backup(
     val notes: List<Note> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
     /** The newest [MAX_USAGE] calls, without the ids of their chats. */
-    val usage: List<UsageEvent> = emptyList(),
-    val modes: List<ChatMode> = emptyList()
+    @Serializable(with = BackupUsage::class) val usage: List<UsageEvent> = emptyList(),
+    val modes: List<ChatMode> = emptyList(),
+    val tasks: List<ScheduledTask> = emptyList()
 ) {
     companion object {
         const val TYPE = "personalagent.backup"
