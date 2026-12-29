@@ -61,6 +61,9 @@ class MemoryFlowUiTest {
     private fun await(matcher: SemanticsMatcher) =
         rule.waitUntil(10_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
+    /** A chat in Home's place has no arrow. */
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
     private fun send(text: String) {
         rule.onNode(hasSetTextAction()).performTextInput(text)
         rule.onNodeWithContentDescription("Send").performClick()
@@ -86,7 +89,7 @@ class MemoryFlowUiTest {
         assertThat(runBlocking { extractor.run(scheduler.scheduled.last()) }).isEqualTo(MemoryExtractor.Outcome.DONE)
         await(hasText("Remembered: User trains for a half marathon"))
 
-        rule.onNodeWithContentDescription("Back").performClick()
+        back()
         await(hasContentDescription("Model: Claude Sonnet 5.5"))
         // Incognito first, from the plus: nothing is sent along.
         rule.onNodeWithContentDescription("Add to message").performClick()
@@ -98,14 +101,14 @@ class MemoryFlowUiTest {
         assertThat(gateway.streamed.last().second.system).doesNotContain("half marathon")
 
         // The next chat starts from the settings again.
-        rule.onNodeWithContentDescription("Back").performClick()
+        back()
         await(hasContentDescription("Model: Claude Sonnet 5.5"))
         assertThat(rule.onAllNodes(hasContentDescription("Turn off incognito")).fetchSemanticsNodes()).isEmpty()
         send("What should I eat?")
         await(hasText("Used 1 memory"))
         assertThat(gateway.streamed.last().second.system).contains("- User trains for a half marathon [goal, ")
 
-        rule.onNodeWithContentDescription("Back").performClick()
+        back()
         rule.onNodeWithContentDescription("Memory").performClick()
         await(hasText("User trains for a half marathon"))
     }
