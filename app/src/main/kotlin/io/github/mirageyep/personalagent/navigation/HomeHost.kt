@@ -41,11 +41,12 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.HistoricalChange
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker1D
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -311,8 +312,9 @@ private fun SidePage(
  * Pulls in a neighbor with a horizontal drag. Whatever inside takes a touch comes first, such as a block of code that
  * scrolls sideways; vertical drags are left to the lists. [neighbor] is asked with the direction, toward the end or not.
  *
- * It stays attached for the whole gesture and asks [canStart] only when a finger comes down; however the gesture ends,
- * even cancelled, a drag it took is settled, so a page never stays half open.
+ * It stays attached for the whole gesture and asks [canStart] only when a finger comes down. A drag that it took always
+ * ends with an open or a closed page. It is closed when Android takes the touch away, as for a back gesture from the edge,
+ * which begins as a swipe here too.
  */
 private fun Modifier.swipeToNeighbor(
     neighbor: (toEnd: Boolean) -> SidePageState?,
@@ -324,15 +326,13 @@ private fun Modifier.swipeToNeighbor(
         val down = awaitFirstDown(requireUnconsumed = false)
         if (!canStart() || size.width <= 0) return@awaitEachGesture
         val slop = viewConfiguration.touchSlop
-        // Moves can come in batches; the tracker takes their history too.
-        val tracker = VelocityTracker()
-        tracker.addPointerInputChange(down)
+        val pace = Pace(down)
         var total = Offset.Zero
         val state: SidePageState
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
             if (!change.pressed || change.isConsumed) return@awaitEachGesture
-            tracker.addPointerInputChange(change)
+            pace.add(change)
             total += change.positionChange()
             if (total.getDistance() < slop) continue
             if (abs(total.x) <= abs(total.y)) return@awaitEachGesture
@@ -343,6 +343,7 @@ private fun Modifier.swipeToNeighbor(
         // How much of the page a move to the right opens.
         val share = (if (total.x > 0f) 1f else -1f) / size.width
         scope.launch(start = CoroutineStart.UNDISPATCHED) { state.stop() }
+        var lifted: PointerInputChange? = null
         try {
             // From where the finger came down, so the page follows it exactly.
             state.dragBy(total.x * share)
@@ -350,14 +351,44 @@ private fun Modifier.swipeToNeighbor(
                 // Before anything inside: from here on the gesture belongs to the page.
                 val change =
                     awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                tracker.addPointerInputChange(change)
-                if (!change.pressed) break
+                if (!change.pressed) {
+                    // A touch that was taken away ends as consumed.
+                    lifted = change.takeUnless { it.isConsumed }
+                    break
+                }
+                pace.add(change)
                 state.dragBy(change.positionChange().x * share)
                 change.consume()
             }
         } finally {
-            val velocity = tracker.calculateVelocity().x * share
-            scope.launch { state.settle(velocity) }
+            val velocity = lifted?.let { pace.until(it) * share }
+            scope.launch { if (velocity == null) state.close() else state.settle(velocity) }
         }
+    }
+}
+
+/**
+ * How fast a finger that came [down] moves sideways, in pixels a second. It adds up what moved the finger: Compose's
+ * usual curve through the points can be wrong even about the direction when many of them come at almost the same time.
+ */
+private class Pace(down: PointerInputChange) {
+    private val tracker = VelocityTracker1D(isDataDifferential = true)
+    private var last = HistoricalChange(down.uptimeMillis, down.position)
+
+    fun add(move: PointerInputChange) {
+        // Moves can come in batches.
+        for (point in move.historical + HistoricalChange(move.uptimeMillis, move.position)) {
+            tracker.addDataPoint(point.uptimeMillis, point.position.x - last.position.x)
+            last = point
+        }
+    }
+
+    /** At the end: a finger that rested before it was [lifted] has no speed. */
+    fun until(lifted: PointerInputChange): Float =
+        if (lifted.uptimeMillis - last.uptimeMillis > RESTING) 0f else tracker.calculateVelocity()
+
+    private companion object {
+        /** In milliseconds, as in Compose. */
+        const val RESTING = 40
     }
 }

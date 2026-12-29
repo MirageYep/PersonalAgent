@@ -53,6 +53,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.core.designsystem.theme.Durations
@@ -307,6 +308,87 @@ class HomeHostTest {
         flick(-0.2f)
         assertThat(tasks.isOpen).isTrue()
         assertThat(chats.isVisible).isFalse()
+    }
+
+    /** A back gesture from the edge starts as a swipe. Once Android has recognized it, it cancels the touch. */
+    @Test
+    fun `a swipe that Android takes over for its back gesture opens nothing`() {
+        launch()
+        for (widths in listOf(0.15f, -0.15f, 0.6f, -0.6f)) {
+            home.performTouchInput {
+                down(center)
+                repeat(6) { moveBy(Offset(width * widths / 6, 0f), delayMillis = 8) }
+                cancel()
+            }
+            rule.waitForIdle()
+            assertWithMessage("chats after $widths").that(chats.isOpen || chats.isVisible).isFalse()
+            assertWithMessage("tasks after $widths").that(tasks.isOpen || tasks.isVisible).isFalse()
+        }
+    }
+
+    @Test
+    fun `a back gesture over a page closes this page and not the chat below it`() {
+        launch()
+        chat = "Garden"
+        for ((page, tag) in listOf(chats to "chats page", tasks to "tasks page")) {
+            // From the left edge and from the right.
+            for (widths in listOf(0.15f, -0.15f)) {
+                rule.runOnIdle { runBlocking { page.snapTo(true) } }
+                rule.onNodeWithTag(tag).performTouchInput {
+                    down(center)
+                    repeat(6) { moveBy(Offset(width * widths / 6, 0f), delayMillis = 8) }
+                    cancel()
+                }
+                rule.waitForIdle()
+                assertWithMessage("$tag after $widths").that(page.progress).isEqualTo(1f)
+                back()
+                assertWithMessage("$tag after $widths and Back").that(page.isOpen).isFalse()
+                assertThat(closed).isEqualTo(0)
+            }
+        }
+    }
+
+    /** As the emulator sends a swipe while it is busy: a stall, then the rest in a burst, almost all at one time. */
+    @Test
+    fun `a swipe whose points come in a burst still knows its direction`() {
+        launch()
+        for (widths in listOf(0.65f, -0.65f, 0.25f, -0.25f)) {
+            for (late in listOf(10, 21)) {
+                home.performTouchInput {
+                    down(center - Offset(width * widths / 2, 0f))
+                    for (i in 1..22) {
+                        val delay = if (i < 4) {
+                            8L
+                        } else if (i == 4) {
+                            60L
+                        } else if (i == late) {
+                            1L
+                        } else {
+                            0L
+                        }
+                        moveBy(Offset(width * widths / 22, 0f), delay)
+                    }
+                    up()
+                }
+                rule.waitForIdle()
+                val page = if (widths > 0) chats else tasks
+                assertWithMessage("$widths, point $late a moment later").that(page.isOpen).isTrue()
+                back()
+            }
+        }
+    }
+
+    @Test
+    fun `a finger that rests before it is lifted flings nothing`() {
+        launch()
+        home.performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(width * 0.05f, 0f), delayMillis = 8) }
+            advanceEventTime(200)
+            up()
+        }
+        rule.waitForIdle()
+        assertThat(chats.isOpen || chats.isVisible).isFalse()
     }
 
     @Test
