@@ -1603,3 +1603,46 @@ edited persona, whose old text is not sent again; Continue after a lost connecti
 
 **Not checked on the emulator, only in tests where there is one:** a mode, a deleted persona, "About you", a tool turned
 off, the end of the cache's lifetime, a scheduled task in the journal, an incognito chat, the app lock, Chinese.
+
+## DEC-038: Phase 12g a faster start: recorded, measured, not merged (2026-12-28)
+
+The ten decisions and the defaults in PLAN §9.6.8 are taken as they are. Decision 7 says that a file has to earn its place.
+Neither did, so both stay out, nothing in the app changes, and 1.20.0 falls away.
+
+**Recorded** on `api36` with 20 made-up chats, in the ways of the plan: 25,483 rules for the start, 46,136 for everything.
+After R8 23,593 are left, compiled 19 KB. The files hold only names of classes and methods.
+
+**Measured** on `api36` (API 36, 4 cores, drawing in software, 480 × 960 so that drawing costs less). 30 cold starts per build
+and state, in two blocks in the order A B C C B A, over the data of an older version. Median, change against 12f, and in
+brackets the range of that change with 95 % certainty (bootstrap):
+
+| Build | Size | Right after installing | After the night |
+|---|---|---|---|
+| 12f | 10,063 KB | 1,854 ms | 2,001 ms |
+| Baseline profile alone | the same | 1,822 ms, -1.7 % (-11.9 to +7.3) | 2,156 ms, +7.8 % (+2.0 to +17.2) |
+| Both files | +426 KB | 1,926 ms, +3.9 % (-5.5 to +12.3) | 2,129 ms, +6.4 % (-1.7 to +14.6) |
+
+- **Baseline profile:** needed 10 % less after the night, got 7.8 % more.
+- **Startup profile:** needed 5 % less right after installing and at most 300 KB, got 3.9 % more and 426 KB.
+- In the build with both, the main thread computed 12.9 % less after the night (-19.7 to -1.8). That was not the measure
+  agreed on beforehand, so it decides nothing, but it is a reason to measure on a phone.
+
+**How far these numbers go.** Not far. The emulator spends more than half of a start on drawing in software, and Android's own
+Settings needs 1.4 to 2.5 s there. The state "after the night" came out slower than "right after installing" for every
+build, which no phone would show. Five starts of the baseline build right after installing reported no time and are left out.
+In one of the two "after the night" blocks of 12f Android had not compiled anything (`verify`). A first run, 15 starts per
+block at full size, was as unclear. So this does not say that profiles do not help Cupcake, only that nothing here shows it.
+
+**Starts of 10 s and more** came up now and then, also with 12f. One was caught: the main thread waited for Android's window
+manager, and `adb shell pidof` took 51 s at the same time. The emulator stood still, not Cupcake.
+
+**VERIFY outcomes**
+- The startup profile reaches R8 without Google's plugin: yes, the start gets a `classes.dex` of its own.
+- `pm dump-profiles` and `adb pull` work on `api36`: yes, tried with `adb root` only.
+- Numbers from `api36` are good enough: no. Two blocks of the same build differed by up to 8 %, also with 30 starts.
+- R8 accepts names that it has removed: yes.
+- Recorded as text the files are 5.6 and 2.8 MB, more than the 4 MB of the plan's test.
+
+**If the owner wants to go on:** the build, the script, the test and both files are on the branch `phase/12g-profiles`, on the
+computer where they were recorded and not on GitHub. A real phone decides, with 12f and the new build in both states. The
+script measures only on `api36` so far, and the full check was not run on that branch.

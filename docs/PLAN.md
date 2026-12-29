@@ -1324,7 +1324,7 @@ PersonalAgent/
 - **Phase 10b, everyday tools:** web_fetch, notes, reminders, remember, get_time, Anthropic web search, approval notifications; schema 5 (§2.6, §9.3). Proposed release 1.4.0.
 - **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity**, in three releases (§9.5): 11a scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders and snooze (1.11.0, schema 11); 11b My day and On this day on Home, journal with rolling summaries (1.12.0, schema 12); 11c tidying up memories, finding them by meaning, Life map (1.13.0, schema 13).
-- **Phase 12, platform polish**, in seven releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0); 12g a startup and a baseline profile (1.20.0). Room 3 and more languages are postponed (§9.6.1).
+- **Phase 12, platform polish**, in six releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0); 12g a startup and a baseline profile (measured, not merged: DEC-038). Room 3 and more languages are postponed (§9.6.1).
 - **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
 
 ### 9.1 CI workflow (`.github/workflows/ci.yml`)
@@ -7937,9 +7937,9 @@ Commits 2 to 5 are part A, 6 and 7 part B, 8 part C. If something must go, cut C
 | 12d | `phase/12d-widgets` | 1.17.0 | Two widgets: write, My day | M, 5 commits | 13 |
 | 12e | `phase/12e-large-screens` | 1.18.0 | Two panes from 840 dp: chats, settings, Life map | L, 6 commits | 13 |
 | 12f | `phase/12f-settings-in-chat` | 1.19.0 | Level and persona changes without a cache miss (Anthropic, OpenAI) | M–L, 8 commits | 13 |
-| 12g | `phase/12g-startup` | 1.20.0 | Startup and baseline profile | S–M, 4 commits | 13 |
+| 12g | `phase/12g-startup` | none (was 1.20.0) | Startup and baseline profile: measured, not merged (DEC-038) | S–M, 4 commits | 13 |
 
-These are versionCodes 19 to 25. The owner decides about every release.
+These are versionCodes 19 to 24; 12g has no release (DEC-038). The owner decides about every release.
 
 **Why this order**
 1. **12a first: the lock and the backups.** The lock decides what notifications and widgets may show, so 12d needs it. And a backup that may leave the phone should exist before the database changes again. No step of this phase changes the schema of the chats.
@@ -7968,7 +7968,7 @@ Three things are fixed: 12a before 12d, 12c before 12e, 12g last. The rest can c
 2. More languages? [No, until somebody can check them]
 3. A search by meaning over notes and messages? [No]
 4. The order of the table? [Yes]
-5. 12g as 1.20.0, or as a patch release because nobody sees it? [1.20.0]
+5. 12g as 1.20.0, or as a patch release because nobody sees it? [No release: DEC-038]
 
 #### 9.6.2 Phase 12a: app lock and encrypted backups
 
@@ -10130,6 +10130,8 @@ The release commit follows separately.
 8. Release as 1.19.0 (versionCode 24)? [Yes]
 
 #### 9.6.8 Phase 12g: a faster start
+
+**Outcome (2026-12-28, DEC-038):** recorded and measured, but neither file reached the numbers of decision 7 on the emulator. Both stay out, and there is no release. What follows is the specification as it was written before.
 
 **Goal.** Cupcake opens faster and scrolls more smoothly, also for people who install the APK themselves:
 - **a startup profile** puts the code of the start together at the front of the APK. This helps from the first start on;
