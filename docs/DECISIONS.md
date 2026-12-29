@@ -1593,3 +1593,13 @@ server, which checks the documented rules. Open are: which GPT-6 models take `co
 without a level at the top, whether the real caches hit, and whether a model follows the new persona while the old text
 stands above it. `AnthropicLiveTest` and `OpenAiLiveTest` answer all of it for a few cents. If a provider refuses, the
 answer still comes, after one more try.
+
+**Checked on the emulator** (API 36, §9.6.7), with the fake server's cache log: Claude Opus 5.5 and GPT-6.2 Sol with a new
+level, back to Default, another persona and every step of a tool loop, each reading the whole chat so far from the cache;
+an answer written again, and both of its versions; another model and back; Off and on; a killed process (one miss); an
+edited persona, whose old text is not sent again; Continue after a lost connection, with the same and with another level;
+`--refuse-changes` (one refusal, then none); a relay without the preset, which gets nothing new; the minified build over
+1.9.0 and 12e with every row kept. No crash.
+
+**Not checked on the emulator, only in tests where there is one:** a mode, a deleted persona, "About you", a tool turned
+off, the end of the cache's lifetime, a scheduled task in the journal, an incognito chat, the app lock, Chinese.
