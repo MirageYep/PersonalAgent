@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.core.designsystem.component.Choice
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.core.ui.SecureWindow
 import io.github.mirageyep.personalagent.domain.model.AppSettings
@@ -25,6 +26,7 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.feature.personas.ModelChoice
 import io.github.mirageyep.personalagent.feature.personas.levelsFor
+import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Rule
@@ -80,12 +82,17 @@ class SettingsTest {
         assertThat(models.levelsFor(null, slow)).isEqualTo(ReasoningEffort.COMMON + turbo + slow)
 
         settings = settings.copy(defaultEffort = turbo)
+        var choices = emptyList<Choice<ReasoningEffort?>>()
         rule.setContent {
+            choices = effortChoices("Default", listOf(ReasoningEffort.LOW, turbo))
             CupcakeTheme(reduceMotion = true) {
                 ChatSettingsScreen(settings, edit, {}, levels = models.levelsFor(null, settings.defaultEffort))
             }
         }
         rule.onNodeWithText("turbo").performScrollTo().assertIsDisplayed()
+        // The app has no word of its own for it, so there is nothing to say twice.
+        assertThat(choices.map { it.label to it.supporting })
+            .containsExactly("Default" to null, "Low" to "low", "turbo" to null).inOrder()
     }
 
     @Test

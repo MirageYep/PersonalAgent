@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -50,18 +52,23 @@ class ProviderEditorScreenTest {
             storedKeyLast4 = "3fa2"
         )
 
+    private var state by mutableStateOf(ProviderEditorUiState())
+
     private fun show(
-        state: ProviderEditorUiState,
+        start: ProviderEditorUiState,
         onFormat: (ApiFormat) -> Unit = {},
         onEdit: (DraftField?, (ProviderDraft) -> ProviderDraft) -> Unit = {
                 _,
                 _
             ->
         }
-    ) = rule.setContent {
-        CupcakeTheme(reduceMotion = true) {
-            ProviderEditorScreen(state, onClose = {
-            }, onEdit = onEdit, onFormat = onFormat, onSave = {}, onTest = {}, onPasteKey = {}, onOpenKeyHelp = {})
+    ) {
+        state = start
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                ProviderEditorScreen(state, onClose = {
+                }, onEdit = onEdit, onFormat = onFormat, onSave = {}, onTest = {}, onPasteKey = {}, onOpenKeyHelp = {})
+            }
         }
     }
 
@@ -176,6 +183,32 @@ class ProviderEditorScreenTest {
             "Public addresses need https://. Allow plain http under Advanced to override."
         ).assertIsDisplayed()
         rule.onNodeWithText("Required").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h500dp")
+    fun `when Save is refused, the first mistake comes into sight, wherever it is`() {
+        fun refuse(vararg errors: Pair<DraftField, DraftError>) {
+            state = state.copy(errors = errors.toMap(), refused = state.refused + 1)
+            rule.waitForIdle()
+        }
+
+        fun assertInSight(text: String) {
+            val message = rule.onNodeWithText(text, substring = true, useUnmergedTree = true)
+            assertThat(message.getBoundsInRoot()).isEqualTo(message.getUnclippedBoundsInRoot())
+            message.assertIsDisplayed()
+        }
+        show(ProviderEditorUiState(loading = false, draft = draft.copy(modelsCode = "[")))
+
+        // Under Advanced, which was closed.
+        refuse(DraftField.TIMEOUT to DraftError.OUT_OF_RANGE)
+        assertInSight("Between 10 and 3600 seconds")
+        refuse(DraftField.NAME to DraftError.REQUIRED, DraftField.TIMEOUT to DraftError.OUT_OF_RANGE)
+        assertInSight("Required")
+        refuse(DraftField.MODELS to DraftError.INVALID_JSON, DraftField.HEADERS to DraftError.DUPLICATE_HEADER)
+        assertInSight("line 1")
+        refuse(DraftField.HEADERS to DraftError.DUPLICATE_HEADER)
+        assertInSight("Each header can appear once")
     }
 
     @Test

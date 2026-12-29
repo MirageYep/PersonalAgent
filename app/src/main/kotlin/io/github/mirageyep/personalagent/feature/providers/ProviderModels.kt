@@ -66,7 +66,9 @@ internal fun ModelsSection(
     showProblem: Boolean,
     onEdit: DraftEdit,
     onAdd: () -> Unit,
-    onShowCode: (Boolean) -> Unit
+    onShowCode: (Boolean) -> Unit,
+    /** For the text that says what is wrong with the code. */
+    problemModifier: Modifier = Modifier
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         SectionHeader(stringResource(R.string.editor_models))
@@ -83,7 +85,7 @@ internal fun ModelsSection(
         if (code == null) {
             ModelRows(draft, onEdit, onAdd)
         } else {
-            CodeField(code, showProblem, saved = draft.savedModels.isNotEmpty(), onEdit)
+            CodeField(code, showProblem, saved = draft.savedModels.isNotEmpty(), onEdit, problemModifier)
         }
     }
 }
@@ -213,9 +215,22 @@ private fun AddModel(id: String, onEdit: DraftEdit, onAdd: (String) -> Unit) {
 
 /** Not in the saved state, like everything typed in this form. */
 @Composable
-private fun CodeField(code: String, showProblem: Boolean, saved: Boolean, onEdit: DraftEdit) {
+private fun CodeField(
+    code: String,
+    showProblem: Boolean,
+    saved: Boolean,
+    onEdit: DraftEdit,
+    problemModifier: Modifier
+) {
     val problem = remember(code) { (ModelsCode.read(code) as? ModelsCode.Result.Failed)?.problem }
         .takeIf { showProblem }
+    // Not below the field, as usual: while one types there, the keyboard would cover it.
+    Text(
+        problem?.text() ?: stringResource(R.string.editor_models_json_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = problemModifier
+    )
     OutlinedTextField(
         state =
             rememberLinkedTextFieldState(
@@ -228,7 +243,6 @@ private fun CodeField(code: String, showProblem: Boolean, saved: Boolean, onEdit
         label = { Text(stringResource(R.string.editor_models_json)) },
         placeholder = { Text(ExampleCode, style = CodeTextStyle) },
         isError = problem != null,
-        supportingText = { Text(problem?.text() ?: stringResource(R.string.editor_models_json_hint)) },
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 8, maxHeightInLines = 24),
         keyboardOptions =
             KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),

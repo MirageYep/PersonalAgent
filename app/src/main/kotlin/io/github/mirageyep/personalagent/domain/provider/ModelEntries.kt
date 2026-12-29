@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 data class ModelEntry(
     /** As the provider names it. */
     val id: String,
-    /** Blank for the name that is known for this ID. */
+    /** Blank for the name that is known for this ID, or the ID itself. */
     val name: String = "",
     /** In the user's order, exactly as they are sent. */
     val levels: List<ReasoningEffort> = emptyList(),
@@ -35,13 +35,17 @@ data class ModelEntry(
             val levels = model.capabilities.offeredEfforts
             return ModelEntry(
                 model.modelId,
-                model.displayName,
+                ownName(model.displayName, model.modelId),
                 levels,
                 model.defaults.reasoningEffort?.takeIf { it in levels }
             )
         }
 
-        fun of(info: ModelInfo) = ModelEntry(info.modelId, info.displayName, info.capabilities.offeredEfforts)
+        fun of(info: ModelInfo) =
+            ModelEntry(info.modelId, ownName(info.displayName, info.modelId), info.capabilities.offeredEfforts)
+
+        /** A name that only repeats the [id] would stay behind when the ID is changed in the code. */
+        private fun ownName(name: String, id: String) = name.takeIf { it != id }.orEmpty()
     }
 }
 

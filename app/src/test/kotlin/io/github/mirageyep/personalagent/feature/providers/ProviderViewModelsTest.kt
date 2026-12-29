@@ -151,6 +151,10 @@ class ProviderViewModelsTest {
         val errors = vm.state.await { it.errors.size > 1 }.errors
         assertThat(errors).containsEntry(DraftField.NAME, DraftError.REQUIRED)
         assertThat(errors).containsEntry(DraftField.API_KEY, DraftError.REQUIRED)
+        // Each time the form shows the first of them.
+        assertThat(vm.state.value.refused).isEqualTo(1)
+        runBlocking { vm.test().join() }
+        assertThat(vm.state.value.refused).isEqualTo(2)
         assertThat(runBlocking { providers.observeProviders().first() }).isEmpty()
     }
 

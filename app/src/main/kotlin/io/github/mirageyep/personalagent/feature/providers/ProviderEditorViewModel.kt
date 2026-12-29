@@ -55,6 +55,8 @@ data class ProviderEditorUiState(
     val draft: ProviderDraft = ProviderDraft(),
     /** Errors to show: fields the user touched, or all of them after a save attempt. */
     val errors: Map<DraftField, DraftError> = emptyMap(),
+    /** How often Save or Test was refused because of them. */
+    val refused: Int = 0,
     val presetName: String? = null,
     val keyHelpUrl: String? = null,
     val testing: Boolean = false,
@@ -187,7 +189,9 @@ constructor(
     private fun validateAll(): Boolean {
         submitted = true
         refreshErrors()
-        return _state.value.errors.isEmpty()
+        if (_state.value.errors.isEmpty()) return true
+        _state.update { it.copy(refused = it.refused + 1) }
+        return false
     }
 
     fun save() = viewModelScope.launch {

@@ -102,6 +102,18 @@ class ModelEntriesTest {
     }
 
     @Test
+    fun `a name that only repeats the ID is left out, so it cannot stay behind when the ID changes`() {
+        val model = testModel(modelId = "mine", displayName = "mine", capabilities = ModelCapabilities())
+        val entry = ModelEntry.of(model)
+        assertThat(entry).isEqualTo(ModelEntry("mine"))
+        assertThat(ModelsCode.write(listOf(entry))).doesNotContain("name")
+        assertThat(entry.applyTo(model)).isEqualTo(model)
+        assertThat(
+            ModelEntry.of(ModelInfo("mine", "mine", ModelCapabilities(), null, null, null))
+        ).isEqualTo(ModelEntry("mine"))
+    }
+
+    @Test
     fun `levels that wait while Reasoning is off are not shown and not lost`() {
         val caps = ModelCapabilities(reasoning = false, reasoningEfforts = levels("low", "high"))
         val model = testModel(capabilities = caps, defaults = GenerationDefaults(reasoningEffort = level("high")))

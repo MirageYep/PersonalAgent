@@ -173,13 +173,14 @@ fun ProviderDraft.withFormat(format: ApiFormat): ProviderDraft {
     }
 }
 
+/** In the order of the form, which shows the first mistake. From [CHAT_PATH] on they are under Advanced. */
 enum class DraftField {
     NAME,
     BASE_URL,
-    API_KEY,
     AUTH_HEADER,
-    HEADERS,
+    API_KEY,
     MODELS,
+    HEADERS,
     CHAT_PATH,
     MODELS_PATH,
     ANTHROPIC_VERSION,

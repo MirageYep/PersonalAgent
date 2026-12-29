@@ -121,13 +121,19 @@ fun EffortPicker(
     }
 }
 
-/** The app's word for each of [efforts], with the value sent below. The common ones suit any model. */
+/**
+ * The app's word for each of [efforts], with the value sent below; a provider's own value stands alone. The common ones
+ * suit any model.
+ */
 @Composable
 fun effortChoices(
     followLabel: String,
     efforts: List<ReasoningEffort> = ReasoningEffort.COMMON
 ): List<Choice<ReasoningEffort?>> = listOf(Choice(null, followLabel)) +
-    efforts.map { Choice(it, it.labelRes()?.let { r -> stringResource(r) } ?: it.value, it.value) }
+    efforts.map {
+        val word = it.labelRes()?.let { r -> stringResource(r) }
+        Choice(it, word ?: it.value, it.value.takeIf { word != null })
+    }
 
 /** The app's word for a value it knows; null for a provider's own value. */
 fun ReasoningEffort.labelRes(): Int? = when (this) {
