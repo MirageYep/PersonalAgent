@@ -153,6 +153,48 @@ class CupcakeAppTest {
     }
 
     @Test
+    fun `deleting everything also takes what was typed and not sent`() {
+        launchFresh()
+        chat("Garden")
+        composeRule.onNodeWithText("Skip setup").performClick()
+        awaitHome()
+        composeRule.onNode(hasSetTextAction()).performTextInput("A half-written thought")
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await("Garden")
+        composeRule.onNodeWithContentDescription("Show archived threads").performClick()
+        await("Nothing archived")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        await("Garden")
+        composeRule.onNode(hasText(searchHint) and hasSetTextAction()).performTextInput("Where was it")
+        await("Nothing found")
+        composeRule.onNodeWithText("Settings").performClick()
+        await("Your data")
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            seenFresh.last() == false
+        }
+
+        runBlocking { backups.deleteEverything() }
+        await("Hello, I'm Cupcake.")
+        composeRule.onNodeWithText("Skip setup").performClick()
+        awaitHome()
+        composeRule.onNodeWithText("A half-written thought").assertDoesNotExist()
+        chat("Oslo")
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        // Not looking for anything: the new chat is in the list, and the search is empty.
+        await("Oslo")
+        composeRule.onNode(hasText(searchHint) and hasSetTextAction()).assertIsDisplayed()
+        val saved = savedState()
+        // The new Home is in it, the old one is not.
+        assertThat(saved).contains("HomeKey 1")
+        assertThat(saved).doesNotContain("HomeKey 0")
+        assertThat(saved).doesNotContain("half-written")
+        assertThat(saved).doesNotContain("Where was it")
+    }
+
+    private val searchHint = "Search threads, messages and notes"
+
+    @Test
     fun `a share waits in the composer and is not sent`() {
         hilt.inject()
         var request by mutableStateOf<LaunchRequest?>(LaunchRequest.Share("A page\nhttps://a.example", emptyList()))
