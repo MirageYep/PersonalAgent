@@ -5,7 +5,9 @@ import com.google.common.truth.Truth.assertWithMessage
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
+import io.github.mirageyep.personalagent.domain.model.ModelPricing
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
+import io.github.mirageyep.personalagent.domain.provider.CapabilityResolver
 import java.io.File
 import org.junit.Test
 
@@ -60,6 +62,28 @@ class CatalogTest {
         assertThat(byId.getValue("claude-sonnet-5-5").pricing!!.outputPerMTok).isEqualTo(10.0)
         assertThat(byId.getValue("claude-haiku-5-5").capabilities.canDisableReasoning).isTrue()
         assertThat(byId.getValue("claude-opus-5-5").capabilities.canDisableReasoning).isFalse()
+    }
+
+    @Test
+    fun `Claude Opus 5_6 and Sonnet 5_6 are known as soon as somebody adds them by their id`() {
+        val prices =
+            mapOf(
+                "claude-opus-5-6" to ModelPricing(4.0, 20.0, 0.2, 5.0),
+                "claude-sonnet-5-6" to ModelPricing(2.0, 10.0, 0.1, 2.5)
+            )
+        val anthropic = presets.presets.single { it.id == "anthropic" }
+        val known = prices.mapValues { (id, _) -> CapabilityResolver.known(id, anthropic, models.models) }
+        assertThat(known.mapValues { it.value.pricing }).isEqualTo(prices)
+        assertThat(known.values.map { it.displayName }).containsExactly("Claude Opus 5.6", "Claude Sonnet 5.6")
+        for ((id, info) in known) {
+            val caps = info.capabilities
+            assertWithMessage(id).that(info.contextWindow to info.maxOutputTokens).isEqualTo(1_000_000 to 128_000)
+            assertWithMessage(id).that(caps.reasoningEfforts.joinToString(" ") { it.value })
+                .isEqualTo("low medium high xhigh max")
+            assertWithMessage(id).that(listOf(caps.vision, caps.pdf, caps.tools, caps.reasoning)).doesNotContain(false)
+            // Their API refuses a request that turns thinking off or sets a temperature.
+            assertWithMessage(id).that(caps.canDisableReasoning || caps.temperature).isFalse()
+        }
     }
 
     @Test
