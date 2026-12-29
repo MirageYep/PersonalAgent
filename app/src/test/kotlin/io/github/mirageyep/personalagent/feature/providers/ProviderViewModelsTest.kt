@@ -24,6 +24,7 @@ import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
 import io.github.mirageyep.personalagent.domain.provider.ImportError
 import io.github.mirageyep.personalagent.domain.provider.ImportResult
+import io.github.mirageyep.personalagent.domain.provider.ModelEntry
 import io.github.mirageyep.personalagent.domain.provider.withCode
 import io.github.mirageyep.personalagent.domain.provider.withModel
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
@@ -338,6 +339,30 @@ class ProviderViewModelsTest {
         }
         // The form knows now what is saved.
         assertThat(vm.state.value.draft.savedModels.map { it.id }).contains("new")
+    }
+
+    @Test
+    fun `a model that was switched off comes back as it was when its ID is added`() {
+        val made = editor(EditorTarget(customFormat = ApiFormat.OPENAI_CHAT))
+        made.state.await { !it.loading }
+        made.edit { it.copy(name = "Relay", baseUrl = "https://relay.example.com/v1", apiKeyInput = "sk-test-r") }
+        val mine = ModelEntry("mine", "My model", listOf(level("turbo"), level("HIGH")), level("HIGH"))
+        made.edit(DraftField.MODELS) { it.copy(models = listOf(mine)) }
+        val id = made.saveAndWait().providerId
+        val row = saved(id).single()
+        runBlocking {
+            models.saveModels(listOf(row.copy(enabled = false)))
+            settings.update { it.copy(activeModelRef = null) }
+        }
+
+        val vm = editor(EditorTarget(providerId = id))
+        assertThat(vm.state.await { !it.loading }.draft.models).isEmpty()
+        vm.add("mine")
+        assertThat(vm.state.value.draft.models).containsExactly(mine)
+        vm.saveAndWait()
+        assertThat(saved(id)).containsExactly(row)
+        // It is the only one that can answer, as after the first time.
+        assertThat(runBlocking { settings.settings.first() }.activeModelRef).isEqualTo(row.id)
     }
 
     @Test

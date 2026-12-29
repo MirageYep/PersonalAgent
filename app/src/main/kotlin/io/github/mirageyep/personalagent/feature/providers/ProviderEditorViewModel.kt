@@ -101,6 +101,9 @@ constructor(
     private var preset: ProviderPreset? = null
     private var catalogModels: List<CatalogModel> = emptyList()
 
+    /** Saved models that are switched off, and so not in the form. */
+    private var switchedOff: List<ModelEntry> = emptyList()
+
     /** The id a new provider will have. Its tests use it too, so that they count for this provider. */
     private val newId = ids.newId()
 
@@ -115,6 +118,8 @@ constructor(
         preset = (saved?.presetId ?: target.presetId)?.let { id -> presets.firstOrNull { it.id == id } }
         catalogModels = runCatching { catalog.models().models }.getOrDefault(emptyList())
         val savedModels = saved?.let { usedModels(it.id) }.orEmpty()
+        switchedOff =
+            saved?.let { models.observeModels(it.id).first() }.orEmpty().filterNot { it.enabled }.map(ModelEntry::of)
         val draft =
             when {
                 saved != null ->
@@ -166,8 +171,11 @@ constructor(
     private suspend fun usedModels(providerId: String): List<ModelEntry> =
         models.observeModels(providerId).first().filter { it.enabled }.sortedBy { it.sortOrder }.map(ModelEntry::of)
 
+    /** The model [id] for the form: as it was when it was switched off, or else with what is known about it. */
+    private fun entry(id: String): ModelEntry = switchedOff.firstOrNull { it.id == id } ?: ModelEntry.of(known(id))
+
     /** Adds the model whose ID was typed. */
-    fun addModel() = _state.update { s -> s.copy(draft = s.draft.withNewModel { ModelEntry.of(known(it)) }) }
+    fun addModel() = _state.update { s -> s.copy(draft = s.draft.withNewModel(::entry)) }
 
     /** Shows the models as code, or as rows again. Looking at them is no change. */
     fun showCode(on: Boolean) {
@@ -175,7 +183,7 @@ constructor(
         // Rows cannot show code with a mistake in it, so the mistake shows.
         if (!on) touched += DraftField.MODELS
         _state.update { s ->
-            s.copy(draft = if (on) s.draft.asCode { ModelEntry.of(known(it)) } else s.draft.asRows())
+            s.copy(draft = if (on) s.draft.asCode(::entry) else s.draft.asRows())
         }
         refreshErrors()
     }
@@ -235,27 +243,29 @@ constructor(
 
     /**
      * Adds the models that are new and changes those that say something else now. One that is not among [entries] stays
-     * as it is. Of the new ones the preset's default, or else the first, becomes the default if none is set.
+     * as it is. Of those that can be used only from now on, the preset's default or else the first becomes the default if
+     * none is set.
      */
     private suspend fun saveModels(providerId: String, entries: List<ModelEntry>, now: Long) {
         val rows = models.observeModels(providerId).first().associateBy { it.modelId }
         val suggested = preset?.suggestedModels.orEmpty().map { it.modelId }
         var order = rows.values.maxOfOrNull { it.sortOrder } ?: -1
         val changed = mutableListOf<ModelConfig>()
-        val added = mutableListOf<ModelConfig>()
+        val usable = mutableListOf<ModelConfig>()
         for (entry in entries) {
             val row = rows[entry.id]
             if (row != null) {
-                entry.applyTo(row).takeIf { it != row }?.let { changed += it.copy(updatedAt = now) }
+                val model = entry.applyTo(row)
+                if (model != row) (if (row.enabled) changed else usable) += model.copy(updatedAt = now)
             } else {
                 val source = if (entry.id in suggested) ModelSource.PRESET else ModelSource.MANUAL
                 val model =
                     CapabilityResolver.newModel(known(entry.id), ids.newId(), providerId, source, ++order, now)
-                added += entry.applyTo(model)
+                usable += entry.applyTo(model)
             }
         }
-        if (changed.isNotEmpty() || added.isNotEmpty()) models.saveModels(changed + added)
-        val first = added.firstOrNull { it.modelId == preset?.defaultModelId } ?: added.firstOrNull() ?: return
+        if (changed.isNotEmpty() || usable.isNotEmpty()) models.saveModels(changed + usable)
+        val first = usable.firstOrNull { it.modelId == preset?.defaultModelId } ?: usable.firstOrNull() ?: return
         settings.update { s -> if (s.activeModelRef == null) s.withActiveModel(first.id) else s }
     }
 

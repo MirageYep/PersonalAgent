@@ -1759,7 +1759,8 @@ Asked for by the user after 2.0.0 (D11). It goes on from DEC-018, where a level 
 - **Reading the code is strict.** An unknown field, a level that is no token, or a default that is not in the list is an
   error with its place. Otherwise a mistyped `levels` would be ignored, and the levels would be missing without a word.
 - **Saving deletes nothing.** Chats, personas, modes and tasks point to a model, so a saved model that the code leaves out
-  stays as it is, and the page says so. Deleting is in the model list.
+  stays as it is, and the page says so. Deleting is in the model list. One that was switched off there comes back as it was
+  when its ID is added.
 - **Exactly as written.** What the field holds is what is sent and what Home and the chats show. That was not true for
   capitals: `ReasoningEffort.of` read "HIGH" as "high", because versions before 1.3 stored enum names. Now `of` changes
   nothing, and only `ofStored` knows the old names. A typed "HIGH" is stored as ":HIGH", so the two cannot be mixed up.
