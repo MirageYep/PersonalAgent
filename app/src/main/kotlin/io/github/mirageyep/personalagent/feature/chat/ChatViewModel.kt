@@ -53,7 +53,6 @@ import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.repository.TaskRepository
 import io.github.mirageyep.personalagent.domain.speech.Dictation
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
-import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
 import io.github.mirageyep.personalagent.domain.tools.ToolExecutor
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellReadiness
@@ -162,7 +161,6 @@ data class ChatUiState(
     /** The conversation was deleted. */
     val missing: Boolean = false,
     val title: String = "",
-    val pinned: Boolean = false,
     val incognito: Boolean = false,
     /** The message to open it at does not exist (any more). */
     val focusGone: Boolean = false,
@@ -313,7 +311,6 @@ constructor(
             ChatUiState(
                 loading = false,
                 title = conversation.title.orEmpty(),
-                pinned = conversation.pinned,
                 incognito = conversation.incognito,
                 journal = s.isJournal(conversationId),
                 focusGone = t.focusGone,
@@ -477,8 +474,6 @@ constructor(
     fun deleteMessage(messageId: String) =
         viewModelScope.launch { coordinator.deleteMessage(conversationId, messageId) }
 
-    fun rename(title: String) = viewModelScope.launch { threads.rename(conversationId, title) }
-
     /** Takes effect with the next message. */
     fun setPersona(id: String) = viewModelScope.launch { threads.setPersona(conversationId, id) }
 
@@ -504,16 +499,6 @@ constructor(
     fun keepMemory(id: String) = viewModelScope.launch { memory.approve(id) }
 
     fun discardMemory(id: String) = viewModelScope.launch { memory.reject(id) }
-
-    fun setPinned(pinned: Boolean) = viewModelScope.launch { threads.setPinned(conversationId, pinned) }
-
-    /** Confirmed by the user, so there is nothing to undo. */
-    fun deleteThread() = threads.delete(conversationId, undoMs = 0)
-
-    fun export(onReady: (fileName: String, text: String) -> Unit) = viewModelScope.launch {
-        val text = threads.exportMarkdown(conversationId) ?: return@launch
-        onReady(ThreadMarkdown.fileName(state.value.title) + ".md", text)
-    }
 
     fun stop() = viewModelScope.launch { coordinator.stop(conversationId) }
 

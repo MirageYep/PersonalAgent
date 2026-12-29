@@ -10,6 +10,7 @@ import org.junit.Test
 class TwoPanesTest {
     private val slots = PaneSlots({}, {})
     private val chat = ChatKey("c")
+    private val inHome = ChatKey("c", inHome = true)
 
     private fun entries(vararg above: NavKey) = (listOf(HomeKey) + above).map {
         NavEntry(it, contentKey = it.toString()) {}.withRole(it)
@@ -28,9 +29,10 @@ class TwoPanesTest {
         val rows =
             listOf(
                 arrayOf<NavKey>() to listOf("chats", "HomeKey", 1, false),
-                arrayOf<NavKey>(chat) to listOf("chats", "$chat", 1, false),
-                arrayOf(chat, MemoryKey) to listOf("chats", "MemoryKey", 1, true),
-                arrayOf(chat, ProvidersKey) to listOf("chats", "ProvidersKey", 1, true),
+                // The chat is part of Home, which closes it by itself.
+                arrayOf<NavKey>(inHome) to listOf("chats", "HomeKey", 2, false),
+                arrayOf(inHome, MemoryKey) to listOf("chats", "MemoryKey", 1, true),
+                arrayOf(inHome, ProvidersKey) to listOf("chats", "ProvidersKey", 1, true),
                 arrayOf<NavKey>(MemoryKey) to listOf("chats", "MemoryKey", 1, true),
                 arrayOf<NavKey>(SettingsKey) to listOf("SettingsKey", null, 1, false),
                 // The list beside it is no step: Settings closes too.
@@ -38,12 +40,38 @@ class TwoPanesTest {
                 arrayOf<NavKey>(SettingsKey, UsageKey, PricesKey) to listOf("SettingsKey", "PricesKey", 1, true),
                 arrayOf<NavKey>(SettingsKey, ProvidersKey, ModelsKey("p")) to
                     listOf("SettingsKey", "${ModelsKey("p")}", 1, true),
-                arrayOf(chat, SettingsKey) to listOf("SettingsKey", null, 1, false),
+                arrayOf(inHome, SettingsKey) to listOf("SettingsKey", null, 1, false),
                 arrayOf(MemoryKey, LifeMapKey, chat) to listOf("chats", "$chat", 1, true)
             )
         for ((above, expected) in rows) {
             assertWithMessage(above.joinToString()).that(row(*above)).isEqualTo(expected)
         }
+    }
+
+    @Test
+    fun `Home and the chat in its place are one scene, whatever the width`() {
+        fun narrow(vararg above: NavKey) = HomeScene.scene(entries(*above))
+        val home = narrow()!!
+        val chat = narrow(inHome)!!
+        assertThat(home.chat).isNull()
+        assertThat(chat.home.contentKey).isEqualTo("HomeKey")
+        assertThat(chat.chat?.contentKey).isEqualTo("$inHome")
+        // NavDisplay moves the whole window only when the key changes, and leaves Back to Home.
+        assertThat(chat.key).isEqualTo(home.key)
+        assertThat(chat.previousEntries).isEmpty()
+        // What a scene draws has to be among its entries.
+        assertThat(chat.entries.map { it.contentKey }).containsExactly("HomeKey", "$inHome").inOrder()
+        assertThat(chat).isNotEqualTo(home)
+        assertThat(chat).isNotEqualTo(narrow(ChatKey("d", inHome = true)))
+        // A page over it is a page of its own.
+        assertThat(narrow(inHome, MemoryKey)).isNull()
+        assertThat(narrow(this.chat)).isNull()
+
+        val wide = scene(inHome)!!
+        assertThat(wide.chat?.contentKey).isEqualTo("$inHome")
+        assertThat(wide.entries.map { it.contentKey }).containsExactly("HomeKey", "$inHome").inOrder()
+        assertThat(wide.key).isEqualTo(scene()!!.key)
+        assertThat(scene(inHome, MemoryKey)!!.chat).isNull()
     }
 
     @Test

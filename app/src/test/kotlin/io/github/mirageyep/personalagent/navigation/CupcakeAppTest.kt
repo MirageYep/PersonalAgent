@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,7 +49,9 @@ import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import io.github.mirageyep.personalagent.domain.repository.ConversationRepository
+import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
+import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.speech.Recognizer
 import io.github.mirageyep.personalagent.domain.speech.SpeechEvent
@@ -55,6 +59,8 @@ import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.testing.FakeLlmGateway
 import io.github.mirageyep.personalagent.testing.FakeSecretStore
 import io.github.mirageyep.personalagent.testing.FakeSpeechInput
+import io.github.mirageyep.personalagent.testing.testModel
+import io.github.mirageyep.personalagent.testing.testProvider
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -83,6 +89,10 @@ class CupcakeAppTest {
     @Inject lateinit var journal: Journal
 
     @Inject lateinit var chats: ConversationRepository
+
+    @Inject lateinit var providers: ProviderRepository
+
+    @Inject lateinit var models: ModelRepository
 
     @Inject lateinit var gateway: FakeLlmGateway
 
@@ -167,7 +177,7 @@ class CupcakeAppTest {
         await("Garden")
         composeRule.onNode(hasText(searchHint) and hasSetTextAction()).performTextInput("Where was it")
         await("Nothing found")
-        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
         await("Your data")
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
@@ -252,7 +262,7 @@ class CupcakeAppTest {
         assertThat(gateway.streamed).isEmpty()
 
         // Back on Home, its button leads to the same chat.
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitHome()
         composeRule.onNodeWithContentDescription("Journal").performClick()
         await("What was today like?")
@@ -323,8 +333,8 @@ class CupcakeAppTest {
         request = LaunchRequest.OpenChat(ids[1], null)
         await("Oslo")
         composeRule.onNodeWithText("Half a thought").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        awaitHome()
+        back()
+        awaitGone("Oslo")
         request = LaunchRequest.OpenChat(ids[0], null)
         await("Half a thought")
         composeRule.onNode(hasSetTextAction()).performTextClearance()
@@ -403,10 +413,134 @@ class CupcakeAppTest {
             ).fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Home is still there under the drawer, but out of sight.
+        // Home is still there under the page of the chats, but out of sight.
         listenTo("today")
         composeRule.onNodeWithContentDescription("Chats").performClick()
         composeRule.waitUntil(10_000) { !speech.listening }
+    }
+
+    @Test
+    fun `a chat that the chats cover does not listen either`() {
+        hilt.inject()
+        shadowOf(composeRule.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        speech.recognizers = listOf(Recognizer.OnPhone)
+        runBlocking { settings.update { it.copy(voiceInput = true) } }
+        chat("Garden")
+        composeRule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
+        awaitHome()
+        open("Garden")
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription("Speak").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Speak").performClick()
+        composeRule.waitUntil(10_000) { speech.listening }
+        speech.say(SpeechEvent.Ready, SpeechEvent.Partial("water the plants"))
+        await("water the plants")
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        composeRule.waitUntil(10_000) { !speech.listening }
+        back()
+        // What was heard is in its field.
+        await("water the plants")
+    }
+
+    private fun back() {
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+    }
+
+    /** From the list of the chats, as a user does. */
+    private fun open(title: String) {
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await(searchHint)
+        composeRule.onNodeWithText(title).performClick()
+        awaitGone(searchHint)
+        await(title)
+    }
+
+    @Test
+    fun `a chat from the list is shown in Home's place, and the list is a swipe away`() {
+        hilt.inject()
+        listOf("Garden", "Oslo").forEach { chat(it) }
+        composeRule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
+        awaitHome()
+        composeRule.onNode(hasSetTextAction()).performTextInput("A half-written thought")
+        open("Garden")
+        // It is no page of its own: no arrow, and the way to the chats is where it was.
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Chats").assertIsDisplayed()
+        composeRule.onNodeWithText("A half-written thought").assertDoesNotExist()
+
+        composeRule.onRoot().performTouchInput { swipeRight() }
+        await(searchHint)
+        composeRule.onNode(hasText("Garden") and isSelected()).assertIsDisplayed()
+        composeRule.onNode(hasText("Oslo") and isSelected()).assertDoesNotExist()
+        composeRule.onNodeWithText("Oslo").performClick()
+        awaitGone(searchHint)
+        composeRule.onNodeWithText("Oslo").assertIsDisplayed()
+        composeRule.onNodeWithText("Garden").assertDoesNotExist()
+        // The tasks are on the other side, as on Home.
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        await("Nothing here yet")
+        back()
+        awaitGone("Nothing here yet")
+        composeRule.onNodeWithText("Oslo").assertIsDisplayed()
+
+        // Two chats are not two steps.
+        back()
+        await("A half-written thought")
+        composeRule.onNodeWithText("Oslo").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a new chat takes Home's place when it is sent, and New chat leaves it again`() {
+        hilt.inject()
+        runBlocking {
+            personas.ensureBuiltins()
+            providers.saveProvider(testProvider())
+            models.saveModels(listOf(testModel()))
+            settings.update { it.copy(activeModelRef = "m1") }
+        }
+        composeRule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription("Model: Claude Sonnet 5.5").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).performTextInput("Hello there")
+        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription("Thread options").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("New chat").performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription("Thread options").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        assertThat(runBlocking { chats.observeConversations().first() }).hasSize(1)
+    }
+
+    @Test
+    fun `a chat is managed from the list, and a deleted one leaves Home's place`() {
+        hilt.inject()
+        listOf("Garden", "Oslo").forEach { chat(it) }
+        composeRule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
+        awaitHome()
+        open("Garden")
+        composeRule.onNodeWithContentDescription("Chats").performClick()
+        await(searchHint)
+        composeRule.onNodeWithText("Garden").performTouchInput { longClick() }
+        await("Export as Markdown")
+        composeRule.onNodeWithText("Pin").performScrollTo().performClick()
+        awaitGone("Export as Markdown")
+        await("PINNED")
+        composeRule.onNodeWithText("Garden").performTouchInput { longClick() }
+        await("Unpin")
+        composeRule.onNodeWithText("Delete").performScrollTo().performClick()
+        awaitGone("Garden")
+        await("Undo")
+        back()
+        awaitGone(searchHint)
+        composeRule.onNodeWithContentDescription("Memory").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Thread options").assertDoesNotExist()
     }
 
     @Test
@@ -567,15 +701,19 @@ class CupcakeAppTest {
     }
 
     @Test
-    fun `the chats drawer opens from Today and leads to Settings, and back returns`() {
+    fun `the chats open from Today and lead to Settings, and back returns`() {
         launch()
         composeRule.onNodeWithContentDescription("Chats").performClick()
         await("No conversations yet")
-        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
         composeRule.onNodeWithText("Language").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Models & providers").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Component gallery").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
+        // The page that Settings was opened from.
+        await("No conversations yet")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitGone("No conversations yet")
         awaitHome()
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
     }
@@ -587,7 +725,7 @@ class CupcakeAppTest {
         awaitHome()
         composeRule.onNodeWithContentDescription("Chats").performClick()
         await("No conversations yet")
-        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
         await("Check-ins and quiet hours")
         composeRule.onNodeWithText("Check-ins and quiet hours").performScrollTo().performClick()
         await("Weekly reflection")
@@ -616,7 +754,7 @@ class CupcakeAppTest {
         awaitHome()
         composeRule.onNodeWithContentDescription("Chats").performClick()
         await("No conversations yet")
-        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
         await("Modes")
         composeRule.onNodeWithText("Modes").performScrollTo().performClick()
         await("No modes yet")
@@ -633,6 +771,9 @@ class CupcakeAppTest {
         composeRule.onNodeWithContentDescription("Back").performClick()
         await("Settings")
         composeRule.onNodeWithContentDescription("Back").performClick()
+        await("No conversations yet")
+        back()
+        awaitGone("No conversations yet")
         awaitHome()
 
         fun openPlus() = composeRule.onNodeWithContentDescription("Add to message").performClick()

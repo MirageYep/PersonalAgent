@@ -27,8 +27,9 @@ data class Pane(val arrow: Boolean)
 val LocalPane = compositionLocalOf<Pane?> { null }
 
 /**
- * Quiet top bar: serif title on the page color, no elevation. Shows a back arrow when [onBack] is set. A [quiet] title
- * is small, for a screen whose headline is in its content. A step [inside] a page always keeps its arrow.
+ * Quiet top bar: serif title on the page color, no elevation. Shows a back arrow when [onBack] is set, or [start] in its
+ * place. A [quiet] title is small, for a screen whose headline is in its content. A step [inside] a page always keeps
+ * its arrow.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +39,7 @@ fun PaTopBar(
     onBack: (() -> Unit)? = null,
     quiet: Boolean = false,
     inside: Boolean = false,
+    start: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val pane = LocalPane.current
@@ -54,7 +56,9 @@ fun PaTopBar(
         // Beside a list a new page takes only a part of the window, so its title is told.
         modifier = if (pane == null) modifier else modifier.semantics { paneTitle = title },
         navigationIcon = {
-            if (onBack != null && (inside || pane?.arrow != false)) {
+            if (start != null) {
+                start()
+            } else if (onBack != null && (inside || pane?.arrow != false)) {
                 IconButton(onClick = onBack) {
                     Icon(
                         painterResource(R.drawable.ic_arrow_back),
@@ -72,13 +76,3 @@ fun PaTopBar(
             )
     )
 }
-
-/** Top bar of a page in `HomeHost`, such as the chats drawer, which slides with its page. */
-@Composable
-fun TabTopBar(
-    title: String,
-    modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
-    quiet: Boolean = false,
-    actions: @Composable RowScope.() -> Unit = {}
-) = PaTopBar(title, modifier, onBack, quiet, actions = actions)

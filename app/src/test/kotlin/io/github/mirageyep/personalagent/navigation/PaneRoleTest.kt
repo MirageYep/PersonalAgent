@@ -50,6 +50,7 @@ class PaneRoleTest {
     @Test
     fun `every page has its role on purpose`() {
         for ((key, role) in roles) assertThat(key.paneRole).isEqualTo(role)
+        assertThat(ChatKey("c", inHome = true).paneRole).isEqualTo(PaneRole.IN_HOME)
         // A new key has to be added above: does leaving it lose input?
         val declared =
             Regex("""(?:object|class) (\w+Key)\b""")

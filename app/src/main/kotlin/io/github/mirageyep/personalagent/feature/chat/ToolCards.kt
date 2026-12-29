@@ -4,7 +4,6 @@ import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,6 +63,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.dateTime
 import io.github.mirageyep.personalagent.core.ui.markdown.MarkdownMessage
+import io.github.mirageyep.personalagent.core.ui.sidewaysScroll
 import io.github.mirageyep.personalagent.core.ui.weekdayTime
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.model.CodingTools
@@ -541,7 +541,7 @@ private fun ToolOutput(output: String) {
                 .fillMaxWidth()
                 .then(if (all) Modifier else Modifier.heightIn(max = 320.dp))
                 .verticalScroll(rememberScrollState())
-                .horizontalScroll(rememberScrollState())
+                .sidewaysScroll()
         ) {
             SelectionContainer {
                 Text(output, style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurface, softWrap = false)
@@ -724,7 +724,7 @@ private fun CodeBox(text: String) {
         Box(
             Modifier.heightIn(
                 max = 240.dp
-            ).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())
+            ).verticalScroll(rememberScrollState()).sidewaysScroll()
         ) {
             SelectionContainer {
                 Text(text, style = CodeTextStyle, softWrap = false, modifier = Modifier.padding(Spacing.m))
@@ -821,7 +821,7 @@ private fun DiffView(diff: DiffResult, newFile: Boolean, lines: Int) {
             Box(
                 Modifier.heightIn(
                     max = 360.dp
-                ).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())
+                ).verticalScroll(rememberScrollState()).sidewaysScroll()
             ) {
                 // As wide as the longest line and at least as wide as the box, so each row's color spans it.
                 Column(Modifier.width(IntrinsicSize.Max).widthIn(min = minWidth).padding(vertical = Spacing.s)) {

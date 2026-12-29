@@ -412,8 +412,9 @@
     <string name="thread_unarchived">Moved to Threads</string>
     <string name="thread_exported">Thread exported</string>
     <string name="thread_export_failed">Could not save the file</string>
-    <string name="thread_delete_title">Delete this thread?</string>
-    <string name="thread_delete_body">All its messages and images are deleted from this device. This cannot be undone.</string>
+    <string name="thread_manage">Manage thread</string>
+    <string name="thread_created">Created</string>
+    <string name="thread_last_message">Last message</string>
 
     <!-- Message actions -->
     <string name="message_more">More actions</string>
@@ -1125,7 +1126,7 @@
     <string name="privacy_tasks_title">Scheduled tasks</string>
     <string name="privacy_tasks_body">At the times you set, a scheduled task sends its prompt to the provider of its model, like a message from you, with “About you” and memories that fit. “Add my week” also sends what you wrote in the last 7 days. Daily check-ins send nothing.</string>
     <string name="privacy_today_body">The card on Home and “On this day” are put together on this device. With “Add a few sentences” the card\'s lines go to the helper model once a day, and again when you tap for it. When the journal gets long, its older entries go to the helper model, which writes a summary. From then on the journal\'s model gets the summary in their place.</string>
-    <!-- Home, drawer and tasks (DEC-016) -->
+    <!-- Home, chats and tasks (DEC-016, DEC-041) -->
     <string name="greeting_morning_name">Good morning, %1$s.</string>
     <string name="greeting_afternoon_name">Good afternoon, %1$s.</string>
     <string name="greeting_evening_name">Good evening, %1$s.</string>

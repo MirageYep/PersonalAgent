@@ -106,7 +106,7 @@ class WideScreenshotTest {
             )
         }
 
-        is ChatKey -> ChatScreen(chat, ChatActions())
+        is ChatKey -> ChatScreen(chat, ChatActions(onOpenChats = {}, onNewChat = {}))
 
         MemoryKey -> MemoryScreen(memories, MemoryActions())
 
@@ -124,6 +124,9 @@ class WideScreenshotTest {
     }
 
     private var open = false
+
+    /** In Home's place, as a tap in the list opens it. */
+    private val openChat = ChatKey("1", inHome = true)
 
     private val threads =
         ThreadsUiState(
@@ -175,18 +178,18 @@ class WideScreenshotTest {
     fun wide_home() = snap("wide_home")
 
     @Test
-    fun wide_chat() = snap("wide_chat", ChatKey("1"), open = "1")
+    fun wide_chat() = snap("wide_chat", openChat, open = "1")
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-night-mdpi")
-    fun wide_chat_dark() = snap("wide_chat_dark", ChatKey("1"), darkTheme = true, open = "1")
+    fun wide_chat_dark() = snap("wide_chat_dark", openChat, darkTheme = true, open = "1")
 
     @Test
     @Config(qualifiers = "zh-rCN-$WIDE")
-    fun wide_chat_zh() = snap("wide_chat_zh", ChatKey("1"), open = "1")
+    fun wide_chat_zh() = snap("wide_chat_zh", openChat, open = "1")
 
     @Test
-    fun wide_chat_fontScale2() = snap("wide_chat_font2x", ChatKey("1"), fontScale = 2f, open = "1")
+    fun wide_chat_fontScale2() = snap("wide_chat_font2x", openChat, fontScale = 2f, open = "1")
 
     @Test
     fun wide_memory() = snap("wide_memory", MemoryKey)

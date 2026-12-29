@@ -403,8 +403,9 @@
     <string name="thread_unarchived">已移回对话列表</string>
     <string name="thread_exported">对话已导出</string>
     <string name="thread_export_failed">无法保存文件</string>
-    <string name="thread_delete_title">删除此对话？</string>
-    <string name="thread_delete_body">对话中的所有消息和图片都会从此设备删除，且无法撤销。</string>
+    <string name="thread_manage">管理对话</string>
+    <string name="thread_created">创建时间</string>
+    <string name="thread_last_message">最近消息</string>
 
     <!-- Message actions -->
     <string name="message_more">更多操作</string>
