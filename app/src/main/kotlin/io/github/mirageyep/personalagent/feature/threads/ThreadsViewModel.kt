@@ -162,6 +162,12 @@ constructor(
         _archived.value = show
     }
 
+    /** As in a new app: this view model lives as long as the window, also when everything was deleted. */
+    fun reset() {
+        search("")
+        showArchived(false)
+    }
+
     /** [title] is for a journal that has to be made first. */
     fun openJournal(title: String, onReady: (id: String) -> Unit) = viewModelScope.launch {
         journal.open(title)?.let(onReady)

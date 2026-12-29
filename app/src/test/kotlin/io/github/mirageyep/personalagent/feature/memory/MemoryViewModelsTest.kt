@@ -162,12 +162,11 @@ class MemoryViewModelsTest {
                 override suspend fun cancelAll() = Unit
             }
         val vm = ProfileViewModel(profile, setOf(alarms))
-        fun about() = vm.profile.value!!
-        vm.change(about().copy(preferredName = "Alex"))
+        vm.change { it.copy(preferredName = "Alex") }
         assertThat(moved).isEqualTo(0)
-        vm.change(about().copy(timeZoneId = "Europe/Berlin"))
+        vm.change { it.copy(timeZoneId = "Europe/Berlin") }
         assertThat(moved).isEqualTo(1)
-        vm.change(about().copy(location = "Lyon"))
+        vm.change { it.copy(location = "Lyon") }
         assertThat(moved).isEqualTo(1)
         assertThat(profile.profile.value)
             .isEqualTo(UserProfile(preferredName = "Alex", location = "Lyon", timeZoneId = "Europe/Berlin"))

@@ -1664,3 +1664,42 @@ skipped, as 1.8.0 was before. It is signed with the DEC-015 key.
 
 **Not tried:** a real phone, a real tablet or foldable, and the real APIs of Anthropic and OpenAI with a level or persona
 changed in the middle of a chat (DEC-034, DEC-036, DEC-037).
+
+## DEC-040: After 2.0.0: a fresh Home, fast typing, Claude 5.6 (2026-12-29)
+
+The plan is done except for Phase 13 (sync), which waits for the owner's decision. These three small points were open
+from earlier entries and reviews. They share a branch but not a commit, so each of them can be left out.
+
+**"Delete everything" left Home as it was.** Home is never closed, so its field kept a message that was not sent, and the
+drawer kept its search. `CupcakeApp` now counts up a number in Home's content key: the old page goes, with its saved state
+and its view models. The number is saved too, or drafts would be lost when Android ends the process. The view model of the
+chats lives above Home and gets a `reset()`.
+
+**Fast typing lost letters** in the editors for personas, providers and models, in About you and in the first steps. The
+text came back late from the view model and replaced what had been typed since. They now use
+`rememberLinkedTextFieldState`, like the newer pages.
+- The helper had two flaws of its own. A letter that was typed and deleted before it came back was never deleted for the
+  view model. And what never came back was remembered for good, so that a later change to the same text was ignored. Now it
+  is forgotten after a quiet second.
+- An edit is a function of the newest state, because what the screen shows may be older than the last letter.
+- Limits (12 characters for an icon, digits for numbers) are in the field itself, so it shows what is saved.
+- Nothing typed in the provider editor goes into the saved state: an address or a header can contain a key.
+
+**Claude Opus 5.6 and Sonnet 5.6** are in the catalog, with limits, levels and prices from Anthropic's pages of 2026-12-29;
+models.dev lists the same. The presets stay as they are: a new Anthropic provider starts with Sonnet 5.5, and changing that
+is the owner's decision. Two differences from 5.5 need no change in Cupcake: a summary of the thinking comes only when the
+thinking has ended (until then "Thinking…" stands there), and thinking that no longer fits its history is refused, for
+which the gateway already tries once more without it.
+
+**Checked on the emulator** (`api36`, debug build, fake server)
+- 36 letters sent at once arrived in About you, a new persona, the provider editor and the first steps.
+- After "Delete everything" with a draft on Home and a search in the drawer, both were empty. A new draft survived the end
+  of the process.
+- Both models, added by their ID, showed their prices and levels. A chat with Opus 5.6, thinking and a tool call went on
+  with Sonnet 5.6, and the costs shown agree with the prices.
+
+**Not tried:** the real API with the two models, a real phone, TalkBack or Chinese in the changed fields, and the model
+editor on the emulator (it has a test).
+
+**Found and left as it is:** a masked field gives its text to accessibility services, marked as a password. That is how
+Compose's own password field works (foundation 1.13.1).

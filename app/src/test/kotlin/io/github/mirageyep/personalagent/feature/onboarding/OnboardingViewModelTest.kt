@@ -106,7 +106,7 @@ class OnboardingViewModelTest {
         profile.update { UserProfile(location = "Berlin") }
         val vm = viewModel()
         assertThat(vm.state.value.profile.location).isEqualTo("Berlin")
-        vm.setProfile(vm.state.value.profile.copy(preferredName = "Alex"))
+        vm.changeProfile { it.copy(preferredName = "Alex") }
         assertThat(profile.profile.first()).isEqualTo(UserProfile(preferredName = "Alex", location = "Berlin"))
     }
 

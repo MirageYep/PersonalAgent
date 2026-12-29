@@ -11,7 +11,10 @@ import java.io.File
 import java.time.LocalDate
 import org.junit.Test
 
-/** `src/test/resources/modelsdev` holds the files of 2026-12-22, cut down to a few models and the fields read here. */
+/**
+ * `src/test/resources/modelsdev` holds the files of 2026-12-22, cut down to a few models and the fields read here. Claude
+ * Opus 5.6 and Sonnet 5.6 come from the file of 2026-12-29.
+ */
 class ModelsDevParserTest {
     private val today = LocalDate.of(2026, 12, 22)
 
@@ -40,7 +43,7 @@ class ModelsDevParserTest {
                 compared++
             }
         }
-        assertThat(compared).isEqualTo(26)
+        assertThat(compared).isEqualTo(28)
     }
 
     @Test

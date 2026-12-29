@@ -1,8 +1,66 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.22",
-  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03; cache prices from the prompt caching page, 2026-12-20. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. OpenAI GPT-6 entries: OpenAI pricing and model pages, 2026-12-21 (levels of the 6.2 models unverified). Gemini entries: Google's pricing, thinking, caching and model pages, 2026-12-21 (3.8 Flash: its price from 2027-01-01; cache writes on Gemini 4: from 2027-01-12). Prices of long prompts: Anthropic's pricing page, 2026-12-22, and OpenAI's, 2026-12-21. Other providers: unverified plan snapshot; the app fetches live model lists.",
+  "catalogVersion": "2026.12.29",
+  "notes": "Anthropic entries: Claude API reference snapshot 2026-11-03; cache prices from the prompt caching page, 2026-12-20. Claude Opus 5.6 and Sonnet 5.6: Anthropic's model, pricing and PDF pages, 2026-12-29. DeepSeek image input: api-docs.deepseek.com, 2026-12-14. OpenAI GPT-6 entries: OpenAI pricing and model pages, 2026-12-21 (levels of the 6.2 models unverified). Gemini entries: Google's pricing, thinking, caching and model pages, 2026-12-21 (3.8 Flash: its price from 2027-01-01; cache writes on Gemini 4: from 2027-01-12). Prices of long prompts: Anthropic's pricing page, 2026-12-22, and OpenAI's, 2026-12-21. Other providers: unverified plan snapshot; the app fetches live model lists.",
   "models": [
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 2,
+        "outputPerMTok": 10,
+        "cacheReadPerMTok": 0.1,
+        "cacheWritePerMTok": 2.5
+      }
+    },
+    {
+      "presetId": "anthropic",
+      "modelId": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "vision": true,
+        "pdf": true,
+        "tools": true,
+        "reasoning": true,
+        "reasoningEfforts": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "XHIGH",
+          "MAX"
+        ],
+        "canDisableReasoning": false,
+        "temperature": false,
+        "structuredOutput": true
+      },
+      "pricing": {
+        "inputPerMTok": 4,
+        "outputPerMTok": 20,
+        "cacheReadPerMTok": 0.2,
+        "cacheWritePerMTok": 5
+      }
+    },
     {
       "presetId": "anthropic",
       "modelId": "claude-sonnet-5-5",

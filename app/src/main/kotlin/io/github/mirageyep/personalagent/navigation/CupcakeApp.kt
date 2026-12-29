@@ -10,9 +10,11 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,13 +95,6 @@ fun CupcakeApp(
     val backStack =
         rememberNavBackStack(*(if (onboarding) arrayOf<NavKey>(TodayKey, OnboardingKey) else arrayOf<NavKey>(TodayKey)))
     val navigator = remember(backStack) { TopLevelNavigator(backStack) }
-    LaunchedEffect(onboarding) {
-        // "Delete everything" ends here while the app is open.
-        if (onboarding && OnboardingKey !in backStack) {
-            navigator.home()
-            navigator.navigate(OnboardingKey)
-        }
-    }
     // The chats slide in over Home from one side, the terminal tasks from the other.
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val tasks = rememberSidePageState()
@@ -108,6 +103,19 @@ fun CupcakeApp(
     // Above the gate like the drawer, so that search, archive and position stay wherever the chats are drawn.
     val chats: ThreadsViewModel = hiltViewModel()
     val chatsPosition = rememberLazyListState()
+
+    // Home is never closed, so what was typed there would outlive everything. With a new number it is another page: the
+    // old one goes, with its saved state and its view models.
+    var home by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(onboarding) {
+        // "Delete everything" ends here while the app is open.
+        if (onboarding && OnboardingKey !in backStack) {
+            navigator.home()
+            navigator.navigate(OnboardingKey)
+            chats.reset()
+            home++
+        }
+    }
 
     /** Home itself, with nothing over it. */
     fun showHome() {
@@ -213,7 +221,7 @@ fun CupcakeApp(
                 ),
             entryProvider =
                 entryProvider<NavKey> {
-                    entry<HomeKey> {
+                    entry<HomeKey>(clazzContentKey = { "$it $home" }) {
                         HomeHost(
                             drawerState = drawer,
                             tasksState = tasks,
