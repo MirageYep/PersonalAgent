@@ -4,6 +4,16 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Claude Opus 5.6 and Sonnet 5.6** come with their prices, limits and thinking levels, also when you add them by their
+  ID. New Anthropic providers still start with Sonnet 5.5.
+
+### Fixed
+- **Delete everything** also empties Home. A message that you had typed there but not sent stayed in the field, and the
+  chats kept their search.
+- **Fast typing** no longer loses letters in the editors for personas, providers and models, in About you and in the
+  first steps after installing.
+
 ## [2.0.0] - 2026-12-28
 
 ### Added

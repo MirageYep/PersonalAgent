@@ -62,6 +62,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   bottom corner, Notes (`NotesKey`) and Memory (`MemoryKey`) from Home's top bar. Home, drawer and tasks goldens are
   recorded inside `HomeHost`.
   Transitions are in `theme/Slides.kt`.
+- Home is never closed, so its saved state and view models outlive everything. After "Delete everything" `CupcakeApp`
+  gives it a new content key (`home`); what lives above it, such as `ThreadsViewModel`, needs a `reset()` there.
 - Thinking levels are per model (`ModelCapabilities.reasoningEfforts`), edited at the top of the model's page
   (`ModelEditorKey`, `ModelDraft`). `ReasoningEffort`
   is a value class holding the exact value sent to the API (`ReasoningEffort.of` validates and reads old enum names).
@@ -208,7 +210,9 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   `-camera-back imagefile:<png>` puts a picture before the camera; it shows only the left 56 % of a landscape picture
   and reads the file again only after the camera was closed.
 - A text field whose text lives in a view model uses `rememberLinkedTextFieldState`; with `value`/`onValueChange` the
-  text can come back late and undo fast typing. The persona, provider and model editors still do that.
+  text can come back late and undo fast typing (DEC-040). Limits belong in the field (`cutAt`, `keepOnly`), and a change
+  is a function of the newest state (`(T) -> T`), never a copy of what the screen shows. `FastTypingTest` holds the echo
+  back; add new editors there.
 - Background replies: `BackgroundReplies` alone starts and ends `ReplyService`, while `GenerationCoordinator.working` is
   not empty and no screen shows. `GenerationCoordinator.finishedParts` decides what **Continue** goes on from; a step
   that broke off is dropped and written again.
