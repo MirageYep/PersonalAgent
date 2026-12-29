@@ -2,6 +2,7 @@ package io.github.mirageyep.personalagent.data.llm.anthropic
 
 import io.github.mirageyep.personalagent.domain.llm.CacheLifetime
 import io.github.mirageyep.personalagent.domain.llm.PromptCacheSpec
+import io.github.mirageyep.personalagent.domain.llm.TurnSettings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,8 +16,8 @@ import kotlinx.serialization.json.put
  * every one-hour mark ahead of the 5-minute ones.
  */
 internal object AnthropicCache {
-    /** A role ("user" or "assistant") and its content blocks. */
-    data class Turn(val role: String, val blocks: List<JsonObject>)
+    /** A role ("user" or "assistant") and its content blocks. [settings]: of a question whose answer changes some. */
+    data class Turn(val role: String, val blocks: List<JsonObject>, val settings: TurnSettings? = null)
 
     fun control(lifetime: CacheLifetime): JsonObject = buildJsonObject {
         put("type", "ephemeral")

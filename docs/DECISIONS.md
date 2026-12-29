@@ -1567,3 +1567,39 @@ font scale 2; Chinese; the minified build over 12d. No crash.
 the titles in tests), an export while another setting is tapped, a widget or a notification while Settings is open (only a
 request from outside in a test), wallpaper colors. Changing the picture's size while the emulator runs froze it twice, so
 the size was set at its start and only the density was changed.
+
+## DEC-037: Phase 12f settings in a chat (2026-12-28)
+
+The thirteen decisions and the defaults of the eight open questions in PLAN §9.6.7 are taken as they are. In short: a new
+level or persona is said at the question where it begins, only on Anthropic's and OpenAI's own APIs and only for models
+that the documentation names; settings belong to the answer; how a chat began is kept in memory without any text; what
+cannot be said begins anew, with the bytes of before; a refusal costs one more try.
+
+**The models** are those of the documentation of 2026-12-28 (`MidChat`). Claude Sonnet 5.6 gets no persona, because
+Anthropic warns that instructions right after a question can spoil a calculation there. Claude Fable 5, Mythos 5 and
+Opus 4.8 get no level.
+
+**This changes DEC-021:** the persona and the level leave the list of what costs a cache miss, where they can be said.
+"Show thinking" never cost one (documented).
+
+**Changed from the plan**
+- Commits 4 and 5 (Claude and GPT-6) are one, because their tests share a file.
+- The head of a chat also covers what the model can do (`ModelCapabilities`). A level taken off the model's page would
+  otherwise vanish from the top of the request without anybody noticing.
+- A clock set back ends the record, like a cache that has run out.
+
+**Not proven: the real APIs.** Nobody had a key, so the step is built from the documentation and tried with the fake
+server, which checks the documented rules. Open are: which GPT-6 models take `configuration_update`, whether one works
+without a level at the top, whether the real caches hit, and whether a model follows the new persona while the old text
+stands above it. `AnthropicLiveTest` and `OpenAiLiveTest` answer all of it for a few cents. If a provider refuses, the
+answer still comes, after one more try.
+
+**Checked on the emulator** (API 36, §9.6.7), with the fake server's cache log: Claude Opus 5.5 and GPT-6.2 Sol with a new
+level, back to Default, another persona and every step of a tool loop, each reading the whole chat so far from the cache;
+an answer written again, and both of its versions; another model and back; Off and on; a killed process (one miss); an
+edited persona, whose old text is not sent again; Continue after a lost connection, with the same and with another level;
+`--refuse-changes` (one refusal, then none); a relay without the preset, which gets nothing new; the minified build over
+1.9.0 and 12e with every row kept. No crash.
+
+**Not checked on the emulator, only in tests where there is one:** a mode, a deleted persona, "About you", a tool turned
+off, the end of the cache's lifetime, a scheduled task in the journal, an incognito chat, the app lock, Chinese.

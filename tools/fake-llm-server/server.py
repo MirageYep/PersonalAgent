@@ -16,6 +16,8 @@ no message content, only the behavior and the status. The last user message pick
     empty     reply with no text
     prompt    reply with the system prompt and the last message, as received
 
+    settings  the thinking level and the persona in force, wherever in the request they were said
+
 Memory: "I like X", "I live in X" / "I moved to X" and "forget X" are learned when the app asks for memory operations.
 
 Tools (only when the request offers tools; give the model the Tools capability):
@@ -84,6 +86,12 @@ ephemeral, ttl 5m or 1h, no 1-hour mark after a 5-minute one, none on thinking o
 The server keeps a simulated cache in memory and reports cache reads and writes in the usage, logging
 "anthropic: cache read=R write=W (1h=H) marks=...". --cache-seconds N makes 5-minute entries live N seconds (1-hour
 entries 12 N); --refuse-cache-control answers every request with a mark with 400, as servers without caching do.
+
+Changed settings (PLAN §9.6.7): a system message between the turns (Anthropic) and a configuration_update or another
+developer message before a question (Responses) are checked against the documentation: the place, the model, the beta
+header, thinking not turned off. Both caches count the level: another one at the top of the request misses, for
+Anthropic from the first message on, for OpenAI from the very beginning. The log says how many changes came.
+--refuse-changes answers every request that has one with 400.
 """
 
 import argparse
@@ -320,6 +328,16 @@ class Handler(BaseHTTPRequestHandler):
         system = body.get("system") or ""
         if isinstance(system, list):
             system = "\n".join(block.get("text", "") for block in system)
+        said = [m for m in messages if m.get("role") == "system"]
+        if said:
+            log(f"anthropic: changed settings: {len(said)}")
+        betas = ",".join(self.headers.get_all("anthropic-beta") or [])
+        problem = CHANGES_REFUSED if said and self.server.refuse_changes else anthropic_changes_problem(body, betas)
+        if problem:
+            return self.anthropic_error(400, "invalid_request_error", problem)
+        level = anthropic_level(body)
+        persona = persona_of([user_text(m) for m in said], system)
+        messages = [m for m in messages if m.get("role") != "system"]
         tools = body.get("tools") or []
         search = any(str(t.get("type", "")).startswith("web_search_") for t in tools)
         client = [t.get("name") for t in tools if "input_schema" in t]
@@ -349,6 +367,9 @@ class Handler(BaseHTTPRequestHandler):
             kinds = {400: "invalid_request_error", 401: "authentication_error", 403: "permission_error",
                      404: "not_found_error", 429: "rate_limit_error", 529: "overloaded_error"}
             return self.anthropic_error(code, kinds.get(code, "api_error"), f"Simulated HTTP {code}")
+        if prompt == "settings":
+            text = f"level={level} persona={persona}"
+            return self.stream_anthropic(model, [text_block(text)], "end_turn", "settings")
         if prompt.startswith("search"):
             if not search:
                 text = "Web search is not offered in this request."
@@ -503,7 +524,15 @@ class Handler(BaseHTTPRequestHandler):
         if any(marker in responses_text(m) for m in messages if m.get("role") == "assistant" for marker in FLATTENED):
             log("responses: the history carries flattened web search text")
 
-        problem = responses_pairing(items) or RESPONSES_SENT.problem(items)
+        notices = [responses_text(m) for m in items[1:] if m.get("role") == "developer"]
+        updates = [i for i in items if i.get("type") == "configuration_update"]
+        if notices or updates:
+            log(f"responses: changed settings: {len(notices) + len(updates)}")
+        level = (updates[-1].get("reasoning") or {}).get("effort") if updates else reasoning.get("effort") or "medium"
+
+        problem = responses_pairing(items) or RESPONSES_SENT.problem(items) or responses_changes_problem(body, items)
+        if (notices or updates) and self.server.refuse_changes:
+            problem = CHANGES_REFUSED
         if problem is None and reasoning.get("summary") and self.server.refuse_reasoning_summary:
             problem = ("Your organization must be verified to generate reasoning summaries. Please go to: "
                        "https://platform.openai.com/settings/organization/general and click on Verify Organization.")
@@ -528,6 +557,10 @@ class Handler(BaseHTTPRequestHandler):
         helper = helper_reply(system, last_user)
         if helper:
             out.message(helper[1], delay=0.01)
+            return out.finish(usage)
+
+        if prompt == "settings":
+            out.message(f"level={level} persona={persona_of(notices, system)}")
             return out.finish(usage)
 
         results = [i.get("output", "") for i in items[last + 1 :] if i.get("type") == "function_call_output"]
@@ -1138,6 +1171,88 @@ SENT = Sent()
 # Prompt caching (Anthropic). A position is a tool definition, a system block or a message block, in that order.
 
 
+CHANGES_REFUSED = "Simulated: changed settings are not supported"
+LEVELS = ("low", "medium", "high", "xhigh", "max")
+CLAUDE_LEVEL = re.compile(r"^claude-(fable-5-[12]|mythos-5-[12]|opus-5(-[56])?|sonnet-5-[56]|haiku-5-5)(-\d{8})?$")
+CLAUDE_TEXT = re.compile(r"^claude-(fable-5(-[12])?|mythos-5(-[12])?|opus-5(-[56])?|opus-4-8|sonnet-5-[56]|haiku-5-5)"
+                         r"(-\d{8})?$")
+CLAUDE_MEDIUM = re.compile(r"^claude-(opus-5-[56]|sonnet-5-6|haiku-5-5)(-\d{8})?$")
+LEVEL_BETA = "mid-conversation-output-config-2026-07-01"
+
+
+def persona_of(notices, system):
+    """The name that counts: the last one said between the turns, else that of the system prompt."""
+    names = [m.group(1) for m in (re.search(r"From now on you are ([^.\n]+)\.", n) for n in notices) if m]
+    first = re.search(r"You are ([^,.\n]+)", system)
+    return names[-1] if names else first.group(1) if first else "none"
+
+
+def anthropic_top_level(body):
+    """What counts for the cache: sending the default is the same as sending nothing."""
+    default = "medium" if CLAUDE_MEDIUM.match(body.get("model") or "") else "high"
+    return (body.get("output_config") or {}).get("effort") or default
+
+
+def anthropic_level(body):
+    level = anthropic_top_level(body)
+    for message in body.get("messages", []):
+        level = (message.get("output_config") or {}).get("effort", level)
+    return level
+
+
+def anthropic_changes_problem(body, betas):
+    """The documented rules for system messages between the turns."""
+    messages, model = body.get("messages", []), body.get("model") or ""
+    for i, message in enumerate(messages):
+        config = message.get("output_config")
+        if message.get("role") != "system":
+            if config is not None:
+                return f"messages.{i}.output_config: Extra inputs are not permitted"
+            continue
+        if config is not None:
+            if LEVEL_BETA not in betas:
+                return f"messages.{i}.output_config: Extra inputs are not permitted"
+            if not CLAUDE_LEVEL.match(model):
+                return "output_config.effort requires a model that supports per-turn effort; this model does not"
+            if config.get("effort") not in LEVELS:
+                return f"messages.{i}.output_config.effort: Input should be one of {', '.join(LEVELS)}"
+            if (body.get("thinking") or {}).get("type") == "disabled":
+                return "effort cannot change when thinking is disabled"
+        if not blocks_of(message):
+            if config is None:
+                return f"messages.{i}: system message has neither content nor output_config"
+            continue
+        if not CLAUDE_TEXT.match(model):
+            return f"messages.{i}: role 'system' is not supported on this model"
+        before = next((m for m in reversed(messages[:i]) if m.get("role") != "system"), None)
+        after = next((m for m in messages[i + 1 :] if m.get("role") != "system"), None)
+        if before is None:
+            return "messages.0: a system message with content cannot be first"
+        ends = (blocks_of(before) or [{}])[-1].get("type", "")
+        if before.get("role") != "user" and not ends.endswith("_tool_result"):
+            return f"messages.{i}: a system message with content must directly follow a user turn"
+        if after is not None and after.get("role") != "assistant":
+            return f"messages.{i}: a system message with content must precede an assistant turn or end the array"
+    return None
+
+
+def responses_changes_problem(body, items):
+    """An update stands before a second or later question. The wordings are ours: OpenAI documents none."""
+    for i, item in enumerate(items):
+        if item.get("type") != "configuration_update":
+            continue
+        if not re.match(r"^gpt-6(\.\d+)?-", body.get("model") or ""):
+            return "configuration_update is not supported with this model"
+        if body.get("truncation") == "auto":
+            return "configuration_update cannot be used with truncation 'auto'"
+        if (item.get("reasoning") or {}).get("effort") not in LEVELS:
+            return f"input[{i}].reasoning.effort is not a level"
+        rest = (n for n in items[i + 1 :] if n.get("type") != "configuration_update" and n.get("role") != "developer")
+        if next(rest, {}).get("role") != "user" or not any(n.get("role") == "user" for n in items[:i]):
+            return f"input[{i}]: configuration_update must stand before the next user message"
+    return None
+
+
 def cache_positions(body):
     """(kind, block) for every position, and the index of each position, in prefix order."""
     positions = [("tool", tool) for tool in body.get("tools") or []]
@@ -1148,6 +1263,8 @@ def cache_positions(body):
         positions += [("system", block) for block in system]
     for message in body.get("messages", []):
         positions += [(message.get("role", ""), block) for block in blocks_of(message)]
+        if "output_config" in message:
+            positions.append(("system", {"output_config": message["output_config"]}))
     return positions
 
 
@@ -1196,7 +1313,11 @@ class PromptCache:
     def use(self, body, marks, seconds):
         positions = cache_positions(body)
         keys, sizes, digest, total = [], [], hashlib.sha256((body.get("model") or "").encode()), 0
-        for kind, block in positions:
+        # The level and thinking belong to the messages, not to the tools and the system prompt before them.
+        start = len(positions) - len(cache_positions({"messages": body.get("messages", [])}))
+        for n, (kind, block) in enumerate(positions):
+            if n == start:
+                digest.update(f"{anthropic_top_level(body)} {(body.get('thinking') or {}).get('type')}".encode())
             clean = {k: v for k, v in block.items() if k != "cache_control"}
             text = kind + json.dumps(clean, sort_keys=True, ensure_ascii=False)
             digest.update(text.encode())
@@ -1372,7 +1493,8 @@ class ResponsesCache:
         items = [i for i in body.get("input", []) if isinstance(i, dict)]
         positions += [normalized_item(i) for i in items]
         keys, sizes, total = [], [], 0
-        digest = hashlib.sha256((body.get("model") or "").encode())
+        level = (body.get("reasoning") or {}).get("effort") or "medium"
+        digest = hashlib.sha256(f"{body.get('model')} {level}".encode())
         for text in positions:
             digest.update(text.encode())
             keys.append(digest.copy().hexdigest())
@@ -1854,6 +1976,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--refuse-thoughts", action="store_true", help="answer Interactions requests that carry a thought with 400"
     )
+    parser.add_argument("--refuse-changes", action="store_true", help="answer requests that change settings with 400")
     args = parser.parse_args()
     PORT = args.port
     base = f"http://127.0.0.1:{args.port}"
@@ -1864,4 +1987,5 @@ if __name__ == "__main__":
     server.refuse_cache_control = args.refuse_cache_control
     server.refuse_reasoning_summary = args.refuse_reasoning_summary
     server.refuse_thoughts = args.refuse_thoughts
+    server.refuse_changes = args.refuse_changes
     server.serve_forever()

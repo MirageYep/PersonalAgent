@@ -152,6 +152,11 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   the tools, the system prompt or an earlier message costs a cache miss. Costs use `CostCalculator.cost(…, rule)`;
   Anthropic-format providers use `CachePriceRule.ANTHROPIC`. A new `ProviderOptions` field must also be copied in
   `ProviderValidator.toProvider`, or saving resets it.
+- Settings in a chat (PLAN §9.6.7, DEC-037): a new level or persona is said at the question where it begins, so the cache
+  keeps what came before. `MidChat` decides which models take it: decide there for every new Claude or GPT-6 model.
+  Settings belong to the answer. `ChatOpenings` remembers how a chat began, in memory only and without any text; what
+  cannot be said begins anew, with the same bytes as ever. Copy an `LlmMessage`, never make a new one from its parts, or
+  its `settings` are lost. In the fake server `settings` answers with what is in force (`--refuse-changes`).
 - Usage (PLAN §9.4.22): every model call writes one `UsageEvent`, also when no token counts came (a stopped reply). No
   counts or no price means unknown, never $0 (`UsageAmount.unknown`). SQL adds up (`UsageDao.observeSums`), Kotlin
   prices the groups (`UsageSummary`, `CostCalculator.cost` on `TokenSums`). Recorded costs never change, estimates are

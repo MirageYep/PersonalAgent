@@ -67,7 +67,11 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
             resolved = target.provider,
             body = body,
             idleTimeoutMs = options.streamIdleTimeoutSec * 1000L,
-            extraHeaders = mapOf("anthropic-version" to options.anthropicVersion)
+            extraHeaders =
+                buildMap {
+                    put("anthropic-version", options.anthropicVersion)
+                    if (AnthropicChanges.saysLevel(body)) put("anthropic-beta", AnthropicChanges.BETA)
+                }
         ) { response ->
             val state = StreamState(request.modelId)
             response.channel().sseEvents().collect { sse ->
@@ -125,7 +129,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                     if (cache != null) put("system", AnthropicCache.system(system, cache)) else put("system", system)
                 }
                 val turns = turns(request).let { if (cache != null) AnthropicCache.mark(it, cache) else it }
-                put("messages", JsonArray(turns.map { it.toJson() }))
+                put("messages", JsonArray(AnthropicChanges.messages(turns, request.start) { it.toJson() }))
                 if (adaptive) {
                     val chosenEffort: ReasoningEffort?
                     if (effort == ReasoningEffort.NONE && caps.canDisableReasoning) {
@@ -212,7 +216,7 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
          */
         private fun turns(request: ChatRequest): List<AnthropicCache.Turn> {
             val flattenedCalls = HashSet<String>()
-            val turns = ArrayList<Pair<String, MutableList<JsonObject>>>()
+            val turns = ArrayList<AnthropicCache.Turn>()
             val currentTurn = request.messages.indexOfLast { it.role == LlmRole.USER } + 1
             for ((index, message) in request.messages.withIndex()) {
                 val role = if (message.role == LlmRole.ASSISTANT) "assistant" else "user"
@@ -302,9 +306,14 @@ class AnthropicAdapter(private val client: HttpClient) : ChatAdapter {
                 }
                 if (blocks.isEmpty()) continue
                 val last = turns.lastOrNull()
-                if (last != null && last.first == role) last.second += blocks else turns += role to blocks
+                if (last != null && last.role == role) {
+                    turns[turns.lastIndex] =
+                        last.copy(blocks = last.blocks + blocks, settings = message.settings ?: last.settings)
+                } else {
+                    turns += AnthropicCache.Turn(role, blocks, message.settings)
+                }
             }
-            return turns.map { (role, blocks) -> AnthropicCache.Turn(role, blocks) }
+            return turns
         }
 
         private fun AnthropicCache.Turn.toJson() = buildJsonObject {

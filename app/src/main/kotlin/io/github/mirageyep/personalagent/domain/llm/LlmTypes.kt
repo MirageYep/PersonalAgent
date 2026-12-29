@@ -56,7 +56,12 @@ sealed interface LlmPart {
     ) : LlmPart
 }
 
-data class LlmMessage(val role: LlmRole, val parts: List<LlmPart>) {
+data class LlmMessage(
+    val role: LlmRole,
+    val parts: List<LlmPart>,
+    /** On questions of a chat: how the answer is written. Copy a message instead of making a new one, or it is lost. */
+    val settings: TurnSettings? = null
+) {
     companion object {
         fun user(text: String) = LlmMessage(LlmRole.USER, listOf(LlmPart.Text(text)))
 
@@ -84,7 +89,9 @@ data class ChatRequest(
     /** The provider's server-side web search (PLAN §9.3.9); null when it is not offered. */
     val webSearch: WebSearchSpec? = null,
     /** Prompt cache marks (PLAN §9.4.5); null sends none. Only chat replies set it. */
-    val cache: PromptCacheSpec? = null
+    val cache: PromptCacheSpec? = null,
+    /** Only if a level or persona changes further down (PLAN §9.6.7); then the questions carry their `settings`. */
+    val start: ChatStart? = null
 )
 
 /** Whether thoughts of this [format] and model go back raw in this request. */

@@ -91,6 +91,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - A tap on a text file that you sent shows what is in it.
 - What a scheduled task sent shows as a small card in its chat, and search no longer finds it.
 - Deleting a memory also deletes the archived ones it replaced. **Undo** brings all of them back.
+- **Another thinking level or persona in the middle of a chat** no longer makes the provider process the whole chat again:
+  with current Claude models on Anthropic's API and with GPT-6 on OpenAI's, the change goes along with your next question,
+  and the chat before it is read from the prompt cache. Turning thinking off or on still starts the cache over.
 
 ### Fixed
 - An API key that you had typed but not saved was part of the state that Android saves for the app. It is kept in memory

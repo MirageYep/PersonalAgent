@@ -1,0 +1,54 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Question 1"
+    },
+    {
+      "role": "assistant",
+      "content": "Answer 1"
+    },
+    {
+      "type": "configuration_update",
+      "reasoning": {
+        "effort": "max"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Question 2"
+    },
+    {
+      "role": "assistant",
+      "content": "Answer 2"
+    },
+    {
+      "role": "developer",
+      "content": "From now on you are Ada.\nDry humour."
+    },
+    {
+      "type": "configuration_update",
+      "reasoning": {
+        "effort": "medium"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Question 3"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "store": false,
+  "stream": true
+}

@@ -7,6 +7,7 @@ import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.provider
 import io.github.mirageyep.personalagent.data.llm.LlmTestSupport.target
 import io.github.mirageyep.personalagent.domain.llm.CacheLifetime
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.ChatStart
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.EmbeddingRequest
@@ -25,9 +26,12 @@ import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.TokenUsage
+import io.github.mirageyep.personalagent.domain.llm.TurnSettings
 import io.github.mirageyep.personalagent.domain.llm.UrlProblem
+import io.github.mirageyep.personalagent.domain.llm.begunAnew
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.UsageEvent
 import io.github.mirageyep.personalagent.domain.model.UsagePurpose
 import io.github.mirageyep.personalagent.testing.MemUsage
@@ -344,6 +348,76 @@ class LlmGatewayImplTest {
     }
 
     private val geminiRefusal = LlmError.InvalidRequest(ErrorDetails(400, "invalid_request", "Step 3 is not valid."))
+
+    private val before = TurnSettings(ReasoningEffort.MEDIUM, "Cupcake")
+    private val changed =
+        request.copy(
+            system = "You are Cupcake.",
+            messages = listOf(LlmMessage.user("Hi").copy(settings = before.copy(level = ReasoningEffort.MAX))),
+            start = ChatStart(before, "You are Cupcake.", ReasoningEffort.MAX)
+        )
+    private val noChanges =
+        LlmError.InvalidRequest(ErrorDetails(400, "invalid_request_error", "messages.1: Unexpected role"))
+
+    @Test
+    fun `refused changes are sent once more at the top, and that model of that provider gets none afterwards`() =
+        runTest {
+            val ok = { flowOf(*okEvents.toTypedArray()) }
+            val adapter = FakeAdapter(scripts = listOf(failing(noChanges), ok(), ok(), ok(), ok()))
+            val g = gateway(adapter)
+            g.stream(target(), changed, UsagePurpose.CHAT).toList()
+            g.stream(target(), changed, UsagePurpose.CHAT).toList()
+            g.stream(target(provider().copy(id = "p2")), changed, UsagePurpose.CHAT).toList()
+            g.stream(target(), changed.copy(modelId = "claude-opus-5-5"), UsagePurpose.CHAT).toList()
+            assertThat(adapter.requests.map { it.start != null })
+                .containsExactly(true, false, false, true, true).inOrder()
+            assertThat(adapter.requests[1]).isEqualTo(changed.begunAnew())
+            assertThat(adapter.requests[1].reasoningEffort).isEqualTo(ReasoningEffort.MAX)
+            assertThat(sleeps).isEmpty()
+        }
+
+    @Test
+    fun `a 400 for another reason than the changes remembers nothing`() = runTest {
+        val ok = flowOf(*okEvents.toTypedArray())
+        val adapter = FakeAdapter(scripts = listOf(failing(noChanges), failing(noChanges), ok))
+        val g = gateway(adapter)
+        val error = runCatching { g.stream(target(), changed, UsagePurpose.CHAT).toList() }.exceptionOrNull()
+        assertThat(error).isSameInstanceAs(noChanges)
+        g.stream(target(), changed, UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.start != null }).containsExactly(true, false, true).inOrder()
+    }
+
+    @Test
+    fun `refusals with a known reason come first and keep the changes, without cache marks there are none`() = runTest {
+        val limit =
+            LlmError.InvalidRequest(ErrorDetails(400, "invalid_request_error", "max_tokens: 100000 > 64000, which is"))
+        val marks =
+            LlmError.InvalidRequest(
+                ErrorDetails(400, "invalid_request_error", "system.0.cache_control: Extra inputs are not permitted")
+            )
+        val ok = { flowOf(*okEvents.toTypedArray()) }
+        val adapter = FakeAdapter(scripts = listOf(failing(limit), ok(), failing(marks), ok(), ok()))
+        val g = gateway(adapter)
+        g.stream(target(), changed.copy(maxOutputTokens = 100_000), UsagePurpose.CHAT).toList()
+        val cached = changed.copy(cache = PromptCacheSpec(CacheLifetime.ONE_HOUR))
+        g.stream(target(), cached, UsagePurpose.CHAT).toList()
+        g.stream(target(), cached, UsagePurpose.CHAT).toList()
+        assertThat(adapter.requests.map { it.start != null })
+            .containsExactly(true, true, true, false, false).inOrder()
+    }
+
+    @Test
+    fun `no second try for changes after content or in a test`() = runTest {
+        val late = FakeAdapter(scripts = listOf(failing(noChanges, StreamEvent.TextDelta("Hi"))))
+        assertThat(
+            runCatching { gateway(late).stream(target(), changed, UsagePurpose.CHAT).toList() }.exceptionOrNull()
+        ).isSameInstanceAs(noChanges)
+        val test = FakeAdapter(scripts = listOf(failing(noChanges)))
+        assertThat(
+            runCatching { gateway(test).stream(target(), changed, UsagePurpose.TEST).toList() }.exceptionOrNull()
+        ).isSameInstanceAs(noChanges)
+        assertThat(late.requests.size + test.requests.size).isEqualTo(2)
+    }
 
     @Test
     fun `a Gemini request with thoughts that gets a 400 is resent once as flat text`() = runTest {

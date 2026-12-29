@@ -5,6 +5,7 @@ import io.github.mirageyep.personalagent.core.common.Clock
 import io.github.mirageyep.personalagent.core.common.IdGenerator
 import io.github.mirageyep.personalagent.core.common.cutText
 import io.github.mirageyep.personalagent.domain.llm.ChatRequest
+import io.github.mirageyep.personalagent.domain.llm.ChatStart
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.ErrorDetails
 import io.github.mirageyep.personalagent.domain.llm.LlmError
@@ -12,12 +13,17 @@ import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.LlmMessage
 import io.github.mirageyep.personalagent.domain.llm.LlmPart
 import io.github.mirageyep.personalagent.domain.llm.LlmRole
+import io.github.mirageyep.personalagent.domain.llm.MidChat
+import io.github.mirageyep.personalagent.domain.llm.MidChatSupport
 import io.github.mirageyep.personalagent.domain.llm.PromptCacheSupport
 import io.github.mirageyep.personalagent.domain.llm.Redactor
 import io.github.mirageyep.personalagent.domain.llm.ResolvedTarget
 import io.github.mirageyep.personalagent.domain.llm.StopReason
+import io.github.mirageyep.personalagent.domain.llm.StreamEvent
 import io.github.mirageyep.personalagent.domain.llm.ToolSupport
+import io.github.mirageyep.personalagent.domain.llm.TurnSettings
 import io.github.mirageyep.personalagent.domain.llm.WebSearchSupport
+import io.github.mirageyep.personalagent.domain.llm.changes
 import io.github.mirageyep.personalagent.domain.media.Attachment
 import io.github.mirageyep.personalagent.domain.media.AttachmentStore
 import io.github.mirageyep.personalagent.domain.media.TextFile
@@ -34,6 +40,7 @@ import io.github.mirageyep.personalagent.domain.model.MessageRole
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.PartType
+import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.TitleSource
 import io.github.mirageyep.personalagent.domain.model.ToolCatalog
@@ -163,6 +170,9 @@ constructor(
 
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<ApprovalDecision>>()
 
+    /** How the chats began that a provider may still have in its cache (PLAN §9.6.7). */
+    private val openings = ChatOpenings()
+
     private data class Turn(val parentId: String, val discardId: String? = null)
 
     /**
@@ -233,6 +243,42 @@ constructor(
         taskId: String,
         limits: RunLimits
     ): String? = ask(conversationId, text, emptyList(), files, taskId, limits)
+
+    /** A request as far as it is known before the images are read. */
+    private class Plan(
+        /** The first entry that fits. */
+        val first: Int,
+        val memories: List<Memory>,
+        val system: String,
+        val head: String,
+        val budgetText: String
+    )
+
+    /** What a chat that goes on as it began has to say further down. [texts]: by the id of the persona. */
+    private class Said(
+        val opening: ChatOpenings.Opening,
+        private val now: ChatOpenings.Choice,
+        /** The persona in the system prompt. */
+        val start: Persona?,
+        private val texts: Map<String?, String>
+    ) {
+        val settings = settings(opening.start)
+
+        /** Counted like the system prompt. */
+        val notices = texts.filterKeys { it != opening.start.personaId }.values.joinToString("")
+
+        private fun settings(choice: ChatOpenings.Choice) = TurnSettings(choice.level, texts.getValue(choice.personaId))
+
+        /** Gives each question the settings of the answer that follows it, the last one those of now. */
+        fun settle(sent: List<Pair<Message, LlmMessage>>, answerTo: Map<String, String>): List<LlmMessage> {
+            val last = sent.lastOrNull { it.first.role == MessageRole.USER }?.first?.id
+            return sent.map { (m, llm) ->
+                if (m.role != MessageRole.USER) return@map llm
+                val choice = if (m.id == last) now else answerTo[m.id]?.let(opening.answers::get)
+                if (choice == null) llm else llm.copy(settings = settings(choice))
+            }
+        }
+    }
 
     /** The id of the message, or null when nothing was sent. */
     private suspend fun ask(
@@ -460,6 +506,7 @@ constructor(
         running.forEach { it.cancel() }
         running.forEach { it.join() }
         fold?.cancelAndJoin()
+        openings.clear()
         _live.value = emptyMap()
         _toolActivity.value = emptyMap()
     }
@@ -587,6 +634,9 @@ constructor(
         private var steps = 0
 
         private var template: ChatRequest? = null
+
+        /** What this chat's record says once the provider begins to answer; null where nothing is recorded. */
+        private var opening: ChatOpenings.Opening? = null
         private var history: List<LlmMessage> = emptyList()
         private var budgetText = ""
 
@@ -638,7 +688,11 @@ constructor(
             if (received.unansweredCalls().isNotEmpty() && !runCalls()) return
             while (true) {
                 steps++
-                gateway.stream(target, request(), purpose).collect { received.add(it, clock.now()) }
+                val sentAt = clock.now()
+                gateway.stream(target, request(), purpose).collect {
+                    if (it is StreamEvent.Started) recordOpening(target, sentAt)
+                    received.add(it, clock.now())
+                }
                 recordStep()
                 // A long turn paused by the provider resumes with nothing added (PLAN §9.3.10).
                 if (received.stopReason == StopReason.PAUSED && pauses < MAX_PAUSES && steps < maxSteps) {
@@ -650,6 +704,11 @@ constructor(
                 // Paused; Continue starts a fresh budget.
                 if (steps >= maxSteps) return
             }
+        }
+
+        /** A request that was refused or never arrived changes nothing, so this waits for the answer to begin. */
+        private fun recordOpening(target: ResolvedTarget, sentAt: Long) {
+            opening?.let { openings.put(conversationId, target.model.id, it.copy(sentAt = sentAt)) }
         }
 
         /** Runs the open calls in order. False when the reply must stop here (tools off, Termux unreachable). */
@@ -885,9 +944,9 @@ constructor(
 
             val locale = Locale.getDefault().toLanguageTag()
 
-            fun system(memories: List<Memory>) = PromptBuilder.system(
+            fun system(persona: Persona?, memories: List<Memory>) = PromptBuilder.system(
                 PromptContext(
-                    resolved.persona,
+                    persona,
                     about,
                     zone,
                     locale,
@@ -939,35 +998,82 @@ constructor(
                     }
             val maxOutput = ContextWindowPlanner.maxOutputTokens(model, contextWindow)
             val specsText = offered.joinToString("") { it.name + it.description + it.parametersJson }
-            val first =
-                ContextWindowPlanner.firstIncluded(
-                    entries.map { it.second },
-                    // An upper bound: memories of cut turns move to the system prompt.
-                    system(known.all) + specsText + earlier,
-                    contextWindow,
-                    maxOutput,
-                    modelId = model.modelId
-                )
-            val cut =
-                (folded + entries.take(first).map { it.first }).flatMap { known.turns[it.id].orEmpty() }
-                    .distinctBy { it.id }
+            // Chat replies only: titles, memory and tests never repeat a prompt (PLAN §9.4.4).
+            val cache = PromptCacheSupport.spec(resolved.target.provider.provider, s)
+
+            /** What is sent with [persona] in the system prompt and [notices] further down. Changes nothing. */
+            fun build(persona: Persona?, notices: String): Plan {
+                val first =
+                    ContextWindowPlanner.firstIncluded(
+                        entries.map { it.second },
+                        // An upper bound: memories of cut turns move to the system prompt.
+                        system(persona, known.all) + specsText + earlier + notices,
+                        contextWindow,
+                        maxOutput,
+                        modelId = model.modelId
+                    )
+                val cut =
+                    (folded + entries.take(first).map { it.first }).flatMap { known.turns[it.id].orEmpty() }
+                        .distinctBy { it.id }
+                val memories = known.system + cut
+                val text = system(persona, memories)
+                val head =
+                    ChatOpenings.hash(
+                        model.modelId,
+                        model.capabilities.toString(),
+                        text,
+                        offered.toString(),
+                        webSearch.toString(),
+                        earlier,
+                        entries.getOrNull(first)?.first?.id.orEmpty()
+                    )
+                return Plan(first, memories, text, head, text + specsText + earlier + notices)
+            }
+
+            // A new level or persona is said at the question where it begins, if the chat so far may still be in the
+            // provider's cache. Otherwise the request begins with those of now (PLAN §9.6.7).
+            val support =
+                if (limits == null) MidChat.support(resolved.target.provider.provider, model, cache) else null
+            val now = support?.let { choice(resolved.persona, resolved.effort ?: it.defaultLevel) }
+            val said = if (support != null && now != null) said(support, now, resolved.persona, s) else null
+            val goingOn =
+                said?.let { build(it.start, it.notices) }?.takeIf { it.head == said.opening.head }
+            val plan = goingOn ?: build(resolved.persona, "")
+            val before = said.takeIf { goingOn != null }
+            opening =
+                now?.let {
+                    val begun = before?.opening ?: ChatOpenings.Opening(plan.head, resolved.effort, it, emptyMap(), 0)
+                    begun.copy(answers = begun.answers + (placeholder.id to it))
+                }
+
             // A run says nothing about what the user's own messages take along.
             if (limits == null || ownChat) {
                 _windowStart.update {
-                    if (first > 0) it + (conversationId to entries[first].first.id) else it - conversationId
+                    if (plan.first > 0) {
+                        it + (conversationId to entries[plan.first].first.id)
+                    } else {
+                        it - conversationId
+                    }
                 }
             }
-            history = mergeSameRole(loadImages(entries.drop(first)))
-            val systemText = system(known.system + cut)
-            budgetText = systemText + specsText + earlier
+            val messages = loadImages(entries.drop(plan.first))
+            val answerTo =
+                path.mapNotNull { m -> m.parentId?.takeIf { m.role == MessageRole.ASSISTANT }?.let { it to m.id } }
+            history = mergeSameRole(before?.settle(messages, answerTo.toMap()) ?: messages.map { it.second })
+            val start =
+                before?.let { ChatStart(it.settings, system(resolved.persona, plan.memories), resolved.effort) }
+                    ?.takeIf { start -> start.changes(history.map { it.settings }).any { it != null } }
+            // Nothing new: the same bytes as ever.
+            if (start == null) history = history.map { if (it.settings == null) it else it.copy(settings = null) }
+            budgetText = plan.budgetText
             template =
                 ChatRequest(
                     modelId = model.modelId,
-                    system = systemText,
+                    system = plan.system,
                     messages = history,
                     maxOutputTokens = maxOutput,
                     temperature = model.defaults.temperature.takeIf { model.capabilities.temperature },
-                    reasoningEffort = resolved.effort,
+                    reasoningEffort = if (before != null) before.opening.effort else resolved.effort,
                     includeThinking = s.showThinking && model.defaults.showThinking,
                     tools = offered,
                     // Tool loops need it (DEC-014); Anthropic gets only the current turn's (PLAN §9.3.10). Plain chat
@@ -975,9 +1081,37 @@ constructor(
                     // on Gemini.
                     replayThinking = replay,
                     webSearch = webSearch,
-                    // Chat replies only: titles, memory and tests never repeat a prompt (PLAN §9.4.4).
-                    cache = PromptCacheSupport.spec(resolved.target.provider.provider, s)
+                    cache = cache,
+                    start = start
                 )
+        }
+
+        private fun choice(persona: Persona?, level: ReasoningEffort) =
+            ChatOpenings.Choice(persona?.id, ChatOpenings.hash(PromptBuilder.personaNotice(persona)), level)
+
+        /**
+         * What has to be said in this chat to go on as it began. Null when it begins anew: nothing is known of its
+         * beginning, a change cannot be said, or a persona of it was edited or deleted.
+         */
+        private suspend fun said(
+            support: MidChatSupport,
+            now: ChatOpenings.Choice,
+            persona: Persona?,
+            settings: AppSettings
+        ): Said? {
+            val model = checkNotNull(chat).target.model
+            val answers = path.filter { it.role == MessageRole.ASSISTANT }.map { it.id }
+            val opening =
+                openings.of(conversationId, model.id)
+                    ?.takeIf { it.goesOn(now, answers, placeholder.id.takeIf { resumed }, support, clock.now()) }
+                    ?: return null
+            val choices = (opening.choices(answers) + opening.start + now).distinct()
+            val personas = choices.map { it.personaId }.distinct().associateWith { resolver.persona(it, settings) }
+            if (choices.any { choice(personas[it.personaId], it.level) != it }) return null
+            val first = personas[opening.start.personaId]
+            // No memory goes to a persona that must not have any.
+            if (first?.usesMemory != persona?.usesMemory) return null
+            return Said(opening, now, first, personas.mapValues { PromptBuilder.personaNotice(it.value) })
         }
 
         /**
@@ -1040,7 +1174,7 @@ constructor(
             val images = parts.filter { it !is LlmPart.Text }
             val text = parts.filterIsInstance<LlmPart.Text>().joinToString("\n\n") { it.text }
             return messages.toMutableList()
-                .also { it[i] = LlmMessage(LlmRole.USER, images + LlmPart.Text(earlier + text)) }
+                .also { it[i] = messages[i].copy(parts = images + LlmPart.Text(earlier + text)) }
         }
 
         /** Images as empty parts, which are enough to plan the window; [loadImages] fills in the ones that are sent. */
@@ -1051,10 +1185,10 @@ constructor(
             return LlmMessage(LlmRole.USER, images.map { LlmPart.Image(it.mimeType, "") } + LlmPart.Text(text))
         }
 
-        private suspend fun loadImages(history: List<Pair<Message, LlmMessage>>): List<LlmMessage> {
+        private suspend fun loadImages(history: List<Pair<Message, LlmMessage>>): List<Pair<Message, LlmMessage>> {
             var budget = MAX_IMAGES
             return history.asReversed().map { (m, llm) ->
-                if (llm.parts.none { it is LlmPart.Image }) return@map llm
+                if (llm.parts.none { it is LlmPart.Image }) return@map m to llm
                 val loaded =
                     m.images().mapNotNull { image ->
                         if (budget == 0) return@mapNotNull null
@@ -1066,7 +1200,7 @@ constructor(
                 val missing = m.images().size - loaded.size
                 val text = llm.parts.filterIsInstance<LlmPart.Text>().single().text
                 val note = if (missing > 0) PromptBuilder.imagesOmitted(missing) else ""
-                LlmMessage(LlmRole.USER, loaded + LlmPart.Text(note + text))
+                m to llm.copy(parts = loaded + LlmPart.Text(note + text))
             }.asReversed()
         }
 
@@ -1273,7 +1407,8 @@ constructor(
                 if (last != null && last.role == m.role && m.role != LlmRole.TOOL && last.isPlain() && m.isPlain()) {
                     val text = (last.parts + m.parts).filterIsInstance<LlmPart.Text>().joinToString("\n\n") { it.text }
                     val rest = (last.parts + m.parts).filter { it !is LlmPart.Text }
-                    out[out.lastIndex] = LlmMessage(m.role, rest + LlmPart.Text(text))
+                    out[out.lastIndex] =
+                        last.copy(parts = rest + LlmPart.Text(text), settings = m.settings ?: last.settings)
                 } else {
                     out += m
                 }

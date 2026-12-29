@@ -16,7 +16,10 @@ object ToolSupport {
      */
     fun toolsNeedResponses(provider: Provider, model: ModelConfig): Boolean =
         provider.apiFormat == ApiFormat.OPENAI_CHAT && ProviderHosts.isOpenAiApi(provider) &&
-            RESPONSES_ONLY.containsMatchIn(model.modelId)
+            isGpt6(model.modelId)
 
-    private val RESPONSES_ONLY = Regex("""^gpt-6(\.\d+)?-""")
+    /** A model of the GPT-6 family, `gpt-6-sol` as well as `gpt-6.2-sol`. */
+    fun isGpt6(modelId: String): Boolean = GPT_6.containsMatchIn(modelId)
+
+    private val GPT_6 = Regex("""^gpt-6(\.\d+)?-""")
 }

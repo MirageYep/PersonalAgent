@@ -88,6 +88,19 @@ class ChatLogicTest {
     }
 
     @Test
+    fun `a persona chosen in the middle of a chat says what it takes the place of`() {
+        val first =
+            "The user has chosen another persona in the app. From now on you are Ada. This takes the place of what " +
+                "was said before about who you are and how you talk. Everything else still holds."
+        val ada = companion.copy(name = " Ada ", systemPrompt = "Dry humour. Short sentences.\n")
+        assertThat(PromptBuilder.personaNotice(ada)).isEqualTo("$first\nDry humour. Short sentences.")
+        assertThat(PromptBuilder.personaNotice(ada.copy(systemPrompt = " "))).isEqualTo(first)
+        assertThat(PromptBuilder.personaNotice(null)).isEqualTo(first.replace("Ada", "Cupcake"))
+        assertThat(PromptBuilder.personaNotice(ada.copy(name = " ", systemPrompt = "")))
+            .isEqualTo(first.replace("Ada", "Cupcake"))
+    }
+
+    @Test
     fun `user turns carry their local send time and invalid zones fall back`() {
         assertThat(PromptBuilder.userTurn("Hi", 1_797_200_000_000, ZoneId.of("UTC")))
             .isEqualTo("<sent_at>Sun, 13 Dec 2026 22:13</sent_at>\nHi")

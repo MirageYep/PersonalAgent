@@ -1,0 +1,34 @@
+{
+  "model": "gpt-6.2-sol",
+  "input": [
+    {
+      "role": "developer",
+      "content": "You are Cupcake."
+    },
+    {
+      "role": "user",
+      "content": "Question 1"
+    },
+    {
+      "role": "assistant",
+      "content": "Answer 1"
+    },
+    {
+      "role": "developer",
+      "content": "From now on you are Ada.\nDry humour."
+    },
+    {
+      "role": "user",
+      "content": "Question 2"
+    }
+  ],
+  "max_output_tokens": 16000,
+  "reasoning": {
+    "summary": "auto"
+  },
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "store": false,
+  "stream": true
+}
