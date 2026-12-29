@@ -35,6 +35,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.MessageTextStyl
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.PromptCacheMode
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.ThemeMode
 import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 import io.github.mirageyep.personalagent.feature.voice.VoiceRows
@@ -143,11 +144,18 @@ fun ChatSettingsRoute(
     voice: VoiceViewModel = hiltViewModel()
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val levels by viewModel.levels.collectAsStateWithLifecycle()
     LifecycleResumeEffect(voice) {
         voice.look()
         onPauseOrDispose {}
     }
-    ChatSettingsScreen(settings ?: return, { viewModel.edit(it) }, onBack, voice = rememberVoice(voice))
+    ChatSettingsScreen(
+        settings ?: return,
+        { viewModel.edit(it) },
+        onBack,
+        voice = rememberVoice(voice),
+        levels = levels
+    )
 }
 
 @Composable
@@ -156,7 +164,8 @@ fun ChatSettingsScreen(
     onEdit: SettingsEdit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    voice: VoiceUi = VoiceUi()
+    voice: VoiceUi = VoiceUi(),
+    levels: List<ReasoningEffort> = ReasoningEffort.COMMON
 ) {
     Scaffold(
         modifier = modifier,
@@ -185,7 +194,7 @@ fun ChatSettingsScreen(
                 )
                 ChoiceRow(
                     title = stringResource(R.string.chat_settings_effort),
-                    choices = effortChoices(stringResource(R.string.effort_default)),
+                    choices = effortChoices(stringResource(R.string.effort_default), levels),
                     selected = settings.defaultEffort,
                     onSelect = { effort -> onEdit { it.copy(defaultEffort = effort) } },
                     about = stringResource(R.string.chat_settings_effort_summary)

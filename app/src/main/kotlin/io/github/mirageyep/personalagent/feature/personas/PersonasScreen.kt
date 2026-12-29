@@ -344,7 +344,7 @@ fun PersonaEditorScreen(
                 )
                 ChoiceRow(
                     title = stringResource(R.string.persona_effort),
-                    choices = effortChoices(same),
+                    choices = effortChoices(same, state.models.levelsFor(p.preferredModelRef, p.defaultEffort)),
                     selected = p.defaultEffort,
                     onSelect = { effort -> onChange { it.copy(defaultEffort = effort) } }
                 )

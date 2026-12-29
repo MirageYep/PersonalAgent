@@ -4,7 +4,7 @@ import io.github.mirageyep.personalagent.domain.chat.ContextWindowPlanner
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
 import java.text.Normalizer
 
-/** What a search compares (PLAN §9.6.3). The drawer, Notes, Memory and `search_notes` all use it. */
+/** What a search compares (PLAN §9.6.3). The chats, Notes, Memory and `search_notes` all use it. */
 object SearchText {
     private val whitespace = Regex("\\s+")
 

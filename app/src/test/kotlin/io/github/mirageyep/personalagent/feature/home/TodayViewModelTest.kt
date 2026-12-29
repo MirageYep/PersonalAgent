@@ -5,6 +5,7 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.ChatMode
 import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
 import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.testing.ChatWorld
@@ -79,11 +80,15 @@ class TodayViewModelTest {
         return vm.data.value.effort
     }
 
-    /** Starts a chat from Home and returns the level in its request. */
+    /** Starts a chat from Home and returns the level in its request, which is always the one that the chip names. */
     private fun TestScope.sent(): ReasoningEffort? {
+        runCurrent()
+        val chip = vm.data.value.run { effort ?: defaultEffort }
         vm.start("Hi")
         advanceUntilIdle()
-        return w.gateway.streamed.last().second.reasoningEffort
+        val level = w.gateway.streamed.last().second.reasoningEffort
+        assertThat(chip).isEqualTo(level)
+        return level
     }
 
     /** Starts a chat from Home and returns how it was saved. */
@@ -143,6 +148,30 @@ class TodayViewModelTest {
         assertThat(shown()).isNull()
         assertThat(sent()).isEqualTo(ReasoningEffort.HIGH)
     }
+
+    @Test
+    fun `a level of the user's own is shown as it is written, also when it is only the model's default`() =
+        runTest(dispatcher) {
+            home(AppSettings(activeModelRef = "mine"))
+            val turbo = ReasoningEffort.of("Turbo-2")!!
+            val caps = ModelCapabilities(reasoning = true, reasoningEfforts = listOf(turbo, ReasoningEffort.LOW))
+            w.models.saveModels(
+                listOf(testModel("mine", capabilities = caps, defaults = GenerationDefaults(reasoningEffort = turbo)))
+            )
+            assertThat(shown()).isNull()
+            assertThat(vm.data.value.defaultEffort).isEqualTo(turbo)
+            assertThat(vm.data.value.efforts).containsExactly(turbo, ReasoningEffort.LOW).inOrder()
+            assertThat(sent()).isEqualTo(turbo)
+
+            // One level comes from Settings, and "Default" goes back to the model's.
+            vm.setEffort(ReasoningEffort.LOW)
+            assertThat(sent()).isEqualTo(ReasoningEffort.LOW)
+            assertThat(shown()).isEqualTo(ReasoningEffort.LOW)
+            assertThat(vm.data.value.defaultEffort).isEqualTo(turbo)
+            vm.setEffort(null)
+            assertThat(shown()).isNull()
+            assertThat(sent()).isEqualTo(turbo)
+        }
 
     @Test
     fun `a mode sets persona, model and level for the next chat only, and no setting`() = runTest(dispatcher) {

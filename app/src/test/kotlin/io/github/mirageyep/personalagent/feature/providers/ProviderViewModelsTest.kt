@@ -17,11 +17,15 @@ import io.github.mirageyep.personalagent.domain.llm.RemoteModel
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.HeaderSpec
+import io.github.mirageyep.personalagent.domain.model.ModelSource
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
 import io.github.mirageyep.personalagent.domain.provider.ImportError
 import io.github.mirageyep.personalagent.domain.provider.ImportResult
+import io.github.mirageyep.personalagent.domain.provider.withCode
+import io.github.mirageyep.personalagent.domain.provider.withModel
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -239,6 +243,141 @@ class ProviderViewModelsTest {
             .containsExactly("gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite").inOrder()
         assertThat(rows.first().maxOutputTokens).isEqualTo(65_536)
         assertThat(rows.first().pricing!!.cacheReadPerMTok).isEqualTo(0.075)
+    }
+
+    private fun level(value: String) = ReasoningEffort.of(value)!!
+
+    private fun saved(providerId: String) = runBlocking { models.observeModels(providerId).first() }
+
+    private fun ProviderEditorViewModel.add(id: String) {
+        edit { it.copy(newModelId = id) }
+        addModel()
+    }
+
+    @Test
+    fun `models written into the form are saved with their own levels, and the first becomes the default`() {
+        val vm = editor(EditorTarget(customFormat = ApiFormat.OPENAI_CHAT))
+        assertThat(vm.state.await { !it.loading }.draft.models).isEmpty()
+        vm.edit { it.copy(name = "Relay", baseUrl = "https://relay.example.com/v1", apiKeyInput = "sk-test-r") }
+        vm.add(" my-model ")
+        vm.edit(DraftField.MODELS) { d ->
+            d.withModel("my-model") {
+                it.copy(levels = listOf(level("turbo"), level("slow")), default = level("turbo"))
+            }
+        }
+        // Known by its ID, and not confirmed with Add.
+        vm.edit { it.copy(newModelId = "claude-opus-5-6") }
+        val id = vm.saveAndWait().providerId
+
+        val (own, opus) = saved(id).sortedBy { it.sortOrder }
+        assertThat(own.modelId).isEqualTo("my-model")
+        assertThat(own.capabilities.offeredEfforts).containsExactly(level("turbo"), level("slow")).inOrder()
+        assertThat(own.defaults.reasoningEffort).isEqualTo(level("turbo"))
+        assertThat(own.source).isEqualTo(ModelSource.MANUAL)
+        assertThat(opus.modelId).isEqualTo("claude-opus-5-6")
+        assertThat(opus.displayName).isEqualTo("Claude Opus 5.6")
+        assertThat(opus.capabilities.offeredEfforts).contains(ReasoningEffort.XHIGH)
+        assertThat(runBlocking { settings.settings.first() }.activeModelRef).isEqualTo(own.id)
+    }
+
+    @Test
+    fun `the suggestions of a preset can be changed as code before they are saved`() {
+        val vm = editor(EditorTarget(presetId = "anthropic"))
+        vm.state.await { !it.loading }
+        vm.edit { it.copy(apiKeyInput = "sk-test-a") }
+        vm.showCode(true)
+        assertThat(vm.state.value.draft.modelsCode).contains("\"id\": \"claude-sonnet-5-5\"")
+        val code = """[{"id": "claude-opus-5-5", "thinkingLevels": ["low", "own"], "defaultLevel": "own"}]"""
+        vm.edit(DraftField.MODELS) { it.withCode(code) }
+        val row = saved(vm.saveAndWait().providerId).single()
+        assertThat(row.capabilities.offeredEfforts).containsExactly(ReasoningEffort.LOW, level("own")).inOrder()
+        assertThat(row.defaults.reasoningEffort).isEqualTo(level("own"))
+        // What the code does not mention is known all the same.
+        assertThat(row.displayName).isEqualTo("Claude Opus 5.5")
+        assertThat(row.pricing?.inputPerMTok).isEqualTo(4.0)
+        assertThat(row.source).isEqualTo(ModelSource.PRESET)
+        assertThat(runBlocking { settings.settings.first() }.activeModelRef).isEqualTo(row.id)
+    }
+
+    @Test
+    fun `editing a provider changes only the models that are different, and deletes none`() {
+        val made = editor(EditorTarget(presetId = "anthropic"))
+        made.state.await { !it.loading }
+        made.edit { it.copy(apiKeyInput = "sk-test-a") }
+        val id = made.saveAndWait().providerId
+        val before = saved(id).associateBy { it.modelId }
+        val off = before.getValue("claude-haiku-5-5").copy(enabled = false)
+        runBlocking { models.saveModels(listOf(off)) }
+
+        val vm = editor(EditorTarget(providerId = id))
+        val shown = vm.state.await { !it.loading }.draft
+        assertThat(shown.models.map { it.id })
+            .containsExactly("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2").inOrder()
+        assertThat(shown.savedModels).isEqualTo(shown.models)
+        vm.showCode(true)
+        vm.edit(DraftField.MODELS) {
+            it.withCode("""[{"id": "claude-opus-5-5", "thinkingLevels": ["max"]}, {"id": "new"}]""")
+        }
+        vm.saveAndWait()
+
+        val after = saved(id).associateBy { it.modelId }
+        assertThat(after.keys - before.keys).containsExactly("new")
+        assertThat(after.getValue("new").sortOrder).isGreaterThan(before.values.maxOf { it.sortOrder })
+        val opus = before.getValue("claude-opus-5-5")
+        assertThat(after.getValue("claude-opus-5-5"))
+            .isEqualTo(
+                opus.copy(capabilities = opus.capabilities.copy(reasoningEfforts = listOf(ReasoningEffort.MAX)))
+            )
+        assertThat(after.getValue("claude-haiku-5-5")).isEqualTo(off)
+        for (other in listOf("claude-sonnet-5-5", "claude-fable-5-2")) {
+            assertThat(after[other]).isEqualTo(before[other])
+        }
+        // The form knows now what is saved.
+        assertThat(vm.state.value.draft.savedModels.map { it.id }).contains("new")
+    }
+
+    @Test
+    fun `code with a mistake keeps the form open and unsaved, and only looking at it changes nothing`() {
+        val vm = editor(EditorTarget(presetId = "anthropic"))
+        val start = vm.state.await { !it.loading }
+        vm.showCode(true)
+        vm.showCode(false)
+        assertThat(vm.state.value).isEqualTo(start)
+
+        vm.edit { it.copy(apiKeyInput = "sk-test-a") }
+        vm.showCode(true)
+        vm.edit(DraftField.MODELS) { it.withCode("[{") }
+        assertThat(vm.state.value.errors).containsExactly(DraftField.MODELS, DraftError.INVALID_JSON)
+        vm.showCode(false)
+        assertThat(vm.state.value.draft.modelsCode).isEqualTo("[{")
+        runBlocking { vm.save().join() }
+        assertThat(runBlocking { providers.observeProviders().first() }).isEmpty()
+
+        // A second tap on "Code" does not write the text anew.
+        vm.edit(DraftField.MODELS) { it.withCode("[ ]") }
+        vm.showCode(true)
+        assertThat(vm.state.value.draft.modelsCode).isEqualTo("[ ]")
+        vm.showCode(false)
+        assertThat(vm.state.value.draft.models).isEmpty()
+        assertThat(saved(vm.saveAndWait().providerId)).isEmpty()
+    }
+
+    @Test
+    fun `the test of a new provider asks a model of the form`() {
+        fun probe(target: EditorTarget, change: ProviderEditorViewModel.() -> Unit): String? {
+            val vm = editor(target)
+            vm.state.await { !it.loading }
+            vm.edit { it.copy(name = "A", baseUrl = "https://a.example/v1", apiKeyInput = "sk-test-a") }
+            vm.change()
+            runBlocking { vm.test().join() }
+            return gateway.probes.last()
+        }
+        val custom = EditorTarget(customFormat = ApiFormat.OPENAI_CHAT)
+        assertThat(probe(custom) {}).isNull()
+        assertThat(probe(custom) { add("mine") }).isEqualTo("mine")
+        val preset = EditorTarget(presetId = "anthropic")
+        assertThat(probe(preset) {}).isEqualTo("claude-sonnet-5-5")
+        assertThat(probe(preset) { edit { it.copy(models = it.models.drop(1)) } }).isEqualTo("claude-opus-5-5")
     }
 
     @Test

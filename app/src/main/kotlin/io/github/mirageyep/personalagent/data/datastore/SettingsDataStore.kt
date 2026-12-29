@@ -49,7 +49,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
             showThinking = this[Keys.showThinking] ?: d.showThinking,
             showUsage = this[Keys.showUsage] ?: d.showUsage,
             defaultPersonaId = this[Keys.defaultPersonaId],
-            defaultEffort = this[Keys.defaultEffort]?.let(ReasoningEffort::of),
+            defaultEffort = this[Keys.defaultEffort]?.let(ReasoningEffort::ofStored),
             memoryEnabled = this[Keys.memoryEnabled] ?: d.memoryEnabled,
             memoryReviewMode = enumOr(this[Keys.memoryReviewMode], d.memoryReviewMode),
             memoryBudgetTokens = (this[Keys.memoryBudgetTokens] ?: d.memoryBudgetTokens).coerceIn(
@@ -113,7 +113,7 @@ class SettingsRepositoryImpl(private val dataStore: DataStore<Preferences>) : Se
         this[Keys.showThinking] = s.showThinking
         this[Keys.showUsage] = s.showUsage
         setOrRemove(Keys.defaultPersonaId, s.defaultPersonaId)
-        setOrRemove(Keys.defaultEffort, s.defaultEffort?.value)
+        setOrRemove(Keys.defaultEffort, s.defaultEffort?.stored)
         this[Keys.memoryEnabled] = s.memoryEnabled
         this[Keys.memoryReviewMode] = s.memoryReviewMode.name
         this[Keys.memoryBudgetTokens] = s.memoryBudgetTokens.coerceIn(AppSettings.MEMORY_BUDGET_RANGE)

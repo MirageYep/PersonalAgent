@@ -14,6 +14,7 @@ import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.Provider
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.PersonaRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -44,6 +45,17 @@ data class ModelChoice(
 
 /** An entry for a list that groups models by provider. */
 fun ModelChoice.toChoice() = Choice<String?>(ref, name, supporting = meta.ifEmpty { null }, group = providerName)
+
+/**
+ * The levels to choose from for the model [ref]. Without one any of these models may answer: the common levels, and those
+ * that only these models have. [current] is always among them.
+ */
+fun List<ModelChoice>.levelsFor(ref: String?, current: ReasoningEffort?): List<ReasoningEffort> {
+    val offered =
+        firstOrNull { it.ref == ref }?.capabilities?.offeredEfforts
+            ?: (ReasoningEffort.COMMON + flatMap { it.capabilities.offeredEfforts })
+    return (offered + listOfNotNull(current)).distinct()
+}
 
 /** Every model that can be used, provider by provider, in the order the user gave them. */
 fun modelChoices(models: ModelRepository, providers: ProviderRepository): Flow<List<ModelChoice>> =

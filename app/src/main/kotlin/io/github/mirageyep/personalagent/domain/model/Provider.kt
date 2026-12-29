@@ -26,8 +26,8 @@ enum class ReasoningDialect { NONE, OPENAI_EFFORT, OPENROUTER }
  * differ, so each model keeps the values it takes (`ModelCapabilities.reasoningEfforts`), which the user sets on its
  * page; any short token is allowed. [NONE] turns thinking off where the model allows it.
  *
- * Older versions stored enum names ("HIGH"); [of] reads them as today's values ("high"). Stored and exported as the
- * plain string.
+ * Kept, shown and sent exactly as typed, "HIGH" too. Stored and exported as [stored], because older versions stored enum
+ * names ("HIGH") and meant today's values ("high").
  */
 @Serializable(with = ReasoningEffortSerializer::class)
 @JvmInline
@@ -36,6 +36,25 @@ value class ReasoningEffort private constructor(val value: String) : Comparable<
     private val rank: Int get() = STRENGTH.indexOf(value).let { if (it < 0) STRENGTH.size else it }
 
     override fun compareTo(other: ReasoningEffort): Int = rank.compareTo(other.rank)
+
+    /** [levels] with this one in its place by strength. The others stay in the order the user gave them. */
+    fun addedTo(levels: List<ReasoningEffort>): List<ReasoningEffort> {
+        if (this in levels) return levels
+        val weaker = levels.indexOfLast { it < this && it.value in STRENGTH }
+        val at =
+            when {
+                value !in STRENGTH -> levels.size
+                weaker >= 0 -> weaker + 1
+                else -> levels.indexOfFirst { it.value in STRENGTH }.coerceAtLeast(0)
+            }
+        return levels.take(at) + this + levels.drop(at)
+    }
+
+    /**
+     * What is stored and exported: the value itself. Only one that would be taken for a name of an older version gets a
+     * colon in front, which older versions accept too, as a value of its own.
+     */
+    val stored: String get() = if (value.trimStart(':') in LEGACY) ":$value" else value
 
     override fun toString(): String = value
 
@@ -60,11 +79,21 @@ value class ReasoningEffort private constructor(val value: String) : Comparable<
         /** Letters, digits and `_ . : -`: what providers use, and safe in the comma-separated column. */
         private val TOKEN = Regex("[A-Za-z0-9_.:-]{1,$MAX_LENGTH}")
 
-        /** A value as typed or stored, trimmed; null when it is not a valid token. */
-        fun of(raw: String): ReasoningEffort? {
-            val t = raw.trim()
-            if (!TOKEN.matches(t)) return null
-            return ReasoningEffort(if (t in LEGACY) t.lowercase() else t)
+        /** A value as typed, trimmed; null when it is not a valid token. */
+        fun of(raw: String): ReasoningEffort? = raw.trim().takeIf(TOKEN::matches)?.let(::ReasoningEffort)
+
+        /** Reads [stored], and the enum names of older versions as today's values. */
+        fun ofStored(text: String): ReasoningEffort? {
+            val t = text.trim()
+            return of(
+                if (t in LEGACY) {
+                    t.lowercase()
+                } else if (t.trimStart(':') in LEGACY) {
+                    t.drop(1)
+                } else {
+                    t
+                }
+            )
         }
     }
 }
@@ -72,10 +101,10 @@ value class ReasoningEffort private constructor(val value: String) : Comparable<
 object ReasoningEffortSerializer : KSerializer<ReasoningEffort> {
     override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ReasoningEffort", PrimitiveKind.STRING)
 
-    override fun serialize(encoder: Encoder, value: ReasoningEffort) = encoder.encodeString(value.value)
+    override fun serialize(encoder: Encoder, value: ReasoningEffort) = encoder.encodeString(value.stored)
 
     override fun deserialize(decoder: Decoder): ReasoningEffort = decoder.decodeString().let {
-        ReasoningEffort.of(it) ?: throw SerializationException("Not a thinking level: $it")
+        ReasoningEffort.ofStored(it) ?: throw SerializationException("Not a thinking level: $it")
     }
 }
 

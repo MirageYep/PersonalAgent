@@ -79,13 +79,15 @@ fun ModelPicker(
 }
 
 /**
- * How hard the model thinks, for models that let you choose: the values set for the model on its page, exactly as they
- * are sent to the provider, with the app's word below the ones it knows. [selected] null follows the default.
+ * How hard the model thinks, for models that let you choose: the values set for the model, exactly as they are sent to
+ * the provider, with the app's word below the ones it knows. [selected] null follows the default. The chip always names
+ * the level that is sent, so then it shows [default], if there is one.
  */
 @Composable
 fun EffortPicker(
     efforts: List<ReasoningEffort>,
     selected: ReasoningEffort?,
+    default: ReasoningEffort?,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onSelect: (ReasoningEffort?) -> Unit,
@@ -96,14 +98,19 @@ fun EffortPicker(
         onSelect(effort)
     }
     Box(modifier) {
-        EffortChip(selected?.value ?: stringResource(R.string.effort_default), onClick = { onExpandedChange(true) })
+        EffortChip(
+            (selected ?: default)?.value ?: stringResource(R.string.effort_default),
+            onClick = { onExpandedChange(true) }
+        )
         BubbleMenu(expanded, { onExpandedChange(false) }) {
             BubbleHeader(stringResource(R.string.switcher_effort))
             BubbleChoice(
                 stringResource(R.string.effort_default),
                 selected == null,
                 { choose(null) },
-                supporting = stringResource(R.string.effort_default_summary)
+                supporting =
+                    default?.let { stringResource(R.string.effort_default_level, it.value) }
+                        ?: stringResource(R.string.effort_default_summary)
             )
             efforts.forEach { e ->
                 BubbleChoice(e.value, selected == e, {

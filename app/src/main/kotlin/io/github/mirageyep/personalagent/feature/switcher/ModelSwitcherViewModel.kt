@@ -43,7 +43,9 @@ data class SwitcherChoice(
     /** Efforts the chosen model accepts; empty hides the selector. */
     val efforts: List<ReasoningEffort> = emptyList(),
     /** Null means "not set here", or a level that the chosen model does not take. */
-    val effort: ReasoningEffort? = null
+    val effort: ReasoningEffort? = null,
+    /** The level that is used while [effort] is null; null when the provider decides. */
+    val defaultEffort: ReasoningEffort? = null
 )
 
 data class SwitcherUiState(
@@ -116,7 +118,9 @@ constructor(
                 thread =
                     c?.let {
                         val persona = people.firstOrNull { it.id == c.personaId } ?: people.defaultFor(s)
-                        choice(TargetSelection.pickModel(c.modelOverrideRef, persona, s, ms, ps)?.id, c.effortOverride)
+                        val model = TargetSelection.pickModel(c.modelOverrideRef, persona, s, ms, ps)
+                        choice(model?.id, c.effortOverride)
+                            .copy(defaultEffort = model?.let { TargetSelection.pickEffort(null, persona, s, it) })
                     }
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwitcherUiState())

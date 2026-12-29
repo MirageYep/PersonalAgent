@@ -51,10 +51,13 @@ import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
 import io.github.mirageyep.personalagent.domain.provider.ImportError
 import io.github.mirageyep.personalagent.domain.provider.ImportReader
 import io.github.mirageyep.personalagent.domain.provider.ImportResult
+import io.github.mirageyep.personalagent.domain.provider.ModelEntry
 import io.github.mirageyep.personalagent.domain.provider.ModelMerge
+import io.github.mirageyep.personalagent.domain.provider.ModelsCode
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
+import io.github.mirageyep.personalagent.domain.provider.withCode
 import io.github.mirageyep.personalagent.domain.provider.withFormat
 import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
@@ -106,6 +109,7 @@ class ProvidersScreenshotTest {
         darkTheme: Boolean = false,
         fontScale: Float? = null,
         sheet: Boolean = false,
+        before: () -> Unit = {},
         content: @Composable () -> Unit
     ) {
         composeRule.setContent {
@@ -129,6 +133,7 @@ class ProvidersScreenshotTest {
                 }
             }
         }
+        before()
         composeRule.assertEverythingIsLabelled(name)
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
     }
@@ -494,8 +499,81 @@ class ProvidersScreenshotTest {
 
     @Test
     fun effort_bubble() = snapBubble("effort_bubble") {
-        EffortPicker(vrt.reasoningEfforts, ReasoningEffort.HIGH, expanded = true, onExpandedChange = {}, onSelect = {})
+        EffortPicker(vrt.reasoningEfforts, ReasoningEffort.HIGH, null, expanded = true, {}, onSelect = {})
     }
+
+    private val turbo = ReasoningEffort.of("turbo")!!
+
+    /** Nothing is chosen, so the chip names the model's own default, exactly as it is sent. */
+    @Test
+    fun effort_bubble_default() = snapBubble("effort_bubble_default") {
+        EffortPicker(listOf(ReasoningEffort.LOW, turbo), null, turbo, expanded = true, {}, onSelect = {})
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE_NIGHT")
+    fun effort_bubble_default_zh() = snapBubble("effort_bubble_default_zh", darkTheme = true) {
+        EffortPicker(listOf(ReasoningEffort.LOW, turbo), null, turbo, expanded = true, {}, onSelect = {})
+    }
+
+    /** A new endpoint of one's own, with levels that only its API knows. */
+    private val withModels =
+        ProviderEditorUiState(
+            loading = false,
+            draft =
+                ProviderDraft(
+                    name = "Relay",
+                    baseUrl = "https://relay.example/v1",
+                    models =
+                        listOf(
+                            ModelEntry("my-model-1", "My model", listOf(ReasoningEffort.LOW, turbo), turbo),
+                            ModelEntry("claude-opus-5-6", "Claude Opus 5.6", vrt.reasoningEfforts),
+                            ModelEntry("small-1")
+                        )
+                )
+        )
+
+    private fun openModel() {
+        composeRule.onNodeWithText("My model", substring = true).performClick()
+    }
+
+    private fun code(text: String) = withModels.copy(draft = withModels.draft.withCode(text)).let { s ->
+        s.copy(errors = ProviderValidator.validate(s.draft).filterKeys { it == DraftField.MODELS })
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1700dp-xhdpi")
+    fun provider_models() = snap("provider_models", before = ::openModel) { Editor(withModels) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1700dp-night-xhdpi")
+    fun provider_models_dark() = snap("provider_models_dark", darkTheme = true) { Editor(withModels) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1700dp-xhdpi")
+    fun provider_models_zh() = snap("provider_models_zh", before = ::openModel) { Editor(withModels) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2600dp-xhdpi")
+    fun provider_models_font2x() =
+        snap("provider_models_font2x", fontScale = 2f, before = ::openModel) { Editor(withModels) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xhdpi")
+    fun provider_models_code() = snap("provider_models_code") {
+        Editor(code(ModelsCode.write(withModels.draft.models)))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-night-xhdpi")
+    fun provider_models_code_wrong() = snap("provider_models_code_wrong", darkTheme = true) {
+        val text = ModelsCode.write(withModels.draft.models.take(1)).replace("thinkingLevels", "levels")
+        Editor(code(text).let { it.copy(draft = it.draft.copy(savedModels = it.draft.models)) })
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h1300dp-xhdpi")
+    fun provider_models_code_empty_zh() = snap("provider_models_code_empty_zh") { Editor(code("")) }
 
     private fun modelPage(reasoning: Boolean): ModelEditorUiState {
         val model = savedModels.first()

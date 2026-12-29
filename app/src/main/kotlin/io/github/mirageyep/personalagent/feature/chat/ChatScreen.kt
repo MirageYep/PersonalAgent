@@ -558,6 +558,7 @@ fun ChatScreen(
                             EffortPicker(
                                 efforts = efforts,
                                 selected = models.thread?.effort,
+                                default = models.thread?.defaultEffort,
                                 expanded = effortOpen,
                                 onExpandedChange = { effortOpen = it },
                                 onSelect = actions.onEffort

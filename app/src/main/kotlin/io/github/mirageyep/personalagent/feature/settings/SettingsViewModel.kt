@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mirageyep.personalagent.domain.model.AppSettings
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.feature.personas.ModelChoice
+import io.github.mirageyep.personalagent.feature.personas.levelsFor
 import io.github.mirageyep.personalagent.feature.personas.modelChoices
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +38,11 @@ constructor(
             HelperModelState(m, s.utilityModelRef, s.activeModelRef)
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HelperModelState())
+
+    /** The levels to choose the default from. */
+    val levels: StateFlow<List<ReasoningEffort>> =
+        combine(modelChoices(models, providers), store.settings) { m, s -> m.levelsFor(null, s.defaultEffort) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReasoningEffort.COMMON)
 
     /** Null until loaded. */
     val settings: StateFlow<AppSettings?> =

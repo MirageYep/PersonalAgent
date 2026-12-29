@@ -114,6 +114,7 @@ data class TodayUiState(
     val models: SwitcherUiState = SwitcherUiState(),
     val efforts: List<ReasoningEffort> = emptyList(),
     val effort: ReasoningEffort? = null,
+    val defaultEffort: ReasoningEffort? = null,
     /** Shows the hint to add a provider; off until the database has been read. */
     val needsProvider: Boolean = modelName == null,
     val enterToSend: Boolean = false,
@@ -252,6 +253,7 @@ fun TodayRoute(
                 models = models,
                 efforts = data.efforts,
                 effort = data.effort,
+                defaultEffort = data.defaultEffort,
                 needsProvider = !data.loading && !data.hasModels,
                 enterToSend = data.enterToSend,
                 vision = data.vision,
@@ -517,6 +519,7 @@ private fun TodayComposer(
                 EffortPicker(
                     efforts = state.efforts,
                     selected = state.effort,
+                    default = state.defaultEffort,
                     expanded = effortOpen,
                     onExpandedChange = { effortOpen = it },
                     onSelect = actions.onEffort

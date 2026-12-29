@@ -133,7 +133,8 @@ class ProvidersFlowTest {
         rule.onNode(hasSetTextAction() and hasText("API key")).performTextInput("sk-test-flow-1234")
         text("Save and choose models").performScrollTo().performClick()
 
-        // Models screen with the preset's suggestions; the key went to the SecretStore only.
+        // Models screen with the preset's suggestions, which the form showed too; the key went to the SecretStore only.
+        awaitText("Fetch")
         awaitText("Claude Opus 5.5")
         val provider = runBlocking { providers.observeProviders().first().single() }
         assertThat(secrets.snapshot).containsEntry("provider_key:${provider.id}", "sk-test-flow-1234")

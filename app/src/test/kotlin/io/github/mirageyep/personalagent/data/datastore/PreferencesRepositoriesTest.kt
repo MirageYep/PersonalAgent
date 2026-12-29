@@ -52,7 +52,7 @@ class PreferencesRepositoriesTest {
             it.copy(
                 activeModelRef = "m1",
                 themeMode = ThemeMode.DARK,
-                defaultEffort = ReasoningEffort.HIGH,
+                defaultEffort = ReasoningEffort.of("HIGH"),
                 memoryReviewMode = MemoryReviewMode.ASK,
                 textScale = 9f,
                 memoryBudgetTokens = 5
@@ -61,7 +61,7 @@ class PreferencesRepositoriesTest {
         val s = repo.settings.first()
         assertThat(s.activeModelRef).isEqualTo("m1")
         assertThat(s.themeMode).isEqualTo(ThemeMode.DARK)
-        assertThat(s.defaultEffort).isEqualTo(ReasoningEffort.HIGH)
+        assertThat(s.defaultEffort).isEqualTo(ReasoningEffort.of("HIGH"))
         assertThat(s.memoryReviewMode).isEqualTo(MemoryReviewMode.ASK)
         assertThat(s.textScale).isEqualTo(1.30f)
         assertThat(s.memoryBudgetTokens).isEqualTo(200)

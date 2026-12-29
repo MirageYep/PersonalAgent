@@ -54,7 +54,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -125,6 +124,8 @@ fun ProviderEditorRoute(
         onClose = close,
         onEdit = viewModel::edit,
         onFormat = viewModel::setFormat,
+        onAddModel = viewModel::addModel,
+        onShowCode = viewModel::showCode,
         onSave = viewModel::save,
         onTest = viewModel::test,
         onPasteKey = {
@@ -167,6 +168,8 @@ fun ProviderEditorScreen(
     onPasteKey: () -> Unit,
     onOpenKeyHelp: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onAddModel: () -> Unit = {},
+    onShowCode: (Boolean) -> Unit = {},
     initiallyAdvanced: Boolean = false
 ) {
     val d = state.draft
@@ -256,6 +259,7 @@ fun ProviderEditorScreen(
                     }
                 )
             }
+            ModelsSection(d, showProblem = DraftField.MODELS in e, onEdit, onAddModel, onShowCode)
             HeadersSection(d.headers, e[DraftField.HEADERS]) { change ->
                 onEdit(DraftField.HEADERS) { it.copy(headers = change(it.headers)) }
             }

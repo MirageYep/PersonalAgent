@@ -51,7 +51,15 @@ data class ProviderDraft(
     val anthropicVersion: String = ProviderOptions().anthropicVersion,
     val extraBodyText: String = "",
     val allowInsecureHttp: Boolean = false,
-    val timeoutSecText: String = ProviderOptions().streamIdleTimeoutSec.toString()
+    val timeoutSecText: String = ProviderOptions().streamIdleTimeoutSec.toString(),
+    /** Its models and how hard each of them can think, in the order they are listed. */
+    val models: List<ModelEntry> = emptyList(),
+    /** The [models] that are saved already. Here they can be changed, but only the model list deletes them. */
+    val savedModels: List<ModelEntry> = emptyList(),
+    /** [models] as text while the form shows them that way, exactly as typed. */
+    val modelsCode: String? = null,
+    /** What is in the field for one more model. */
+    val newModelId: String = ""
 ) {
     /** True when an API key will be available after saving. */
     val willHaveKey: Boolean get() = apiKeyInput.isNotBlank() || (hasStoredKey && !clearStoredKey)
@@ -171,6 +179,7 @@ enum class DraftField {
     API_KEY,
     AUTH_HEADER,
     HEADERS,
+    MODELS,
     CHAT_PATH,
     MODELS_PATH,
     ANTHROPIC_VERSION,
@@ -251,6 +260,9 @@ object ProviderValidator {
             }
         }
         headerError(d)?.let { e[DraftField.HEADERS] = it }
+        if (d.modelsCode != null && ModelsCode.read(d.modelsCode) is ModelsCode.Result.Failed) {
+            e[DraftField.MODELS] = DraftError.INVALID_JSON
+        }
         if (d.apiFormat == ApiFormat.OPENAI_CHAT &&
             !isPath(d.chatPath)
         ) {

@@ -9,6 +9,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.feature.personas.ModelChoice
+import io.github.mirageyep.personalagent.feature.personas.levelsFor
 import io.github.mirageyep.personalagent.feature.personas.toChoice
 import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 
@@ -20,13 +21,7 @@ data class TargetChoice(
     val personas: List<Persona> = emptyList(),
     val models: List<ModelChoice> = emptyList()
 ) {
-    /** The levels of the chosen model, or the common ones without a model, and always the one that is set. */
-    val efforts: List<ReasoningEffort>
-        get() {
-            val model = models.firstOrNull { it.ref == modelRef }
-            val offered = model?.capabilities?.offeredEfforts ?: ReasoningEffort.COMMON
-            return (offered + listOfNotNull(effort)).distinct()
-        }
+    val efforts: List<ReasoningEffort> get() = models.levelsFor(modelRef, effort)
 }
 
 @Composable
