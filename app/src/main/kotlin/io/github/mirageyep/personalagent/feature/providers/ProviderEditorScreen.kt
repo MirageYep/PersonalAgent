@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -65,6 +68,10 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.SecureTextField
+import io.github.mirageyep.personalagent.core.designsystem.component.cutAt
+import io.github.mirageyep.personalagent.core.designsystem.component.keepOnly
+import io.github.mirageyep.personalagent.core.designsystem.component.lineLimits
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.SecureWindow
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
@@ -249,8 +256,8 @@ fun ProviderEditorScreen(
                     }
                 )
             }
-            HeadersSection(d.headers, e[DraftField.HEADERS]) { headers ->
-                onEdit(DraftField.HEADERS) { it.copy(headers = headers) }
+            HeadersSection(d.headers, e[DraftField.HEADERS]) { change ->
+                onEdit(DraftField.HEADERS) { it.copy(headers = change(it.headers)) }
             }
 
             InlineButton(onClick = { advanced = !advanced }) {
@@ -336,32 +343,38 @@ fun ApiKeyField(
     }
 }
 
+/** [headers] may be a little older than what was typed, so every change is made to the list as it is by then. */
 @Composable
-private fun HeadersSection(headers: List<HeaderDraft>, error: DraftError?, onChange: (List<HeaderDraft>) -> Unit) {
+private fun HeadersSection(
+    headers: List<HeaderDraft>,
+    error: DraftError?,
+    onChange: ((List<HeaderDraft>) -> List<HeaderDraft>) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         SectionHeader(stringResource(R.string.editor_headers), trailing = {
-            InlineButton(onClick = { onChange(headers + HeaderDraft()) }, edge = Alignment.End) {
+            InlineButton(onClick = { onChange { it + HeaderDraft() } }, edge = Alignment.End) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(stringResource(R.string.editor_header_add), Modifier.padding(start = Spacing.xs))
             }
         })
         headers.forEachIndexed { i, h ->
-            fun update(n: HeaderDraft) = onChange(headers.toMutableList().also { it[i] = n })
+            fun update(change: (HeaderDraft) -> HeaderDraft) =
+                onChange { list -> list.mapIndexed { j, header -> if (j == i) change(header) else header } }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 OutlinedTextField(
-                    value = h.name,
-                    onValueChange = { update(h.copy(name = it)) },
+                    state =
+                        rememberLinkedTextFieldState(h.name, { v -> update { it.copy(name = v) } }, saved = false),
                     label = { Text(stringResource(R.string.editor_header_name)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.weight(1f)
                 )
                 if (h.secret) {
                     SecureTextField(
                         value = h.value,
-                        onValueChange = { update(h.copy(value = it)) },
+                        onValueChange = { v -> update { it.copy(value = v) } },
                         revealed = false,
                         label = {
                             val saved = h.hasStoredSecret && h.value.isEmpty()
@@ -375,21 +388,29 @@ private fun HeadersSection(headers: List<HeaderDraft>, error: DraftError?, onCha
                     )
                 } else {
                     OutlinedTextField(
-                        value = h.value,
-                        onValueChange = { update(h.copy(value = it)) },
+                        // Not in the saved state: it may be a secret that is not marked as one yet.
+                        state =
+                            rememberLinkedTextFieldState(h.value, { v ->
+                                update { it.copy(value = v) }
+                            }, saved = false),
                         label = { Text(stringResource(R.string.editor_header_value)) },
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                IconToggleButton(checked = h.secret, onCheckedChange = { update(h.copy(secret = it)) }) {
+                IconToggleButton(checked = h.secret, onCheckedChange = { on -> update { it.copy(secret = on) } }) {
                     Icon(
                         painterResource(R.drawable.ic_key),
                         contentDescription = stringResource(R.string.editor_header_secret),
                         tint = if (h.secret) MaterialTheme.colorScheme.primary else LocalContentColor.current
                     )
                 }
-                IconButton(onClick = { onChange(headers.filterIndexed { j, _ -> j != i }) }) {
+                // A second tap that comes too fast must not take the next header as well.
+                IconButton(onClick = {
+                    onChange { list ->
+                        if (list.size == headers.size) list.filterIndexed { j, _ -> j != i } else list
+                    }
+                }) {
                     Icon(
                         painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.editor_header_remove)
@@ -576,14 +597,15 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
             label = stringResource(R.string.editor_extra_body),
             error = e[DraftField.EXTRA_BODY],
             hint = stringResource(R.string.editor_extra_body_hint),
-            singleLine = false
+            lines = 3
         )
         Field(
             value = d.timeoutSecText,
-            onValue = { v -> onEdit(DraftField.TIMEOUT) { it.copy(timeoutSecText = v.filter(Char::isDigit).take(4)) } },
+            onValue = { v -> onEdit(DraftField.TIMEOUT) { it.copy(timeoutSecText = v) } },
             label = stringResource(R.string.editor_timeout),
             error = e[DraftField.TIMEOUT],
-            keyboardType = KeyboardType.Number
+            keyboardType = KeyboardType.Number,
+            only = Seconds
         )
         SwitchRow(
             stringResource(R.string.editor_allow_http),
@@ -622,6 +644,9 @@ fun TestResultRow(result: ConnectionTestResult, now: Long, modifier: Modifier = 
     }
 }
 
+private val Seconds = keepOnly(Char::isDigit).then(cutAt(4))
+
+/** Its text is not in the saved state: an address or the extra JSON can contain a key. */
 @Composable
 private fun Field(
     value: String,
@@ -630,16 +655,16 @@ private fun Field(
     error: DraftError?,
     hint: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
-    singleLine: Boolean = true
+    lines: Int = 1,
+    only: InputTransformation? = null
 ) {
     OutlinedTextField(
-        value = value,
-        onValueChange = onValue,
+        state = rememberLinkedTextFieldState(value, onValue, saved = false),
         label = { Text(label) },
         isError = error != null,
         supportingText = (error?.let { stringResource(it.messageRes()) } ?: hint)?.let { { Text(it) } },
-        singleLine = singleLine,
-        minLines = if (singleLine) 1 else 3,
+        inputTransformation = only,
+        lineLimits = lineLimits(lines),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth()
     )

@@ -259,8 +259,10 @@ constructor(
     }
 
     /** Saved on every change, so there is nothing to lose when leaving the screen. */
-    fun change(new: UserProfile) {
-        val moved = _profile.value?.let { PromptBuilder.zone(it) != PromptBuilder.zone(new) } == true
+    fun change(transform: (UserProfile) -> UserProfile) {
+        val old = _profile.value ?: return
+        val new = transform(old)
+        val moved = PromptBuilder.zone(old) != PromptBuilder.zone(new)
         _profile.value = new
         viewModelScope.launch {
             withContext(NonCancellable) {

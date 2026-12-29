@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +51,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
+import io.github.mirageyep.personalagent.core.designsystem.component.cutAt
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.Persona
 import io.github.mirageyep.personalagent.feature.providers.Tag
@@ -297,36 +300,37 @@ fun PersonaEditorScreen(
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 OutlinedTextField(
-                    value = p.glyph,
-                    onValueChange = { v -> onChange { it.copy(glyph = v.take(MAX_GLYPH)) } },
+                    state = rememberLinkedTextFieldState(p.glyph, { v -> onChange { it.copy(glyph = v) } }),
                     label = { Text(stringResource(R.string.persona_glyph)) },
-                    singleLine = true,
+                    inputTransformation = CutGlyph,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.width(88.dp)
                 )
                 OutlinedTextField(
-                    value = p.name,
-                    onValueChange = { v -> onChange { it.copy(name = v) } },
+                    state = rememberLinkedTextFieldState(p.name, { v -> onChange { it.copy(name = v) } }),
                     label = { Text(stringResource(R.string.persona_name)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.weight(1f)
                 )
             }
             OutlinedTextField(
-                value = p.systemPrompt,
-                onValueChange = { v -> onChange { it.copy(systemPrompt = v) } },
+                state = rememberLinkedTextFieldState(p.systemPrompt, { v -> onChange { it.copy(systemPrompt = v) } }),
                 label = { Text(stringResource(R.string.persona_prompt)) },
                 supportingText = { Text(stringResource(R.string.persona_prompt_hint)) },
-                minLines = 5,
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
-                value = p.greeting.orEmpty(),
-                onValueChange = { v -> onChange { it.copy(greeting = v.ifEmpty { null }) } },
+                state =
+                    rememberLinkedTextFieldState(
+                        p.greeting.orEmpty(),
+                        { v -> onChange { it.copy(greeting = v.ifEmpty { null }) } }
+                    ),
                 label = { Text(stringResource(R.string.persona_greeting)) },
                 supportingText = { Text(stringResource(R.string.persona_greeting_hint)) },
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -375,4 +379,4 @@ fun PersonaEditorScreen(
 }
 
 /** Emoji can take several characters (families, flags, skin tones). */
-private const val MAX_GLYPH = 12
+private val CutGlyph = cutAt(12)

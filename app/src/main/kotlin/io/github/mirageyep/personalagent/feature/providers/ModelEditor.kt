@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
+import io.github.mirageyep.personalagent.core.designsystem.component.keepOnly
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.mediumDate
 import io.github.mirageyep.personalagent.domain.model.LongPromptPrice
@@ -287,11 +290,10 @@ fun ModelEditorScreen(
             RowGroup(title = stringResource(R.string.model_section_details)) {
                 Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     OutlinedTextField(
-                        value = draft.name,
-                        onValueChange = { v -> onEdit { it.copy(name = v) } },
+                        state = rememberLinkedTextFieldState(draft.name, { v -> onEdit { it.copy(name = v) } }),
                         label = { Text(stringResource(R.string.model_display_name)) },
                         isError = draft.name.isBlank(),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.fillMaxWidth()
                     )
                     NumberField(
@@ -509,6 +511,9 @@ fun ThinkingLevelsEditor(
     }
 }
 
+private val Digits = keepOnly(Char::isDigit)
+private val DigitsAndPoint = keepOnly { it.isDigit() || it == '.' }
+
 @Composable
 private fun NumberField(
     value: String,
@@ -519,11 +524,11 @@ private fun NumberField(
     @StringRes help: Int? = null
 ) {
     OutlinedTextField(
-        value = value,
-        onValueChange = { v -> onValue(v.filter { it.isDigit() || (decimal && it == '.') }) },
+        state = rememberLinkedTextFieldState(value, onValue),
         label = { Text(stringResource(label)) },
         supportingText = help?.let { { Text(stringResource(it)) } },
-        singleLine = true,
+        inputTransformation = if (decimal) DigitsAndPoint else Digits,
+        lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         modifier = modifier.fillMaxWidth()
     )

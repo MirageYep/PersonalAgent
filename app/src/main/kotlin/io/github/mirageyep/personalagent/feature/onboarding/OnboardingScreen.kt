@@ -44,6 +44,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
+import io.github.mirageyep.personalagent.core.designsystem.component.lineLimits
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideBeside
 import io.github.mirageyep.personalagent.domain.model.UserProfile
@@ -59,7 +61,7 @@ data class OnboardingActions(
     val onPrivacy: () -> Unit = {},
     val onPreset: (String) -> Unit = {},
     val onMoreProviders: () -> Unit = {},
-    val onProfile: (UserProfile) -> Unit = {}
+    val onProfile: ((UserProfile) -> UserProfile) -> Unit = {}
 )
 
 @Composable
@@ -92,7 +94,7 @@ fun OnboardingRoute(
                 onPrivacy = onOpenPrivacy,
                 onPreset = onAddProvider,
                 onMoreProviders = onOpenProviders,
-                onProfile = { viewModel.setProfile(it) }
+                onProfile = viewModel::changeProfile
             )
     )
 }
@@ -241,20 +243,20 @@ private fun Connect(state: OnboardingUiState, actions: OnboardingActions) {
 }
 
 @Composable
-private fun About(profile: UserProfile, onChange: (UserProfile) -> Unit) {
+private fun About(profile: UserProfile, onChange: ((UserProfile) -> UserProfile) -> Unit) {
     Title(R.string.profile_title, R.string.onboarding_about_body)
     Column(
         Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalArrangement = Arrangement.spacedBy(Spacing.m)
     ) {
-        Field(R.string.profile_name, profile.preferredName, KeyboardCapitalization.Words) {
-            onChange(profile.copy(preferredName = it))
+        Field(R.string.profile_name, profile.preferredName, KeyboardCapitalization.Words) { v ->
+            onChange { it.copy(preferredName = v) }
         }
-        Field(R.string.profile_pronouns, profile.pronouns, KeyboardCapitalization.None) {
-            onChange(profile.copy(pronouns = it))
+        Field(R.string.profile_pronouns, profile.pronouns, KeyboardCapitalization.None) { v ->
+            onChange { it.copy(pronouns = v) }
         }
-        Field(R.string.profile_style, profile.responseStyle, KeyboardCapitalization.Sentences, lines = 3) {
-            onChange(profile.copy(responseStyle = it))
+        Field(R.string.profile_style, profile.responseStyle, KeyboardCapitalization.Sentences, lines = 3) { v ->
+            onChange { it.copy(responseStyle = v) }
         }
     }
 }
@@ -268,11 +270,9 @@ private fun Field(
     onChange: (String?) -> Unit
 ) {
     OutlinedTextField(
-        value = value.orEmpty(),
-        onValueChange = { onChange(it.ifEmpty { null }) },
+        state = rememberLinkedTextFieldState(value.orEmpty(), { onChange(it.ifEmpty { null }) }),
         label = { Text(stringResource(label)) },
-        singleLine = lines == 1,
-        minLines = lines,
+        lineLimits = lineLimits(lines),
         keyboardOptions = KeyboardOptions(capitalization = capitalization),
         modifier = Modifier.fillMaxWidth()
     )

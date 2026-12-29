@@ -83,7 +83,8 @@ constructor(
         step.value = OnboardingStep.entries[target.coerceIn(OnboardingStep.entries.indices)].name
     }
 
-    fun setProfile(new: UserProfile) {
+    fun changeProfile(transform: (UserProfile) -> UserProfile) {
+        val new = transform(profile.value)
         profile.value = new
         save { profiles.update { new } }
     }

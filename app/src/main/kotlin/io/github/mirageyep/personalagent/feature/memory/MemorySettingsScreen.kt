@@ -36,6 +36,8 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SwitchRow
 import io.github.mirageyep.personalagent.core.designsystem.component.TypedConfirmDialog
+import io.github.mirageyep.personalagent.core.designsystem.component.lineLimits
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.withCost
@@ -267,7 +269,7 @@ fun ProfileRoute(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel
 @Composable
 fun ProfileScreen(
     profile: UserProfile,
-    onChange: (UserProfile) -> Unit,
+    onChange: ((UserProfile) -> UserProfile) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     deviceZone: ZoneId = ZoneId.systemDefault()
@@ -282,15 +284,17 @@ fun ProfileScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            ProfileField(R.string.profile_name, profile.preferredName) { onChange(profile.copy(preferredName = it)) }
-            ProfileField(R.string.profile_pronouns, profile.pronouns) { onChange(profile.copy(pronouns = it)) }
+            ProfileField(R.string.profile_name, profile.preferredName) { v ->
+                onChange { it.copy(preferredName = v) }
+            }
+            ProfileField(R.string.profile_pronouns, profile.pronouns) { v -> onChange { it.copy(pronouns = v) } }
             val device = LocalConfiguration.current.locales[0]
             ProfileField(
                 R.string.profile_language,
                 profile.language,
                 hint = stringResource(R.string.profile_language_hint, device.getDisplayLanguage(device))
-            ) { onChange(profile.copy(language = it)) }
-            ProfileField(R.string.profile_location, profile.location) { onChange(profile.copy(location = it)) }
+            ) { v -> onChange { it.copy(language = v) } }
+            ProfileField(R.string.profile_location, profile.location) { v -> onChange { it.copy(location = v) } }
             val zone = profile.timeZoneId?.trim().orEmpty()
             // PromptBuilder falls back to the device for anything it cannot read.
             val unknown = zone.isNotEmpty() && PromptBuilder.zone(profile, deviceZone).id != ZoneIds.canonical(zone)
@@ -304,17 +308,17 @@ fun ProfileScreen(
                     ),
                 isError = unknown,
                 capitalization = KeyboardCapitalization.None
-            ) { onChange(profile.copy(timeZoneId = it)) }
-            ProfileField(R.string.profile_occupation, profile.occupation) { onChange(profile.copy(occupation = it)) }
-            ProfileField(R.string.profile_interests, profile.interests) { onChange(profile.copy(interests = it)) }
+            ) { v -> onChange { it.copy(timeZoneId = v) } }
+            ProfileField(R.string.profile_occupation, profile.occupation) { v -> onChange { it.copy(occupation = v) } }
+            ProfileField(R.string.profile_interests, profile.interests) { v -> onChange { it.copy(interests = v) } }
             ProfileField(
                 R.string.profile_style,
                 profile.responseStyle,
                 hint = stringResource(R.string.profile_style_hint),
                 lines = 2
-            ) { onChange(profile.copy(responseStyle = it)) }
-            ProfileField(R.string.profile_else, profile.anythingElse, lines = 3) {
-                onChange(profile.copy(anythingElse = it))
+            ) { v -> onChange { it.copy(responseStyle = v) } }
+            ProfileField(R.string.profile_else, profile.anythingElse, lines = 3) { v ->
+                onChange { it.copy(anythingElse = v) }
             }
         }
     }
@@ -335,13 +339,11 @@ private fun ProfileField(
     onChange: (String?) -> Unit
 ) {
     OutlinedTextField(
-        value = value.orEmpty(),
-        onValueChange = { onChange(it.ifEmpty { null }) },
+        state = rememberLinkedTextFieldState(value.orEmpty(), { onChange(it.ifEmpty { null }) }),
         label = { Text(stringResource(label)) },
         supportingText = hint?.let { { Text(it) } },
         isError = isError,
-        singleLine = lines == 1,
-        minLines = lines,
+        lineLimits = lineLimits(lines),
         keyboardOptions = KeyboardOptions(capitalization = capitalization),
         modifier = Modifier.fillMaxWidth()
     )
