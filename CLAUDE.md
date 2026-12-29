@@ -57,18 +57,27 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   follow Android's choice of 12 or 24 hours. Never format one with `java.time` alone.
 - Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
   `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
-- No navigation bar: Home lives in `HomeHost`, with the chats drawer (swipe toward the end, ☰) and the full-screen
-  Tasks page (reminders and tool chats; swipe toward the start, `SidePageState`); Settings opens from the drawer's
-  bottom corner, Notes (`NotesKey`) and Memory (`MemoryKey`) from Home's top bar. Home, drawer and tasks goldens are
-  recorded inside `HomeHost`.
-  Transitions are in `theme/Slides.kt`.
+- No navigation bar (DEC-041): Home lives in `HomeHost` between two full-screen neighbors (`SidePageState`), the chats
+  (swipe toward the end, ☰) and the tasks (reminders and tool chats; swipe toward the start). Settings opens from the icon
+  right of Archive on the chats page, Notes (`NotesKey`) and Memory (`MemoryKey`) from Home's top bar. Home, chats and
+  tasks goldens are recorded inside `HomeHost`. Transitions are in `theme/Slides.kt`.
+- A chat opens in Home's place: `openChat` → `TopLevelNavigator.showChat` (`ChatKey.inHome`), shown by `HomeScene` and
+  closed by `HomeHost`'s own `BackHandler`. Only what is opened from another page, such as a memory's source, is a page with
+  an arrow. What manages a chat as a whole (Rename, Pin, Archive, Export, Delete) belongs in `ThreadDetailsSheet` (long
+  press), never in the chat's menu.
+- What scrolls sideways inside a page of Home uses `Modifier.sidewaysScroll`: what fits must not take the swipe. Android's
+  back gesture begins as a swipe too and then cancels the touch, which Compose shows as a consumed up: such a drag has to
+  end where it began (`swipeToNeighbor`).
 - Home is never closed, so its saved state and view models outlive everything. After "Delete everything" `CupcakeApp`
   gives it a new content key (`home`); what lives above it, such as `ThreadsViewModel`, needs a `reset()` there.
 - Thinking levels are per model (`ModelCapabilities.reasoningEfforts`), edited at the top of the model's page
-  (`ModelEditorKey`, `ModelDraft`). `ReasoningEffort`
-  is a value class holding the exact value sent to the API (`ReasoningEffort.of` validates and reads old enum names).
+  (`ModelEditorKey`, `ModelDraft`) and in the provider's form (`ModelsSection`), there also as code (`ModelsCode`, strict
+  JSON; DEC-042). The form never deletes a saved model. `ReasoningEffort` is a value class holding the exact value sent to
+  the API: `of` takes what was typed as it is, `stored` and `ofStored` are for anything that is stored or exported (older
+  versions stored enum names in capitals).
   `TargetSelection.pickEffort` takes the first of thread, persona, Settings and the model's own default that the model
-  `accepts`; the composer shows a level only if the model accepts it, otherwise Default.
+  `accepts`. The composer's chip names what is sent (`defaultEffort` when nothing is chosen), and "Default" only when
+  nothing is. Wherever a level is chosen, offer `List<ModelChoice>.levelsFor`, not only `COMMON`.
 - Quick choices next to a control are a `BubbleMenu` (`BubbleChoice`/`BubbleSwitch`/`BubbleAction`), such as the model,
   effort and **+** in the `Composer`; anything bigger belongs on a Settings page. Popup goldens use
   `captureScreenRoboImage`.
@@ -238,7 +247,7 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Encrypted backups: `CipherHeader` and `TinkBackupCipher` are a file format (PLAN §9.6.2). `backup/v1.cupcake` is never
   written again; a change needs a new container version that still reads the old one. A `Passphrase` is never stored,
   logged or put into a state or an event.
-- Search (PLAN §9.6.3, DEC-033): `SearchText` and `SearchQuery` decide for the drawer, Notes, Memory and `search_notes` what a
+- Search (PLAN §9.6.3, DEC-033): `SearchText` and `SearchQuery` decide for the chats, Notes, Memory and `search_notes` what a
   word is and what is found. The index (`MessageIndex`) lives in `search.db`, never in `cupcake.db`: Android deletes a
   damaged database. It only proposes, `SearchRepositoryImpl` compares the texts, and what is in `missing` is read from the
   chats. Whoever writes, deletes or restores messages tells `MessageWatcher`, which never waits or throws. A change of
@@ -246,7 +255,7 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Speech (PLAN §9.6.4, DEC-034): `android.speech` only in `data/speech`. `VoiceSetup` decides who listens, the phone before
   its speech app, and the consent for an app belongs to that app. While Cupcake listens there is no live region and no
   changing label, because TalkBack's words would get into the text. Losing the audio focus ends reading, not listening.
-  Home stays composed under the drawer and the Tasks page: `LocalPageCovered` tells. Debug builds have a recognizer that
+  Home stays composed under the chats and the tasks: `LocalPageCovered` tells. Debug builds have a recognizer that
   needs no sound (`FakeRecognitionService`, an answer per language): `adb shell settings put secure
   voice_recognition_service io.github.mirageyep.personalagent.debug/io.github.mirageyep.personalagent.FakeRecognitionService`,
   again after every force-stop, because Android then resets it.
@@ -257,8 +266,8 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   or `DayWidget`. `AlarmScheduler.scheduleQuietly` is for what need not wake the phone.
 - Two panes (PLAN §9.6.6, DEC-036): `wideWindow()` (840 × 480 dp) decides, and a page asks it itself. Scenes only in
   `navigation/Panes.kt`. Every new key decides its `paneRole` (`PaneRoleTest`): what holds input is `INPUT` and takes the
-  whole window. From a list, open with `openFrom` or `openChat`, never with `navigate`. `HomeHost` keeps its drawer in a wide
-  window too, closed and empty, or Home would lose its state. A page beside a list gets no arrow from `PaTopBar`
+  whole window. From a list, open with `openFrom` or `openChat`, never with `navigate`. In a wide window the chats stand
+  beside `HomeHost`, which then has no chats page. A page beside a list gets no arrow from `PaTopBar`
   (`LocalPane`); a step inside a page passes `inside = true`. Unsent text is in `ChatDrafts`, in memory only.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.

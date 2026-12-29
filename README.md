@@ -13,7 +13,7 @@ between them in two taps. Cupcake remembers what matters to you, and you can alw
 <p>
   <img src="docs/screenshots/today.png" width="19%" alt="Home: a short greeting, Notes, Memory and New chat at the top, and the composer">
   <img src="docs/screenshots/chat.png" width="19%" alt="A chat with a table and the memories that were used">
-  <img src="docs/screenshots/chats.png" width="19%" alt="The chats in the drawer, with Settings in the corner">
+  <img src="docs/screenshots/chats.png" width="19%" alt="The chats on their page, with search, Archive and Settings at the top">
   <img src="docs/screenshots/tasks.png" width="19%" alt="Tasks, a swipe away from Home: reminders, then what each chat ran">
   <img src="docs/screenshots/notes.png" width="19%" alt="Notes: the notes you and the model saved, with search">
   <img src="docs/screenshots/memory.png" width="19%" alt="Memory: search, and every memory on its own card">
@@ -36,7 +36,7 @@ Ollama or LM Studio and enter its address.
   a passphrase** to encrypt it, for example for a cloud folder. Cupcake does not store the passphrase and cannot reset it:
   without it the file is lost, while the data on your phone are not affected. A file without a passphrase is not
   encrypted, so keep it somewhere safe. The [plan](docs/PLAN.md) describes the file format ("The encrypted file", §9.6.2).
-- **Search:** at the top of the chats drawer, over titles, messages and notes. All words have to be there, in any order;
+- **Search:** at the top of the chats page, over titles, messages and notes. All words have to be there, in any order;
   quotation marks find them side by side (`"long run"`). A word is found from its beginning. In Chinese, put a space
   between words to look for each of them. An index on your phone keeps it fast and takes about 1.5 to 4 times the space of
   your messages.
@@ -64,10 +64,28 @@ Ollama or LM Studio and enter its address.
   Home, ready to type. **My day** shows today's reminders and how your tasks ended. Your home screen app draws them and can
   read them. With the app lock and "Hide details" on, My day shows only numbers and times. If your phone itself locks
   Cupcake (Android's own app lock), it removes the widgets.
-- **Home:** swipe right (or tap ☰) for your chats, with Settings in the drawer's bottom corner; swipe left for Tasks
-  (scheduled tasks, reminders and chats that use tools). At the top right are Notes, Memory (the brain) and a new chat
-  (the pencil). Choose the model and how hard it thinks right in the composer; **+** adds an image or a text file, and
-  turns on terminal mode, a persona or incognito for the next chat.
+- **Home:** swipe right (or tap ☰) for your chats, swipe left for Tasks (scheduled tasks, reminders and chats that use
+  tools). A chat that you tap opens in Home's place, and Back brings Home again. Settings is at the top of the chats page,
+  right of Archive. At the top right of Home are Notes, Memory (the brain) and a new chat (the pencil). Choose the model
+  and how hard it thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode, a persona
+  or incognito for the next chat.
+- **Manage a chat:** touch and hold it on the chats page. You see when it began and who answers in it, and can rename,
+  pin, archive, export or delete it.
+- **Thinking levels:** every model has its own. Set them when you add a provider (Settings → Models & providers → Add a
+  provider → Models and thinking levels), in fields or as code:
+
+  ```json
+  [
+    {
+      "id": "my-model",
+      "name": "My model",
+      "thinkingLevels": ["low", "high", "turbo"],
+      "defaultLevel": "high"
+    }
+  ]
+  ```
+
+  Only `id` is needed. The levels are sent and shown exactly as you write them, so use the words of the provider's API.
 - **Large screens:** when Cupcake has at least 840 × 480 dp, as on a tablet or an unfolded phone, your chats stand at the
   left and what you open at the right. In Settings the list stays beside each page. Back never stops at the list.
 - **Modes:** a mode sets persona, model and effort together. Make them in Settings → Modes and choose one with **+**: on

@@ -24,7 +24,7 @@ Audience: an AI coding agent working from the CLI, phase by phase. Anything mark
 | Adapters post-MVP | OpenAI Responses API, Gemini native Interactions API |
 | Testing | JUnit4 + Robolectric 4.18.1 (unit tests pinned to SDK 36, plus one SDK 37 smoke test), Turbine, Ktor MockEngine, Compose UI tests on Robolectric, Roborazzi screenshots |
 
-### 0.1 Confirmed decisions (2026-12-13; D6–D9 added 2026-12-14)
+### 0.1 Confirmed decisions (2026-12-13; D6–D9 added 2026-12-14, D10–D11 on 2026-12-29)
 
 These override anything else in this document that conflicts with them.
 
@@ -39,6 +39,8 @@ These override anything else in this document that conflicts with them.
 | D7 | **The coding workspace is in Termux's home folder.** Default `~/cupcake`, one folder per project (`~/cupcake/<project>`). The agent reads, writes and runs files there through Termux, so python, git, node etc. work as the user installed them. | Cupcake cannot read Termux's private storage, so every file tool is a Termux command (§9.2.2). File tools are confined to the workspace root by `realpath` checks inside the wrapper script. `run_shell` cannot be confined and is guarded by approval. The workspace root is a setting; each thread can pick a project folder. |
 | D8 | **"Coding first".** Phase 10 is split. **Phase 10a** builds the tool framework (`ToolSpec`, `ToolExecutor`, approval policy ASK/AUTO/OFF, Duet-style approval cards in chat, an agent loop with at most N steps per turn) plus the coding/Termux tools only. `web_fetch`, `save_note`/`search_notes`, `create_reminder`, `remember`, `get_time` and provider-native web search move to **Phase 10b**. | §2.6 is replaced, and §9.2 is the 10a spec. Post-MVP order: 10a → 10b → 9 → 11 → 12 → 13 (keeps D3's "tools first"). |
 | D9 | **Markdown:** the renderer already works. The system prompt now invites Markdown (PR #3, commit `a76bdaa`, DEC-013). | Nothing to build. Phase 10a keeps that prompt line. Tool output is always shown as plain monospace text, never as Markdown. |
+| D10 | **The chats are a full-screen page left of Home, and a chat opens in Home's place.** A swipe to the right on Home opens the page. A tap on a chat shows it in the main view, not on a page of its own. Chats are managed on that page: a long press opens a chat's details. Settings is right of Archive. | Replaces the drawer of three quarters everywhere in this document (§2.2, §6, §9.6.3, §9.6.6). `HomeHost` has two neighbors of the same kind, chats and tasks; see DEC-041. |
+| D11 | **A provider's form takes its models with their own thinking levels, in fields or as code.** The level shown on Home is exactly the value in that field. | The form writes the same `ModelCapabilities.reasoningEfforts` as the model's page (DEC-018). The composer's chip names the level that is sent, also when a persona, Settings or the model's default decides; see DEC-042. |
 
 ---
 

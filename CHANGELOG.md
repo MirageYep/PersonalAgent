@@ -5,10 +5,32 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- **Your own thinking levels when you add a provider** (Settings → Models & providers → Add a provider): the form has a
+  section for the provider's models, each with its levels and its default level. Tap them together, or switch to **Code**
+  and write or paste them as JSON. A mistake in the code is named with its place, and nothing is saved until it is fixed.
+  Models that are saved already can be changed there too, but are deleted only in the model list.
+- **Details of a chat:** touch and hold a chat on the chats page to see when it began, when it was last used, and which
+  model, thinking level and persona answer next.
 - **Claude Opus 5.6 and Sonnet 5.6** come with their prices, limits and thinking levels, also when you add them by their
   ID. New Anthropic providers still start with Sonnet 5.5.
 
+### Changed
+- **Your chats have the whole screen.** A swipe to the right on Home (or ☰) opens them on a full page instead of a drawer
+  over three quarters of the screen. Settings is now at its top, right of Archive.
+- **A chat opens in Home's place,** not on a page above it: tap one and you are in it, swipe right for the others. Back
+  brings Home again, with what you had typed there.
+- **Chats are managed in one place:** Rename, Pin, Archive, Export and Delete are in a chat's details on the chats page.
+  A chat's own ⋮ menu keeps what belongs to the conversation: Incognito, Terminal, Ask again and the summary.
+- **The thinking level in the message field is the one that is sent,** in the provider's own words. Before, it only said
+  "Default" when a persona, Settings or the model's own default decided.
+- Levels that only your models have can be chosen for personas, modes, tasks and in Settings → Chat as well.
+- When a provider cannot be saved or tested, its form goes to the first mistake, also when that is under Advanced. Before,
+  nothing seemed to happen.
+
 ### Fixed
+- **Android's back gesture** from the right edge of Home only goes back. It could open your tasks as well.
+- **Thinking levels in capitals** stay as you typed them. "HIGH" became "high", which some APIs do not accept.
+- A block of code or a table that fits the screen no longer takes the swipe that opens your chats or tasks.
 - **Delete everything** also empties Home. A message that you had typed there but not sent stayed in the field, and the
   chats kept their search.
 - **Fast typing** no longer loses letters in the editors for personas, providers and models, in About you and in the

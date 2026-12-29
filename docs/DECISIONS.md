@@ -1703,3 +1703,84 @@ editor on the emulator (it has a test).
 
 **Found and left as it is:** a masked field gives its text to accessibility services, marked as a password. That is how
 Compose's own password field works (foundation 1.13.1).
+
+## DEC-041: The chats on a full page, and a chat in Home's place (2026-12-29)
+
+Asked for by the user after 2.0.0 (D10). It replaces the drawer of DEC-016 and DEC-017; D3 "Home = Today screen" stays.
+
+- **Two neighbors of the same kind.** A swipe toward the end on Home pulls in the chats, a swipe toward the start the
+  tasks. Both cover the whole screen, follow the finger and close with Back, the arrow or a swipe the other way
+  (`HomeHost`, one `SidePageState` each). Material's drawer is gone: it is made for a part of the screen and takes every
+  horizontal drag.
+- **A chat opens in Home's place.** A tapped chat, a new one, a found message, the journal and what a notification opens
+  are shown in the main view instead of on a page of their own (`ChatKey.inHome`, `TopLevelNavigator.showChat`). Home and
+  its chat are one scene (`HomeScene`), so nothing slides over anything: the two change in place. Both neighbors can be
+  reached from the chat as well. There is one chat at a time, and Home keeps what was typed there.
+- **Back** closes the search or the archive, then the page, then the chat, then the app. `HomeHost` closes the chat itself
+  with a `BackHandler`: the display would show the page below as soon as the gesture begins, and here both share a place.
+- **What is opened from another page stays a page** with an arrow, such as the chat behind a memory or a note, or one on
+  the Tasks page. Back has to lead to where it was opened.
+- **Chats are managed on their page.** A long press opens the chat's details: when it began and was last used, who answers
+  next after every fallback (`ThreadDetailsReader`: model, level, persona), then Rename, Pin, Archive, Export and Delete.
+  The long-press menu is gone, and the chat's own menu lost these actions: Incognito, Terminal, Ask again and the summary
+  belong to the conversation and stay there.
+- **Settings** is an icon directly right of Archive. It was in the bottom corner.
+- **Wide windows** (DEC-036) keep the chats at the left. A chat in Home's place has no arrow there: the way back is the list.
+
+**Found on the way and fixed**
+- The list kept its place when a chat came in above it, so a new or renamed chat could stay out of sight. At its top it
+  now stays at its top.
+- A block of code, a table or a tool's output took the swipe even when it fitted (`Modifier.sidewaysScroll`).
+- **Android's back gesture opened a page.** It begins as a swipe, so the page took its first pixels. Then Android cancelled
+  the touch, and the page went by their speed, as after a flick. Now a touch that is taken away leaves everything as it
+  was. 2.0.0 did the same with the tasks, from the right edge.
+- **A swipe could be taken for one in the other direction** when its points came in a burst, almost all at the same time,
+  as in a busy emulator. Compose fits a curve through the points and that curve can turn back; `Pace` in `HomeHost` adds up
+  the movement instead.
+
+**Checked on the emulator** (`api36`, debug build, fake server)
+- 700 px in 180 ms opened the chats 8 of 8 times and the tasks 8 of 8 times, although the emulator stopped for up to 157 ms
+  on the way; before the last fix above, 0 of 4 with such stops. 300 px in 90 ms: 4 of 6; in the other two it stopped for half
+  of the gesture.
+- The back gesture from the left and from the right edge: over the chats and the tasks it closes that page, over the chats
+  above a chat only the page, in a chat the chat, and on Home it leaves the app. What had been typed on Home was still there.
+- Details, rename, pin, unpin, delete with Undo, and Settings from the chats page; Back from there leads to the chats. The
+  keyboard of Home goes when the chats open.
+
+**Not tried:** a real phone, TalkBack, and a wide window on the emulator (tests and goldens cover it).
+
+## DEC-042: A provider's models and their thinking levels in its form (2026-12-29)
+
+Asked for by the user after 2.0.0 (D11). It goes on from DEC-018, where a level became any value a provider takes.
+
+- **In the form, as fields or as code.** "Models and thinking levels" stands below the API key when a provider is added or
+  edited. The fields are the rows of the models, each opening the same editor as the model's page. The code is a JSON list
+  with `id`, `name`, `thinkingLevels` and `defaultLevel` (`ModelsCode`). Both are views of the same models.
+- **Reading the code is strict.** An unknown field, a level that is no token, or a default that is not in the list is an
+  error with its place. Otherwise a mistyped `levels` would be ignored, and the levels would be missing without a word.
+- **Saving deletes nothing.** Chats, personas, modes and tasks point to a model, so a saved model that the code leaves out
+  stays as it is, and the page says so. Deleting is in the model list.
+- **Exactly as written.** What the field holds is what is sent and what Home and the chats show. That was not true for
+  capitals: `ReasoningEffort.of` read "HIGH" as "high", because versions before 1.3 stored enum names. Now `of` changes
+  nothing, and only `ofStored` knows the old names. A typed "HIGH" is stored as ":HIGH", so the two cannot be mixed up.
+  There is no migration, and older versions read such a backup too, with the colon as a part of the level.
+- **The chip names the level that is sent.** With nothing chosen it said "Default", also when a persona, Settings or the
+  model's own default decided. Now it says "Default" only when nothing is sent and the provider decides.
+- **A level of one's own can be chosen everywhere:** for personas, modes and tasks, and in Settings. Only the common levels
+  stood there, so Settings showed "Default" for a level that had been picked on Home.
+- **A mistake is in sight.** The message stands above the code, because the keyboard covers what is below the field. With
+  its models the form is longer than the screen, and a refused Save changed nothing that could be seen: now the form
+  scrolls to the first mistake and opens Advanced for it.
+
+**Not changed:** with "Reasoning parameter: Not sent" (Advanced) nothing is sent, whatever the chip says; that option exists
+for servers that refuse the parameter. `MidChat` says no level of one's own in the middle of a chat, so changing to one begins
+the cache anew.
+
+**Checked on the emulator** (`api36`, debug build, fake server that writes down each request)
+- An OpenAI-compatible provider with `["high","turbo","HIGH"]` and the default `turbo`, written as code. The fields showed the
+  same. Home and the chat said `turbo`, and `"reasoning_effort": "turbo"` arrived. Then the same with `HIGH`, also after the
+  app had been closed. The chat's details and Settings → Chat agreed, and a persona offers the levels too.
+- A mistake in the code was in sight above the keyboard. Save went to an empty name while the focus was in the code, to the
+  code from the end of a long form, and to a timeout under a closed Advanced.
+
+**Not tried:** a real API with a level of one's own, and TalkBack in the form.
