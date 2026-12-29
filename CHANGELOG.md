@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-28
+
 ### Added
 - **QR codes for your providers:** an export (Settings → Models & providers → Export) can be shown as a QR code, so a
   provider with its models moves to another phone without typing. The code never contains API keys.
