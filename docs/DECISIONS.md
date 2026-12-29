@@ -1646,3 +1646,21 @@ manager, and `adb shell pidof` took 51 s at the same time. The emulator stood st
 **If the owner wants to go on:** the build, the script, the test and both files are on the branch `phase/12g-profiles`, on the
 computer where they were recorded and not on GitHub. A real phone decides, with 12f and the new build in both states. The
 script measures only on `api36` so far, and the full check was not run on that branch.
+
+## DEC-039: Release 2.0.0 (2026-12-28)
+
+The owner releases Phases 9f, 11a to 11c and 12a to 12f at once as 2.0.0 (versionCode 25). The planned 1.10.0 to 1.19.0 are
+skipped, as 1.8.0 was before. It is signed with the DEC-015 key.
+
+**Release check** (`api36`, the signed, minified 2.0.0 over the published 1.9.0, fake server)
+- Every row was kept (schema 10 became 13), and the files with the settings and the keys were unchanged.
+- The drawer and the Tasks page opened with a quick swipe, a slow one and a drag in steps. The first quick swipe right after
+  a cold start did not open the drawer, as in every version (DEC-025).
+- Installed straight over 1.6.1 it answered in a chat with the test server and ran a tool loop (time, reminder, note, search in
+  notes). Without a network it said that it could not reach the provider.
+- Search, notes, Memory and the pages Models & providers, Usage, App lock, Today and journal, Check-ins and Your data opened.
+  No crash.
+- What each phase tried on `api36` before, and what not, is in DEC-028 to DEC-037.
+
+**Not tried:** a real phone, a real tablet or foldable, and the real APIs of Anthropic and OpenAI with a level or persona
+changed in the middle of a chat (DEC-034, DEC-036, DEC-037).
