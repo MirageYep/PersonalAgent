@@ -75,6 +75,9 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - What scrolls sideways inside a page of Home uses `Modifier.sidewaysScroll`: what fits must not take the swipe. Android's
   back gesture begins as a swipe too and then cancels the touch, which Compose shows as a consumed up: such a drag has to
   end where it began (`swipeToNeighbor`).
+- What scrolls because the layout changed compares values (`stayAtEnd`) and never waits for a new `layoutInfo`: that is a new
+  object after every pass, and a list without room for its end then scrolls without a pause and hangs the app. Look at new
+  screens with the phone on its side and the keyboard open, too.
 - Home is never closed, so its saved state and view models outlive everything. After "Delete everything" `CupcakeApp`
   gives it a new content key (`home`); what lives above it, such as `ThreadsViewModel`, needs a `reset()` there.
 - Thinking levels are per model (`ModelCapabilities.reasoningEfforts`), edited at the top of the model's page

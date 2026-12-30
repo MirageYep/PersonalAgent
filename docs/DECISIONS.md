@@ -1857,6 +1857,11 @@ DEC-017 and DEC-018, the arrows and the chat's menu of DEC-041, the chip of DEC-
 - With a phone on its side, the bar at the top left the message field so little room above the keyboard that it was cut
   off at both ends. In a low window (under 480 dp) the bar now goes while somebody writes or the panel is open
   (`topBarMakesRoom`), and what still has no room is cut off above the text.
+- Cupcake hung when somebody wrote in a chat with the phone on its side; the released 2.1.0 does too. The list has almost
+  no height there and can never show its end, but the loop that keeps a chat at its end reacted to `layoutInfo`, a new
+  object after every pass: it scrolled without a pause. `stayAtEnd` compares what decides whether there is more below.
+- There the panel also left a strip of the greeting's letters in sight. The greeting now fades before its first line would
+  be cut. The golden had not shown it, because it had no status bar; now it has Android's bars.
 - The model's sheet scrolled to a model that was in sight anyway, because it measured the list while the keyboard was still
   going. It looks again at every height until it has come up.
 
@@ -1870,7 +1875,10 @@ DEC-017 and DEC-018, the arrows and the chat's menu of DEC-041, the chip of DEC-
 - Terminal and Incognito show as marks in the capsule at rest. The persona sheet, Notes and Memory open from the panel.
 - The back gesture from both edges: in a chat it closes the panel first, and it closed Settings, Notes and a provider's
   models.
-- Light and dark, large text (1.8), a phone on its side, and a tablet's window with two panes.
+- Light and dark, large text (1.8 and 2.0), and a tablet's window with two panes.
+- On its side: writing and the panel on Home and in a chat, the model's sheet, and writing while a slow reply comes in. At
+  rest Cupcake uses no processor time. In portrait a chat still follows a reply, stays where somebody scrolled to, and goes
+  back to its end with the button.
 
 **Not tried:** a real phone, TalkBack, and Android 12 and 13, where the permission for pictures is a different one (a test
 covers what Cupcake may see with that of Android 12).

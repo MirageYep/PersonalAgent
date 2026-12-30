@@ -28,6 +28,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Speaking instead of typing,** with its settings and the permission for the microphone. The microphone key of your
   keyboard works as in any other app. Reading answers aloud stays.
 
+### Fixed
+- **Cupcake no longer hangs** when you write in a chat with the phone on its side. The message field also has enough room
+  there now, because the bar at the top makes way for it.
+
 ## [2.1.0] - 2026-12-29
 
 ### Added
