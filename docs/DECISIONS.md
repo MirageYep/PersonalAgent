@@ -1889,3 +1889,28 @@ DEC-017 and DEC-018, the arrows and the chat's menu of DEC-041, the chip of DEC-
 
 **Not tried:** a real phone, TalkBack, and Android 12 and 13, where the permission for pictures is a different one (a test
 covers what Cupcake may see with that of Android 12).
+
+## DEC-045: Release 2.2.0 (2026-12-30)
+
+The owner releases DEC-044 as 2.2.0 (versionCode 27), signed with the DEC-015 key: the message field as a capsule, the back
+gesture instead of arrows, no speaking instead of typing, and the end of a hang that 2.1.0 has. The database schema (13) and
+the dependencies are those of 2.1.0. The permission for the microphone is gone; those for pictures are new.
+
+**Release check** (`api36`, the signed, minified 2.2.0, fake server that writes down each request)
+- Updated from the published 2.1.0 and straight from 1.6.1. Every row was kept, and the files with the settings and the keys
+  were unchanged. In 2.1.0 speaking was turned on and its microphone was in the message field: 2.2.0 ignores those
+  settings, and the permission is gone.
+- The capsule stretched, `high` was chosen in the sheet and sent, and a chat went on with another model and the same level.
+- The panel asked for Android's permission, showed the pictures, and one tap added one. It was still there after a look at
+  the chats, and it was sent.
+- In a chat with the phone on its side, a message was written and answered. At rest Cupcake took 4 % of a processor with
+  text in the field and nothing with the panel open, where 2.1.0 hung with 114 %.
+- Quick and slow swipes opened the chats and the tasks (12 of 12), and so did the first quick one after a cold start. The
+  back gesture closed Notes, Memory, the panel and the pages of Settings, from both edges.
+- Terminal mode, turned on in the panel, listed a folder, wrote a file and ran it in Termux after it had asked. Incognito
+  showed its mark. A tool loop (time, reminder, note, search in notes) ran, and its reminder rang.
+- Without a network the chat said that it could not reach the provider, and Retry brought the answer later. An answer was
+  read aloud. The details of a chat and fourteen pages of Settings opened. No crash, no hang.
+- The catalog's prices are those of models.dev (live test).
+
+**Not tried:** a real phone, a real tablet or foldable, TalkBack, and the permission for pictures on Android 12 and 13.
