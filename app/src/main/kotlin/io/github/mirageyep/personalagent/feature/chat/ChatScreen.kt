@@ -44,7 +44,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +86,6 @@ import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
-import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.openVoiceSettings
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
@@ -114,6 +112,10 @@ import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.UsedMemoriesContent
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
+import io.github.mirageyep.personalagent.feature.reading.ReadingBar
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingViewModel
+import io.github.mirageyep.personalagent.feature.reading.rememberReading
 import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
@@ -121,13 +123,6 @@ import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.feature.threads.ChatsButton
 import io.github.mirageyep.personalagent.feature.threads.NewChatButton
 import io.github.mirageyep.personalagent.feature.tools.termuxStatusText
-import io.github.mirageyep.personalagent.feature.voice.ReadingBar
-import io.github.mirageyep.personalagent.feature.voice.ReadingUi
-import io.github.mirageyep.personalagent.feature.voice.VoiceButton
-import io.github.mirageyep.personalagent.feature.voice.VoiceHeader
-import io.github.mirageyep.personalagent.feature.voice.VoiceUi
-import io.github.mirageyep.personalagent.feature.voice.VoiceViewModel
-import io.github.mirageyep.personalagent.feature.voice.rememberVoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -207,12 +202,11 @@ fun ChatRoute(
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:$conversationId") {
             it.create(conversationId)
         },
-    voice: VoiceViewModel = hiltViewModel(key = "voice:$conversationId")
+    reader: ReadingViewModel = hiltViewModel(key = "reader:$conversationId")
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val reading by voice.reading.collectAsStateWithLifecycle()
     val codeWord = stringResource(R.string.read_code)
-    LaunchedEffect(state.messages) { if (!state.loading) voice.onShown(state.messages.mapTo(HashSet()) { it.id }) }
+    LaunchedEffect(state.messages) { if (!state.loading) reader.onShown(state.messages.mapTo(HashSet()) { it.id }) }
     val models by switcher.state.collectAsStateWithLifecycle()
     var switching by rememberSaveable { mutableStateOf(false) }
     var choosingPersona by rememberSaveable { mutableStateOf(false) }
@@ -226,7 +220,6 @@ fun ChatRoute(
             retryAfterPermission = null
         }
     LaunchedEffect(state.missing) { if (state.missing) onBack() }
-    SideEffect { voice.onLeft = viewModel::addToDraft }
     // Termux may have been installed or allowed while Cupcake was in the background.
     LifecycleResumeEffect(Unit) {
         viewModel.refreshTools()
@@ -234,8 +227,6 @@ fun ChatRoute(
     }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
     OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
-    val covered = LocalPageCovered.current
-    LaunchedEffect(covered) { if (covered) voice.stop() }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -262,8 +253,7 @@ fun ChatRoute(
         models = models,
         modelMenuOpen = switching,
         onModelMenu = { switching = it },
-        voice = rememberVoice(voice),
-        aloud = reading,
+        aloud = rememberReading(reader),
         actions =
             ChatActions(
                 onBack = onBack,
@@ -312,9 +302,9 @@ fun ChatRoute(
 
                         MessageAction.REGENERATE -> viewModel.retry(message.id)
 
-                        MessageAction.READ_ALOUD -> voice.read(message.id, message.text, codeWord)
+                        MessageAction.READ_ALOUD -> reader.read(message.id, message.text, codeWord)
 
-                        MessageAction.STOP_READING -> voice.stopReading()
+                        MessageAction.STOP_READING -> reader.stop()
 
                         else -> Unit
                     }
@@ -349,7 +339,7 @@ fun ChatRoute(
                 },
                 onAllowNotifications = requestNotifications,
                 onOpenNote = onOpenNote,
-                onStopReading = voice::stopReading,
+                onStopReading = reader::stop,
                 onOpenVoices = context::openVoiceSettings,
                 onToolBanner = { block ->
                     when (block) {
@@ -395,7 +385,6 @@ fun ChatScreen(
     models: SwitcherUiState = SwitcherUiState(),
     modelMenuOpen: Boolean = false,
     onModelMenu: (Boolean) -> Unit = {},
-    voice: VoiceUi = VoiceUi(),
     /** Reading answers aloud. */
     aloud: ReadingUi = ReadingUi()
 ) {
@@ -518,7 +507,7 @@ fun ChatScreen(
                     },
                     canSend =
                         state.modelName != null && pictures.loading == 0 && files.loading == 0 &&
-                            (state.vision || pictures.images.isEmpty()) && !voice.state.active,
+                            (state.vision || pictures.images.isEmpty()),
                     generating = state.generating,
                     onStop = actions.onStop,
                     enterToSend = state.enterToSend,
@@ -539,7 +528,6 @@ fun ChatScreen(
                                     onRemoveFile = actions.onRemoveFile
                                 )
                             }
-                            VoiceHeader(voice, draft)
                         }
                     },
                     controls = {
@@ -593,12 +581,10 @@ fun ChatScreen(
                                     onPersona = actions.onPersonaClick,
                                     modes = state.modes,
                                     onMode = actions.onMode,
-                                    onManageModes = actions.onManageModes,
-                                    onSpeak = voice.onSpeak.takeIf { voice.state.offered }
+                                    onManageModes = actions.onManageModes
                                 )
                             }
                         },
-                    voice = if (voice.state.button) ({ VoiceButton(voice) }) else null,
                     modifier =
                         Modifier
                             .widthIn(max = Spacing.contentMaxWidth)

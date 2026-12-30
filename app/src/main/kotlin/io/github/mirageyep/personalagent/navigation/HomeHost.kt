@@ -261,7 +261,7 @@ private fun HomePlace(hidden: () -> Boolean, start: @Composable () -> Unit) {
         contentKey = { it?.contentKey },
         label = "home"
     ) { chat ->
-        // The one that leaves counts as stopped at once: listening and reading aloud end.
+        // The one that leaves counts as stopped at once: reading aloud ends.
         val leaving = transition.targetState == EnterExitState.PostExit
         val owner = rememberLifecycleOwner(if (leaving) Lifecycle.State.CREATED else Lifecycle.State.RESUMED)
         CompositionLocalProvider(LocalLifecycleOwner provides owner) {

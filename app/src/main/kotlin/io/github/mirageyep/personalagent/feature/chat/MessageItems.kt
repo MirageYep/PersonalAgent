@@ -73,7 +73,7 @@ import io.github.mirageyep.personalagent.feature.attachments.Thumbnail
 import io.github.mirageyep.personalagent.feature.memory.MemoryIcon
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.RememberedItems
-import io.github.mirageyep.personalagent.feature.voice.ReadingUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.max

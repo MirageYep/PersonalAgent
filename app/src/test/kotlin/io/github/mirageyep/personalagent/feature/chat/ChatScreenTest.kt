@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -30,8 +32,10 @@ import io.github.mirageyep.personalagent.core.ui.compactTokens
 import io.github.mirageyep.personalagent.core.ui.markdown.SafeUriHandler
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -305,6 +309,48 @@ class ChatScreenTest {
         send.assertIsNotEnabled()
         state = state.copy(vision = false, draftImages = state.draftImages.copy(loading = 0))
         send.assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an answer can be read aloud and stopped, a question cannot`() {
+        val answer = ChatMessageUi("a", fromUser = false, text = "Water them daily.")
+        var reading by mutableStateOf(ReadingUi(possible = true))
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                ChatScreen(
+                    state.copy(messages = listOf(question, answer)),
+                    ChatActions(
+                        onMessage = { m, a -> log += "$a ${m.id}" },
+                        onStopReading = { log += "stop" },
+                        onOpenVoices = { log += "voices" }
+                    ),
+                    aloud = reading
+                )
+            }
+        }
+        rule.onNodeWithText("Hi").performTouchInput { longClick() }
+        rule.onNodeWithText("Read aloud").assertDoesNotExist()
+        rule.onNodeWithText("Copy").performClick()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Read aloud").performClick()
+
+        reading = ReadingUi(true, SpeakerState.Reading("a"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Reading aloud").assertIsDisplayed()
+        // Nobody talks over the voice.
+        assertThat(
+            rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes()
+        ).isEmpty()
+        rule.onNodeWithText("Stop").performClick()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Stop reading").performClick()
+
+        reading = ReadingUi(true, SpeakerState.NoVoice("zh"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Your phone has no voice for Chinese that works without the internet.").assertIsDisplayed()
+        rule.onNodeWithText("Voices").performClick()
+        rule.onNodeWithText("Close").performClick()
+        assertThat(log).containsExactly("COPY q", "READ_ALOUD a", "stop", "STOP_READING a", "voices", "stop").inOrder()
     }
 
     @Test

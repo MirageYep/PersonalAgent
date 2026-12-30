@@ -173,10 +173,6 @@ class PreferencesRepositoriesTest {
         repo.update { it.copy(appLockAfter = 7) }
         assertThat(repo.settings.first().appLockAfter).isEqualTo(1)
 
-        repo.update { it.copy(voiceInput = true, voiceService = "app", voiceLanguage = "zh-CN") }
-        assertThat(repo.settings.first().run { Triple(voiceInput, voiceService, voiceLanguage) })
-            .isEqualTo(Triple(true, "app", "zh-CN"))
-
         repo.update { it.copy(widgetGoals = true) }
         assertThat(repo.settings.first().widgetGoals).isTrue()
 

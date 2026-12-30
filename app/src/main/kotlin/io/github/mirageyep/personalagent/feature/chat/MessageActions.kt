@@ -37,7 +37,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
-import io.github.mirageyep.personalagent.feature.voice.ReadingUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import java.util.Locale
 
 /** What can be done with one message. */

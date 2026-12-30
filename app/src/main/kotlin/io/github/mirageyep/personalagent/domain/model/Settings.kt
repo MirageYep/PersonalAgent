@@ -55,12 +55,6 @@ data class AppSettings(
     @Transient val appLockAfter: Int = 1,
     /** With the lock on, notifications and widgets name no content. */
     @Transient val lockNotifications: Boolean = true,
-    /** Speaking instead of typing (`VoiceSetup`) belongs to this phone, too. */
-    @Transient val voiceInput: Boolean = false,
-    /** The package of the speech app that the user agreed to. */
-    @Transient val voiceService: String? = null,
-    /** A language tag; null: like the phone. */
-    @Transient val voiceLanguage: String? = null,
     /** The widget "My day" may show a goal. */
     @Transient val widgetGoals: Boolean = false,
     val onboardingDone: Boolean = false,

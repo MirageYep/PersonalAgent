@@ -200,9 +200,6 @@ constructor(
                     appLock = current.appLock,
                     appLockAfter = current.appLockAfter,
                     lockNotifications = current.lockNotifications,
-                    voiceInput = current.voiceInput,
-                    voiceService = current.voiceService,
-                    voiceLanguage = current.voiceLanguage,
                     widgetGoals = current.widgetGoals,
                     hiddenDays = current.hiddenDays + plan.settings.hiddenDays
                 )

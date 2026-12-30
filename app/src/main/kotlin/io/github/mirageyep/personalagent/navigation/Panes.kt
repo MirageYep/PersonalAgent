@@ -209,7 +209,7 @@ private fun RightPane(right: Right, choose: @Composable () -> Unit) = AnimatedCo
     contentKey = { it.page?.contentKey },
     label = "right pane"
 ) { shown ->
-    // The page that leaves counts as stopped at once: listening and reading aloud end.
+    // The page that leaves counts as stopped at once: reading aloud ends.
     val leaving = transition.targetState == EnterExitState.PostExit
     val owner = rememberLifecycleOwner(if (leaving) Lifecycle.State.CREATED else Lifecycle.State.RESUMED)
     CompositionLocalProvider(

@@ -36,7 +36,6 @@ import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ProfileRepository
 import io.github.mirageyep.personalagent.domain.repository.SettingsRepository
 import io.github.mirageyep.personalagent.domain.speech.Speaker
-import io.github.mirageyep.personalagent.domain.speech.SpeechInput
 import io.github.mirageyep.personalagent.domain.tools.shell.ShellRunner
 import io.github.mirageyep.personalagent.domain.tools.web.WebPageFetcher
 import java.io.File
@@ -210,14 +209,6 @@ object TestLockModule {
 @Module
 @TestInstallIn(components = [SingletonComponent::class], replaces = [SpeechModule::class])
 object TestSpeechModule {
-    @Provides
-    @Singleton
-    fun fakeInput(): FakeSpeechInput = FakeSpeechInput()
-
-    @Provides
-    @Singleton
-    fun input(fake: FakeSpeechInput): SpeechInput = fake
-
     @Provides
     @Singleton
     fun fakeSpeaker(): FakeSpeaker = FakeSpeaker()

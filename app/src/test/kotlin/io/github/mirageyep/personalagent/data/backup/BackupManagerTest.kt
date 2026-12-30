@@ -278,29 +278,28 @@ class BackupManagerTest {
         assertThat(file.decodeToString()).doesNotContain("appLock")
         val new = Device(this)
         new.settings.update {
-            it.copy(secureScreen = true, appLock = true, appLockAfter = 5, lockNotifications = false)
-        }
-        // Another phone has another speech app.
-        new.settings.update {
-            it.copy(voiceInput = true, voiceService = "app", voiceLanguage = "zh-CN", widgetGoals = true)
+            it.copy(
+                secureScreen = true,
+                appLock = true,
+                appLockAfter = 5,
+                lockNotifications = false,
+                widgetGoals = true
+            )
         }
         new.restore(file)
-        assertThat(new.settings.settings.value.run { Triple(voiceInput, voiceService, voiceLanguage) })
-            .isEqualTo(Triple(true, "app", "zh-CN"))
         assertThat(new.settings.settings.value.run { Triple(secureScreen, appLock, appLockAfter) })
             .isEqualTo(Triple(true, true, 5))
         assertThat(new.settings.settings.value.run { lockNotifications to widgetGoals }).isEqualTo(false to true)
 
         // It can make it safer.
-        open.settings.update { it.copy(secureScreen = true, appLock = true, voiceInput = true) }
+        open.settings.update { it.copy(secureScreen = true, appLock = true) }
         val other = Device(this)
         other.restore(open.export(images = false))
-        assertThat(other.settings.settings.value.run { Triple(secureScreen, appLock, voiceInput) })
-            .isEqualTo(Triple(true, false, false))
+        assertThat(other.settings.settings.value.run { secureScreen to appLock }).isEqualTo(true to false)
         new.drafts.keep("c1", "Half a message")
         new.manager.deleteEverything()
         assertThat(new.drafts.of("c1")).isEmpty()
-        assertThat(new.settings.settings.value.run { appLock || voiceInput }).isFalse()
+        assertThat(new.settings.settings.value.appLock).isFalse()
     }
 
     @Test

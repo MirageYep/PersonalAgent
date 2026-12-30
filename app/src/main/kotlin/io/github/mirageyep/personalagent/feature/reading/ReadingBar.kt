@@ -1,4 +1,4 @@
-package io.github.mirageyep.personalagent.feature.voice
+package io.github.mirageyep.personalagent.feature.reading
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.speech.SpeakerState
+import java.util.Locale
 
 /** What a screen shows of reading aloud. */
 data class ReadingUi(val possible: Boolean = false, val state: SpeakerState = SpeakerState.Quiet) {
@@ -41,7 +43,10 @@ fun ReadingBar(state: SpeakerState, onStop: () -> Unit, onVoices: () -> Unit, mo
             is SpeakerState.Reading -> stringResource(R.string.read_now)
 
             is SpeakerState.NoVoice ->
-                stringResource(R.string.read_no_voice, languageName(state.language, currentLocale()))
+                stringResource(
+                    R.string.read_no_voice,
+                    languageName(state.language, LocalConfiguration.current.locales[0])
+                )
 
             SpeakerState.Failed -> stringResource(R.string.read_failed)
         }
@@ -84,4 +89,16 @@ fun ReadingBar(state: SpeakerState, onStop: () -> Unit, onVoices: () -> Unit, mo
             }
         }
     }
+}
+
+/** With the region, such as "English (United Kingdom)". For Chinese the region says enough. */
+internal fun languageName(tag: String, locale: Locale): String {
+    val language = Locale.forLanguageTag(tag.replace('_', '-'))
+    val shown =
+        if (language.language in setOf("zh", "cmn") && language.country.isNotEmpty()) {
+            Locale.Builder().setLanguage("zh").setRegion(language.country).build()
+        } else {
+            language
+        }
+    return shown.getDisplayName(locale).ifEmpty { tag }
 }
