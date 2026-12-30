@@ -50,21 +50,28 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Every user-facing string goes in both `values/strings.xml` and `values-zh-rCN/strings.xml` (parity test enforced).
   The brand name "Cupcake" is `translatable="false"`.
 - No Google Play services dependencies (sideloaded, public repo).
+- **Nothing casts a shadow** (DEC-044). What lies over a page (menus, the composer, the jump button) is `colorScheme.paper`
+  with a `hairline()`, a short message (`PaSnackbarHost`, never `SnackbarHost`) is inverse, and a page that slides over
+  another has a `slidingEdge`. A mark or a press highlight has round corners (`Modifier.marked`, `clip`). Goldens do not
+  show elevation, so look at the emulator.
 - UI: use `CupcakeTheme` tokens (`MaterialTheme.colorScheme/typography/shapes`, `Spacing`, `Durations`), components in
   `core/designsystem/component`, icons as `res/drawable/ic_<name>.xml` (Material Symbols Rounded, tint stripped).
   Screens are `XRoute` (state) + stateless `XScreen(state, callbacks)`; add Roborazzi goldens for new screens.
 - Times on screen and in notifications come from `core/ui/Formats.kt` (`clockTime`, `weekdayTime`, `dateTime`), which
   follow Android's choice of 12 or 24 hours. Never format one with `java.time` alone.
-- Pages: `PageColumn` for scrolling content, `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`,
-  `CupcakeSheet` (close it with its `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
+- Pages: `PageColumn` for scrolling content and `PageList` for long lists (both scroll behind the navigation bar),
+  `RowGroup` with `ListRow`/`SwitchRow`/`ChoiceRow` for settings, `SearchField`, `CupcakeSheet` (close it with its
+  `close`), `ActionMenu` for actions only (a setting is a `ChoiceRow`).
 - No navigation bar (DEC-041): Home lives in `HomeHost` between two full-screen neighbors (`SidePageState`), the chats
   (swipe toward the end, ☰) and the tasks (reminders and tool chats; swipe toward the start). Settings opens from the icon
-  right of Archive on the chats page, Notes (`NotesKey`) and Memory (`MemoryKey`) from Home's top bar. Home, chats and
-  tasks goldens are recorded inside `HomeHost`. Transitions are in `theme/Slides.kt`.
+  right of Archive on the chats page, Notes (`NotesKey`) and Memory (`MemoryKey`) from Home's top bar and from the panel of
+  the composer. Home, chats and tasks goldens are recorded inside `HomeHost`. Transitions are in `theme/Slides.kt`.
+- No page has an arrow (DEC-044): Android's back gesture closes it. `PaTopBar` has a `start` only for ☰. What has to happen
+  before a page closes, such as the question about unsaved changes, is a `BackHandler`.
 - A chat opens in Home's place: `openChat` → `TopLevelNavigator.showChat` (`ChatKey.inHome`), shown by `HomeScene` and
-  closed by `HomeHost`'s own `BackHandler`. Only what is opened from another page, such as a memory's source, is a page with
-  an arrow. What manages a chat as a whole (Rename, Pin, Archive, Export, Delete) belongs in `ThreadDetailsSheet` (long
-  press), never in the chat's menu.
+  closed by `HomeHost`'s own `BackHandler`. Only what is opened from another page, such as a memory's source, is a page of
+  its own. A chat has no menu: what manages it as a whole (Rename, Pin, Archive, Export, Delete) belongs in
+  `ThreadDetailsSheet` (long press), what changes how it goes on in the composer.
 - What scrolls sideways inside a page of Home uses `Modifier.sidewaysScroll`: what fits must not take the swipe. Android's
   back gesture begins as a swipe too and then cancels the touch, which Compose shows as a consumed up: such a drag has to
   end where it began (`swipeToNeighbor`).
@@ -76,11 +83,18 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   the API: `of` takes what was typed as it is, `stored` and `ofStored` are for anything that is stored or exported (older
   versions stored enum names in capitals).
   `TargetSelection.pickEffort` takes the first of thread, persona, Settings and the model's own default that the model
-  `accepts`. The composer's chip names what is sent (`defaultEffort` when nothing is chosen), and "Default" only when
-  nothing is. Wherever a level is chosen, offer `List<ModelChoice>.levelsFor`, not only `COMMON`.
-- Quick choices next to a control are a `BubbleMenu` (`BubbleChoice`/`BubbleSwitch`/`BubbleAction`), such as the model,
-  effort and **+** in the `Composer`; anything bigger belongs on a Settings page. Popup goldens use
-  `captureScreenRoboImage`.
+  `accepts`. The composer's pill names what is sent (`defaultEffort` when nothing is chosen), and "Default" only when
+  nothing is. It gives the level a capital first letter ("Haiku 5.5 Max"); the sheet and Settings show the exact value.
+  Wherever a level is chosen, offer `List<ModelChoice>.levelsFor`, not only `COMMON`.
+- Composer (DEC-044): Home and the chats use `feature/composer/MessageComposer`, which puts the pill, `ModelSheetContent` and
+  `PlusPanel` into the design system's `Composer`. `ComposerPanelState.turn` alone drives the plus and the panel, so they
+  are always equally far. The composer keeps clear of the keyboard and the navigation bar by itself and has to stand at
+  the lower edge of the window: no `imePadding` around it. Switches in the panel leave it open, what leads elsewhere closes
+  it. A short note right above it is a `ComposerNote`. In a low window (`lowWindow()`, a phone on its side) the page's bar
+  goes while somebody writes (`topBarMakesRoom`).
+- Pictures: `RecentPhotos` (`data/media`) reads the newest ones and only after the user allowed it in the panel. Its order
+  is one SQL string, because Android applies a direction only to the last of several sort columns. A picture that may be
+  unreadable is a `Picture`. Tests use `FakeRecentPhotos`. Popup and sheet goldens use `captureScreenRoboImage`.
 - Respect `LocalReduceMotion` for any looping animation.
 - Persistence: Room schema JSON in `app/schemas` is committed; once a version ships, every entity change needs a
   migration (`data/db/Migrations.kt`) and a test (`MigrationTest` builds old databases from those files). `LIKE`
@@ -252,13 +266,9 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   damaged database. It only proposes, `SearchRepositoryImpl` compares the texts, and what is in `missing` is read from the
   chats. Whoever writes, deletes or restores messages tells `MessageWatcher`, which never waits or throws. A change of
   `SearchText` raises `SearchDatabase.VERSION`; there is no migration. `integrity-check` only in tests.
-- Speech (PLAN §9.6.4, DEC-034): `android.speech` only in `data/speech`. `VoiceSetup` decides who listens, the phone before
-  its speech app, and the consent for an app belongs to that app. While Cupcake listens there is no live region and no
-  changing label, because TalkBack's words would get into the text. Losing the audio focus ends reading, not listening.
-  Home stays composed under the chats and the tasks: `LocalPageCovered` tells. Debug builds have a recognizer that
-  needs no sound (`FakeRecognitionService`, an answer per language): `adb shell settings put secure
-  voice_recognition_service io.github.mirageyep.personalagent.debug/io.github.mirageyep.personalagent.FakeRecognitionService`,
-  again after every force-stop, because Android then resets it.
+- Reading aloud (PLAN §9.6.4, DEC-034): `android.speech` only in `data/speech`. Losing the audio focus ends it. Home stays
+  composed under the chats and the tasks: `LocalPageCovered` tells. Cupcake has no voice input and asks for no microphone:
+  the user did not want it (DEC-044).
 - Widgets (PLAN §9.6.5, DEC-035): `DayLists` is the one source for the card and for "My day". `Widgets.draw()` reads
   everything anew; signals only say that something changed. `android.appwidget` only in `data/widget`. Texts come from code
   (the home screen app would take the system's language), colors from resources (they follow its dark theme); their values
@@ -267,12 +277,13 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
 - Two panes (PLAN §9.6.6, DEC-036): `wideWindow()` (840 × 480 dp) decides, and a page asks it itself. Scenes only in
   `navigation/Panes.kt`. Every new key decides its `paneRole` (`PaneRoleTest`): what holds input is `INPUT` and takes the
   whole window. From a list, open with `openFrom` or `openChat`, never with `navigate`. In a wide window the chats stand
-  beside `HomeHost`, which then has no chats page. A page beside a list gets no arrow from `PaTopBar`
-  (`LocalPane`); a step inside a page passes `inside = true`. Unsent text is in `ChatDrafts`, in memory only.
+  beside `HomeHost`, which then has no chats page. A page beside a list tells its title (`LocalInPane`). Unsent text is
+  in `ChatDrafts`, in memory only.
 - Every screenshot test also checks that all controls have a label (`assertEverythingIsLabelled`).
 - `res/xml/shortcuts.xml` exists in `src/main` and `src/debug`; change both.
 - A text field in an `AlertDialog` never goes idle under Robolectric; test the stateless content instead.
 - Compose tests that depend on line wrapping need `@GraphicsMode(NATIVE)`. `waitUntil` does not deliver state written
-  by the test; call `waitForIdle()` first.
+  by the test; call `waitForIdle()` first. It does not run the main looper either: before waiting for something that is
+  not on the screen, wait for what is.
 - Conventional Commits (`feat(llm): ...`, scopes in PLAN.md §10). Branches `phase/<n>-<slug>`; one PR per phase.
 - Never commit real API keys; test fixtures use `sk-test-...`.

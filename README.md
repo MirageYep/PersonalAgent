@@ -5,19 +5,20 @@ OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatib
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
 > **Status:** 2.1.0 (Phases 0–12 of the [project plan](docs/PLAN.md)). Chat, threads, images, memory with a Life map,
-> personas, modes, encrypted backups, app lock, usage and prices, scheduled tasks, a journal, search, speaking and
-> reading aloud, widgets, two panes on large screens, everyday tools (web pages, notes and reminders), web search with
-> Claude and GPT, prompt caching, OpenAI's Responses API, Gemini's own API and coding with Termux work.
+> personas, modes, encrypted backups, app lock, usage and prices, scheduled tasks, a journal, search, reading aloud,
+> widgets, two panes on large screens, everyday tools (web pages, notes and reminders), web search with Claude and GPT,
+> prompt caching, OpenAI's Responses API, Gemini's own API and coding with Termux work.
 > Download the APK from [Releases](https://github.com/MirageYep/PersonalAgent/releases) or build it yourself, see below.
 
 <p>
-  <img src="docs/screenshots/today.png" width="19%" alt="Home: a short greeting, Notes, Memory and New chat at the top, and the composer">
-  <img src="docs/screenshots/chat.png" width="19%" alt="A chat with a table and the memories that were used">
+  <img src="docs/screenshots/today.png" width="19%" alt="Home: a short greeting, your chats, Notes, Memory and New chat at the top, and the message field as a capsule">
+  <img src="docs/screenshots/chat.png" width="19%" alt="A chat in which the model set a reminder, saved a note and remembered something, each step on its own card">
+  <img src="docs/screenshots/plus.png" width="19%" alt="The plus in the message field: a row with the newest pictures, and below it Image, File, Terminal, Persona and Incognito">
   <img src="docs/screenshots/chats.png" width="19%" alt="The chats on their page, with search, Archive and Settings at the top">
   <img src="docs/screenshots/tasks.png" width="19%" alt="Tasks, a swipe away from Home: reminders, then what each chat ran">
   <img src="docs/screenshots/notes.png" width="19%" alt="Notes: the notes you and the model saved, with search">
   <img src="docs/screenshots/memory.png" width="19%" alt="Memory: search, and every memory on its own card">
-  <img src="docs/screenshots/chat_dark.png" width="19%" alt="The same chat in dark mode">
+  <img src="docs/screenshots/chat_dark.png" width="19%" alt="Dark mode: before a file is changed, Cupcake shows the difference and asks">
 </p>
 
 ## Principles
@@ -53,11 +54,9 @@ Ollama or LM Studio and enter its address.
   custom endpoint.
 - **Camera:** only for scanning QR codes, and only while that page is open. The picture is read on your phone and
   neither stored nor sent.
-- **Speaking:** **+** → Speak turns on a microphone in the message field. Your phone writes down what you say, and you
-  read it before you send it. If your phone can do that alone, the audio stays on it. Otherwise its speech app listens,
-  such as Google's, after a sheet has named it; that app may send the recording to its servers. Choose the language in
-  Settings → Chat, or while Cupcake listens. If **Speak** is missing, your phone has no speech recognition; install an app
-  that offers it and choose it in Android's settings.
+- **Pictures:** **+** shows your newest pictures, and a tap adds one to your message. Cupcake asks for Android's permission
+  there, and you can allow only some of them. It reads them on your phone, and only what you send leaves it. Without the
+  permission, **Image** opens Android's own picker.
 - **Read aloud:** ⋮ under an answer. Cupcake uses only voices that work without the internet. If your phone has none for
   the language, load one in Android's text-to-speech settings.
 - **Widgets:** Settings → Today and journal → Widgets, or touch and hold an empty place on your home screen. **Write** opens
@@ -66,9 +65,12 @@ Ollama or LM Studio and enter its address.
   Cupcake (Android's own app lock), it removes the widgets.
 - **Home:** swipe right (or tap ☰) for your chats, swipe left for Tasks (scheduled tasks, reminders and chats that use
   tools). A chat that you tap opens in Home's place, and Back brings Home again. Settings is at the top of the chats page,
-  right of Archive. At the top right of Home are Notes, Memory (the brain) and a new chat (the pencil). Choose the model
-  and how hard it thinks right in the composer; **+** adds an image or a text file, and turns on terminal mode, a persona
-  or incognito for the next chat.
+  right of Archive. At the top right of Home are Notes, Memory (the brain) and a new chat (the pencil).
+- **Going back:** swipe in from the left or right edge of the screen, or press Android's Back button. That closes every page.
+- **The message field:** tap the capsule and it stretches. The pill in its lower left corner shows the model and how hard it
+  thinks; tap it to choose both. **+** opens a panel in place of the keyboard: your newest pictures, and below them Image,
+  File, Terminal (terminal mode), Persona, Incognito, Notes and Memory. On Home these are for the chat you are about to
+  start.
 - **Manage a chat:** touch and hold it on the chats page. You see when it began and who answers in it, and can rename,
   pin, archive, export or delete it.
 - **Thinking levels:** every model has its own. Set them when you add a provider (Settings → Models & providers → Add a
@@ -88,9 +90,9 @@ Ollama or LM Studio and enter its address.
   Only `id` is needed. The levels are sent and shown exactly as you write them, so use the words of the provider's API.
 - **Large screens:** when Cupcake has at least 840 × 480 dp, as on a tablet or an unfolded phone, your chats stand at the
   left and what you open at the right. In Settings the list stays beside each page. Back never stops at the list.
-- **Modes:** a mode sets persona, model and effort together. Make them in Settings → Modes and choose one with **+**: on
-  Home it applies to the next chat, in a chat from the next message on. What a mode leaves open follows your defaults,
-  so a mode with nothing set takes you back to them.
+- **Modes:** a mode sets persona, model and effort together. Make them in Settings → Modes and choose one at the top of the
+  sheet that opens from the pill with the model: on Home it applies to the next chat, in a chat from the next message on.
+  What a mode leaves open follows your defaults, so a mode with nothing set takes you back to them.
 - **Quick Settings tile:** add Cupcake's tile where you edit Android's Quick Settings. It shows the default model, and a
   tap makes your next favorite (the star on a provider's Models page) the default. That changes new chats, and open
   chats without a model of their own from the next message on. A persona's own model still comes first, so if your
@@ -201,7 +203,7 @@ All of this is off until you turn it on in Settings → Today and journal.
   write there instead of making a new chat each time. A task sees only its own prompt, never your entries.
 - **What the journal costs:** every message sends the newest entries. Once they pass about 24,000 tokens, the helper model
   sums up the older ones, and from then on your model gets the summary in their place. The entries stay, and you can
-  read, correct or empty the summary from the chat's menu.
+  read, correct or empty the summary: tap its line in the chat.
 
 ## Memory in order
 
@@ -230,8 +232,8 @@ you allow it, and you see the exact command or diff first.
 2. Open it once and wait for the `$` prompt.
 3. In Cupcake: Settings → Tools → Set up Termux. Allow Cupcake to run commands, copy the line shown into Termux,
    and tap Test.
-4. Turn on **Terminal mode** with **+** in the composer (or start with the Coder persona), with a model that has the
-   Tools capability. Files live in `~/cupcake` in Termux; each thread can use a project folder inside it. Swipe left
+4. Turn on terminal mode with **+** → **Terminal** in the message field (or start with the Coder persona), with a model that
+   has the Tools capability. Files live in `~/cupcake` in Termux; each thread can use a project folder inside it. Swipe left
    on Home for **Tasks**: these chats with the commands they ran and whether they are done, waiting for you or still
    running.
 

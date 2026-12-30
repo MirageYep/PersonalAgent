@@ -1813,3 +1813,64 @@ affected.
 
 **Not tried:** a real phone, a real tablet or foldable, a real provider with a level of one's own, and TalkBack on the new
 pages.
+
+## DEC-044: Android's back gesture, a message field as a capsule, no voice input (2026-12-29)
+
+Asked for by the user after 2.1.0 (D12). The old design was "too ugly", in the user's words. This replaces the bubbles of
+DEC-017 and DEC-018, the arrows and the chat's menu of DEC-041, the chip of DEC-042 and the speaking of DEC-034.
+
+- **No arrows.** Every page closes with Android's back gesture or button. Questions such as the one about unsaved changes
+  were `BackHandler`s already, so nothing else had to change. A page beside a list still tells its title to screen readers.
+- **A chat's bar is Home's bar:** ☰ for the chats at the left, the title in the middle, a new chat at the right. There was no
+  room for the chat's menu, and the user named only these three. Its entries moved to where they act: Incognito and
+  Terminal are switches in the panel, "Ask again" (what was allowed for this chat) is behind the Terminal mark in the
+  message field, and the summary opens from its line in the chat.
+- **One composer for Home and the chats** (`MessageComposer`). Before, each had its own row of chips. At rest it is a capsule
+  that is narrower than the screen; it stretches when it is tapped and stays so while something is written, attached or
+  chosen.
+- **The pill writes the level with a capital first letter,** "Haiku 5.5 Max", as in the user's example. D11 wants the value
+  exactly as it is sent: the sheet shows it so, and so do the form and Settings. A model without levels shows only its
+  name.
+- **One sheet for model and level.** It stays open after a choice, because there are two to make. The levels stand at its
+  lower edge, always in reach. It opens at the model in use, and the search stays above a long list. Modes are at its top:
+  they set exactly these two things and the persona, and the panel has the seven entries that the user listed.
+- **One value moves the plus and the panel** (`ComposerPanelState.turn`), so they cannot drift apart. With the keyboard open
+  the panel takes its place at the same height, and closing it brings the keyboard back. The switches leave the panel open;
+  what leads elsewhere closes it.
+- **The pictures need a permission,** the first one for the user's files. It is asked for only in the panel, after a tap, and
+  Android's "only some pictures" is offered as "Choose more". `READ_EXTERNAL_STORAGE` is for Android 12 only. Without the
+  permission nothing is lost: **Image** opens Android's picker as before. The pictures are read on the phone and shown as
+  Android's own small versions; a tap copies one like every attachment.
+- **No voice input.** The settings, the microphone permission, the consent for speech apps and the debug recognizer are gone.
+  A backup never had these settings. Reading aloud stays: it is output, and nothing was said against it.
+- **Nothing casts a shadow.** The plan had said so since the beginning (§6.4), but Material's own components brought theirs:
+  the short messages, the menus, the round button to the newest message and the dropdowns. They have a hairline or are
+  inverse now. Marks and press highlights had hard corners in some places and are round. A page that slides over another
+  one has the same color, so the two ran into each other; it has a hairline at its edge now.
+- **Lists end behind the gesture bar,** as the other pages did. The chats, Notes, Memory, Tasks and the lists of providers and
+  models were cut off above it, in the middle of a line.
+
+**Found on the emulator, not by the tests**
+- The row of pictures began with the oldest. Android puts the direction only on the last of several sort columns
+  (`date_added, _id DESC`), so the first was sorted upward. Now the order is one SQL string.
+- A picture that could not be read filled its place with a huge icon. It is a small one now (`Picture`).
+- With a phone on its side, the bar at the top left the message field so little room above the keyboard that it was cut
+  off at both ends. In a low window (under 480 dp) the bar now goes while somebody writes or the panel is open
+  (`topBarMakesRoom`), and what still has no room is cut off above the text.
+- The model's sheet scrolled to a model that was in sight anyway, because it measured the list while the keyboard was still
+  going. It looks again at every height until it has come up.
+
+**Checked on the emulator** (`api36`, debug build, fake server)
+- The capsule stretches with the keyboard. The plus turns in step with the panel, also 30 times slower, and keyboard and
+  panel take each other's place in both directions without the text dipping.
+- Pictures: the permission with all and with only some pictures, "Choose more", the note for a model that cannot see, a
+  picture added with one tap and sent. Android's pickers for pictures and files open from the second row.
+- The pill showed "Fake Thinker High" after `high` was chosen in the sheet. A model far down a long list was in sight when
+  the sheet opened again.
+- Terminal and Incognito show as marks in the capsule at rest. The persona sheet, Notes and Memory open from the panel.
+- The back gesture from both edges: in a chat it closes the panel first, and it closed Settings, Notes and a provider's
+  models.
+- Light and dark, large text (1.8), a phone on its side, and a tablet's window with two panes.
+
+**Not tried:** a real phone, TalkBack, and Android 12 and 13, where the permission for pictures is a different one (a test
+covers what Cupcake may see with that of Android 12).
