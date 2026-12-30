@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -660,6 +661,29 @@ private fun ChatActions.composer(onSend: (String) -> Unit, onTerminalDetails: ()
     onOpenMemory = onOpenMemory
 )
 
+/**
+ * Keeps the list at its last item, [end], while it grows.
+ *
+ * Driven by layout rather than state: Markdown is parsed off the main thread, so the text grows a little later. It looks at
+ * what decides whether there is more below and not at `layoutInfo` itself, which is a new object after every pass. Above
+ * the keyboard of a phone on its side a list can be too low to ever reach its end: it would scroll without a pause, and
+ * the app would hang.
+ */
+internal suspend fun LazyListState.stayAtEnd(end: () -> Int) {
+    snapshotFlow {
+        val last = layoutInfo.visibleItemsInfo.lastOrNull()
+        listOf(layoutInfo.viewportSize.height, layoutInfo.totalItemsCount, last?.index, last?.offset, last?.size)
+    }.collect {
+        if (!canScrollForward || isScrollInProgress) return@collect
+        try {
+            scrollToItem(end())
+        } catch (e: CancellationException) {
+            // A drag that starts now takes over the list; only stop if the caller itself was cancelled.
+            currentCoroutineContext().ensureActive()
+        }
+    }
+}
+
 @Composable
 private fun MessageList(
     state: ChatUiState,
@@ -711,19 +735,7 @@ private fun MessageList(
         }
     }
     val currentEnd by rememberUpdatedState(end)
-    // Driven by layout rather than state: Markdown is parsed off the main thread, so the text grows a little later.
-    LaunchedEffect(follow) {
-        if (!follow) return@LaunchedEffect
-        snapshotFlow { list.layoutInfo }.collect {
-            if (!list.canScrollForward || list.isScrollInProgress) return@collect
-            try {
-                list.scrollToItem(currentEnd)
-            } catch (e: CancellationException) {
-                // A drag that starts now takes over the list; only stop if this effect itself was cancelled.
-                currentCoroutineContext().ensureActive()
-            }
-        }
-    }
+    LaunchedEffect(follow) { if (follow) list.stayAtEnd { currentEnd } }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         if (state.journal && !state.loading && state.messages.isEmpty()) {
