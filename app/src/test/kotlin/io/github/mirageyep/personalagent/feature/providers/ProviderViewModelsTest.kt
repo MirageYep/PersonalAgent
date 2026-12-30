@@ -148,8 +148,8 @@ class ProviderViewModelsTest {
         assertThat(vm.state.value.errors).isEmpty() // nothing touched yet
         vm.edit(DraftField.BASE_URL) { it.copy(baseUrl = "http://api.example.com/v1") }
         assertThat(vm.state.value.errors).containsExactly(DraftField.BASE_URL, DraftError.INSECURE_HTTP)
-        vm.save()
-        val errors = vm.state.await { it.errors.size > 1 }.errors
+        runBlocking { vm.save().join() }
+        val errors = vm.state.value.errors
         assertThat(errors).containsEntry(DraftField.NAME, DraftError.REQUIRED)
         assertThat(errors).containsEntry(DraftField.API_KEY, DraftError.REQUIRED)
         // Each time the form shows the first of them.
