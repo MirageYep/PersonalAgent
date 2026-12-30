@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-30
+
 ### Added
 - **Your newest pictures, one tap away:** the **+** in the message field opens a panel with a row of them, and a tap adds
   one. Cupcake asks for Android's permission there, all pictures or only some. Without it, **Image** opens Android's own

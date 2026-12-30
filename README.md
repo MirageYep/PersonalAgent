@@ -4,7 +4,7 @@ A calm, private personal AI agent for Android. Bring your own models: connect An
 OpenRouter, DeepSeek, Ollama / LM Studio on your network, or any OpenAI-compatible endpoint, and switch
 between them in two taps. Cupcake remembers what matters to you, and you can always see and edit what it remembers.
 
-> **Status:** 2.1.0 (Phases 0–12 of the [project plan](docs/PLAN.md)). Chat, threads, images, memory with a Life map,
+> **Status:** 2.2.0 (Phases 0–12 of the [project plan](docs/PLAN.md)). Chat, threads, images, memory with a Life map,
 > personas, modes, encrypted backups, app lock, usage and prices, scheduled tasks, a journal, search, reading aloud,
 > widgets, two panes on large screens, everyday tools (web pages, notes and reminders), web search with Claude and GPT,
 > prompt caching, OpenAI's Responses API, Gemini's own API and coding with Termux work.
