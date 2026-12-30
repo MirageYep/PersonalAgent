@@ -1,9 +1,13 @@
 package io.github.mirageyep.personalagent.feature
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,8 +21,10 @@ import io.github.mirageyep.personalagent.domain.model.ApiFormat
 import io.github.mirageyep.personalagent.domain.model.AuthScheme
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.model.UserProfile
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
+import io.github.mirageyep.personalagent.domain.provider.ModelEntry
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.feature.memory.ProfileScreen
 import io.github.mirageyep.personalagent.feature.onboarding.OnboardingActions
@@ -30,6 +36,7 @@ import io.github.mirageyep.personalagent.feature.personas.PersonaEditorState
 import io.github.mirageyep.personalagent.feature.providers.ModelDraft
 import io.github.mirageyep.personalagent.feature.providers.ModelEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ModelEditorUiState
+import io.github.mirageyep.personalagent.feature.providers.ModelsSection
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorScreen
 import io.github.mirageyep.personalagent.feature.providers.ProviderEditorUiState
 import io.github.mirageyep.personalagent.testing.testModel
@@ -184,6 +191,7 @@ class FastTypingTest {
         type("Value", "first", index = 0)
         type("Name", "X-B", index = 2)
         type("Value", "second", index = 1)
+        type("Model ID", "my-model")
         type("Chat path", "/chat")
         type("Models path", "/list")
         type("Extra JSON body", "{}")
@@ -194,6 +202,24 @@ class FastTypingTest {
         assertThat(d.headers).containsExactly(HeaderDraft("X-A", "first"), HeaderDraft("X-B", "second")).inOrder()
         assertThat(listOf(d.chatPath, d.modelsPath, d.extraBodyText, d.timeoutSecText))
             .containsExactly("/chat", "/list", "{}", "1234").inOrder()
+        assertThat(d.newModelId).isEqualTo("my-model")
+    }
+
+    @Test
+    fun `a provider's models as code`() {
+        val late = Late(ProviderDraft(modelsCode = ""))
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelsSection(late.shown, showProblem = true, { _, t -> late.change(t) }, {}, {})
+                }
+            }
+        }
+        val code = """[{"id": "a", "thinkingLevels": ["own"]}]"""
+        type("Models as JSON", code)
+        val d = late.settle()
+        assertThat(d.modelsCode).isEqualTo(code)
+        assertThat(d.models).containsExactly(ModelEntry("a", levels = listOf(ReasoningEffort.of("own")!!)))
     }
 
     @Test

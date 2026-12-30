@@ -14,6 +14,8 @@ import io.github.mirageyep.personalagent.domain.repository.SearchRepository
 import io.github.mirageyep.personalagent.domain.search.SearchQuery
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
+import io.github.mirageyep.personalagent.domain.threads.ThreadDetails
+import io.github.mirageyep.personalagent.domain.threads.ThreadDetailsReader
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroup
 import io.github.mirageyep.personalagent.domain.threads.ThreadGroups
 import io.github.mirageyep.personalagent.domain.threads.ThreadMarkdown
@@ -28,12 +30,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ThreadGroupUi(val group: ThreadGroup, val threads: List<Conversation>)
@@ -89,6 +93,7 @@ constructor(
     private val journal: Journal,
     private val search: SearchRepository,
     private val notes: NoteRepository,
+    private val reader: ThreadDetailsReader,
     private val clock: Clock,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher
 ) : ViewModel() {
@@ -109,8 +114,11 @@ constructor(
             ).map { (g, c) -> ThreadGroupUi(g, c) }
         }
 
+    /** Counts what was changed here, so that a search shows it too. */
+    private val changes = MutableStateFlow(0)
+
     private val results: Flow<SearchResults?> =
-        _query.flatMapLatest { typed ->
+        combine(_query, changes) { typed, _ -> typed }.flatMapLatest { typed ->
             val query = SearchQuery.of(typed)
             if (query == null) {
                 flowOf(null)
@@ -154,6 +162,18 @@ constructor(
             ThreadsData(false, j, g, previews.mapValues { Snippets.plain(it.value) }, r)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadsData())
 
+    private val managed = MutableStateFlow<String?>(null)
+
+    /** The chat that is being managed. What was last known of it stays until [manage] ends it, also when it is deleted. */
+    val details: StateFlow<ThreadDetails?> =
+        managed.flatMapLatest { id -> if (id == null) flowOf(null) else reader.observe(id).filterNotNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Opens the details of a chat; null closes them. */
+    fun manage(id: String?) {
+        managed.value = id
+    }
+
     fun search(text: String) {
         _query.value = text
     }
@@ -166,6 +186,7 @@ constructor(
     fun reset() {
         search("")
         showArchived(false)
+        manage(null)
     }
 
     /** [title] is for a journal that has to be made first. */
@@ -173,15 +194,26 @@ constructor(
         journal.open(title)?.let(onReady)
     }
 
-    fun rename(id: String, title: String) = viewModelScope.launch { actions.rename(id, title) }
+    fun rename(id: String, title: String) = viewModelScope.launch {
+        actions.rename(id, title)
+        changed()
+    }
 
     fun setPinned(id: String, pinned: Boolean) = viewModelScope.launch { actions.setPinned(id, pinned) }
 
     fun setArchived(id: String, archived: Boolean) = viewModelScope.launch { actions.setArchived(id, archived) }
 
-    fun delete(id: String, undoMs: Long) = actions.delete(id, undoMs)
+    fun delete(id: String, undoMs: Long) {
+        actions.delete(id, undoMs)
+        changed()
+    }
 
-    fun undoDelete(id: String) = actions.undoDelete(id)
+    fun undoDelete(id: String) {
+        actions.undoDelete(id)
+        changed()
+    }
+
+    private fun changed() = changes.update { it + 1 }
 
     fun export(id: String, title: String, onReady: (fileName: String, text: String) -> Unit) = viewModelScope.launch {
         val text = actions.exportMarkdown(id) ?: return@launch

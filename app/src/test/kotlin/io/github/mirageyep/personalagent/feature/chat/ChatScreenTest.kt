@@ -341,5 +341,35 @@ class ChatScreenTest {
         assertThat(saved).containsExactly("User bakes bread.")
         rule.onNodeWithContentDescription("Thread options").performClick()
         rule.onNodeWithText("Summary of earlier entries").assertExists()
+        // The chat as a whole is managed in the list of the chats.
+        for (item in listOf("Rename", "Pin", "Export as Markdown", "Delete")) {
+            rule.onNodeWithText(item).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `in Home's place the chats are at the side, and over another page there is a way back`() {
+        val log = mutableListOf<String>()
+        var inHome by mutableStateOf(true)
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                ChatScreen(
+                    ChatUiState(loading = false, title = "Garden"),
+                    ChatActions(
+                        onBack = { log += "back" },
+                        onOpenChats = if (inHome) ({ log += "chats" }) else null,
+                        onNewChat = if (inHome) ({ log += "new" }) else null
+                    )
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Chats").performClick()
+        rule.onNodeWithContentDescription("New chat").performClick()
+        inHome = false
+        rule.onNodeWithContentDescription("Chats").assertDoesNotExist()
+        rule.onNodeWithContentDescription("New chat").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Back").performClick()
+        assertThat(log).containsExactly("chats", "new", "back").inOrder()
     }
 }

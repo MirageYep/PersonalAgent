@@ -87,12 +87,13 @@ import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
+import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.openVoiceSettings
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
-import io.github.mirageyep.personalagent.core.ui.rememberTextExport
 import io.github.mirageyep.personalagent.core.ui.shareText
+import io.github.mirageyep.personalagent.core.ui.wideWindow
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.memory.MemoryText
@@ -117,7 +118,8 @@ import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
-import io.github.mirageyep.personalagent.feature.threads.RenameThreadDialog
+import io.github.mirageyep.personalagent.feature.threads.ChatsButton
+import io.github.mirageyep.personalagent.feature.threads.NewChatButton
 import io.github.mirageyep.personalagent.feature.tools.termuxStatusText
 import io.github.mirageyep.personalagent.feature.voice.ReadingBar
 import io.github.mirageyep.personalagent.feature.voice.ReadingUi
@@ -134,6 +136,9 @@ import kotlinx.coroutines.launch
 /** Everything the chat screen can ask for. Defaults do nothing, which keeps previews and tests short. */
 class ChatActions(
     val onBack: () -> Unit = {},
+    /** In Home's place the chats are at the side and a new chat is one tap away; null on a page over another one. */
+    val onOpenChats: (() -> Unit)? = null,
+    val onNewChat: (() -> Unit)? = null,
     val onSend: (String) -> Unit = {},
     val onUnsentTaken: () -> Unit = {},
     val onSummary: (String) -> Unit = {},
@@ -152,10 +157,6 @@ class ChatActions(
     val onMessage: (ChatMessageUi, MessageAction) -> Unit = { _, _ -> },
     val onEdit: (messageId: String, text: String) -> Unit = { _, _ -> },
     val onDeleteMessage: (String) -> Unit = {},
-    val onRename: (String) -> Unit = {},
-    val onPin: (Boolean) -> Unit = {},
-    val onExport: () -> Unit = {},
-    val onDeleteThread: () -> Unit = {},
     val onPersonaClick: () -> Unit = {},
     val onMode: (String) -> Unit = {},
     val onManageModes: () -> Unit = {},
@@ -195,6 +196,9 @@ fun ChatRoute(
     onOpenToolSettings: () -> Unit = {},
     onSetUpTermux: () -> Unit = {},
     onOpenNote: ((String) -> Unit)? = null,
+    /** Both are set for a chat in Home's place. */
+    onOpenChats: (() -> Unit)? = null,
+    onNewChat: (() -> Unit)? = null,
     viewModel: ChatViewModel =
         hiltViewModel<ChatViewModel, ChatViewModel.Factory>(key = "$conversationId:$focusMessageId") {
             it.create(conversationId, focusMessageId)
@@ -230,16 +234,12 @@ fun ChatRoute(
     }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
     OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
+    val covered = LocalPageCovered.current
+    LaunchedEffect(covered) { if (covered) voice.stop() }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val exported = stringResource(R.string.thread_exported)
-    val exportFailed = stringResource(R.string.thread_export_failed)
-    val export =
-        rememberTextExport("text/markdown") { ok ->
-            scope.launch { snackbar.showSnackbar(if (ok) exported else exportFailed) }
-        }
     val pickImages = rememberImagePicker(viewModel::addImages)
     val pickFiles = rememberFilePicker(viewModel::addFiles)
     val asksAgain = stringResource(R.string.thread_asks_again)
@@ -267,6 +267,8 @@ fun ChatRoute(
         actions =
             ChatActions(
                 onBack = onBack,
+                onOpenChats = onOpenChats,
+                onNewChat = onNewChat,
                 onSend = { viewModel.send(it) },
                 onUnsentTaken = viewModel::takeUnsent,
                 onSummary = { viewModel.correctSummary(it) },
@@ -319,10 +321,6 @@ fun ChatRoute(
                 },
                 onEdit = { id, text -> viewModel.edit(id, text) },
                 onDeleteMessage = { viewModel.deleteMessage(it) },
-                onRename = { viewModel.rename(it) },
-                onPin = { viewModel.setPinned(it) },
-                onExport = { viewModel.export(export) },
-                onDeleteThread = viewModel::deleteThread,
                 onPersonaClick = { choosingPersona = true },
                 onMode = { viewModel.setMode(it) },
                 onManageModes = onOpenModes,
@@ -466,6 +464,7 @@ fun ChatScreen(
             PaTopBar(
                 title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
                 onBack = actions.onBack,
+                start = actions.onOpenChats?.let { open -> { ChatsButton(open) } },
                 actions = {
                     if (state.toolsOn) {
                         IconButton(onClick = { toolsSheet = true }) {
@@ -484,6 +483,8 @@ fun ChatScreen(
                             modifier = Modifier.padding(horizontal = Spacing.xs).size(20.dp)
                         )
                     }
+                    // In a wide window it is at the top of the chats, which stand beside it.
+                    actions.onNewChat?.takeIf { !wideWindow() }?.let { NewChatButton(it) }
                     ThreadMenu(
                         state,
                         actions,
@@ -557,6 +558,7 @@ fun ChatScreen(
                             EffortPicker(
                                 efforts = efforts,
                                 selected = models.thread?.effort,
+                                default = models.thread?.defaultEffort,
                                 expanded = effortOpen,
                                 onExpandedChange = { effortOpen = it },
                                 onSelect = actions.onEffort
@@ -747,21 +749,19 @@ private fun EditingHeader(onCancel: () -> Unit) {
     }
 }
 
+/** How this chat goes on. Its name, its place and its end are managed in the list of the chats. */
 @Composable
 private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit, onSummary: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var renaming by rememberSaveable { mutableStateOf(false) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
 
     @Composable
-    fun item(label: Int, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
+    fun item(label: Int, icon: Int, onClick: () -> Unit) = ActionItem(
         label = stringResource(label),
         onClick = {
             open = false
             onClick()
         },
-        icon = icon,
-        destructive = destructive
+        icon = icon
     )
     Box {
         IconButton(onClick = { open = true }) {
@@ -771,15 +771,6 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
             )
         }
         ActionMenu(open, { open = false }) {
-            item(R.string.thread_rename, R.drawable.ic_edit) { renaming = true }
-            when {
-                // It has a place of its own in the drawer.
-                state.journal -> Unit
-
-                state.pinned -> item(R.string.thread_unpin, R.drawable.ic_keep_off) { actions.onPin(false) }
-
-                else -> item(R.string.thread_pin, R.drawable.ic_keep) { actions.onPin(true) }
-            }
             item(
                 if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
                 R.drawable.ic_visibility_off
@@ -787,29 +778,13 @@ private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> 
             item(
                 if (state.toolsOn) R.string.thread_menu_tools_off else R.string.thread_menu_tools_on,
                 R.drawable.ic_terminal,
-                onClick = onTools
+                onTools
             )
             if (state.toolGrants.isNotEmpty()) {
                 item(R.string.thread_menu_ask_again, R.drawable.ic_lock) { actions.onClearToolGrants() }
             }
-            if (state.summary != null) item(R.string.summary_title, R.drawable.ic_description, onClick = onSummary)
-            item(R.string.thread_export, R.drawable.ic_download) { actions.onExport() }
-            item(R.string.action_delete, R.drawable.ic_delete, destructive = true) { deleting = true }
+            if (state.summary != null) item(R.string.summary_title, R.drawable.ic_description, onSummary)
         }
-    }
-    if (renaming) RenameThreadDialog(state.title, actions.onRename) { renaming = false }
-    if (deleting) {
-        ConfirmDialog(
-            title = stringResource(R.string.thread_delete_title),
-            text = stringResource(R.string.thread_delete_body),
-            confirmLabel = stringResource(R.string.action_delete),
-            destructive = true,
-            onConfirm = {
-                deleting = false
-                actions.onDeleteThread()
-            },
-            onDismiss = { deleting = false }
-        )
     }
 }
 

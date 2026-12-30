@@ -3,10 +3,8 @@ package io.github.mirageyep.personalagent.screenshots
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -147,6 +145,8 @@ import io.github.mirageyep.personalagent.feature.threads.FoundUi
 import io.github.mirageyep.personalagent.feature.threads.HitUi
 import io.github.mirageyep.personalagent.feature.threads.JournalRowUi
 import io.github.mirageyep.personalagent.feature.threads.NoteHitUi
+import io.github.mirageyep.personalagent.feature.threads.ThreadDetailsContent
+import io.github.mirageyep.personalagent.feature.threads.ThreadDetailsUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadRowUi
 import io.github.mirageyep.personalagent.feature.threads.ThreadsActions
 import io.github.mirageyep.personalagent.feature.threads.ThreadsScreen
@@ -204,14 +204,14 @@ class ScreenshotTest {
     @Composable
     private fun Today(state: TodayUiState) = HomeHost { TodayScreen(state) }
 
-    /** The chats as the app shows them: in the open drawer, over Home. */
+    /** The chats as the app shows them: on their page, which covers Home. */
     @Composable
     private fun Threads(state: ThreadsUiState) = HomeHost(
-        drawerState = rememberDrawerState(DrawerValue.Open),
-        drawer = { ThreadsScreen(state, ThreadsActions()) }
+        chatsState = remember { SidePageState(open = true) },
+        chats = { ThreadsScreen(state, ThreadsActions(), selected = "1", onBack = {}) }
     ) { TodayScreen(today.copy(modelName = "Claude Sonnet 5.5", needsProvider = false)) }
 
-    /** The terminal tasks as the app shows them: on their page, which covers Home. */
+    /** The tasks as the app shows them: on their page, which covers Home from the other side. */
     @Composable
     private fun Tasks(state: TasksUiState) = HomeHost(
         tasksState = remember { SidePageState(open = true) },
@@ -642,6 +642,50 @@ class ScreenshotTest {
     fun threads_journal() = snap("threads_journal") {
         val chat = ThreadRowUi("j", "Journal", "21:52", "Mia called. We will bake together on Sunday.")
         Threads(threadList.copy(journal = JournalRowUi("Journal", chat)))
+    }
+
+    private val threadDetails =
+        ThreadDetailsUi(
+            id = "2",
+            title = "Gift ideas for Mom, who likes ceramics and long walks by the sea",
+            created = "Dec 9, 2026, 8:15 PM",
+            lastMessage = "Dec 11, 2026, 9:02 AM",
+            model = "Claude Opus 5.6",
+            effort = "xhigh",
+            persona = "Coach"
+        )
+
+    @Composable
+    private fun Details(details: ThreadDetailsUi) = Surface {
+        ThreadDetailsContent(details, ThreadsActions(), onRename = {}, close = {})
+    }
+
+    @Test
+    fun thread_details() = snap("thread_details") { Details(threadDetails) }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun thread_details_dark() = snap("thread_details_dark", darkTheme = true) {
+        Details(threadDetails.copy(pinned = true, incognito = true))
+    }
+
+    @Test
+    fun thread_details_fontScale2() = snap("thread_details_font2x", fontScale = 2f) { Details(threadDetails) }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-$PHONE")
+    fun thread_details_zh() = snap("thread_details_zh") {
+        Details(
+            ThreadDetailsUi(
+                id = "j",
+                title = "日记",
+                created = "2026年12月1日 21:40",
+                lastMessage = "2026年12月28日 21:52",
+                model = "Claude Haiku 5.5",
+                persona = "教练",
+                journal = true
+            )
+        )
     }
 
     @Test

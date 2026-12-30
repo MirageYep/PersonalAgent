@@ -81,6 +81,26 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier, supporting: String? 
     }
 }
 
+/** One fact in a sheet: what it is at the start, and its [value] beside it. Nothing without a value. */
+@Composable
+fun DetailRow(label: String, value: String?) {
+    if (value == null) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.l, vertical = Spacing.s)
+            .semantics(mergeDescendants = true) {}
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.3f))
+    }
+}
+
 /** One of several options in a sheet. The chosen one is tinted and checked, so color is not the only sign. */
 @Composable
 fun OptionRow(

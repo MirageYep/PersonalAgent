@@ -171,6 +171,24 @@
     <string name="editor_header_secret">机密值（加密保存）</string>
     <string name="editor_header_remove">移除请求头</string>
     <string name="editor_headers_none">无</string>
+    <string name="editor_models">模型与思考强度</string>
+    <string name="editor_models_form">表单</string>
+    <string name="editor_models_code">代码</string>
+    <string name="editor_models_none">还没有模型。请按 ID 添加，或保存后从服务商的列表中选择。</string>
+    <string name="editor_models_all">显示全部 %1$d 个模型</string>
+    <string name="editor_model_remove">移除此模型</string>
+    <string name="editor_models_json">模型（JSON）</string>
+    <string name="editor_models_json_hint">\"thinkingLevels\" 会完全按这里的写法发送和显示。没有另外选择时使用 \"defaultLevel\"。</string>
+    <string name="editor_models_json_saved">这里没有写出的已保存模型保持不变。请在模型列表中删除它们。</string>
+    <string name="code_not_json">不是有效的 JSON</string>
+    <string name="code_not_json_line">不是有效的 JSON，请检查第 %1$s 行附近</string>
+    <string name="code_not_a_list">必须是模型列表，例如 [{\"id\": \"model-id\"}]</string>
+    <string name="code_unknown_field">没有“%1$s”这个字段。可用字段：id、name、thinkingLevels、defaultLevel。</string>
+    <string name="code_no_id">第 %1$s 个模型缺少 \"id\"</string>
+    <string name="code_same_id">“%1$s”出现了两次</string>
+    <string name="code_not_levels">“%1$s”的 \"thinkingLevels\" 必须是列表，例如 [\"low\", \"high\"]</string>
+    <string name="code_bad_level">“%1$s”不能用作档位：只能包含字母、数字和 _ . : -，最多 32 个字符</string>
+    <string name="code_default_not_listed">\"defaultLevel\"“%1$s”不在该模型的 \"thinkingLevels\" 中</string>
     <string name="editor_advanced">高级</string>
     <string name="editor_chat_path">对话路径</string>
     <string name="editor_models_path">模型列表路径</string>
@@ -403,8 +421,9 @@
     <string name="thread_unarchived">已移回对话列表</string>
     <string name="thread_exported">对话已导出</string>
     <string name="thread_export_failed">无法保存文件</string>
-    <string name="thread_delete_title">删除此对话？</string>
-    <string name="thread_delete_body">对话中的所有消息和图片都会从此设备删除，且无法撤销。</string>
+    <string name="thread_manage">管理对话</string>
+    <string name="thread_created">创建时间</string>
+    <string name="thread_last_message">最近消息</string>
 
     <!-- Message actions -->
     <string name="message_more">更多操作</string>
@@ -1104,12 +1123,14 @@
     <string name="effort_chip_cd">思考强度：%1$s</string>
     <string name="effort_chip_action">更改思考强度</string>
     <string name="effort_default_summary">使用模型或角色自己的设置</string>
+    <string name="effort_default_level">目前为 %1$s，来自角色、设置或模型</string>
     <string name="model_levels">思考强度档位</string>
     <string name="model_levels_hint">请求中发送给服务商的值，须与其 API 的写法一致。输入框只提供这里选中的档位。</string>
     <string name="model_level_other">其他值</string>
     <string name="model_level_other_hint">例如服务商自己的档位名，如“thinking”</string>
     <string name="model_level_invalid">只能包含字母、数字和 _ . : -，最多 32 个字符</string>
     <string name="models_row_levels">思考强度：%1$s</string>
+    <string name="models_row_levels_default">思考强度：%1$s。默认：%2$s</string>
     <string name="model_thinking_not_set">思考强度：未设置</string>
     <string name="model_thinking_reasoning_off">思考强度：未设置 · 推理已关闭</string>
     <string name="model_section_thinking">思考</string>

@@ -48,6 +48,8 @@ data class TodayData(
     val efforts: List<ReasoningEffort> = emptyList(),
     /** The level the next chat asks for; null follows the default. */
     val effort: ReasoningEffort? = null,
+    /** The level of the default: the persona's or the model's own. Null when the provider decides. */
+    val defaultEffort: ReasoningEffort? = null,
     val enterToSend: Boolean = false,
     val personas: List<Persona> = emptyList(),
     /** Who answers the next thread. */
@@ -173,6 +175,9 @@ constructor(
                 vision = caps?.vision == true,
                 efforts = caps?.offeredEfforts.orEmpty(),
                 effort = levels.firstOrNull { caps?.accepts(it) == true },
+                // Whoever chooses "Default" here also empties the setting.
+                defaultEffort =
+                    model?.let { TargetSelection.pickEffort(null, persona, s.copy(defaultEffort = null), it) },
                 hasModels = all.models.any { it.enabled && it.providerId in usable },
                 enterToSend = s.enterToSend,
                 personas = people,

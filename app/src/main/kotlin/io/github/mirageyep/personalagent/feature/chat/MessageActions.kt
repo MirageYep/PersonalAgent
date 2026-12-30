@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
+import io.github.mirageyep.personalagent.core.designsystem.component.DetailRow
 import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
@@ -213,24 +214,7 @@ internal fun MessageDetailsContent(message: ChatMessageUi, modifier: Modifier = 
         }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl)) {
         SheetTitle(stringResource(R.string.message_details))
-        rows.forEach { (label, value) ->
-            if (value != null) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.l, vertical = Spacing.s)
-                        .semantics(mergeDescendants = true) {}
-                ) {
-                    Text(
-                        stringResource(label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.3f))
-                }
-            }
-        }
+        rows.forEach { (label, value) -> DetailRow(stringResource(label), value) }
     }
 }
 

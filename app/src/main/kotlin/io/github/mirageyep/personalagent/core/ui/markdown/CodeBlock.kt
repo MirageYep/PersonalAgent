@@ -1,13 +1,11 @@
 package io.github.mirageyep.personalagent.core.ui.markdown
 
 import android.content.ClipData
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +37,7 @@ import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxTheme
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.sidewaysScroll
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -118,7 +117,7 @@ internal fun CodeBlock(
                 style = style,
                 softWrap = false,
                 modifier =
-                    Modifier.horizontalScroll(rememberScrollState())
+                    Modifier.sidewaysScroll()
                         .padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.m)
             )
         }

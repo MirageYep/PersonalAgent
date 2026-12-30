@@ -71,8 +71,9 @@ class ChatScreenshotTest {
         roborazziOptions = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
     )
 
+    /** In Home's place, as most chats are shown. */
     @Composable
-    private fun Chat(state: ChatUiState) = ChatScreen(state, ChatActions())
+    private fun Chat(state: ChatUiState) = ChatScreen(state, ChatActions(onOpenChats = {}, onNewChat = {}))
 
     private val answer =
         """

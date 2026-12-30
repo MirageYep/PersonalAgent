@@ -73,4 +73,16 @@ data class ModelConfig(
     val updatedAt: Long,
     /** When [pricing] was saved from models.dev; null for any other price. */
     val pricingUpdatedAt: Long? = null
-)
+) {
+    /** The same model with these thinking levels, and with [default] if it is one of them. */
+    fun withThinking(on: Boolean, levels: List<ReasoningEffort>, default: ReasoningEffort?): ModelConfig = copy(
+        capabilities =
+            capabilities.copy(
+                reasoning = on,
+                reasoningEfforts = levels,
+                // Offering "none" means the API takes it; leaving it out only hides it.
+                canDisableReasoning = capabilities.canDisableReasoning || ReasoningEffort.NONE in levels
+            ),
+        defaults = defaults.copy(reasoningEffort = default?.takeIf { it in levels })
+    )
+}

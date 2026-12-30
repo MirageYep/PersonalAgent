@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
@@ -59,6 +60,38 @@ fun NavEntry<NavKey>.withRole(key: NavKey): NavEntry<NavKey> {
     return NavEntry(key, contentKey, metadata + metadata { put(PaneKey, role) }) { Content() }
 }
 
+/** The chat in Home's place, for `HomeHost`; null while the page for a new chat is there. A scene sets it. */
+val LocalChatInHome = compositionLocalOf<NavEntry<NavKey>?> { null }
+
+/** Home over the whole window. With and without a chat in its place it is one scene, so nothing slides over it. */
+class HomeScene(val home: NavEntry<NavKey>, val chat: NavEntry<NavKey>?) : Scene<NavKey> {
+    override val key: Any = "home"
+
+    override val entries = listOfNotNull(home, chat)
+
+    /** None: `HomeHost` closes the chat itself. */
+    override val previousEntries = emptyList<NavEntry<NavKey>>()
+
+    override val content: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalChatInHome provides chat) { home.Content() }
+    }
+
+    override fun equals(other: Any?) = other is HomeScene && entries == other.entries
+
+    override fun hashCode() = entries.hashCode()
+
+    companion object : SceneStrategy<NavKey> {
+        override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? =
+            scene(entries)
+
+        /** Null when a page lies over it. */
+        internal fun scene(entries: List<NavEntry<NavKey>>): HomeScene? {
+            val chat = entries.last().takeIf { it.metadata[PaneKey] == PaneRole.IN_HOME }
+            return if (chat != null || entries.size == 1) HomeScene(entries.first(), chat) else null
+        }
+    }
+}
+
 /** What stands in a pane without being a page. Made once: what changes in them is read inside, as state. */
 class PaneSlots(val chats: @Composable () -> Unit, val choose: @Composable () -> Unit)
 
@@ -72,18 +105,21 @@ class TwoPanes(private val slots: PaneSlots, private val wide: Boolean) : SceneS
         fun role(i: Int) = entries[i].metadata[PaneKey]
         val top = entries.lastIndex
         if (!wide || role(top) == PaneRole.WHOLE || entries.indices.any { role(it) == PaneRole.INPUT }) return null
-        val besideChats = role(top) == PaneRole.BESIDE_CHATS
+        val inHome = role(top) == PaneRole.IN_HOME
+        val besideChats = inHome || role(top) == PaneRole.BESIDE_CHATS
         val list = if (besideChats) -1 else entries.indices.indexOfLast { role(it) == PaneRole.LIST }
         if (list < 0) {
             return TwoPaneScene(
                 key = "chats",
                 slots = slots,
                 list = null,
-                page = entries[top],
-                // A chat directly above Home: the way back is the list beside it.
-                arrow = !(besideChats && top <= 1),
+                page = if (inHome) entries[top - 1] else entries[top],
+                chat = entries[top].takeIf { inHome },
+                // From a chat in Home's place the way back is the list beside it.
+                arrow = top > 0 && !inHome,
                 stack = entries.map { it.contentKey },
-                previousEntries = entries.dropLast(1)
+                // `HomeHost` closes the chat in its place itself.
+                previousEntries = if (inHome) emptyList() else entries.dropLast(1)
             )
         }
         return TwoPaneScene(
@@ -91,6 +127,7 @@ class TwoPanes(private val slots: PaneSlots, private val wide: Boolean) : SceneS
             slots = slots,
             list = entries[list],
             page = entries[top].takeIf { top > list },
+            chat = null,
             arrow = top > list + 1,
             stack = entries.map { it.contentKey },
             // From the first page Back leaves Settings: the list beside it is no step.
@@ -99,17 +136,21 @@ class TwoPanes(private val slots: PaneSlots, private val wide: Boolean) : SceneS
     }
 }
 
-/** [list] is null for the chats, [page] while nothing was chosen yet. [stack] has the keys of all pages, bottom to top. */
+/**
+ * [list] is null for the chats, [page] while nothing was chosen yet. [chat] stands in the place of Home, which is the
+ * [page] then. [stack] has the keys of all pages, bottom to top.
+ */
 class TwoPaneScene(
     override val key: Any,
     private val slots: PaneSlots,
     val list: NavEntry<NavKey>?,
     val page: NavEntry<NavKey>?,
+    val chat: NavEntry<NavKey>?,
     val arrow: Boolean,
     private val stack: List<Any>,
     override val previousEntries: List<NavEntry<NavKey>>
 ) : Scene<NavKey> {
-    override val entries = listOfNotNull(list, page)
+    override val entries = listOfNotNull(list, page, chat)
 
     override val content: @Composable () -> Unit = {
         Row(Modifier.fillMaxSize()) {
@@ -136,7 +177,7 @@ class TwoPaneScene(
                     .semantics { isTraversalGroup = true }
                     .focusGroup()
                     .testTag("right pane")
-            ) { RightPane(Right(page, arrow, stack), slots.choose) }
+            ) { RightPane(Right(page, chat, arrow, stack), slots.choose) }
         }
     }
 
@@ -147,10 +188,9 @@ class TwoPaneScene(
     override fun hashCode() = 31 * key.hashCode() + stack.hashCode()
 }
 
-/** As the drawer on a wide phone. */
 private val ListWidth = 360.dp
 
-private class Right(val page: NavEntry<NavKey>?, val arrow: Boolean, val stack: List<Any>)
+private class Right(val page: NavEntry<NavKey>?, val chat: NavEntry<NavKey>?, val arrow: Boolean, val stack: List<Any>)
 
 /** Moves by itself, while the list stands still. */
 @Composable
@@ -172,7 +212,11 @@ private fun RightPane(right: Right, choose: @Composable () -> Unit) = AnimatedCo
     // The page that leaves counts as stopped at once: listening and reading aloud end.
     val leaving = transition.targetState == EnterExitState.PostExit
     val owner = rememberLifecycleOwner(if (leaving) Lifecycle.State.CREATED else Lifecycle.State.RESUMED)
-    CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalPane provides Pane(shown.arrow)) {
+    CompositionLocalProvider(
+        LocalLifecycleOwner provides owner,
+        LocalPane provides Pane(shown.arrow),
+        LocalChatInHome provides shown.chat
+    ) {
         Box(Modifier.fillMaxSize()) { shown.page?.Content() ?: choose() }
     }
 }

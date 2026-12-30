@@ -3,10 +3,8 @@ package io.github.mirageyep.personalagent.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,8 +75,9 @@ import io.github.mirageyep.personalagent.feature.usage.UsageRoute
 import kotlinx.coroutines.launch
 
 /**
- * App shell: Home at the bottom of the stack, with the chats in a drawer on one side and the terminal tasks on a page on
- * the other, and Navigation 3 for the screens pushed over it.
+ * App shell: Home at the bottom of the stack, with the chats on a page on one side and the tasks on the other, and
+ * Navigation 3 for the screens pushed over it. A chat that is chosen on Home or in the list of the chats takes Home's
+ * place between the two; one that is opened from another page lies over that page.
  */
 @Composable
 fun CupcakeApp(
@@ -95,14 +94,36 @@ fun CupcakeApp(
     val backStack =
         rememberNavBackStack(*(if (onboarding) arrayOf<NavKey>(TodayKey, OnboardingKey) else arrayOf<NavKey>(TodayKey)))
     val navigator = remember(backStack) { TopLevelNavigator(backStack) }
-    // The chats slide in over Home from one side, the terminal tasks from the other.
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val tasks = rememberSidePageState()
+    // The chats slide in over Home from one side, the tasks from the other.
+    val chatsPage = rememberSidePageState()
+    val tasksPage = rememberSidePageState()
     val scope = rememberCoroutineScope()
 
-    // Above the gate like the drawer, so that search, archive and position stay wherever the chats are drawn.
+    // Above the gate like the pages, so that search, archive and position stay wherever the chats are drawn.
     val chats: ThreadsViewModel = hiltViewModel()
     val chatsPosition = rememberLazyListState()
+
+    /** Takes Home's neighbors away from what stands between them. */
+    fun uncoverHome() {
+        scope.launch { chatsPage.close() }
+        scope.launch { tasksPage.close() }
+    }
+
+    /** Home itself, with nothing over it. */
+    fun showHome() {
+        navigator.home()
+        uncoverHome()
+    }
+
+    fun openChats() {
+        scope.launch { chatsPage.open() }
+    }
+
+    /** The chat in Home's place: a found message opens it there, everything else opens it as it was left. */
+    fun showChat(id: String, messageId: String? = null) {
+        navigator.showChat(id, messageId)
+        uncoverHome()
+    }
 
     // Home is never closed, so what was typed there would outlive everything. With a new number it is another page: the
     // old one goes, with its saved state and its view models.
@@ -110,23 +131,12 @@ fun CupcakeApp(
     LaunchedEffect(onboarding) {
         // "Delete everything" ends here while the app is open.
         if (onboarding && OnboardingKey !in backStack) {
-            navigator.home()
+            showHome()
             navigator.navigate(OnboardingKey)
             chats.reset()
             home++
         }
     }
-
-    /** Home itself, with nothing over it. */
-    fun showHome() {
-        navigator.home()
-        scope.launch { drawer.close() }
-        scope.launch { tasks.close() }
-    }
-
-    /** From the list of the chats: a found message opens its chat there, everything else opens it as it was left. */
-    fun openChat(id: String, messageId: String?) =
-        if (messageId == null) navigator.showChat(id) else navigator.openFrom(TodayKey, ChatKey(id, messageId))
 
     // For Today, which may have to be brought back first.
     var todayRequest by remember { mutableStateOf<LaunchRequest?>(null) }
@@ -138,10 +148,7 @@ fun CupcakeApp(
         when (request) {
             is LaunchRequest.ImportProviders -> navigator.navigate(viewModel.receive(request.link))
 
-            is LaunchRequest.OpenChat -> {
-                showHome()
-                navigator.navigate(ChatKey(request.conversationId, request.messageId))
-            }
+            is LaunchRequest.OpenChat -> showChat(request.conversationId, request.messageId)
 
             LaunchRequest.OpenHome -> showHome()
 
@@ -156,17 +163,15 @@ fun CupcakeApp(
                     showHome()
                     todayRequest = request
                 } else {
-                    navigator.showChat(journal)
-                    scope.launch { drawer.close() }
-                    scope.launch { tasks.close() }
+                    showChat(journal)
                     journalRequest = journal to request.question
                 }
             }
 
             LaunchRequest.OpenTasks -> {
                 navigator.home()
-                drawer.close()
-                tasks.open()
+                chatsPage.close()
+                tasksPage.open()
             }
 
             else -> {
@@ -176,27 +181,24 @@ fun CupcakeApp(
         }
         onRequestConsumed()
     }
-    /** The chats, in the drawer or in the left pane, never in both. */
+    /** The chats, on their page or in the left pane, never in both. */
     @Composable
-    fun Chats(handlesBack: Boolean, selected: String? = null, onNewChat: (() -> Unit)? = null) = ThreadsRoute(
+    fun Chats(
+        selected: String?,
+        handlesBack: Boolean = false,
+        onBack: (() -> Unit)? = null,
+        onNewChat: (() -> Unit)? = null
+    ) = ThreadsRoute(
         viewModel = chats,
         listState = chatsPosition,
         handlesBack = handlesBack,
         selected = selected,
+        onBack = onBack,
         onNewChat = onNewChat,
-        onOpenChat = { id, messageId ->
-            openChat(id, messageId)
-            scope.launch { drawer.close() }
-        },
-        onOpenNote = {
-            navigator.openFrom(TodayKey, NotesKey(it))
-            scope.launch { drawer.close() }
-        },
-        // Over what is open: Back brings it again.
-        onOpenSettings = {
-            navigator.navigate(SettingsKey)
-            scope.launch { drawer.close() }
-        }
+        onOpenChat = ::showChat,
+        // Over what is open: Back brings it again, also the page of the chats.
+        onOpenNote = { navigator.openFrom(TodayKey, NotesKey(it)) },
+        onOpenSettings = { navigator.navigate(SettingsKey) }
     )
     // Not where leaving would lose unsaved changes.
     val canLeave = backStack.none { it.paneRole == PaneRole.INPUT }
@@ -223,30 +225,35 @@ fun CupcakeApp(
                 entryProvider<NavKey> {
                     entry<HomeKey>(clazzContentKey = { "$it $home" }) {
                         HomeHost(
-                            drawerState = drawer,
-                            tasksState = tasks,
-                            drawer = {
-                                Chats(handlesBack = drawer.isOpen)
+                            chatsState = chatsPage,
+                            tasksState = tasksPage,
+                            chats = {
+                                Chats(
+                                    selected = navigator.chatInHome?.conversationId,
+                                    handlesBack = chatsPage.isOpen,
+                                    onBack = { scope.launch { chatsPage.close() } }
+                                )
                             },
                             tasks = {
                                 TasksRoute(
                                     onOpenChat = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
                                     onEditTask = { navigator.navigate(TaskEditorKey(it)) },
-                                    onBack = { scope.launch { tasks.close() } }
+                                    onBack = { scope.launch { tasksPage.close() } }
                                 )
-                            }
+                            },
+                            onCloseChat = { navigator.back() }
                         ) {
                             TodayRoute(
                                 onOpenProviders = { navigator.navigate(ProvidersKey) },
-                                onOpenChat = { navigator.navigate(ChatKey(it)) },
+                                onOpenChat = { showChat(it) },
                                 onOpenPersonas = { navigator.navigate(PersonasKey) },
                                 onOpenModes = { navigator.navigate(ModesKey) },
-                                onOpenSessions = { scope.launch { drawer.open() } },
+                                onOpenSessions = ::openChats,
                                 onOpenMemory = { navigator.navigate(MemoryKey) },
                                 onOpenNotes = { navigator.navigate(NotesKey()) },
                                 onOpenNote = { navigator.navigate(NotesKey(it)) },
-                                onOpenTasks = { scope.launch { tasks.open() } },
-                                onOpenRun = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
+                                onOpenTasks = { scope.launch { tasksPage.open() } },
+                                onOpenRun = ::showChat,
                                 request = todayRequest,
                                 onRequestConsumed = { todayRequest = null }
                             )
@@ -288,6 +295,8 @@ fun CupcakeApp(
                             onCheckInConsumed = { journalRequest = null },
                             // By its key: a chat that was deleted closes itself, and may be leaving already.
                             onBack = { navigator.leave(key) },
+                            onOpenChats = if (key.inHome) ::openChats else null,
+                            onNewChat = if (key.inHome) ::newChat else null,
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
                             onEditProvider = { navigator.navigate(ProviderEditorKey(providerId = it)) },
                             onOpenPersonas = { navigator.navigate(PersonasKey) },
@@ -422,7 +431,7 @@ fun CupcakeApp(
                 chats = {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         val open = navigator.screens.last() as? ChatKey
-                        Chats(handlesBack = false, selected = open?.conversationId, onNewChat = ::newChat)
+                        Chats(selected = open?.conversationId, onNewChat = ::newChat)
                     }
                 },
                 choose = { ChooseSetting() }
@@ -435,7 +444,7 @@ fun CupcakeApp(
         } else {
             NavDisplay(
                 entries = entries,
-                sceneStrategies = remember(slots, wide) { listOf(TwoPanes(slots, wide)) },
+                sceneStrategies = remember(slots, wide) { listOf(TwoPanes(slots, wide), HomeScene) },
                 onBack = { navigator.back() },
                 transitionSpec = { if (samePage()) stay() else slideOver() },
                 popTransitionSpec = { if (samePage()) stay() else slideBack() },

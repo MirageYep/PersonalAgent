@@ -67,14 +67,49 @@ class TopLevelNavigatorTest {
         assertThat(stack).containsExactly(TodayKey, ProvidersKey).inOrder()
     }
 
+    private fun inHome(id: String, messageId: String? = null) = ChatKey(id, messageId, inHome = true)
+
     @Test
-    fun `an open chat comes back as it was, another one opens over Home`() {
-        nav.navigate(ChatKey("c1", "m"))
+    fun `chats take Home's place one after the other, and Back leads Home from any of them`() {
+        assertThat(nav.chatInHome).isNull()
+        nav.showChat("c1")
+        assertThat(nav.chatInHome).isEqualTo(inHome("c1"))
+        nav.showChat("c2")
+        nav.showChat("c3")
+        assertThat(stack).containsExactly(TodayKey, inHome("c3")).inOrder()
+        assertThat(nav.screens).containsExactly(HomeKey, inHome("c3")).inOrder()
+        assertThat(nav.back()).isTrue()
+        assertThat(nav.chatInHome).isNull()
+        assertThat(nav.back()).isFalse()
+    }
+
+    @Test
+    fun `an open chat comes back as it was, unless a place in it is asked for`() {
+        nav.showChat("c1", "m")
         nav.navigate(MemoryKey)
         nav.showChat("c1")
-        assertThat(stack).containsExactly(TodayKey, ChatKey("c1", "m")).inOrder()
+        assertThat(stack).containsExactly(TodayKey, inHome("c1", "m")).inOrder()
+        nav.showChat("c1", "m2")
+        assertThat(stack).containsExactly(TodayKey, inHome("c1", "m2")).inOrder()
+
+        // Also one that lies over the page it was opened from.
+        nav.navigate(NotesKey())
+        nav.navigate(ChatKey("c2"))
+        nav.navigate(MemoryKey)
         nav.showChat("c2")
-        assertThat(stack).containsExactly(TodayKey, ChatKey("c2")).inOrder()
+        assertThat(stack).containsExactly(TodayKey, inHome("c1", "m2"), NotesKey(), ChatKey("c2")).inOrder()
+    }
+
+    @Test
+    fun `a page opened from the chats keeps the chat in Home's place below it`() {
+        nav.showChat("c1")
+        nav.navigate(MemoryKey)
+        nav.openFrom(TodayKey, NotesKey("n"))
+        assertThat(stack).containsExactly(TodayKey, inHome("c1"), NotesKey("n")).inOrder()
+        nav.openFrom(TodayKey, NotesKey("o"))
+        assertThat(stack).containsExactly(TodayKey, inHome("c1"), NotesKey("o")).inOrder()
+        nav.back()
+        assertThat(nav.chatInHome).isEqualTo(inHome("c1"))
     }
 
     @Test
@@ -90,9 +125,9 @@ class TopLevelNavigatorTest {
         assertThat(stack).containsExactly(TodayKey, SettingsKey, DataKey).inOrder()
         nav.openFrom(SettingsKey, DataKey)
         assertThat(stack).containsExactly(TodayKey, SettingsKey, DataKey).inOrder()
-        nav.openFrom(TodayKey, ChatKey("a"))
-        nav.openFrom(TodayKey, ChatKey("a", "m"))
-        assertThat(stack).containsExactly(TodayKey, ChatKey("a", "m")).inOrder()
+        nav.openFrom(TodayKey, NotesKey("a"))
+        nav.openFrom(TodayKey, NotesKey("b"))
+        assertThat(stack).containsExactly(TodayKey, NotesKey("b")).inOrder()
     }
 
     @Test

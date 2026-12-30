@@ -4,21 +4,17 @@ import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -28,25 +24,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,20 +63,18 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
-import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
+import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
-import io.github.mirageyep.personalagent.core.designsystem.component.TabTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.marked
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.rememberTextExport
+import io.github.mirageyep.personalagent.core.ui.wideWindow
 import io.github.mirageyep.personalagent.domain.model.Conversation
 import io.github.mirageyep.personalagent.domain.threads.Snippets
 import io.github.mirageyep.personalagent.domain.threads.ThreadActions
@@ -95,7 +87,6 @@ data class ThreadRowUi(
     val title: String,
     val timeText: String,
     val snippet: String? = null,
-    val pinned: Boolean = false,
     val archived: Boolean = false,
     /** Places in the title that a search found. */
     val marks: List<IntRange> = emptyList()
@@ -143,7 +134,9 @@ data class ThreadsUiState(
     val journal: JournalRowUi? = null,
     val groups: List<Pair<ThreadGroup, List<ThreadRowUi>>> = emptyList(),
     /** Null until a search has finished. */
-    val found: FoundUi? = null
+    val found: FoundUi? = null,
+    /** The chat that is being managed. */
+    val details: ThreadDetailsUi? = null
 )
 
 class ThreadsActions(
@@ -152,10 +145,12 @@ class ThreadsActions(
     val onOpenJournal: () -> Unit = {},
     val onSearch: (String) -> Unit = {},
     val onShowArchived: (Boolean) -> Unit = {},
+    /** Opens the details of a chat; null closes them. */
+    val onManage: (id: String?) -> Unit = {},
     val onRename: (id: String, title: String) -> Unit = { _, _ -> },
     val onPin: (id: String, pinned: Boolean) -> Unit = { _, _ -> },
     val onArchive: (id: String, archived: Boolean) -> Unit = { _, _ -> },
-    val onExport: (ThreadRowUi) -> Unit = {},
+    val onExport: (id: String, title: String) -> Unit = { _, _ -> },
     val onDelete: (String) -> Unit = {}
 )
 
@@ -167,7 +162,6 @@ fun Conversation.toRow(context: Context, snippet: String? = null) = ThreadRowUi(
     title = title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.thread_untitled),
     timeText = context.timeText(activeAt),
     snippet = snippet?.takeIf { it.isNotBlank() },
-    pinned = pinned,
     archived = archived
 )
 
@@ -193,12 +187,15 @@ fun ThreadsRoute(
     handlesBack: Boolean,
     viewModel: ThreadsViewModel = hiltViewModel(),
     listState: LazyListState = rememberLazyListState(),
-    /** The chat that is open beside the list. */
+    /** The chat that is open. */
     selected: String? = null,
-    /** In the header. In the drawer Home has its own button. */
+    /** Closes the page; null beside other pages, where the list stays. */
+    onBack: (() -> Unit)? = null,
+    /** In the header beside other pages. Otherwise Home and a chat in its place have a button of their own. */
     onNewChat: (() -> Unit)? = null
 ) {
     val data by viewModel.state.collectAsStateWithLifecycle()
+    val details by viewModel.details.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val archived by viewModel.archived.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -236,7 +233,7 @@ fun ThreadsRoute(
         }
     val found = remember(data.results, context) { data.results?.toUi(context) }
     val state =
-        remember(data, found, query, archived, context, journalTitle) {
+        remember(data, details, found, query, archived, context, journalTitle) {
             ThreadsUiState(
                 loading = data.loading,
                 archived = archived,
@@ -247,7 +244,9 @@ fun ThreadsRoute(
                         JournalRowUi(j.chat?.title?.takeIf { it.isNotBlank() } ?: journalTitle, row)
                     },
                 groups = data.groups.map { g -> g.group to g.threads.map { it.toRow(context, data.previews[it.id]) } },
-                found = found
+                found = found,
+                details =
+                    details?.let { it.toUi(context, journal = data.journal.on && it.chat.id == data.journal.chat?.id) }
             )
         }
     ThreadsScreen(
@@ -257,6 +256,7 @@ fun ThreadsRoute(
         handlesBack = handlesBack,
         listState = listState,
         selected = selected,
+        onBack = onBack,
         onNewChat = onNewChat,
         actions =
             ThreadsActions(
@@ -265,13 +265,14 @@ fun ThreadsRoute(
                 onOpenJournal = { viewModel.openJournal(journalTitle) { onOpenChat(it, null) } },
                 onSearch = viewModel::search,
                 onShowArchived = viewModel::showArchived,
+                onManage = viewModel::manage,
                 onRename = { id, title -> viewModel.rename(id, title) },
                 onPin = { id, pinned -> viewModel.setPinned(id, pinned) },
                 onArchive = { id, archive ->
                     viewModel.setArchived(id, archive)
                     undoable(if (archive) archivedText else unarchivedText) { viewModel.setArchived(id, !archive) }
                 },
-                onExport = { row -> viewModel.export(row.id, row.title, export) },
+                onExport = { id, title -> viewModel.export(id, title, export) },
                 onDelete = { id ->
                     viewModel.delete(id, undoMs)
                     undoable(deletedText) { viewModel.undoDelete(id) }
@@ -281,8 +282,8 @@ fun ThreadsRoute(
 }
 
 /**
- * The chats, in the drawer that slides in from Home: by date, with search over titles, messages and notes, the archive, and
- * Settings in the bottom corner. Long press a chat for everything else.
+ * The chats, on a page beside Home or in the left pane: by date, with search over titles, messages and notes, the archive
+ * and the way to Settings. A tap opens a chat, a long press its details with everything that can be done with it.
  */
 @Composable
 fun ThreadsScreen(
@@ -291,79 +292,80 @@ fun ThreadsScreen(
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onOpenSettings: () -> Unit = {},
-    /** False while the drawer is closed: a search that nobody sees must not take Back from Home. */
+    /** False while the page closes or the list stands beside another one: then Back is not for a search or the archive. */
     handlesBack: Boolean = true,
     /** Where the list of the chats is scrolled to. */
     listState: LazyListState = rememberLazyListState(),
-    /** The chat that is open beside the list. */
+    /** The chat that is open. */
     selected: String? = null,
-    /** In the header. In the drawer Home has its own button. */
+    /** Closes the page; null beside other pages, where the list stays. */
+    onBack: (() -> Unit)? = null,
+    /** In the header beside other pages. Otherwise Home and a chat in its place have a button of their own. */
     onNewChat: (() -> Unit)? = null
 ) {
-    var renaming by remember { mutableStateOf<ThreadRowUi?>(null) }
+    // Its id and title.
+    var renaming by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     BackHandler(enabled = handlesBack && (state.query.isNotEmpty() || state.archived)) {
         if (state.query.isNotEmpty()) actions.onSearch("") else actions.onShowArchived(false)
     }
-    Box(modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
-                )
-        ) {
-            DrawerHeader(state.archived, actions.onShowArchived, onNewChat)
+    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            ChatsHeader(state.archived, actions.onShowArchived, onOpenSettings, onBack, onNewChat)
+            val width = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
             val nothingYet = state.groups.isEmpty() && state.query.isEmpty()
             if (!nothingYet) {
                 SearchField(
                     state.query,
                     actions.onSearch,
                     stringResource(R.string.threads_search),
-                    Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs)
+                    width.padding(horizontal = Spacing.m, vertical = Spacing.xs)
                 )
             }
             val journal = state.journal?.takeIf { !state.archived && state.query.isBlank() && !state.loading }
-            journal?.let { JournalItem(it, actions, selected, onRename = { row -> renaming = row }) }
+            journal?.let { JournalItem(it, actions, selected, width) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.loading -> Unit
 
-                    state.query.isNotBlank() -> SearchList(state, actions, selected)
+                    state.query.isNotBlank() -> SearchList(state, actions, selected, width)
 
                     nothingYet ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (state.archived) ArchiveEmptyState() else ThreadsEmptyState()
                         }
 
-                    else -> GroupedList(state.groups, listState, actions, selected) { renaming = it }
-                }
-            }
-            HorizontalDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onOpenSettings) {
-                    Icon(painterResource(R.drawable.ic_settings), contentDescription = null, Modifier.size(20.dp))
-                    Text(stringResource(R.string.settings_title), Modifier.padding(start = Spacing.s))
+                    else -> GroupedList(state.groups, listState, actions, selected, width)
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.xxl))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
-    renaming?.let { row ->
-        RenameThreadDialog(row.title, { actions.onRename(row.id, it) }) { renaming = null }
+    state.details?.let { details ->
+        CupcakeSheet(onDismiss = { actions.onManage(null) }) { close ->
+            ThreadDetailsContent(details, actions, onRename = { renaming = details.id to details.title }, close)
+        }
+    }
+    renaming?.let { (id, title) ->
+        RenameThreadDialog(title, { actions.onRename(id, it) }) { renaming = null }
     }
 }
 
+/** Like the top bar of other pages, but without a color of its own, for the left pane. */
 @Composable
-private fun DrawerHeader(archived: Boolean, onShowArchived: (Boolean) -> Unit, onNewChat: (() -> Unit)?) {
+private fun ChatsHeader(
+    archived: Boolean,
+    onShowArchived: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onBack: (() -> Unit)?,
+    onNewChat: (() -> Unit)?
+) {
+    val back = if (archived) ({ onShowArchived(false) }) else onBack
     Row(
-        Modifier.fillMaxWidth().height(Spacing.topBarHeight).padding(start = Spacing.xs, end = Spacing.xs),
+        Modifier.fillMaxWidth().height(Spacing.topBarHeight).padding(horizontal = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (archived) {
-            IconButton(onClick = { onShowArchived(false) }) {
+        if (back != null) {
+            IconButton(onClick = back) {
                 Icon(
                     painterResource(R.drawable.ic_arrow_back),
                     contentDescription = stringResource(R.string.action_back)
@@ -376,30 +378,41 @@ private fun DrawerHeader(archived: Boolean, onShowArchived: (Boolean) -> Unit, o
             modifier =
                 Modifier
                     .weight(1f)
-                    .padding(start = if (archived) Spacing.xs else Spacing.m)
+                    .padding(start = if (back != null) 0.dp else Spacing.m)
                     .semantics { heading() }
-                    // The drawer moves focus into itself when it opens; here, not to search and its keyboard.
-                    .focusable()
         )
-        if (!archived) {
-            IconButton(onClick = { onShowArchived(true) }) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            if (!archived) {
+                IconButton(onClick = { onShowArchived(true) }) {
+                    Icon(
+                        painterResource(R.drawable.ic_archive),
+                        contentDescription = stringResource(R.string.threads_show_archived)
+                    )
+                }
+            }
+            IconButton(onClick = onOpenSettings) {
                 Icon(
-                    painterResource(R.drawable.ic_archive),
-                    contentDescription = stringResource(R.string.threads_show_archived),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    painterResource(R.drawable.ic_settings),
+                    contentDescription = stringResource(R.string.settings_title)
                 )
             }
-        }
-        if (onNewChat != null) {
-            IconButton(onClick = onNewChat) {
-                Icon(
-                    painterResource(R.drawable.ic_edit_square),
-                    contentDescription = stringResource(R.string.new_chat),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            onNewChat?.let { NewChatButton(it) }
         }
     }
+}
+
+/** Opens the chats from Home, or from the chat in its place. Nothing in a wide window, where they stand beside it. */
+@Composable
+fun ChatsButton(onClick: () -> Unit) {
+    if (wideWindow()) return
+    IconButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_menu), contentDescription = stringResource(R.string.sessions_open))
+    }
+}
+
+@Composable
+fun NewChatButton(onClick: () -> Unit) = IconButton(onClick = onClick) {
+    Icon(painterResource(R.drawable.ic_edit_square), contentDescription = stringResource(R.string.new_chat))
 }
 
 @Composable
@@ -422,15 +435,28 @@ private fun GroupedList(
     listState: LazyListState,
     actions: ThreadsActions,
     selected: String?,
-    onRename: (ThreadRowUi) -> Unit
+    rowWidth: Modifier
 ) {
-    LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = Spacing.l)) {
+    // Before the list is laid out anew: at its top it stays at the top. By itself it would hold on to the row that was
+    // first, and what comes above it, such as the first chat of a day or one that was pinned, would be out of sight.
+    DisposableEffect(groups) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            listState.requestScrollToItem(0)
+        }
+        onDispose {}
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        listState,
+        contentPadding = PaddingValues(bottom = Spacing.l),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         groups.forEach { (group, rows) ->
             item(key = group.name, contentType = "header") {
-                SectionHeader(stringResource(group.labelRes()), Modifier.padding(horizontal = Spacing.l))
+                SectionHeader(stringResource(group.labelRes()), rowWidth.padding(horizontal = Spacing.l))
             }
             items(rows, key = { it.id }, contentType = { "thread" }) { row ->
-                ThreadItem(row, actions, row.id == selected, { onRename(row) }, Modifier.animateItem())
+                ThreadItem(row, actions, row.id == selected, rowWidth.animateItem())
             }
         }
     }
@@ -444,122 +470,62 @@ private fun ThreadGroup.labelRes() = when (this) {
     ThreadGroup.OLDER -> R.string.threads_older
 }
 
-/** Always first in the drawer. It is neither pinned nor archived, so its menu is short. */
+/** Always first. */
 @Composable
 private fun JournalItem(
     journal: JournalRowUi,
     actions: ThreadsActions,
     selected: String?,
-    onRename: (ThreadRowUi) -> Unit
-) {
-    var menu by remember { mutableStateOf(false) }
-    val chat = journal.chat
-    val deleteLabel = stringResource(R.string.action_delete)
-    Box(
-        Modifier.semantics {
-            if (chat != null) {
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(deleteLabel) {
-                            actions.onDelete(chat.id)
-                            true
-                        }
-                    )
-            }
-        }
-    ) {
-        ThreadRow(
-            // Without a message there is no time worth showing.
-            row = chat?.copy(timeText = if (chat.snippet == null) "" else chat.timeText)
-                ?: ThreadRowUi("", journal.title, ""),
-            onClick = actions.onOpenJournal,
-            inset = Spacing.l,
-            onLongClick = if (chat == null) null else ({ menu = true }),
-            selected = chat != null && chat.id == selected,
-            icon = R.drawable.ic_menu_book
-        )
-        if (chat != null) {
-            ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.l, 0.dp)) {
-                @Composable
-                fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
-                    label = label,
-                    onClick = {
-                        menu = false
-                        onClick()
-                    },
-                    icon = icon,
-                    destructive = destructive
-                )
-                item(stringResource(R.string.thread_rename), R.drawable.ic_edit) { onRename(chat) }
-                item(stringResource(R.string.thread_export), R.drawable.ic_download) { actions.onExport(chat) }
-                item(deleteLabel, R.drawable.ic_delete, destructive = true) { actions.onDelete(chat.id) }
-            }
-        }
-    }
-}
-
-/** Tap to open; long press for everything else, which screen readers also offer as actions. */
-@Composable
-private fun ThreadItem(
-    row: ThreadRowUi,
-    actions: ThreadsActions,
-    selected: Boolean,
-    onRename: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var menu by remember { mutableStateOf(false) }
-    val archiveLabel = stringResource(if (row.archived) R.string.thread_unarchive else R.string.thread_archive)
-    val deleteLabel = stringResource(R.string.action_delete)
-    Box(
-        modifier.semantics {
-            customActions =
-                listOf(
-                    CustomAccessibilityAction(archiveLabel) {
-                        actions.onArchive(row.id, !row.archived)
-                        true
-                    },
-                    CustomAccessibilityAction(deleteLabel) {
-                        actions.onDelete(row.id)
-                        true
-                    }
-                )
+    val chat = journal.chat
+    ThreadRow(
+        // Without a message there is no time worth showing.
+        row = chat?.copy(timeText = if (chat.snippet == null) "" else chat.timeText)
+            ?: ThreadRowUi("", journal.title, ""),
+        onClick = actions.onOpenJournal,
+        modifier = if (chat == null) modifier else modifier.shortcuts(deleteAction(chat.id, actions)),
+        inset = Spacing.l,
+        onManage = chat?.let { { actions.onManage(it.id) } },
+        selected = chat != null && chat.id == selected,
+        icon = R.drawable.ic_menu_book
+    )
+}
+
+/** Tap to open; long press for everything else. */
+@Composable
+private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, selected: Boolean, modifier: Modifier = Modifier) {
+    val archive =
+        CustomAccessibilityAction(
+            stringResource(if (row.archived) R.string.thread_unarchive else R.string.thread_archive)
+        ) {
+            actions.onArchive(row.id, !row.archived)
+            true
         }
-    ) {
-        ThreadRow(
-            row,
-            { actions.onOpen(row.id, null) },
-            inset = Spacing.l,
-            onLongClick = { menu = true },
-            selected = selected
-        )
-        ActionMenu(menu, { menu = false }, offset = DpOffset(Spacing.l, 0.dp)) {
-            @Composable
-            fun item(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) = ActionItem(
-                label = label,
-                onClick = {
-                    menu = false
-                    onClick()
-                },
-                icon = icon,
-                destructive = destructive
-            )
-            item(stringResource(R.string.thread_rename), R.drawable.ic_edit, onClick = onRename)
-            if (row.pinned) {
-                item(stringResource(R.string.thread_unpin), R.drawable.ic_keep_off) { actions.onPin(row.id, false) }
-            } else {
-                item(stringResource(R.string.thread_pin), R.drawable.ic_keep) { actions.onPin(row.id, true) }
-            }
-            item(archiveLabel, if (row.archived) R.drawable.ic_unarchive else R.drawable.ic_archive) {
-                actions.onArchive(row.id, !row.archived)
-            }
-            item(stringResource(R.string.thread_export), R.drawable.ic_download) { actions.onExport(row) }
-            item(deleteLabel, R.drawable.ic_delete, destructive = true) { actions.onDelete(row.id) }
-        }
-    }
+    ThreadRow(
+        row,
+        { actions.onOpen(row.id, null) },
+        modifier.shortcuts(archive, deleteAction(row.id, actions)),
+        inset = Spacing.l,
+        onManage = { actions.onManage(row.id) },
+        selected = selected
+    )
+}
+
+/** What is done most often, for screen readers without a way through the details. */
+private fun Modifier.shortcuts(vararg actions: CustomAccessibilityAction) = semantics {
+    customActions = actions.toList()
 }
 
 @Composable
-private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected: String?) {
+private fun deleteAction(id: String, actions: ThreadsActions) =
+    CustomAccessibilityAction(stringResource(R.string.action_delete)) {
+        actions.onDelete(id)
+        true
+    }
+
+@Composable
+private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected: String?, rowWidth: Modifier) {
     val found = state.found ?: return
     ResultsAnnouncer(found)
     val threads = found.threads
@@ -573,7 +539,6 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
         }
         return
     }
-    val rowWidth = Modifier.fillMaxWidth()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Spacing.xxl),
@@ -592,6 +557,7 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
                     { actions.onOpen(row.id, null) },
                     rowWidth,
                     inset = Spacing.l,
+                    onManage = { actions.onManage(row.id) },
                     selected = row.id == selected
                 )
             }
@@ -632,7 +598,8 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
                     timeText = hit.timeText,
                     onClick = { actions.onOpen(hit.conversationId, hit.messageId) },
                     modifier = rowWidth,
-                    inset = Spacing.l
+                    inset = Spacing.l,
+                    onManage = { actions.onManage(hit.conversationId) }
                 )
             }
             if (found.more) {
@@ -693,7 +660,8 @@ fun ThreadRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
-    onLongClick: (() -> Unit)? = null,
+    /** A long press. */
+    onManage: (() -> Unit)? = null,
     @DrawableRes icon: Int? = null,
     selected: Boolean = false
 ) {
@@ -722,7 +690,7 @@ fun ThreadRow(
             },
         timeText = row.timeText,
         onClick = onClick,
-        onLongClick = onLongClick,
+        onManage = onManage,
         inset = inset,
         icon = icon,
         selected = selected,
@@ -738,7 +706,8 @@ private fun ListTextRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     inset: Dp = Spacing.screenCompact,
-    onLongClick: (() -> Unit)? = null,
+    /** A long press. */
+    onManage: (() -> Unit)? = null,
     @DrawableRes icon: Int? = null,
     selected: Boolean = false
 ) {
@@ -752,8 +721,8 @@ private fun ListTextRow(
                 .marked(selected)
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = onLongClick,
-                    onLongClickLabel = if (onLongClick != null) stringResource(R.string.thread_options) else null
+                    onLongClick = onManage,
+                    onLongClickLabel = if (onManage != null) stringResource(R.string.thread_manage) else null
                 )
                 .heightIn(min = 56.dp)
                 .padding(horizontal = inset, vertical = Spacing.s)

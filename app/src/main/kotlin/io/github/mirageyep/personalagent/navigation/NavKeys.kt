@@ -10,8 +10,8 @@ import kotlinx.serialization.Serializable
 data object TodayKey : NavKey
 
 /**
- * Home with its neighbors (the chats drawer and the terminal tasks page), as the one screen below all pushed screens.
- * Only for display, never on the saved back stack.
+ * Home with its neighbors (the pages of the chats and of the tasks), as the one screen below all pushed screens. Only
+ * for display, never on the saved back stack.
  */
 data object HomeKey : NavKey
 
@@ -58,9 +58,12 @@ data object UsageKey : NavKey
 @Serializable
 data object PricesKey : NavKey
 
-/** One conversation, optionally opened at a message (search results). */
+/**
+ * One conversation, optionally opened at a message (search results). [inHome] is for a chat in Home's place, between
+ * Home's neighbors; only [TopLevelNavigator.showChat] makes such a key. Any other is a page over what it was opened from.
+ */
 @Serializable
-data class ChatKey(val conversationId: String, val messageId: String? = null) : NavKey
+data class ChatKey(val conversationId: String, val messageId: String? = null, val inHome: Boolean = false) : NavKey
 
 /** Models & providers list. */
 @Serializable
@@ -154,6 +157,9 @@ enum class PaneRole {
     /** Always beside the chats. */
     BESIDE_CHATS,
 
+    /** Not a page: it stands in the middle of Home, in any window. */
+    IN_HOME,
+
     /** Over the whole window while it is on top. */
     WHOLE,
 
@@ -166,7 +172,9 @@ val NavKey.paneRole: PaneRole?
         when (this) {
             is SettingsKey -> PaneRole.LIST
 
-            is HomeKey, is TodayKey, is ChatKey -> PaneRole.BESIDE_CHATS
+            is HomeKey, is TodayKey -> PaneRole.BESIDE_CHATS
+
+            is ChatKey -> if (inHome) PaneRole.IN_HOME else PaneRole.BESIDE_CHATS
 
             is LifeMapKey -> PaneRole.WHOLE
 

@@ -7,12 +7,19 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,10 +46,11 @@ class ThreadsScreenTest {
             onOpenNote = { log += "note $it" },
             onSearch = { log += "search $it" },
             onShowArchived = { log += "archived $it" },
+            onManage = { log += "manage $it" },
             onRename = { id, title -> log += "rename $id $title" },
             onPin = { id, pinned -> log += "pin $id $pinned" },
             onArchive = { id, archive -> log += "archive $id $archive" },
-            onExport = { log += "export ${it.id}" },
+            onExport = { id, title -> log += "export $id $title" },
             onDelete = { log += "delete $it" }
         )
     private val run = ThreadRowUi("1", "Long run", "21:40", "Sunday it is")
@@ -54,32 +62,113 @@ class ThreadsScreenTest {
     private fun launch() = rule.setContent { CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions) } }
 
     @Test
-    fun `rows open, long press archives or deletes, and Settings is in the corner`() {
+    fun `a tap opens a chat, a long press asks for its details, and Settings is right of Archive`() {
         var settings = 0
+        var closed = 0
         rule.setContent {
-            CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions, onOpenSettings = { settings++ }) }
+            CupcakeTheme(reduceMotion = true) {
+                ThreadsScreen(state, actions, onOpenSettings = { settings++ }, onBack = { closed++ })
+            }
         }
         rule.onNodeWithText("Sunday it is").performClick()
-        rule.onNodeWithText("Long run").performTouchInput { longClick() }
-        rule.onNodeWithText("Archive").performClick()
         rule.onNodeWithText("Gifts").performTouchInput { longClick() }
-        rule.onNodeWithText("Delete").performClick()
-        assertThat(log).containsExactly("open 1 null", "archive 1 true", "delete 2").inOrder()
-        rule.onNodeWithText("Settings").performClick()
+        assertThat(log).containsExactly("open 1 null", "manage 2").inOrder()
+        val archive = rule.onNodeWithContentDescription("Show archived threads").getUnclippedBoundsInRoot()
+        val gear = rule.onNodeWithContentDescription("Settings").performClick().getUnclippedBoundsInRoot()
         assertThat(settings).isEqualTo(1)
+        assertThat(gear.top).isEqualTo(archive.top)
+        // Two neighbors: only what widens their touch targets is between them.
+        assertThat((gear.left - archive.right).value).isWithin(1f).of(8f)
+        rule.onNodeWithContentDescription("Back").performClick()
+        assertThat(closed).isEqualTo(1)
     }
+
+    @Test
+    fun `beside other pages the list has no way back, and a button for a new chat`() {
+        var started = 0
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions, onNewChat = { started++ }) }
+        }
+        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        rule.onNodeWithContentDescription("New chat").performClick()
+        assertThat(started).isEqualTo(1)
+    }
+
+    @Test
+    fun `a list at its top shows what comes above, and one that was scrolled stays where it is`() {
+        val many = List(40) { ThreadRowUi("r$it", "Row $it", "Dec 1") }
+        state = ThreadsUiState(groups = listOf(ThreadGroup.OLDER to many))
+        launch()
+        state = ThreadsUiState(groups = listOf(ThreadGroup.TODAY to listOf(run), ThreadGroup.OLDER to many))
+        rule.onNodeWithText("Long run").assertIsDisplayed()
+
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(20)
+        rule.onNodeWithText("Row 19").assertIsDisplayed()
+        state =
+            state.copy(groups = listOf(ThreadGroup.PINNED to listOf(ThreadRowUi("p", "Pin", "Dec 1"))) + state.groups)
+        rule.onNodeWithText("Row 19").assertIsDisplayed()
+        rule.onNodeWithText("Pin").assertDoesNotExist()
+    }
+
+    private val details =
+        ThreadDetailsUi(
+            "1",
+            "Long run",
+            created = "Dec 1, 2026, 9:00 AM",
+            lastMessage = "Dec 28, 2026, 9:40 PM",
+            model = "Claude Opus 5.6",
+            effort = "xhigh",
+            persona = "Coach"
+        )
 
     // "Rename" is not covered here: any text field in an AlertDialog is measured forever under Robolectric.
     @Test
-    fun `long press offers pin and export`() {
+    fun `the details say what the chat is, and each action is done and closes them`() {
         launch()
-        fun menu(item: String) {
-            rule.onNodeWithText("Long run").performTouchInput { longClick() }
-            rule.onNodeWithText(item).performClick()
+        fun choose(item: String, shown: ThreadDetailsUi = details) {
+            state = state.copy(details = shown)
+            rule.onNodeWithText(item).performScrollTo().performClick()
+            rule.waitForIdle()
+            assertThat(log.last()).isEqualTo("manage null")
+            state = state.copy(details = null)
+            rule.waitForIdle()
         }
-        menu("Pin")
-        menu("Export as Markdown")
-        assertThat(log).containsExactly("pin 1 true", "export 1").inOrder()
+        state = state.copy(details = details)
+        for (text in listOf("Dec 1, 2026, 9:00 AM", "Dec 28, 2026, 9:40 PM", "Claude Opus 5.6", "xhigh", "Coach")) {
+            rule.onNodeWithText(text, substring = true).assertIsDisplayed()
+        }
+        rule.onNodeWithText("Incognito", substring = true).assertDoesNotExist()
+        choose("Pin")
+        choose("Archive")
+        choose("Export as Markdown")
+        choose("Delete")
+        choose("Unpin", details.copy(pinned = true))
+        choose("Move to Threads", details.copy(archived = true))
+        assertThat(log.filterNot { it == "manage null" }).containsExactly(
+            "pin 1 true",
+            "archive 1 true",
+            "export 1 Long run",
+            "delete 1",
+            "pin 1 false",
+            "archive 1 false"
+        ).inOrder()
+        state = state.copy(details = details.copy(model = null, effort = null, incognito = true))
+        rule.onNodeWithText("Model").assertDoesNotExist()
+        rule.onNodeWithText("Incognito", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `screen readers archive and delete without the details`() {
+        launch()
+        fun act(label: String) {
+            val actions =
+                rule.onNode(hasText("Long run") and hasClickAction()).fetchSemanticsNode()
+                    .config[SemanticsActions.CustomActions]
+            rule.runOnUiThread { actions.single { it.label == label }.action() }
+        }
+        act("Archive")
+        act("Delete")
+        assertThat(log).containsExactly("archive 1 true", "delete 1").inOrder()
     }
 
     @Test
@@ -106,7 +195,10 @@ class ThreadsScreenTest {
         rule.onNodeWithText("Needs sun").performClick()
         assertThat(log).containsExactly("note n1")
         log.clear()
-        rule.onNodeWithText("Sunny days").assertIsDisplayed()
+        rule.onNodeWithText("Sunny days").performTouchInput { longClick() }
+        rule.onNodeWithText("On Sunday").performTouchInput { longClick() }
+        assertThat(log).containsExactly("manage 3", "manage 1").inOrder()
+        log.clear()
         rule.onNodeWithText("On Sunday").performClick()
         assertThat(log).containsExactly("open 1 m7")
         state = state.copy(query = "sunny", found = FoundUi("sun"))
@@ -122,7 +214,7 @@ class ThreadsScreenTest {
     }
 
     @Test
-    fun `Back ends a search only while the drawer is open`() {
+    fun `Back ends a search only while the page is open`() {
         var open by mutableStateOf(false)
         var left = 0
         lateinit var back: OnBackPressedDispatcher
@@ -154,26 +246,28 @@ class ThreadsScreenTest {
     }
 
     @Test
-    fun `the journal is always first, with a short menu`() {
-        val actions = ThreadsActions(onOpenJournal = { log += "journal" }, onDelete = { log += "delete $it" })
+    fun `the journal is always first, and is neither pinned nor archived`() {
+        val actions = ThreadsActions(onOpenJournal = { log += "journal" }, onManage = { log += "manage $it" })
         state = ThreadsUiState(journal = JournalRowUi("Journal"))
         rule.setContent { CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions) } }
-        // Its chat was deleted; a tap makes a new one.
+        // Its chat was deleted: there is nothing to manage, and a tap makes a new one.
         rule.onNodeWithText("Journal").performTouchInput { longClick() }
-        rule.onNodeWithText("Delete").assertDoesNotExist()
         rule.onNodeWithText("Journal").performClick()
-
-        state = ThreadsUiState(journal = JournalRowUi("Journal", ThreadRowUi("j", "Journal", "21:40", "A good day")))
-        rule.onNodeWithText("A good day").performTouchInput { longClick() }
-        rule.onNodeWithText("Rename").assertIsDisplayed()
-        rule.onNodeWithText("Export as Markdown").assertIsDisplayed()
-        rule.onNodeWithText("Pin").assertDoesNotExist()
-        rule.onNodeWithText("Archive").assertDoesNotExist()
-        rule.onNodeWithText("Delete").performClick()
-        assertThat(log.filterNot { it == "journal" }).containsExactly("delete j")
+        assertThat(log.filterNot { it == "journal" }).isEmpty()
         assertThat(log).contains("journal")
 
-        state = state.copy(archived = true)
+        log.clear()
+        state = ThreadsUiState(journal = JournalRowUi("Journal", ThreadRowUi("j", "Journal", "21:40", "A good day")))
+        rule.onNodeWithText("A good day").performTouchInput { longClick() }
+        assertThat(log).containsExactly("manage j")
+        state = state.copy(details = ThreadDetailsUi("j", "Journal", "Dec 1, 2026, 9:00 AM", journal = true))
+        rule.onNodeWithText("Rename").assertIsDisplayed()
+        rule.onNodeWithText("Export as Markdown").assertIsDisplayed()
+        rule.onNodeWithText("Delete").assertExists()
+        rule.onNodeWithText("Pin").assertDoesNotExist()
+        rule.onNodeWithText("Archive").assertDoesNotExist()
+
+        state = state.copy(archived = true, details = null)
         rule.onNodeWithText("Journal").assertDoesNotExist()
     }
 }

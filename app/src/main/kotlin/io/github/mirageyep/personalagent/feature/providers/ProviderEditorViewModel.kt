@@ -13,15 +13,22 @@ import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
 import io.github.mirageyep.personalagent.domain.llm.ResolvedProvider
 import io.github.mirageyep.personalagent.domain.model.ApiFormat
+import io.github.mirageyep.personalagent.domain.model.CatalogModel
+import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelSource
 import io.github.mirageyep.personalagent.domain.model.Provider
 import io.github.mirageyep.personalagent.domain.model.ProviderPreset
 import io.github.mirageyep.personalagent.domain.provider.CapabilityResolver
 import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
+import io.github.mirageyep.personalagent.domain.provider.ModelEntry
+import io.github.mirageyep.personalagent.domain.provider.ModelInfo
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
+import io.github.mirageyep.personalagent.domain.provider.asCode
+import io.github.mirageyep.personalagent.domain.provider.asRows
 import io.github.mirageyep.personalagent.domain.provider.withFormat
+import io.github.mirageyep.personalagent.domain.provider.withNewModel
 import io.github.mirageyep.personalagent.domain.repository.CatalogRepository
 import io.github.mirageyep.personalagent.domain.repository.ModelRepository
 import io.github.mirageyep.personalagent.domain.repository.ProviderRepository
@@ -48,6 +55,8 @@ data class ProviderEditorUiState(
     val draft: ProviderDraft = ProviderDraft(),
     /** Errors to show: fields the user touched, or all of them after a save attempt. */
     val errors: Map<DraftField, DraftError> = emptyMap(),
+    /** How often Save or Test was refused because of them. */
+    val refused: Int = 0,
     val presetName: String? = null,
     val keyHelpUrl: String? = null,
     val testing: Boolean = false,
@@ -90,6 +99,10 @@ constructor(
     private var submitted = false
     private var existing: Provider? = null
     private var preset: ProviderPreset? = null
+    private var catalogModels: List<CatalogModel> = emptyList()
+
+    /** Saved models that are switched off, and so not in the form. */
+    private var switchedOff: List<ModelEntry> = emptyList()
 
     /** The id a new provider will have. Its tests use it too, so that they count for this provider. */
     private val newId = ids.newId()
@@ -103,6 +116,10 @@ constructor(
         val saved = target.providerId?.let { providers.getProvider(it) }
         existing = saved
         preset = (saved?.presetId ?: target.presetId)?.let { id -> presets.firstOrNull { it.id == id } }
+        catalogModels = runCatching { catalog.models().models }.getOrDefault(emptyList())
+        val savedModels = saved?.let { usedModels(it.id) }.orEmpty()
+        switchedOff =
+            saved?.let { models.observeModels(it.id).first() }.orEmpty().filterNot { it.enabled }.map(ModelEntry::of)
         val draft =
             when {
                 saved != null ->
@@ -115,7 +132,15 @@ constructor(
                 preset != null -> ProviderDraft.fromPreset(preset!!)
 
                 else -> ProviderDraft.custom(target.customFormat ?: ApiFormat.OPENAI_CHAT)
-            }
+            }.copy(
+                models =
+                    if (saved != null) {
+                        savedModels
+                    } else {
+                        preset?.suggestedModels.orEmpty().map { ModelEntry.of(known(it.modelId)) }
+                    },
+                savedModels = savedModels
+            )
         _state.value =
             ProviderEditorUiState(
                 loading = false,
@@ -140,6 +165,29 @@ constructor(
 
     fun setFormat(format: ApiFormat) = edit { it.withFormat(format) }
 
+    /** What can be said about the model [id] without asking the provider. */
+    private fun known(id: String): ModelInfo = CapabilityResolver.known(id, preset, catalogModels)
+
+    private suspend fun usedModels(providerId: String): List<ModelEntry> =
+        models.observeModels(providerId).first().filter { it.enabled }.sortedBy { it.sortOrder }.map(ModelEntry::of)
+
+    /** The model [id] for the form: as it was when it was switched off, or else with what is known about it. */
+    private fun entry(id: String): ModelEntry = switchedOff.firstOrNull { it.id == id } ?: ModelEntry.of(known(id))
+
+    /** Adds the model whose ID was typed. */
+    fun addModel() = _state.update { s -> s.copy(draft = s.draft.withNewModel(::entry)) }
+
+    /** Shows the models as code, or as rows again. Looking at them is no change. */
+    fun showCode(on: Boolean) {
+        if (on == (_state.value.draft.modelsCode != null)) return
+        // Rows cannot show code with a mistake in it, so the mistake shows.
+        if (!on) touched += DraftField.MODELS
+        _state.update { s ->
+            s.copy(draft = if (on) s.draft.asCode(::entry) else s.draft.asRows())
+        }
+        refreshErrors()
+    }
+
     private fun refreshErrors() = _state.update { s ->
         val all = ProviderValidator.validate(s.draft)
         s.copy(errors = if (submitted) all else all.filterKeys { it in touched })
@@ -149,11 +197,16 @@ constructor(
     private fun validateAll(): Boolean {
         submitted = true
         refreshErrors()
-        return _state.value.errors.isEmpty()
+        if (_state.value.errors.isEmpty()) return true
+        _state.update { it.copy(refused = it.refused + 1) }
+        return false
     }
 
     fun save() = viewModelScope.launch {
-        if (_state.value.saving || !validateAll()) return@launch
+        if (_state.value.saving) return@launch
+        // Whoever typed an ID and saves wants that model.
+        addModel()
+        if (!validateAll()) return@launch
         _state.update { it.copy(saving = true) }
         val draft = _state.value.draft
         val now = clock.now()
@@ -179,34 +232,41 @@ constructor(
             it in keptSecretHeaders
         }.forEach { providers.setSecretHeader(id, it, null) }
 
-        if (old == null) seedPresetModels(id, now)
+        saveModels(id, draft.models, now)
         existing = providers.getProvider(id)
-        _state.update { it.copy(saving = false, dirty = false, isNew = false) }
+        val savedModels = usedModels(id)
+        _state.update {
+            it.copy(saving = false, dirty = false, isNew = false, draft = it.draft.copy(savedModels = savedModels))
+        }
         events.send(EditorEvent.Saved(id, isNew = old == null))
     }
 
-    /** A new provider from a preset starts with its suggested models; the first one becomes the default if none is set. */
-    private suspend fun seedPresetModels(providerId: String, now: Long) {
-        val p = preset ?: return
-        if (p.suggestedModels.isEmpty()) return
-        val catalogModels = runCatching { catalog.models().models }.getOrDefault(emptyList()).filter {
-            it.presetId ==
-                p.id
-        }
-        val rows =
-            p.suggestedModels.mapIndexed { i, m ->
-                val info = CapabilityResolver.resolve(
-                    m.modelId,
-                    m,
-                    catalogModels.firstOrNull {
-                        it.modelId == m.modelId
-                    }
-                )
-                CapabilityResolver.newModel(info, ids.newId(), providerId, ModelSource.PRESET, i, now)
+    /**
+     * Adds the models that are new and changes those that say something else now. One that is not among [entries] stays
+     * as it is. Of those that can be used only from now on, the preset's default or else the first becomes the default if
+     * none is set.
+     */
+    private suspend fun saveModels(providerId: String, entries: List<ModelEntry>, now: Long) {
+        val rows = models.observeModels(providerId).first().associateBy { it.modelId }
+        val suggested = preset?.suggestedModels.orEmpty().map { it.modelId }
+        var order = rows.values.maxOfOrNull { it.sortOrder } ?: -1
+        val changed = mutableListOf<ModelConfig>()
+        val usable = mutableListOf<ModelConfig>()
+        for (entry in entries) {
+            val row = rows[entry.id]
+            if (row != null) {
+                val model = entry.applyTo(row)
+                if (model != row) (if (row.enabled) changed else usable) += model.copy(updatedAt = now)
+            } else {
+                val source = if (entry.id in suggested) ModelSource.PRESET else ModelSource.MANUAL
+                val model =
+                    CapabilityResolver.newModel(known(entry.id), ids.newId(), providerId, source, ++order, now)
+                usable += entry.applyTo(model)
             }
-        models.saveModels(rows)
-        val default = rows.firstOrNull { it.modelId == p.defaultModelId } ?: rows.first()
-        settings.update { s -> if (s.activeModelRef == null) s.withActiveModel(default.id) else s }
+        }
+        if (changed.isNotEmpty() || usable.isNotEmpty()) models.saveModels(changed + usable)
+        val first = usable.firstOrNull { it.modelId == preset?.defaultModelId } ?: usable.firstOrNull() ?: return
+        settings.update { s -> if (s.activeModelRef == null) s.withActiveModel(first.id) else s }
     }
 
     /** Tests the draft as typed, without saving it. Stored secrets are used for fields left empty. */
@@ -224,9 +284,11 @@ constructor(
                     val v = h.value.ifEmpty { stored?.secretHeaders?.get(h.name.trim()).orEmpty() }
                     v.takeIf { it.isNotEmpty() }?.let { h.name.trim() to it }
                 }.toMap()
+            val typed = draft.models.map { it.id }
             val probe =
                 existing?.let { e -> ProvidersViewModel.preferredModel(models.observeModels(e.id).first())?.modelId }
-                    ?: preset?.defaultModelId
+                    ?: preset?.defaultModelId?.takeIf { typed.isEmpty() || it in typed }
+                    ?: typed.firstOrNull()
             val result = gateway.testConnection(ResolvedProvider(provider, key, headers), probe)
             existing?.let { providers.recordTestResult(it.id, result) }
             _state.update { it.copy(testResult = result, now = clock.now()) }

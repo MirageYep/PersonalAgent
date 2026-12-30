@@ -134,7 +134,7 @@ fun ModelConfig.toEntity(): ModelEntity = ModelEntity(
     capPdf = capabilities.pdf,
     capTools = capabilities.tools,
     capReasoning = capabilities.reasoning,
-    reasoningEfforts = capabilities.reasoningEfforts.joinToString(",") { it.value },
+    reasoningEfforts = capabilities.reasoningEfforts.joinToString(",") { it.stored },
     capDisableReasoning = capabilities.canDisableReasoning,
     capTemperature = capabilities.temperature,
     capStructured = capabilities.structuredOutput,
@@ -196,7 +196,8 @@ private fun ModelEntity.longPromptPrice(): LongPromptPrice? {
     return LongPromptPrice(priceLongAbove ?: return null, priceLongIn ?: return null, priceLongOut ?: return null)
 }
 
-private fun csvToEfforts(csv: String): List<ReasoningEffort> = csv.split(',').mapNotNull(ReasoningEffort::of).distinct()
+private fun csvToEfforts(csv: String): List<ReasoningEffort> =
+    csv.split(',').mapNotNull(ReasoningEffort::ofStored).distinct()
 
 // ---- Persona ----
 

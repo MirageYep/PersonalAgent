@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavKey
 
 /**
  * Back-stack rules. The stack always starts with [TodayKey] (Home), and every other screen is pushed over it:
+ * - a chat directly above it can stand in Home's place ([showChat]), and Back brings the page for a new chat again;
  * - [home] pops everything; navigating to [TodayKey] does the same;
  * - Back pops one entry; on `[Today]` it returns false so the system can leave the app.
  *
@@ -24,6 +25,10 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
 
     val atHome: Boolean
         get() = backStack.size == 1
+
+    /** The chat in Home's place; null while the page for a new chat is there. */
+    val chatInHome: ChatKey?
+        get() = (backStack.getOrNull(1) as? ChatKey)?.takeIf { it.inHome }
 
     /** Back to Home. */
     fun home() {
@@ -50,20 +55,33 @@ class TopLevelNavigator(private val backStack: MutableList<NavKey>) {
         }
     }
 
-    /** The chat, over Home. If it is open already, it comes back as the user left it. */
-    fun showChat(conversationId: String) {
-        val i = backStack.indexOfLast { it is ChatKey && it.conversationId == conversationId }
-        if (i < 0) home() else while (backStack.size > i + 1) backStack.removeAt(backStack.lastIndex)
-        if (i < 0) navigate(ChatKey(conversationId))
+    /**
+     * The chat in Home's place, instead of the one that was there. If it is open already, it comes back as the user left
+     * it, unless [messageId] asks for a place in it.
+     */
+    fun showChat(conversationId: String, messageId: String? = null) {
+        val key = ChatKey(conversationId, messageId, inHome = true)
+        val open = backStack.indexOfLast { it is ChatKey && it.conversationId == conversationId }
+        when {
+            messageId == null && open > 0 -> cutTo(open + 1)
+
+            backStack.last() == key -> Unit
+
+            else -> {
+                home()
+                navigate(key)
+            }
+        }
     }
 
     /**
      * From a list that stays visible: what lies above [list] goes, then [key] opens. Nothing happens if it is on top, and
-     * a page that lies above [list] already comes back as it was.
+     * a page that lies above [list] already comes back as it was. A chat in Home's place belongs to Home and stays.
      */
     fun openFrom(list: NavKey, key: NavKey) {
         if (backStack.last() == key) return
-        cutTo(backStack.lastIndexOf(list) + 1)
+        val chat = if (list == TodayKey && chatInHome != null) 1 else 0
+        cutTo(backStack.lastIndexOf(list) + 1 + chat)
         navigate(key)
     }
 

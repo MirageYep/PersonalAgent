@@ -110,6 +110,9 @@ class WideAppTest {
         return node()
     }
 
+    /** Its button is above the chats, right of the archive. */
+    private fun settings() = await { rule.onNode(hasContentDescription("Settings") and inLeft) }
+
     private fun rightArrow() = rule.onNode(hasContentDescription("Back") and inRight)
 
     private fun back() {
@@ -143,7 +146,7 @@ class WideAppTest {
     @Test
     fun `Settings stand beside their pages, and are no step of their own`() {
         launch()
-        left("Settings").performClick()
+        settings().performClick()
         right("Choose a setting")
         left("Usage").performScrollTo().performClick()
         right("Usage")
@@ -155,7 +158,7 @@ class WideAppTest {
         atHome()
 
         // The arrow at the left closes Settings, however deep the right side is.
-        left("Settings").performClick()
+        settings().performClick()
         left("Open-source licenses").performScrollTo().performClick()
         right("Open-source licenses")
         rightArrow().assertDoesNotExist()
@@ -166,7 +169,7 @@ class WideAppTest {
     @Test
     fun `an editor takes the whole window`() {
         launch()
-        left("Settings").performClick()
+        settings().performClick()
         left("Personas").performScrollTo().performClick()
         right("Personas")
         rule.onNodeWithContentDescription("New persona").performClick()
@@ -231,7 +234,9 @@ class WideAppTest {
         resize("w411dp-h891dp-mdpi")
         await { rule.onNodeWithText("Half a thought") }
         rule.onNodeWithTag("left pane").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        // It stands in Home's place, with the chats at its side.
+        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Chats").assertIsDisplayed()
         resize(WIDE)
         right("Half a thought")
         // The search goes on.
@@ -241,7 +246,7 @@ class WideAppTest {
     @Test
     fun `a chat asked for from outside opens at the right`() {
         launch("Garden")
-        left("Settings").performClick()
+        settings().performClick()
         right("Choose a setting")
         request = LaunchRequest.OpenChat("Garden", null)
         right("Garden")

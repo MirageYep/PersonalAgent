@@ -1,13 +1,19 @@
 package io.github.mirageyep.personalagent.feature.threads
 
 import com.google.common.truth.Truth.assertThat
+import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.Conversation
+import io.github.mirageyep.personalagent.domain.model.GenerationDefaults
+import io.github.mirageyep.personalagent.domain.model.ModelCapabilities
 import io.github.mirageyep.personalagent.domain.model.Note
+import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.repository.MessageHit
 import io.github.mirageyep.personalagent.domain.repository.SearchRepository
 import io.github.mirageyep.personalagent.domain.search.SearchQuery
+import io.github.mirageyep.personalagent.domain.threads.ThreadDetailsReader
 import io.github.mirageyep.personalagent.testing.ChatWorld
 import io.github.mirageyep.personalagent.testing.testConversation
+import io.github.mirageyep.personalagent.testing.testModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -48,8 +54,10 @@ class ThreadsViewModelTest {
 
     private fun TestScope.setup(): Setup {
         val w = ChatWorld(backgroundScope) { 1 }
-        val vm = ThreadsViewModel(w.conversations, w.threads, w.journal, search, w.notes, { 1 }, dispatcher)
+        val reader = ThreadDetailsReader(w.threads, w.providers, w.models, w.personas, w.settings)
+        val vm = ThreadsViewModel(w.conversations, w.threads, w.journal, search, w.notes, reader, { 1 }, dispatcher)
         backgroundScope.launch { vm.state.collect {} }
+        backgroundScope.launch { vm.details.collect {} }
         runCurrent()
         return Setup(w, vm)
     }
@@ -95,6 +103,62 @@ class ThreadsViewModelTest {
             }
         ).isEqualTo(Triple("n1", listOf(0..3), "Milk"))
         assertThat(found.more).isFalse()
+    }
+
+    @Test
+    fun `a search follows what is changed in it`() = runTest(dispatcher) {
+        val s = setup()
+        s.world.conversations.saveConversation(testConversation("c1", 5))
+        s.vm.search("long")
+        advanceTimeBy(300)
+        fun found() = s.vm.state.value.results!!.threads.map { it.thread.id }
+        assertThat(found()).containsExactly("c1", "c2")
+        s.vm.delete("c1", undoMs = 1_000)
+        advanceTimeBy(300)
+        assertThat(found()).containsExactly("c2")
+        s.vm.undoDelete("c1")
+        advanceTimeBy(300)
+        assertThat(found()).containsExactly("c1", "c2")
+        val before = asked.size
+        s.vm.rename("c1", "Short trip")
+        advanceTimeBy(300)
+        assertThat(asked.size).isEqualTo(before + 1)
+    }
+
+    @Test
+    fun `the details name who answers next, follow the chat, and stay until they are closed`() = runTest(dispatcher) {
+        val s = setup()
+        val effort = ReasoningEffort.of("xhigh")!!
+        s.world.models.saveModels(
+            listOf(
+                testModel().copy(
+                    displayName = "Tuned",
+                    capabilities = ModelCapabilities(reasoning = true, reasoningEfforts = listOf(effort)),
+                    defaults = GenerationDefaults(reasoningEffort = effort)
+                )
+            )
+        )
+        s.world.conversations.saveConversation(testConversation("c1", 5).copy(title = "Trip", personaId = null))
+        assertThat(s.vm.details.value).isNull()
+        s.vm.manage("c1")
+        runCurrent()
+        val details = s.vm.details.value!!
+        assertThat(details.chat.title).isEqualTo("Trip")
+        assertThat(details.model).isEqualTo("Tuned")
+        // Nothing was chosen anywhere, so the model's own default is what is sent.
+        assertThat(details.effort).isEqualTo(effort)
+        assertThat(details.persona).isEqualTo(BuiltinPersonas.all(0).single { it.isDefault }.name)
+
+        s.vm.setPinned("c1", true)
+        runCurrent()
+        assertThat(s.vm.details.value!!.chat.pinned).isTrue()
+        // The sheet slides away with what it showed.
+        s.vm.delete("c1", undoMs = 1_000)
+        runCurrent()
+        assertThat(s.vm.details.value!!.chat.title).isEqualTo("Trip")
+        s.vm.manage(null)
+        runCurrent()
+        assertThat(s.vm.details.value).isNull()
     }
 
     @Test

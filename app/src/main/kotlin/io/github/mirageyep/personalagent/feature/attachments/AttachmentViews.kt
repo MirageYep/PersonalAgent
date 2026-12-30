@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -61,6 +59,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeShee
 import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.ui.sidewaysScroll
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.media.TextFiles
 import java.io.File
@@ -105,7 +104,7 @@ fun AttachmentStrip(
     Column(modifier.fillMaxWidth()) {
         if (!draft.isEmpty || !files.isEmpty) {
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(Spacing.s),
+                Modifier.sidewaysScroll().padding(Spacing.s),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s)
             ) {
                 draft.images.forEachIndexed { i, image ->

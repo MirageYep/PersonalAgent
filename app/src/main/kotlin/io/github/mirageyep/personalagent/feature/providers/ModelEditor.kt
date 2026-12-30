@@ -114,17 +114,8 @@ data class ModelDraft(
             pricing = pricing,
             // A price the user changed is no longer the one from models.dev.
             pricingUpdatedAt = model.pricingUpdatedAt?.takeIf { pricing == model.pricing },
-            capabilities =
-                model.capabilities.copy(
-                    vision = vision,
-                    reasoning = reasoning,
-                    tools = tools,
-                    reasoningEfforts = levels,
-                    // Offering "none" means the API takes it; leaving it out only hides it.
-                    canDisableReasoning = model.capabilities.canDisableReasoning || ReasoningEffort.NONE in levels
-                ),
-            defaults = model.defaults.copy(reasoningEffort = defaultLevel?.takeIf { it in levels })
-        )
+            capabilities = model.capabilities.copy(vision = vision, tools = tools)
+        ).withThinking(reasoning, levels, defaultLevel)
     }
 
     companion object {
@@ -440,7 +431,7 @@ fun ThinkingLevelsEditor(
             onLevels(levels - level)
             if (defaultLevel == level) onDefault(null)
         } else {
-            onLevels((levels + level).sorted())
+            onLevels(level.addedTo(levels))
         }
     }
 

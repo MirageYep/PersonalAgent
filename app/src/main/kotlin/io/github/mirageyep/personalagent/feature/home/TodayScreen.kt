@@ -68,7 +68,6 @@ import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.clockTime
-import io.github.mirageyep.personalagent.core.ui.wideWindow
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
@@ -87,6 +86,8 @@ import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
+import io.github.mirageyep.personalagent.feature.threads.ChatsButton
+import io.github.mirageyep.personalagent.feature.threads.NewChatButton
 import io.github.mirageyep.personalagent.feature.voice.VoiceButton
 import io.github.mirageyep.personalagent.feature.voice.VoiceHeader
 import io.github.mirageyep.personalagent.feature.voice.VoiceUi
@@ -113,6 +114,7 @@ data class TodayUiState(
     val models: SwitcherUiState = SwitcherUiState(),
     val efforts: List<ReasoningEffort> = emptyList(),
     val effort: ReasoningEffort? = null,
+    val defaultEffort: ReasoningEffort? = null,
     /** Shows the hint to add a provider; off until the database has been read. */
     val needsProvider: Boolean = modelName == null,
     val enterToSend: Boolean = false,
@@ -251,6 +253,7 @@ fun TodayRoute(
                 models = models,
                 efforts = data.efforts,
                 effort = data.effort,
+                defaultEffort = data.defaultEffort,
                 needsProvider = !data.loading && !data.hasModels,
                 enterToSend = data.enterToSend,
                 vision = data.vision,
@@ -328,8 +331,8 @@ fun TodayRoute(
 }
 
 /**
- * Home: a short greeting in the middle, and the composer at the bottom. The chats are in the drawer behind the menu
- * button; at the top end are the journal, Notes, Memory and New chat. The terminal tasks are a swipe away (see `HomeHost`).
+ * Home: a short greeting in the middle, and the composer at the bottom. The chats are behind the menu button; at the top
+ * end are the journal, Notes, Memory and New chat. The tasks are a swipe away (see `HomeHost`).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -413,17 +416,7 @@ fun TodayScreen(
 private fun HomeTopBar(journal: Boolean, actions: TodayActions) {
     TopAppBar(
         title = {},
-        navigationIcon = {
-            // In a wide window the chats stand beside it.
-            if (!wideWindow()) {
-                IconButton(onClick = actions.onOpenSessions) {
-                    Icon(
-                        painterResource(R.drawable.ic_menu),
-                        contentDescription = stringResource(R.string.sessions_open)
-                    )
-                }
-            }
-        },
+        navigationIcon = { ChatsButton(actions.onOpenSessions) },
         actions = {
             if (journal) {
                 IconButton(onClick = actions.onOpenJournal) {
@@ -442,9 +435,7 @@ private fun HomeTopBar(journal: Boolean, actions: TodayActions) {
             IconButton(onClick = actions.onOpenMemory) {
                 Icon(painterResource(R.drawable.ic_neurology), contentDescription = stringResource(R.string.nav_memory))
             }
-            IconButton(onClick = actions.onNewChat) {
-                Icon(painterResource(R.drawable.ic_edit_square), contentDescription = stringResource(R.string.new_chat))
-            }
+            NewChatButton(actions.onNewChat)
         },
         expandedHeight = Spacing.topBarHeight,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -528,6 +519,7 @@ private fun TodayComposer(
                 EffortPicker(
                     efforts = state.efforts,
                     selected = state.effort,
+                    default = state.defaultEffort,
                     expanded = effortOpen,
                     onExpandedChange = { effortOpen = it },
                     onSelect = actions.onEffort

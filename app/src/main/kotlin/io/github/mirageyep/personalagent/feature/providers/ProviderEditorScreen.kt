@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -44,8 +47,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -54,7 +59,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -84,6 +88,7 @@ import io.github.mirageyep.personalagent.domain.provider.DraftError
 import io.github.mirageyep.personalagent.domain.provider.DraftField
 import io.github.mirageyep.personalagent.domain.provider.HeaderDraft
 import io.github.mirageyep.personalagent.domain.provider.ProviderDraft
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Applies an edit to the draft; the field (if any) is marked as touched so its error shows. */
@@ -125,6 +130,8 @@ fun ProviderEditorRoute(
         onClose = close,
         onEdit = viewModel::edit,
         onFormat = viewModel::setFormat,
+        onAddModel = viewModel::addModel,
+        onShowCode = viewModel::showCode,
         onSave = viewModel::save,
         onTest = viewModel::test,
         onPasteKey = {
@@ -167,11 +174,14 @@ fun ProviderEditorScreen(
     onPasteKey: () -> Unit,
     onOpenKeyHelp: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onAddModel: () -> Unit = {},
+    onShowCode: (Boolean) -> Unit = {},
     initiallyAdvanced: Boolean = false
 ) {
     val d = state.draft
     val e = state.errors
-    var advanced by rememberSaveable { mutableStateOf(initiallyAdvanced) }
+    val advanced = rememberSaveable(saver = OpenSaver) { MutableTransitionState(initiallyAdvanced) }
+    val at = firstMistake(state, advanced)
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -209,7 +219,8 @@ fun ProviderEditorScreen(
                 value = d.name,
                 onValue = { v -> onEdit(DraftField.NAME) { it.copy(name = v) } },
                 label = stringResource(R.string.editor_name),
-                error = e[DraftField.NAME]
+                error = e[DraftField.NAME],
+                modifier = at(DraftField.NAME)
             )
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 // A dropdown: three long labels do not fit side by side at large font sizes.
@@ -227,6 +238,7 @@ fun ProviderEditorScreen(
                 onValue = { v -> onEdit(DraftField.BASE_URL) { it.copy(baseUrl = v) } },
                 label = stringResource(R.string.editor_base_url),
                 error = e[DraftField.BASE_URL],
+                modifier = at(DraftField.BASE_URL),
                 hint = stringResource(R.string.editor_base_url_hint),
                 keyboardType = KeyboardType.Uri
             )
@@ -242,7 +254,8 @@ fun ProviderEditorScreen(
                     value = d.authHeaderName,
                     onValue = { v -> onEdit(DraftField.AUTH_HEADER) { it.copy(authHeaderName = v) } },
                     label = stringResource(R.string.editor_auth_header),
-                    error = e[DraftField.AUTH_HEADER]
+                    error = e[DraftField.AUTH_HEADER],
+                    modifier = at(DraftField.AUTH_HEADER)
                 )
             }
             if (d.authScheme != AuthScheme.NONE) {
@@ -253,23 +266,34 @@ fun ProviderEditorScreen(
                     onPaste = onPasteKey,
                     onRemoveStored = {
                         onEdit(DraftField.API_KEY) { it.copy(apiKeyInput = "", clearStoredKey = true) }
-                    }
+                    },
+                    modifier = at(DraftField.API_KEY)
                 )
             }
-            HeadersSection(d.headers, e[DraftField.HEADERS]) { change ->
+            ModelsSection(
+                d,
+                showProblem = DraftField.MODELS in e,
+                onEdit,
+                onAddModel,
+                onShowCode,
+                problemModifier = at(DraftField.MODELS)
+            )
+            HeadersSection(d.headers, e[DraftField.HEADERS], at(DraftField.HEADERS)) { change ->
                 onEdit(DraftField.HEADERS) { it.copy(headers = change(it.headers)) }
             }
 
-            InlineButton(onClick = { advanced = !advanced }) {
+            InlineButton(onClick = { advanced.targetState = !advanced.targetState }) {
                 Text(stringResource(R.string.editor_advanced))
                 Icon(
-                    painterResource(if (advanced) R.drawable.ic_expand_more else R.drawable.ic_chevron_right),
+                    painterResource(
+                        if (advanced.targetState) R.drawable.ic_expand_more else R.drawable.ic_chevron_right
+                    ),
                     contentDescription = null,
                     modifier = Modifier.padding(start = Spacing.xs).size(20.dp)
                 )
             }
             AnimatedVisibility(advanced) {
-                AdvancedSection(d, e, onEdit)
+                AdvancedSection(d, e, at, onEdit)
             }
 
             OutlinedButton(onClick = onTest, enabled = !state.testing, modifier = Modifier.fillMaxWidth()) {
@@ -285,6 +309,32 @@ fun ProviderEditorScreen(
             }
         }
     }
+}
+
+private val OpenSaver = Saver<MutableTransitionState<Boolean>, Boolean>({ it.targetState }, ::MutableTransitionState)
+
+/**
+ * Shows why Save or Test was refused: the first mistake comes into sight, for which [advanced] opens if it has to.
+ * Returns the place of a field, for its modifier.
+ */
+@Composable
+private fun firstMistake(
+    state: ProviderEditorUiState,
+    advanced: MutableTransitionState<Boolean>
+): (DraftField) -> Modifier {
+    val first = DraftField.entries.firstOrNull { it in state.errors }
+    val place = remember { BringIntoViewRequester() }
+    // Not once more after the screen was turned.
+    val before = remember { state.refused }
+    LaunchedEffect(state.refused) {
+        if (state.refused == before || first == null) return@LaunchedEffect
+        if (first >= DraftField.CHAT_PATH) {
+            advanced.targetState = true
+            snapshotFlow { advanced.isIdle && advanced.currentState }.first { it }
+        }
+        place.bringIntoView()
+    }
+    return { field -> if (field == first) Modifier.bringIntoViewRequester(place) else Modifier }
 }
 
 /** Masked key entry: the saved key shows only its last four characters; a typed key can be revealed. */
@@ -348,6 +398,7 @@ fun ApiKeyField(
 private fun HeadersSection(
     headers: List<HeaderDraft>,
     error: DraftError?,
+    errorModifier: Modifier,
     onChange: ((List<HeaderDraft>) -> List<HeaderDraft>) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -422,7 +473,8 @@ private fun HeadersSection(
             Text(
                 stringResource(error.messageRes()),
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                modifier = errorModifier
             )
         } else if (headers.isEmpty()) {
             Text(
@@ -495,20 +547,27 @@ private fun WebSearchChoice(d: ProviderDraft, openAi: Boolean, onEdit: DraftEdit
 }
 
 @Composable
-private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, onEdit: DraftEdit) {
+private fun AdvancedSection(
+    d: ProviderDraft,
+    e: Map<DraftField, DraftError>,
+    at: (DraftField) -> Modifier,
+    onEdit: DraftEdit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         if (d.apiFormat == ApiFormat.OPENAI_CHAT) {
             Field(
                 d.chatPath,
                 { v -> onEdit(DraftField.CHAT_PATH) { it.copy(chatPath = v) } },
                 stringResource(R.string.editor_chat_path),
-                e[DraftField.CHAT_PATH]
+                e[DraftField.CHAT_PATH],
+                at(DraftField.CHAT_PATH)
             )
             Field(
                 d.modelsPath,
                 { v -> onEdit(DraftField.MODELS_PATH) { it.copy(modelsPath = v) } },
                 stringResource(R.string.editor_models_path),
-                e[DraftField.MODELS_PATH]
+                e[DraftField.MODELS_PATH],
+                at(DraftField.MODELS_PATH)
             )
             ChoiceField(
                 label = stringResource(R.string.editor_system_role),
@@ -555,7 +614,8 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
                 d.modelsPath,
                 { v -> onEdit(DraftField.MODELS_PATH) { it.copy(modelsPath = v) } },
                 stringResource(R.string.editor_models_path),
-                e[DraftField.MODELS_PATH]
+                e[DraftField.MODELS_PATH],
+                at(DraftField.MODELS_PATH)
             )
             // Other Responses servers may not have OpenAI's search tool, so Automatic is on only for OpenAI.
             WebSearchChoice(d, openAi = true, onEdit = onEdit)
@@ -565,7 +625,8 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
                 d.anthropicVersion,
                 { v -> onEdit(DraftField.ANTHROPIC_VERSION) { it.copy(anthropicVersion = v) } },
                 stringResource(R.string.editor_anthropic_version),
-                e[DraftField.ANTHROPIC_VERSION]
+                e[DraftField.ANTHROPIC_VERSION],
+                at(DraftField.ANTHROPIC_VERSION)
             )
             // Other Anthropic-format endpoints may not have Claude's search tool, so Automatic is on only for Anthropic.
             WebSearchChoice(d, openAi = false, onEdit = onEdit)
@@ -596,6 +657,7 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
             onValue = { v -> onEdit(DraftField.EXTRA_BODY) { it.copy(extraBodyText = v) } },
             label = stringResource(R.string.editor_extra_body),
             error = e[DraftField.EXTRA_BODY],
+            modifier = at(DraftField.EXTRA_BODY),
             hint = stringResource(R.string.editor_extra_body_hint),
             lines = 3
         )
@@ -604,6 +666,7 @@ private fun AdvancedSection(d: ProviderDraft, e: Map<DraftField, DraftError>, on
             onValue = { v -> onEdit(DraftField.TIMEOUT) { it.copy(timeoutSecText = v) } },
             label = stringResource(R.string.editor_timeout),
             error = e[DraftField.TIMEOUT],
+            modifier = at(DraftField.TIMEOUT),
             keyboardType = KeyboardType.Number,
             only = Seconds
         )
@@ -653,6 +716,7 @@ private fun Field(
     onValue: (String) -> Unit,
     label: String,
     error: DraftError?,
+    modifier: Modifier = Modifier,
     hint: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     lines: Int = 1,
@@ -666,7 +730,7 @@ private fun Field(
         inputTransformation = only,
         lineLimits = lineLimits(lines),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     )
 }
 
