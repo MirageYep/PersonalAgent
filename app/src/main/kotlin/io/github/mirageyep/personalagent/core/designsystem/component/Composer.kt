@@ -336,7 +336,7 @@ fun Composer(
 
             // At rest the signs take the start of the field, and the hint may come close to the plus.
             val aside = if (signs == null) 0 else ((signs.width - FieldStart.roundToPx()) * (1f - s)).roundToInt()
-            val beside = rest - buttons.width - end - aside + Spacing.s.roundToPx()
+            val beside = max(0, rest - buttons.width - end - aside + Spacing.s.roundToPx())
             val fieldWidth = lerp(beside, full, s)
             // Never more than the window has, whatever stands above and below the text.
             val aboveHeight = above?.height ?: 0

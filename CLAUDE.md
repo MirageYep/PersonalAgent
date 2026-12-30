@@ -95,8 +95,9 @@ Sources are under `app/src/main/kotlin/io/github/mirageyep/personalagent/` (test
   the lower edge of the window: no `imePadding` around it. Switches in the panel leave it open, what leads elsewhere closes
   it. A short note right above it is a `ComposerNote`. In a low window (`lowWindow()`, a phone on its side) the page's bar
   goes while somebody writes (`topBarMakesRoom`).
-- Pictures: `RecentPhotos` (`data/media`) reads the newest ones and only after the user allowed it in the panel. Its order
-  is one SQL string, because Android applies a direction only to the last of several sort columns. A picture that may be
+- Pictures: `RecentPhotos` (`data/media`) reads the newest ones and only after the user allowed it in the panel. A list
+  with keys keeps its first item where it is, so with a newer picture the row gets a new state (`key`). Its order is one
+  SQL string, because Android applies a direction only to the last of several sort columns. A picture that may be
   unreadable is a `Picture`. Tests use `FakeRecentPhotos`. Popup and sheet goldens use `captureScreenRoboImage`.
 - Respect `LocalReduceMotion` for any looping animation.
 - Persistence: Room schema JSON in `app/schemas` is committed; once a version ships, every entity change needs a

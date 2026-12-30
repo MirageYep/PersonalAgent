@@ -1865,6 +1865,13 @@ DEC-017 and DEC-018, the arrows and the chat's menu of DEC-041, the chip of DEC-
 - The model's sheet scrolled to a model that was in sight anyway, because it measured the list while the keyboard was still
   going. It looks again at every height until it has come up.
 
+**Found by reading it again**
+- A picture that was just taken came in out of sight. The row shows the old pictures until the new list is there, and a
+  list with keys keeps its first item where it is. With a newer picture the row now begins anew.
+- The pictures were read only when the panel opened. Now also when somebody comes back to the open panel, from the camera or
+  from Android's settings, where they may just have been allowed.
+- In a window under about 200 dp the field at rest got a negative width, and Compose closes the app for that.
+
 **Checked on the emulator** (`api36`, debug build, fake server)
 - The capsule stretches with the keyboard. The plus turns in step with the panel, also 30 times slower, and keyboard and
   panel take each other's place in both directions without the text dipping.

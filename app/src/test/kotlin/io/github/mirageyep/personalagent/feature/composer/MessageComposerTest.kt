@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.mirageyep.personalagent.core.designsystem.component.ComposerPanelState
@@ -271,6 +273,55 @@ class MessageComposerTest {
         rule.onAllNodes(isPicture(chosen = false)).fetchSemanticsNodes().forEach {
             assertThat(SemanticsProperties.Disabled in it.config).isTrue()
         }
+    }
+
+    @Test
+    fun `a picture that was just taken begins the row`() {
+        launch()
+        plus.performClick()
+        rule.waitForIdle()
+        val taken = RecentPhoto("content://pictures/new", 1_798_416_060_000L)
+        state = state.copy(photos = state.photos.copy(photos = listOf(taken) + state.photos.photos.orEmpty()))
+        rule.waitForIdle()
+        rule.onNode(isPicture(chosen = false) and isFirst).performClick()
+        assertThat(log.last()).isEqualTo("photo new")
+    }
+
+    @Test
+    fun `the pictures are read again when somebody comes back to the open panel`() {
+        launch()
+
+        fun leaveAndComeBack() {
+            rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+            rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            rule.waitForIdle()
+        }
+        leaveAndComeBack()
+        assertThat(log).isEmpty()
+        plus.performClick()
+        rule.waitForIdle()
+        assertThat(log).containsExactly("show")
+        leaveAndComeBack()
+        assertThat(log).containsExactly("show", "show")
+    }
+
+    @Test
+    fun `in a window that is far too narrow nothing breaks`() {
+        state = state.copy(terminal = true, incognito = true)
+        var width by mutableStateOf(220.dp)
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                Box(Modifier.width(width)) { MessageComposer(draft, state, actions, "Message…", panel = panel) }
+            }
+        }
+        plus.assertIsDisplayed()
+        for (narrow in listOf(150.dp, 60.dp, 10.dp, 0.dp)) {
+            width = narrow
+            rule.waitForIdle()
+        }
+        width = 220.dp
+        rule.waitForIdle()
+        plus.assertIsDisplayed()
     }
 
     @Test

@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ComposerPanelState
@@ -110,7 +111,11 @@ fun MessageComposer(
     val covered = LocalPageCovered.current
     LaunchedEffect(covered, editing != null) { if (covered || editing != null) panel.close() }
     val showPhotos by rememberUpdatedState(actions.onShowPhotos)
-    LaunchedEffect(panel.isOpen) { if (panel.isOpen) showPhotos() else explainVision = false }
+    // Also when somebody comes back to the open panel, from the camera or from Android's settings.
+    LifecycleResumeEffect(panel.isOpen) {
+        if (panel.isOpen) showPhotos() else explainVision = false
+        onPauseOrDispose {}
+    }
 
     Composer(
         state = draft,
