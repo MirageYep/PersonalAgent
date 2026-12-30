@@ -81,7 +81,6 @@ data class MemoryUiState(
 )
 
 class MemoryActions(
-    val onBack: () -> Unit = {},
     val onOpenSource: (conversationId: String, messageId: String?) -> Unit = { _, _ -> },
     val onFilter: (MemoryFilter) -> Unit = {},
     val onAdd: (String, MemoryType) -> Unit = { _, _ -> },
@@ -97,7 +96,6 @@ class MemoryActions(
 
 @Composable
 fun MemoryRoute(
-    onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
     onOpenLifeMap: () -> Unit,
     viewModel: MemoryViewModel = hiltViewModel()
@@ -129,7 +127,7 @@ fun MemoryRoute(
     MemoryScreen(
         state = state,
         snackbar = snackbar,
-        actions = memoryActions(viewModel, snackbar, onBack, onOpenSource, onOpenLifeMap)
+        actions = memoryActions(viewModel, snackbar, onOpenSource, onOpenLifeMap)
     )
 }
 
@@ -138,7 +136,6 @@ fun MemoryRoute(
 internal fun memoryActions(
     viewModel: MemoryViewModel,
     snackbar: SnackbarHostState,
-    onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
     onOpenLifeMap: () -> Unit = {}
 ): MemoryActions {
@@ -158,7 +155,6 @@ internal fun memoryActions(
     }
     return MemoryActions(
         onOpenLifeMap = onOpenLifeMap,
-        onBack = onBack,
         onOpenSource = onOpenSource,
         onFilter = viewModel::setFilter,
         onAdd = { text, type -> viewModel.add(text, type) },
@@ -201,8 +197,7 @@ fun MemoryScreen(
     var editing by remember { mutableStateOf<MemoryUi?>(null) }
     var tidied by rememberSaveable { mutableStateOf(false) }
     val filter = state.filter
-    val leaveArchive = { actions.onFilter(filter.copy(archived = false)) }
-    BackHandler(enabled = filter.archived, onBack = leaveArchive)
+    BackHandler(enabled = filter.archived) { actions.onFilter(filter.copy(archived = false)) }
     // A sheet opens over a focused search field: without this, closing it brings the keyboard back over Undo.
     val focus = LocalFocusManager.current
     val open = { memory: MemoryUi ->
@@ -217,7 +212,6 @@ fun MemoryScreen(
         topBar = {
             PaTopBar(
                 title = stringResource(if (filter.archived) R.string.threads_archived else R.string.nav_memory),
-                onBack = if (filter.archived) leaveArchive else actions.onBack,
                 actions = {
                     if (!filter.archived) {
                         IconButton(onClick = {

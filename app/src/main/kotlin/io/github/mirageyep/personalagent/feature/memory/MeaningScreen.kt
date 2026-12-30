@@ -132,16 +132,15 @@ constructor(
 }
 
 @Composable
-fun MeaningRoute(onBack: () -> Unit, viewModel: MeaningViewModel = hiltViewModel()) {
+fun MeaningRoute(viewModel: MeaningViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MeaningScreen(state, onBack, viewModel::choose, viewModel::turnOff)
+    MeaningScreen(state, viewModel::choose, viewModel::turnOff)
 }
 
 /** Which embedding model finds memories by meaning, if any. A model is tested when it is tapped. */
 @Composable
 fun MeaningScreen(
     state: MeaningState,
-    onBack: () -> Unit,
     onChoose: (providerId: String, modelId: String) -> Unit,
     onOff: () -> Unit,
     modifier: Modifier = Modifier
@@ -149,7 +148,7 @@ fun MeaningScreen(
     var other by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.meaning_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.meaning_title)) }
     ) { padding ->
         if (state.loading) return@Scaffold
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

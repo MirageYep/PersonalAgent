@@ -106,7 +106,7 @@ class FastTypingTest {
     @Test
     fun `about you`() {
         val late = Late(UserProfile(preferredName = "Alex", location = "Berlin"))
-        rule.setContent { CupcakeTheme(reduceMotion = true) { ProfileScreen(late.shown, late::change, onBack = {}) } }
+        rule.setContent { CupcakeTheme(reduceMotion = true) { ProfileScreen(late.shown, late::change) } }
         type("What to call you", "Robin")
         type("Pronouns", "they/them")
         type("Your language", "English")
@@ -171,7 +171,6 @@ class FastTypingTest {
             CupcakeTheme(reduceMotion = true) {
                 ProviderEditorScreen(
                     state = ProviderEditorUiState(loading = false, draft = late.shown),
-                    onClose = {},
                     onEdit = { _, transform -> late.change(transform) },
                     onFormat = {},
                     onSave = {},
@@ -227,7 +226,7 @@ class FastTypingTest {
         val late = Late(ModelDraft.from(testModel(pricing = ModelPricing(2.0, 10.0))))
         rule.setContent {
             CupcakeTheme(reduceMotion = true) {
-                ModelEditorScreen(ModelEditorUiState(loading = false, draft = late.shown), late::change, {}, {})
+                ModelEditorScreen(ModelEditorUiState(loading = false, draft = late.shown), late::change, {})
             }
         }
         type("Display name", "Large")

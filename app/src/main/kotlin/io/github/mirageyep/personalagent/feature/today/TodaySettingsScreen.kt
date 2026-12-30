@@ -32,7 +32,6 @@ import io.github.mirageyep.personalagent.domain.widget.WidgetKind
 
 /** Everything the page can ask for. Defaults do nothing, which keeps previews and tests short. */
 class TodaySettingsActions(
-    val onBack: () -> Unit = {},
     val onDay: (Boolean) -> Unit = {},
     val onDayText: (Boolean) -> Unit = {},
     val onMoments: (Boolean) -> Unit = {},
@@ -43,7 +42,7 @@ class TodaySettingsActions(
 )
 
 @Composable
-fun TodaySettingsRoute(onBack: () -> Unit, viewModel: TodaySettingsViewModel = hiltViewModel()) {
+fun TodaySettingsRoute(viewModel: TodaySettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val journalTitle = stringResource(R.string.journal_title)
     var canAdd by remember { mutableStateOf(viewModel.canAddWidgets) }
@@ -54,7 +53,6 @@ fun TodaySettingsRoute(onBack: () -> Unit, viewModel: TodaySettingsViewModel = h
     TodaySettingsScreen(
         state,
         TodaySettingsActions(
-            onBack = onBack,
             onDay = { viewModel.setDay(it) },
             onDayText = { viewModel.setDayText(it) },
             onMoments = { viewModel.setMoments(it) },
@@ -78,7 +76,7 @@ fun TodaySettingsScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.today_settings_title), onBack = actions.onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.today_settings_title)) }
     ) { padding ->
         if (state.loading) return@Scaffold
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

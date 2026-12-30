@@ -56,7 +56,6 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import kotlinx.coroutines.launch
 
 class NotesActions(
-    val onBack: () -> Unit = {},
     val onSearch: (String) -> Unit = {},
     val onSave: (id: String?, title: String, body: String) -> Unit = { _, _, _ -> },
     val onDelete: (String) -> Unit = {},
@@ -65,7 +64,6 @@ class NotesActions(
 
 @Composable
 fun NotesRoute(
-    onBack: () -> Unit,
     onOpenChat: (String) -> Unit,
     /** A note to open at once, from a chat's card. */
     noteId: String? = null,
@@ -90,7 +88,6 @@ fun NotesRoute(
         initiallyOpen = opened,
         actions =
             NotesActions(
-                onBack = onBack,
                 onSearch = viewModel::search,
                 onSave = { id, title, body -> viewModel.save(id, title, body) },
                 onDelete = { id ->
@@ -128,7 +125,6 @@ fun NotesScreen(
         topBar = {
             PaTopBar(
                 title = stringResource(R.string.notes_title),
-                onBack = actions.onBack,
                 actions = {
                     IconButton(onClick = {
                         focus.clearFocus()

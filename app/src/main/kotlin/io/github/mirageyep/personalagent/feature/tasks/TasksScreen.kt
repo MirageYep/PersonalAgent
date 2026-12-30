@@ -63,7 +63,6 @@ import io.github.mirageyep.personalagent.feature.chat.toolLabel
 import java.time.Instant
 
 class TasksActions(
-    val onBack: (() -> Unit)? = null,
     val onOpenChat: (id: String, messageId: String?) -> Unit = { _, _ -> },
     /** Null makes a new task. */
     val onEditTask: (String?) -> Unit = {},
@@ -81,7 +80,6 @@ class TasksActions(
 fun TasksRoute(
     onOpenChat: (id: String, messageId: String?) -> Unit,
     onEditTask: (String?) -> Unit,
-    onBack: () -> Unit,
     viewModel: TasksViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -94,7 +92,6 @@ fun TasksRoute(
     TasksScreen(
         state,
         TasksActions(
-            onBack = onBack,
             onOpenChat = onOpenChat,
             onEditTask = onEditTask,
             onRunTask = { viewModel.runNow(it) { chat -> onOpenChat(chat, null) } },
@@ -127,7 +124,6 @@ fun TasksScreen(state: TasksUiState, actions: TasksActions, modifier: Modifier =
         topBar = {
             PaTopBar(
                 title = stringResource(R.string.tasks_title),
-                onBack = actions.onBack,
                 actions = { AddMenu(onTask = { actions.onEditTask(null) }, onReminder = { writing = true }) }
             )
         }

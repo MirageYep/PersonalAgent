@@ -45,8 +45,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.component.LocalPane
-import io.github.mirageyep.personalagent.core.designsystem.component.Pane
+import io.github.mirageyep.personalagent.core.designsystem.component.LocalInPane
 import io.github.mirageyep.personalagent.core.designsystem.theme.Durations
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideBack
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideOver
@@ -115,8 +114,6 @@ class TwoPanes(private val slots: PaneSlots, private val wide: Boolean) : SceneS
                 list = null,
                 page = if (inHome) entries[top - 1] else entries[top],
                 chat = entries[top].takeIf { inHome },
-                // From a chat in Home's place the way back is the list beside it.
-                arrow = top > 0 && !inHome,
                 stack = entries.map { it.contentKey },
                 // `HomeHost` closes the chat in its place itself.
                 previousEntries = if (inHome) emptyList() else entries.dropLast(1)
@@ -128,7 +125,6 @@ class TwoPanes(private val slots: PaneSlots, private val wide: Boolean) : SceneS
             list = entries[list],
             page = entries[top].takeIf { top > list },
             chat = null,
-            arrow = top > list + 1,
             stack = entries.map { it.contentKey },
             // From the first page Back leaves Settings: the list beside it is no step.
             previousEntries = if (top <= list + 1) entries.take(list) else entries.dropLast(1)
@@ -146,7 +142,6 @@ class TwoPaneScene(
     val list: NavEntry<NavKey>?,
     val page: NavEntry<NavKey>?,
     val chat: NavEntry<NavKey>?,
-    val arrow: Boolean,
     private val stack: List<Any>,
     override val previousEntries: List<NavEntry<NavKey>>
 ) : Scene<NavKey> {
@@ -177,20 +172,20 @@ class TwoPaneScene(
                     .semantics { isTraversalGroup = true }
                     .focusGroup()
                     .testTag("right pane")
-            ) { RightPane(Right(page, chat, arrow, stack), slots.choose) }
+            ) { RightPane(Right(page, chat, stack), slots.choose) }
         }
     }
 
     /** Never the slots: they are made once. */
     override fun equals(other: Any?) = other is TwoPaneScene && key == other.key && entries == other.entries &&
-        arrow == other.arrow && stack == other.stack && previousEntries == other.previousEntries
+        stack == other.stack && previousEntries == other.previousEntries
 
     override fun hashCode() = 31 * key.hashCode() + stack.hashCode()
 }
 
 private val ListWidth = 360.dp
 
-private class Right(val page: NavEntry<NavKey>?, val chat: NavEntry<NavKey>?, val arrow: Boolean, val stack: List<Any>)
+private class Right(val page: NavEntry<NavKey>?, val chat: NavEntry<NavKey>?, val stack: List<Any>)
 
 /** Moves by itself, while the list stands still. */
 @Composable
@@ -214,7 +209,7 @@ private fun RightPane(right: Right, choose: @Composable () -> Unit) = AnimatedCo
     val owner = rememberLifecycleOwner(if (leaving) Lifecycle.State.CREATED else Lifecycle.State.RESUMED)
     CompositionLocalProvider(
         LocalLifecycleOwner provides owner,
-        LocalPane provides Pane(shown.arrow),
+        LocalInPane provides true,
         LocalChatInHome provides shown.chat
     ) {
         Box(Modifier.fillMaxSize()) { shown.page?.Content() ?: choose() }

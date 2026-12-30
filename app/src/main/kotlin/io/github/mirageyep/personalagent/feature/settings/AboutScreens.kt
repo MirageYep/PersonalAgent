@@ -59,10 +59,10 @@ private val PrivacySections =
     )
 
 @Composable
-fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PrivacyScreen(modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.privacy_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.privacy_title)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             PrivacySections.forEach { (title, body) ->
@@ -86,7 +86,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 data class ThirdParty(val name: String, val license: String, val file: String, val components: List<String>)
 
 @Composable
-fun LicensesRoute(onBack: () -> Unit) {
+fun LicensesRoute() {
     val assets = LocalContext.current.applicationContext.assets
     var openFile by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -98,8 +98,7 @@ fun LicensesRoute(onBack: () -> Unit) {
     LicensesScreen(
         entries = entries,
         text = text.takeIf { openFile != null },
-        onOpen = { openFile = it.file },
-        onBack = { if (openFile != null) openFile = null else onBack() }
+        onOpen = { openFile = it.file }
     )
 }
 
@@ -109,12 +108,11 @@ fun LicensesScreen(
     entries: List<ThirdParty>,
     text: String?,
     onOpen: (ThirdParty) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.licenses_title), onBack = onBack, inside = text != null) }
+        topBar = { PaTopBar(title = stringResource(R.string.licenses_title)) }
     ) { padding ->
         if (text != null) {
             SelectionContainer(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {

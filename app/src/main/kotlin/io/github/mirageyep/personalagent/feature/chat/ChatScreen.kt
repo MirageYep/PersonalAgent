@@ -130,7 +130,6 @@ import kotlinx.coroutines.launch
 
 /** Everything the chat screen can ask for. Defaults do nothing, which keeps previews and tests short. */
 class ChatActions(
-    val onBack: () -> Unit = {},
     /** In Home's place the chats are at the side and a new chat is one tap away; null on a page over another one. */
     val onOpenChats: (() -> Unit)? = null,
     val onNewChat: (() -> Unit)? = null,
@@ -178,7 +177,8 @@ class ChatActions(
 @Composable
 fun ChatRoute(
     conversationId: String,
-    onBack: () -> Unit,
+    /** The chat was deleted. */
+    onGone: () -> Unit,
     onOpenProviders: () -> Unit,
     onEditProvider: (String) -> Unit,
     onOpenPersonas: () -> Unit,
@@ -219,7 +219,7 @@ fun ChatRoute(
             }
             retryAfterPermission = null
         }
-    LaunchedEffect(state.missing) { if (state.missing) onBack() }
+    LaunchedEffect(state.missing) { if (state.missing) onGone() }
     // Termux may have been installed or allowed while Cupcake was in the background.
     LifecycleResumeEffect(Unit) {
         viewModel.refreshTools()
@@ -256,7 +256,6 @@ fun ChatRoute(
         aloud = rememberReading(reader),
         actions =
             ChatActions(
-                onBack = onBack,
                 onOpenChats = onOpenChats,
                 onNewChat = onNewChat,
                 onSend = { viewModel.send(it) },
@@ -452,8 +451,8 @@ fun ChatScreen(
         topBar = {
             PaTopBar(
                 title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
-                onBack = actions.onBack,
-                start = actions.onOpenChats?.let { open -> { ChatsButton(open) } },
+                start = { actions.onOpenChats?.let { ChatsButton(it) } },
+                centered = true,
                 actions = {
                     if (state.toolsOn) {
                         IconButton(onClick = { toolsSheet = true }) {

@@ -37,7 +37,6 @@ import io.github.mirageyep.personalagent.domain.model.AppSettings
 
 /** Everything the page can ask for. */
 class AppLockActions(
-    val onBack: () -> Unit = {},
     val onLock: (Boolean) -> Unit = {},
     val onAfter: (Int) -> Unit = {},
     val onHideDetails: (Boolean) -> Unit = {},
@@ -46,7 +45,7 @@ class AppLockActions(
 )
 
 @Composable
-fun AppLockRoute(onBack: () -> Unit, viewModel: LockViewModel = hiltViewModel()) {
+fun AppLockRoute(viewModel: LockViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val activity = LocalActivity.current ?: return
@@ -56,7 +55,6 @@ fun AppLockRoute(onBack: () -> Unit, viewModel: LockViewModel = hiltViewModel())
         settings ?: return,
         state,
         AppLockActions(
-            onBack = onBack,
             onLock = { viewModel.setOn(it, activity, if (it) promptOn else promptOff) },
             onAfter = { viewModel.setAfter(it) },
             onHideDetails = { viewModel.setHideDetails(it) },
@@ -92,7 +90,7 @@ fun AppLockScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.lock_title), onBack = actions.onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.lock_title)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             About(stringResource(R.string.lock_about))

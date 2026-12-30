@@ -86,7 +86,10 @@ class ProvidersFlowTest {
     private fun awaitGone(t: String) =
         rule.waitUntil(10_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isEmpty() }
 
-    private fun back() = rule.onNodeWithContentDescription("Back").performClick()
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
 
     /** The photo picker returns a picture of an import code. */
     @Test

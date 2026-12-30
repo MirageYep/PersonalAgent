@@ -77,16 +77,16 @@ class TaskEditorScreenTest {
     @Test
     fun `leaving asks only when something would be lost`() {
         show()
-        rule.onNodeWithContentDescription("Back").performClick()
-        assertThat(closed).isEqualTo(1)
+        // Nothing to ask about: Android's back gesture is left to the navigation.
+        rule.runOnIdle { assertThat(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks()).isFalse() }
         rule.runOnIdle { state = state.copy(changed = true) }
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("This task has changes that are not saved.").assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
-        assertThat(closed).isEqualTo(1)
+        assertThat(closed).isEqualTo(0)
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("Discard").performClick()
-        assertThat(closed).isEqualTo(2)
+        assertThat(closed).isEqualTo(1)
     }
 
     @Test

@@ -122,12 +122,10 @@ fun ProviderEditorRoute(
             }
         }
     }
-    val close = { if (state.dirty) confirmDiscard = true else onClose() }
     BackHandler(enabled = state.dirty) { confirmDiscard = true }
 
     ProviderEditorScreen(
         state = state,
-        onClose = close,
         onEdit = viewModel::edit,
         onFormat = viewModel::setFormat,
         onAddModel = viewModel::addModel,
@@ -166,7 +164,6 @@ fun ProviderEditorRoute(
 @Composable
 fun ProviderEditorScreen(
     state: ProviderEditorUiState,
-    onClose: () -> Unit,
     onEdit: DraftEdit,
     onFormat: (ApiFormat) -> Unit,
     onSave: () -> Unit,
@@ -187,7 +184,6 @@ fun ProviderEditorScreen(
         topBar = {
             PaTopBar(
                 title = stringResource(if (state.isNew) R.string.editor_title_new else R.string.editor_title_edit),
-                onBack = onClose,
                 actions = {
                     TextButton(onClick = onSave, enabled = !state.saving && !state.loading) {
                         Text(stringResource(R.string.action_save))

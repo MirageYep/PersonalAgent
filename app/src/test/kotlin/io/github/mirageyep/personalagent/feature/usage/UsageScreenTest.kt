@@ -43,7 +43,7 @@ class UsageScreenTest {
         state = UsageUiState(range, UsageSamples.report(events, range))
         rule.setContent {
             CupcakeTheme {
-                UsageScreen(state, onBack = {}, onRange = { ranges += it }, onOpenPrices = {}, onExport = { exports++ })
+                UsageScreen(state, onRange = { ranges += it }, onOpenPrices = {}, onExport = { exports++ })
             }
         }
     }

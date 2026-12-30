@@ -66,8 +66,15 @@ class ProviderEditorScreenTest {
         state = start
         rule.setContent {
             CupcakeTheme(reduceMotion = true) {
-                ProviderEditorScreen(state, onClose = {
-                }, onEdit = onEdit, onFormat = onFormat, onSave = {}, onTest = {}, onPasteKey = {}, onOpenKeyHelp = {})
+                ProviderEditorScreen(
+                    state,
+                    onEdit = onEdit,
+                    onFormat = onFormat,
+                    onSave = {},
+                    onTest = {},
+                    onPasteKey = {},
+                    onOpenKeyHelp = {}
+                )
             }
         }
     }

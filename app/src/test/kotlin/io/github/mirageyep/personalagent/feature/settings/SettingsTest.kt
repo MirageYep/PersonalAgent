@@ -49,10 +49,10 @@ class SettingsTest {
             CupcakeTheme {
                 Column {
                     Box(Modifier.weight(1f)) {
-                        AppearanceScreen(settings, edit, {})
+                        AppearanceScreen(settings, edit)
                     }
                     Box(Modifier.weight(1f)) {
-                        ChatSettingsScreen(settings, edit, {})
+                        ChatSettingsScreen(settings, edit)
                     }
                 }
             }
@@ -86,7 +86,7 @@ class SettingsTest {
         rule.setContent {
             choices = effortChoices("Default", listOf(ReasoningEffort.LOW, turbo))
             CupcakeTheme(reduceMotion = true) {
-                ChatSettingsScreen(settings, edit, {}, levels = models.levelsFor(null, settings.defaultEffort))
+                ChatSettingsScreen(settings, edit, levels = models.levelsFor(null, settings.defaultEffort))
             }
         }
         rule.onNodeWithText("turbo").performScrollTo().assertIsDisplayed()

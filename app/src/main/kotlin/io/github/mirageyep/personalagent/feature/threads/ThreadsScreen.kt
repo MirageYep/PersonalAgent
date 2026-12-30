@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -189,8 +191,6 @@ fun ThreadsRoute(
     listState: LazyListState = rememberLazyListState(),
     /** The chat that is open. */
     selected: String? = null,
-    /** Closes the page; null beside other pages, where the list stays. */
-    onBack: (() -> Unit)? = null,
     /** In the header beside other pages. Otherwise Home and a chat in its place have a button of their own. */
     onNewChat: (() -> Unit)? = null
 ) {
@@ -256,7 +256,6 @@ fun ThreadsRoute(
         handlesBack = handlesBack,
         listState = listState,
         selected = selected,
-        onBack = onBack,
         onNewChat = onNewChat,
         actions =
             ThreadsActions(
@@ -298,8 +297,6 @@ fun ThreadsScreen(
     listState: LazyListState = rememberLazyListState(),
     /** The chat that is open. */
     selected: String? = null,
-    /** Closes the page; null beside other pages, where the list stays. */
-    onBack: (() -> Unit)? = null,
     /** In the header beside other pages. Otherwise Home and a chat in its place have a button of their own. */
     onNewChat: (() -> Unit)? = null
 ) {
@@ -310,7 +307,7 @@ fun ThreadsScreen(
     }
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            ChatsHeader(state.archived, actions.onShowArchived, onOpenSettings, onBack, onNewChat)
+            ChatsHeader(state.archived, actions.onShowArchived, onOpenSettings, onNewChat)
             val width = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
             val nothingYet = state.groups.isEmpty() && state.query.isEmpty()
             if (!nothingYet) {
@@ -356,39 +353,32 @@ private fun ChatsHeader(
     archived: Boolean,
     onShowArchived: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    onBack: (() -> Unit)?,
     onNewChat: (() -> Unit)?
 ) {
-    val back = if (archived) ({ onShowArchived(false) }) else onBack
     Row(
         Modifier.fillMaxWidth().height(Spacing.topBarHeight).padding(horizontal = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (back != null) {
-            IconButton(onClick = back) {
-                Icon(
-                    painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.action_back)
-                )
-            }
-        }
         Text(
             stringResource(if (archived) R.string.threads_archived else R.string.sessions_title),
             style = MaterialTheme.typography.headlineSmall,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(start = if (back != null) 0.dp else Spacing.m)
-                    .semantics { heading() }
+            modifier = Modifier.weight(1f).padding(start = Spacing.m).semantics { heading() }
         )
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-            if (!archived) {
-                IconButton(onClick = { onShowArchived(true) }) {
-                    Icon(
-                        painterResource(R.drawable.ic_archive),
-                        contentDescription = stringResource(R.string.threads_show_archived)
+            // Also the way back: beside other pages Android's gesture is for those.
+            IconToggleButton(
+                checked = archived,
+                onCheckedChange = onShowArchived,
+                colors =
+                    IconButtonDefaults.iconToggleButtonColors(
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-                }
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_archive),
+                    contentDescription = stringResource(R.string.threads_show_archived)
+                )
             }
             IconButton(onClick = onOpenSettings) {
                 Icon(

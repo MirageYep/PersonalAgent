@@ -90,7 +90,7 @@ data class ScanUiState(
 
 /** Reads a QR code with the camera or from a picture; [onFound] gets the import link in it, once. */
 @Composable
-fun ScanRoute(onClose: () -> Unit, onFound: (String) -> Unit, viewModel: ScanViewModel = hiltViewModel()) {
+fun ScanRoute(onFound: (String) -> Unit, viewModel: ScanViewModel = hiltViewModel()) {
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -159,7 +159,6 @@ fun ScanRoute(onClose: () -> Unit, onFound: (String) -> Unit, viewModel: ScanVie
                 hint = progress.hint,
                 reading = progress.reading
             ),
-        onClose = onClose,
         onAllow = { permission.launch(Manifest.permission.CAMERA) },
         onOpenSettings = {
             inSettings = true
@@ -175,7 +174,6 @@ fun ScanRoute(onClose: () -> Unit, onFound: (String) -> Unit, viewModel: ScanVie
 @Composable
 fun ScanScreen(
     state: ScanUiState,
-    onClose: () -> Unit,
     onAllow: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
@@ -189,7 +187,7 @@ fun ScanScreen(
     }
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.scan_title), onBack = onClose) }
+        topBar = { PaTopBar(title = stringResource(R.string.scan_title)) }
     ) { padding ->
         BoxWithConstraints(
             Modifier

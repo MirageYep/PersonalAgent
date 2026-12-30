@@ -43,16 +43,16 @@ import kotlin.math.roundToInt
 typealias SettingsEdit = ((AppSettings) -> AppSettings) -> Unit
 
 @Composable
-fun AppearanceRoute(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun AppearanceRoute(viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    AppearanceScreen(settings ?: return, { viewModel.edit(it) }, onBack)
+    AppearanceScreen(settings ?: return, { viewModel.edit(it) })
 }
 
 @Composable
-fun AppearanceScreen(settings: AppSettings, onEdit: SettingsEdit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AppearanceScreen(settings: AppSettings, onEdit: SettingsEdit, modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.appearance_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.appearance_title)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             RowGroup {
@@ -133,23 +133,22 @@ private fun ThemeMode.labelRes() = when (this) {
 }
 
 @Composable
-fun ChatSettingsRoute(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun ChatSettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val levels by viewModel.levels.collectAsStateWithLifecycle()
-    ChatSettingsScreen(settings ?: return, { viewModel.edit(it) }, onBack, levels = levels)
+    ChatSettingsScreen(settings ?: return, { viewModel.edit(it) }, levels = levels)
 }
 
 @Composable
 fun ChatSettingsScreen(
     settings: AppSettings,
     onEdit: SettingsEdit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     levels: List<ReasoningEffort> = ReasoningEffort.COMMON
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.chat_settings_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.chat_settings_title)) }
     ) { padding ->
         PageColumn(padding) {
             RowGroup {

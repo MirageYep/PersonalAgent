@@ -82,7 +82,6 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun ProvidersRoute(
-    onBack: () -> Unit,
     onAddFromPreset: (presetId: String) -> Unit,
     onAddCustom: (ApiFormat) -> Unit,
     onEdit: (providerId: String) -> Unit,
@@ -152,7 +151,6 @@ fun ProvidersRoute(
 
     ProvidersScreen(
         state = state,
-        onBack = onBack,
         onAddFromPreset = onAddFromPreset,
         onAddCustom = onAddCustom,
         onTest = viewModel::test,
@@ -214,7 +212,6 @@ fun ProvidersRoute(
 @Composable
 fun ProvidersScreen(
     state: ProvidersUiState,
-    onBack: () -> Unit,
     onAddFromPreset: (String) -> Unit,
     onAddCustom: (ApiFormat) -> Unit,
     onTest: (String) -> Unit,
@@ -240,7 +237,7 @@ fun ProvidersScreen(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            PaTopBar(title = stringResource(R.string.providers_title), onBack = onBack, actions = {
+            PaTopBar(title = stringResource(R.string.providers_title), actions = {
                 IconButton(onClick = { adding = true }) {
                     Icon(
                         painterResource(R.drawable.ic_add),

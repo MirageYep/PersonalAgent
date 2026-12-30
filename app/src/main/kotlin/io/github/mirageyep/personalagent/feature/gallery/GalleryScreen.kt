@@ -58,11 +58,11 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.UserBubbleShape
  */
 @Suppress("HardcodedText")
 @Composable
-fun GalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun GalleryScreen(modifier: Modifier = Modifier) {
     var showDialog by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val draft = rememberTextFieldState()
-    Scaffold(modifier = modifier, topBar = { PaTopBar(title = "Component gallery", onBack = onBack) }) { padding ->
+    Scaffold(modifier = modifier, topBar = { PaTopBar(title = "Component gallery") }) { padding ->
         Column(
             Modifier
                 .padding(padding)

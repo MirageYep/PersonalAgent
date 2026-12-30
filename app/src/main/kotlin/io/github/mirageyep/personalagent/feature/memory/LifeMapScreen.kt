@@ -115,7 +115,6 @@ constructor(
 
 @Composable
 fun LifeMapRoute(
-    onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
     viewModel: LifeMapViewModel = hiltViewModel(),
     memoryViewModel: MemoryViewModel = hiltViewModel()
@@ -129,7 +128,7 @@ fun LifeMapRoute(
         data = data,
         helper = helper,
         memories = remember(memories, context) { memories.shown.map { it.toUi(context) } },
-        actions = memoryActions(memoryViewModel, snackbar, onBack, onOpenSource),
+        actions = memoryActions(memoryViewModel, snackbar, onOpenSource),
         onWrite = viewModel::write,
         snackbar = snackbar
     )
@@ -159,7 +158,7 @@ fun LifeMapScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.life_map_title), onBack = actions.onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.life_map_title)) }
     ) { padding ->
         if (data.loading) return@Scaffold
         if (wide && data.view != null) {

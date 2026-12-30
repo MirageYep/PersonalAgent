@@ -74,12 +74,11 @@ import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.feature.switcher.labelRes
 
 @Composable
-fun ModelsRoute(providerId: String, onBack: () -> Unit, onEditModel: (String) -> Unit) {
+fun ModelsRoute(providerId: String, onEditModel: (String) -> Unit) {
     val viewModel = hiltViewModel<ModelsViewModel, ModelsViewModel.Factory> { it.create(providerId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     ModelsScreen(
         state = state,
-        onBack = onBack,
         onFetch = viewModel::fetch,
         onAddManual = viewModel::addManual,
         onEnabled = viewModel::setEnabled,
@@ -98,7 +97,6 @@ fun ModelsRoute(providerId: String, onBack: () -> Unit, onEditModel: (String) ->
 @Composable
 fun ModelsScreen(
     state: ModelsUiState,
-    onBack: () -> Unit,
     onFetch: () -> Unit,
     onAddManual: (String) -> Unit,
     onEnabled: (ModelConfig, Boolean) -> Unit,
@@ -121,7 +119,6 @@ fun ModelsScreen(
         topBar = {
             PaTopBar(
                 title = state.providerName.ifEmpty { stringResource(R.string.models_title) },
-                onBack = onBack,
                 actions = {
                     TextButton(onClick = onFetch) { Text(stringResource(R.string.models_fetch)) }
                     IconButton(onClick = { adding = true }) {

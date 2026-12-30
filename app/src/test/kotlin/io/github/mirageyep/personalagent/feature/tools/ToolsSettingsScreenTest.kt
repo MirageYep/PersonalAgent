@@ -43,7 +43,6 @@ class ToolsSettingsScreenTest {
                 ShellStatus(ShellReadiness.READY, "0.118.3"),
                 { settings = it(settings) },
                 {},
-                {},
                 notificationsOn = notificationsOn,
                 exactAlarms = exactAlarms,
                 onAllowNotifications = { askedNotifications++ },

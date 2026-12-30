@@ -394,7 +394,7 @@ class ChatScreenTest {
     }
 
     @Test
-    fun `in Home's place the chats are at the side, and over another page there is a way back`() {
+    fun `in Home's place the chats are at the left and a new one is at the right, and over another page neither is`() {
         val log = mutableListOf<String>()
         var inHome by mutableStateOf(true)
         rule.setContent {
@@ -402,20 +402,17 @@ class ChatScreenTest {
                 ChatScreen(
                     ChatUiState(loading = false, title = "Garden"),
                     ChatActions(
-                        onBack = { log += "back" },
                         onOpenChats = if (inHome) ({ log += "chats" }) else null,
                         onNewChat = if (inHome) ({ log += "new" }) else null
                     )
                 )
             }
         }
-        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
         rule.onNodeWithContentDescription("Chats").performClick()
         rule.onNodeWithContentDescription("New chat").performClick()
         inHome = false
         rule.onNodeWithContentDescription("Chats").assertDoesNotExist()
         rule.onNodeWithContentDescription("New chat").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Back").performClick()
-        assertThat(log).containsExactly("chats", "new", "back").inOrder()
+        assertThat(log).containsExactly("chats", "new").inOrder()
     }
 }

@@ -49,7 +49,7 @@ import io.github.mirageyep.personalagent.feature.providers.ModelFormat
 import io.github.mirageyep.personalagent.feature.providers.longPromptText
 
 @Composable
-fun PricesRoute(onBack: () -> Unit, viewModel: PricesViewModel = hiltViewModel()) {
+fun PricesRoute(viewModel: PricesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resources by rememberUpdatedState(LocalResources.current)
     val snackbar = remember { SnackbarHostState() }
@@ -58,7 +58,6 @@ fun PricesRoute(onBack: () -> Unit, viewModel: PricesViewModel = hiltViewModel()
     }
     PricesScreen(
         state,
-        onBack = onBack,
         onLoad = viewModel::load,
         onChoose = viewModel::choose,
         onWithLimits = viewModel::setWithLimits,
@@ -71,7 +70,6 @@ fun PricesRoute(onBack: () -> Unit, viewModel: PricesViewModel = hiltViewModel()
 @Composable
 fun PricesScreen(
     state: PricesUiState,
-    onBack: () -> Unit,
     onLoad: () -> Unit,
     onChoose: (PriceChange, Boolean) -> Unit,
     onWithLimits: (Boolean) -> Unit,
@@ -82,7 +80,7 @@ fun PricesScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.prices_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.prices_title)) }
     ) { padding ->
         PageColumn(padding) {
             val targets = state.targets ?: return@PageColumn

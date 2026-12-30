@@ -70,7 +70,7 @@ class LockScreenTest {
     }
 
     private fun showPage() {
-        rule.setContent { CupcakeTheme { AppLockRoute(onBack = {}) } }
+        rule.setContent { CupcakeTheme { AppLockRoute() } }
         rule.waitUntil(10_000) {
             rule.onAllNodes(isToggleable()).fetchSemanticsNodes().isNotEmpty()
         }

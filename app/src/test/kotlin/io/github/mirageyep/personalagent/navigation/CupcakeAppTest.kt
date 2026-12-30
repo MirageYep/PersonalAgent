@@ -137,7 +137,7 @@ class CupcakeAppTest {
         await("OpenRouter")
         composeRule.onNodeWithText("OpenRouter").performScrollTo().performClick()
         await("Base URL")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         await("Connect a model")
         composeRule.onNodeWithText("Not now").performClick()
         await("About you")
@@ -167,7 +167,7 @@ class CupcakeAppTest {
         await("Garden")
         composeRule.onNodeWithContentDescription("Show archived threads").performClick()
         await("Nothing archived")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         await("Garden")
         composeRule.onNode(hasText(searchHint) and hasSetTextAction()).performTextInput("Where was it")
         await("Nothing found")
@@ -374,7 +374,7 @@ class CupcakeAppTest {
         locked = false
         await("Settings")
         assertThat(request).isNull()
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         await("A half-written thought")
     }
 
@@ -400,8 +400,7 @@ class CupcakeAppTest {
         awaitHome()
         composeRule.onNode(hasSetTextAction()).performTextInput("A half-written thought")
         open("Garden")
-        // It is no page of its own: no arrow, and the way to the chats is where it was.
-        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        // It is no page of its own: the way to the chats is where it was.
         composeRule.onNodeWithContentDescription("Chats").assertIsDisplayed()
         composeRule.onNodeWithText("A half-written thought").assertDoesNotExist()
 
@@ -444,7 +443,6 @@ class CupcakeAppTest {
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithContentDescription("Thread options").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("New chat").performClick()
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithContentDescription("Thread options").fetchSemanticsNodes().isEmpty()
@@ -546,7 +544,7 @@ class CupcakeAppTest {
         await("No models yet")
         assertThat(secrets.snapshot.values).containsExactly("sk-test-from-a-link")
         // The import is done, so Back does not return to it.
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitHome()
         assertThat(isSecure()).isFalse()
         assertThat(savedState()).doesNotContain("sk-test")
@@ -581,7 +579,7 @@ class CupcakeAppTest {
         request = LaunchRequest.OpenSettings
         await("Helper model")
         assertThat(request).isNull()
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitHome()
         composeRule.onNodeWithText("Nothing remembered yet").assertDoesNotExist()
     }
@@ -602,12 +600,12 @@ class CupcakeAppTest {
         composeRule.onNodeWithContentDescription("Memory").performClick()
         // Shown once the database has answered.
         await("Nothing remembered yet")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitHome()
 
         composeRule.onRoot().performTouchInput { swipeLeft() }
         await("Nothing here yet")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitGone("Nothing here yet")
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
     }
@@ -630,7 +628,7 @@ class CupcakeAppTest {
         composeRule.onNodeWithText("Morning news").performClick()
         await("Edit task")
         await("Find three good stories.")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitGone("Edit task")
         composeRule.onNodeWithText("Morning news").assertIsDisplayed()
     }
@@ -644,10 +642,10 @@ class CupcakeAppTest {
         composeRule.onNodeWithText("Language").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Models & providers").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Component gallery").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         // The page that Settings was opened from.
         await("No conversations yet")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitGone("No conversations yet")
         awaitHome()
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
@@ -671,7 +669,7 @@ class CupcakeAppTest {
             await("Journal")
         }
         open()
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         awaitGone("What to do")
         composeRule.onNodeWithText("Sunday at 6:00", substring = true).assertDoesNotExist()
         open()
@@ -703,9 +701,9 @@ class CupcakeAppTest {
         // The name is in the editor too, so first wait for that to close.
         awaitGone("Effort")
         await("Tutor time")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         await("Settings")
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        back()
         await("No conversations yet")
         back()
         awaitGone("No conversations yet")

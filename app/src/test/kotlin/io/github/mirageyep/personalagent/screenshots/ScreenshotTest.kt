@@ -208,14 +208,14 @@ class ScreenshotTest {
     @Composable
     private fun Threads(state: ThreadsUiState) = HomeHost(
         chatsState = remember { SidePageState(open = true) },
-        chats = { ThreadsScreen(state, ThreadsActions(), selected = "1", onBack = {}) }
+        chats = { ThreadsScreen(state, ThreadsActions(), selected = "1") }
     ) { TodayScreen(today.copy(modelName = "Claude Sonnet 5.5", needsProvider = false)) }
 
     /** The tasks as the app shows them: on their page, which covers Home from the other side. */
     @Composable
     private fun Tasks(state: TasksUiState) = HomeHost(
         tasksState = remember { SidePageState(open = true) },
-        tasks = { TasksScreen(state, TasksActions(onBack = {})) }
+        tasks = { TasksScreen(state, TasksActions()) }
     ) { TodayScreen(today) }
 
     @Composable
@@ -908,7 +908,6 @@ class ScreenshotTest {
             tested = "o" to "embeddinggemma",
             problem = MeaningTest.Weak
         ),
-        {},
         { _, _ -> },
         {}
     )
@@ -945,7 +944,6 @@ class ScreenshotTest {
         ProfileScreen(
             UserProfile(preferredName = "Alex", pronouns = "they/them", location = "Berlin"),
             onChange = {},
-            onBack = {},
             deviceZone = ZoneId.of("Europe/Berlin")
         )
     }
@@ -1014,18 +1012,18 @@ class ScreenshotTest {
 
     @Test
     fun settings_light() = snap("settings_light") {
-        SettingsScreen(settings, onBack = {}, onOpen = {}, gallery = true)
+        SettingsScreen(settings, onOpen = {}, gallery = true)
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun settings_zh() = snap("settings_zh") {
-        SettingsScreen(settings, onBack = {}, onOpen = {}, gallery = true)
+        SettingsScreen(settings, onOpen = {}, gallery = true)
     }
 
     @Test
     fun settings_fontScale2() = snap("settings_font2x", fontScale = 2f) {
-        SettingsScreen(settings, onBack = {}, onOpen = {}, gallery = true)
+        SettingsScreen(settings, onOpen = {}, gallery = true)
     }
 
     @Composable
@@ -1094,14 +1092,14 @@ class ScreenshotTest {
     fun threads_fontScale2() = snap("threads_font2x", fontScale = 2f) { Threads(threadList) }
 
     @Test
-    fun appearance() = snap("appearance") { AppearanceScreen(AppSettings(textScale = 1.15f), {}, {}) }
+    fun appearance() = snap("appearance") { AppearanceScreen(AppSettings(textScale = 1.15f), {}) }
 
     @Test
-    fun chat_settings() = snap("chat_settings") { ChatSettingsScreen(AppSettings(), {}, {}) }
+    fun chat_settings() = snap("chat_settings") { ChatSettingsScreen(AppSettings(), {}) }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun chat_settings_zh() = snap("chat_settings_zh") { ChatSettingsScreen(AppSettings(), {}, {}) }
+    fun chat_settings_zh() = snap("chat_settings_zh") { ChatSettingsScreen(AppSettings(), {}) }
 
     @Composable
     private fun PromptCacheSheet() = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -1122,7 +1120,7 @@ class ScreenshotTest {
     fun prompt_cache_sheet_zh() = snap("prompt_cache_sheet_zh") { PromptCacheSheet() }
 
     @Test
-    fun data_light() = snap("data_light") { DataScreen(false, true, {}, true, {}, {}, {}, {}, {}) }
+    fun data_light() = snap("data_light") { DataScreen(false, true, {}, true, {}, {}, {}, {}) }
 
     @Test
     fun passphrase_new() = snap("passphrase_new") { NewPassphrase() }
@@ -1187,7 +1185,7 @@ class ScreenshotTest {
     /** The whole page: people should be able to review every section. */
     @Test
     @Config(qualifiers = "w411dp-h2200dp-xhdpi")
-    fun privacy() = snap("privacy") { PrivacyScreen(onBack = {}) }
+    fun privacy() = snap("privacy") { PrivacyScreen() }
 
     @Test
     fun licenses() = snap("licenses") {
@@ -1197,8 +1195,7 @@ class ScreenshotTest {
                 ThirdParty("Inter", "OFL-1.1", "OFL-inter.txt", emptyList())
             ),
             text = null,
-            onOpen = {},
-            onBack = {}
+            onOpen = {}
         )
     }
 
@@ -1259,11 +1256,11 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h1500dp-xhdpi")
-    fun gallery_light() = snap("gallery_light") { GalleryScreen(onBack = {}) }
+    fun gallery_light() = snap("gallery_light") { GalleryScreen() }
 
     @Test
     @Config(qualifiers = "w411dp-h1500dp-night-xhdpi")
-    fun gallery_dark() = snap("gallery_dark", darkTheme = true) { GalleryScreen(onBack = {}) }
+    fun gallery_dark() = snap("gallery_dark", darkTheme = true) { GalleryScreen() }
 }
 
 /** Tolerate tiny anti-aliasing differences between machines (PLAN §9.1). */

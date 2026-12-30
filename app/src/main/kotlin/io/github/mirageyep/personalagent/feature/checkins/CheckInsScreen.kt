@@ -29,7 +29,6 @@ import java.time.LocalTime
 
 /** Everything the page can ask for. Defaults do nothing, which keeps previews and tests short. */
 class CheckInsActions(
-    val onBack: () -> Unit = {},
     val onCheckIn: (Boolean) -> Unit = {},
     val onCheckInTime: (LocalTime) -> Unit = {},
     val onReflection: () -> Unit = {},
@@ -38,7 +37,7 @@ class CheckInsActions(
 )
 
 @Composable
-fun CheckInsRoute(onBack: () -> Unit, onEditTask: (String) -> Unit, viewModel: CheckInsViewModel = hiltViewModel()) {
+fun CheckInsRoute(onEditTask: (String) -> Unit, viewModel: CheckInsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val allow = rememberNotificationPermissionRequest { viewModel.refreshNotifications() }
     val ask = rememberNotificationPermissionRequest(settings = false) { viewModel.refreshNotifications() }
@@ -49,7 +48,6 @@ fun CheckInsRoute(onBack: () -> Unit, onEditTask: (String) -> Unit, viewModel: C
     CheckInsScreen(
         state,
         CheckInsActions(
-            onBack = onBack,
             onCheckIn = { on ->
                 viewModel.setCheckIn(on)
                 if (on && !state.notificationsOn) ask()
@@ -67,7 +65,7 @@ fun CheckInsRoute(onBack: () -> Unit, onEditTask: (String) -> Unit, viewModel: C
 fun CheckInsScreen(state: CheckInsState, actions: CheckInsActions, modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.checkins_title), onBack = actions.onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.checkins_title)) }
     ) { padding ->
         if (state.loading) return@Scaffold
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

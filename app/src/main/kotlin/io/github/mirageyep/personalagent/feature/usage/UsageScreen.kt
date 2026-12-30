@@ -64,7 +64,7 @@ import kotlin.math.abs
 private val MaxCostWidth = 132.dp
 
 @Composable
-fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
+fun UsageRoute(onOpenPrices: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
     val resources by rememberUpdatedState(LocalResources.current)
@@ -81,7 +81,6 @@ fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageVie
     }
     UsageScreen(
         state,
-        onBack = onBack,
         onRange = viewModel::select,
         onOpenPrices = onOpenPrices,
         onExport = { state.report?.let { export.launch(UsageCsv.fileName(it.days)) } },
@@ -93,7 +92,6 @@ fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageVie
 @Composable
 fun UsageScreen(
     state: UsageUiState,
-    onBack: () -> Unit,
     onRange: (UsageRange) -> Unit,
     onOpenPrices: () -> Unit,
     onExport: () -> Unit,
@@ -103,7 +101,7 @@ fun UsageScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.usage_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.usage_title)) }
     ) { padding ->
         PageColumn(padding) {
             val report = state.report

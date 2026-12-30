@@ -183,17 +183,11 @@ fun CupcakeApp(
     }
     /** The chats, on their page or in the left pane, never in both. */
     @Composable
-    fun Chats(
-        selected: String?,
-        handlesBack: Boolean = false,
-        onBack: (() -> Unit)? = null,
-        onNewChat: (() -> Unit)? = null
-    ) = ThreadsRoute(
+    fun Chats(selected: String?, handlesBack: Boolean = false, onNewChat: (() -> Unit)? = null) = ThreadsRoute(
         viewModel = chats,
         listState = chatsPosition,
         handlesBack = handlesBack,
         selected = selected,
-        onBack = onBack,
         onNewChat = onNewChat,
         onOpenChat = ::showChat,
         // Over what is open: Back brings it again, also the page of the chats.
@@ -230,15 +224,13 @@ fun CupcakeApp(
                             chats = {
                                 Chats(
                                     selected = navigator.chatInHome?.conversationId,
-                                    handlesBack = chatsPage.isOpen,
-                                    onBack = { scope.launch { chatsPage.close() } }
+                                    handlesBack = chatsPage.isOpen
                                 )
                             },
                             tasks = {
                                 TasksRoute(
                                     onOpenChat = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
-                                    onEditTask = { navigator.navigate(TaskEditorKey(it)) },
-                                    onBack = { scope.launch { tasksPage.close() } }
+                                    onEditTask = { navigator.navigate(TaskEditorKey(it)) }
                                 )
                             },
                             onCloseChat = { navigator.back() }
@@ -261,21 +253,18 @@ fun CupcakeApp(
                     }
                     entry<NotesKey> { key ->
                         NotesRoute(
-                            onBack = { navigator.back() },
                             onOpenChat = { navigator.navigate(ChatKey(it)) },
                             noteId = key.noteId
                         )
                     }
                     entry<MemoryKey> {
                         MemoryRoute(
-                            onBack = { navigator.back() },
                             onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) },
                             onOpenLifeMap = { navigator.navigate(LifeMapKey) }
                         )
                     }
                     entry<LifeMapKey> {
                         LifeMapRoute(
-                            onBack = { navigator.back() },
                             onOpenSource = { id, messageId -> navigator.navigate(ChatKey(id, messageId)) }
                         )
                     }
@@ -293,8 +282,8 @@ fun CupcakeApp(
                             focusMessageId = key.messageId,
                             checkIn = journalRequest?.takeIf { it.first == key.conversationId }?.second,
                             onCheckInConsumed = { journalRequest = null },
-                            // By its key: a chat that was deleted closes itself, and may be leaving already.
-                            onBack = { navigator.leave(key) },
+                            // By its key: it may be leaving already.
+                            onGone = { navigator.leave(key) },
                             onOpenChats = if (key.inHome) ::openChats else null,
                             onNewChat = if (key.inHome) ::newChat else null,
                             onOpenProviders = { navigator.navigate(ProvidersKey) },
@@ -308,22 +297,18 @@ fun CupcakeApp(
                         )
                     }
                     entry<ToolsSettingsKey> {
-                        ToolsSettingsRoute(onBack = {
-                            navigator.back()
-                        }, onOpenSetup = { navigator.navigate(TermuxSetupKey) })
+                        ToolsSettingsRoute(onOpenSetup = { navigator.navigate(TermuxSetupKey) })
                     }
-                    entry<TermuxSetupKey> { TermuxSetupRoute(onBack = { navigator.back() }) }
-                    entry<ProfileKey> { ProfileRoute(onBack = { navigator.back() }) }
+                    entry<TermuxSetupKey> { TermuxSetupRoute() }
+                    entry<ProfileKey> { ProfileRoute() }
                     entry<MemorySettingsKey> {
                         MemorySettingsRoute(
-                            onBack = { navigator.back() },
                             onOpenMeaning = { navigator.navigate(MeaningKey) }
                         )
                     }
-                    entry<MeaningKey> { MeaningRoute(onBack = { navigator.back() }) }
+                    entry<MeaningKey> { MeaningRoute() }
                     entry<PersonasKey> {
                         PersonasRoute(
-                            onBack = { navigator.back() },
                             onEdit = { navigator.navigate(PersonaEditorKey(it)) }
                         )
                     }
@@ -332,7 +317,6 @@ fun CupcakeApp(
                     }
                     entry<ModesKey> {
                         ModesRoute(
-                            onBack = { navigator.back() },
                             onEdit = { navigator.navigate(ModeEditorKey(it)) }
                         )
                     }
@@ -344,7 +328,6 @@ fun CupcakeApp(
                     }
                     entry<SettingsKey> {
                         SettingsRoute(
-                            onBack = { navigator.leave(SettingsKey) },
                             onOpen = { navigator.openFrom(SettingsKey, it.key) },
                             selected =
                                 if (wideWindow()) navigator.above(SettingsKey)?.settingsPage else null
@@ -352,27 +335,24 @@ fun CupcakeApp(
                     }
                     entry<UsageKey> {
                         UsageRoute(
-                            onBack = { navigator.back() },
                             onOpenPrices = { navigator.navigate(PricesKey) }
                         )
                     }
-                    entry<PricesKey> { PricesRoute(onBack = { navigator.back() }) }
-                    entry<AppearanceKey> { AppearanceRoute(onBack = { navigator.back() }) }
-                    entry<ChatSettingsKey> { ChatSettingsRoute(onBack = { navigator.back() }) }
-                    entry<AppLockKey> { AppLockRoute(onBack = { navigator.back() }) }
-                    entry<DataKey> { DataRoute(onBack = { navigator.back() }) }
+                    entry<PricesKey> { PricesRoute() }
+                    entry<AppearanceKey> { AppearanceRoute() }
+                    entry<ChatSettingsKey> { ChatSettingsRoute() }
+                    entry<AppLockKey> { AppLockRoute() }
+                    entry<DataKey> { DataRoute() }
                     entry<CheckInsKey> {
                         CheckInsRoute(
-                            onBack = { navigator.back() },
                             onEditTask = { navigator.navigate(TaskEditorKey(it)) }
                         )
                     }
-                    entry<TodaySettingsKey> { TodaySettingsRoute(onBack = { navigator.back() }) }
-                    entry<PrivacyKey> { PrivacyScreen(onBack = { navigator.back() }) }
-                    entry<LicensesKey> { LicensesRoute(onBack = { navigator.back() }) }
+                    entry<TodaySettingsKey> { TodaySettingsRoute() }
+                    entry<PrivacyKey> { PrivacyScreen() }
+                    entry<LicensesKey> { LicensesRoute() }
                     entry<ProvidersKey> {
                         ProvidersRoute(
-                            onBack = { navigator.back() },
                             onAddFromPreset = { navigator.navigate(ProviderEditorKey(presetId = it)) },
                             onAddCustom = { navigator.navigate(ProviderEditorKey(customFormat = it)) },
                             onEdit = { navigator.navigate(ProviderEditorKey(providerId = it)) },
@@ -391,7 +371,6 @@ fun CupcakeApp(
                     entry<ModelsKey> { key ->
                         ModelsRoute(
                             providerId = key.providerId,
-                            onBack = { navigator.back() },
                             onEditModel = { navigator.navigate(ModelEditorKey(it)) }
                         )
                     }
@@ -400,7 +379,6 @@ fun CupcakeApp(
                     }
                     entry<ScanKey> {
                         ScanRoute(
-                            onClose = { navigator.back() },
                             // Back from the import page does not lead to the camera. A code that comes into view while
                             // the page is already closing is ignored.
                             onFound = {
@@ -421,7 +399,7 @@ fun CupcakeApp(
                             }
                         )
                     }
-                    entry<GalleryKey> { GalleryScreen(onBack = { navigator.back() }) }
+                    entry<GalleryKey> { GalleryScreen() }
                 }.let { pages -> { key -> pages(key).withRole(key) } }
         )
     val wide = wideWindow()

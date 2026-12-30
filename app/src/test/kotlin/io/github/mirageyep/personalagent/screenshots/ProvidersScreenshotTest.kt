@@ -171,7 +171,7 @@ class ProvidersScreenshotTest {
 
     @Composable
     private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
-        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}, {}
+        state, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}, {}
     )
 
     @Test
@@ -238,7 +238,7 @@ class ProvidersScreenshotTest {
 
     @Composable
     private fun Editor(state: ProviderEditorUiState = editor, advanced: Boolean = false) =
-        ProviderEditorScreen(state, {}, { _, _ -> }, {}, {}, {}, {}, {}, initiallyAdvanced = advanced)
+        ProviderEditorScreen(state, { _, _ -> }, {}, {}, {}, {}, {}, initiallyAdvanced = advanced)
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
@@ -414,7 +414,7 @@ class ProvidersScreenshotTest {
                     )
                 }
             ),
-            {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { _, _ -> }, {}, {}
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { _, _ -> }, {}, {}
         )
     }
 
@@ -588,7 +588,7 @@ class ProvidersScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h1100dp-xhdpi")
-    fun model_page() = snap("model_page") { ModelEditorScreen(modelPage(reasoning = true), {}, {}, {}) }
+    fun model_page() = snap("model_page") { ModelEditorScreen(modelPage(reasoning = true), {}, {}) }
 
     @Test
     @Config(qualifiers = "w411dp-h1100dp-xhdpi")
@@ -602,19 +602,18 @@ class ProvidersScreenshotTest {
         ModelEditorScreen(
             ModelEditorUiState(false, false, model.modelId, draft, draft, model.pricingUpdatedAt),
             {},
-            {},
             {}
         )
     }
 
     @Test
     fun model_page_reasoning_off() = snap("model_page_reasoning_off") {
-        ModelEditorScreen(modelPage(reasoning = false), {}, {}, {})
+        ModelEditorScreen(modelPage(reasoning = false), {}, {})
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun model_page_zh() = snap("model_page_zh") { ModelEditorScreen(modelPage(reasoning = false), {}, {}, {}) }
+    fun model_page_zh() = snap("model_page_zh") { ModelEditorScreen(modelPage(reasoning = false), {}, {}) }
 
     @Test
     fun plus_bubble() {
@@ -737,7 +736,7 @@ class ProvidersScreenshotTest {
     )
 
     @Composable
-    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
+    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
 
     @Test
     fun scan_light() = snap("scan_light") { Scan(ScanUiState(ScanCamera.ON, light = false)) }

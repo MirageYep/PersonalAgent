@@ -53,7 +53,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
+fun DataRoute(viewModel: BackupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
     val resolver = context.contentResolver
@@ -105,7 +105,6 @@ fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) 
         },
         onImport = pick,
         onDelete = { viewModel.deleteEverything() },
-        onBack = onBack,
         snackbar = snackbar
     )
 }
@@ -188,7 +187,6 @@ fun DataScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onDelete: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
@@ -196,7 +194,7 @@ fun DataScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.data_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.data_title)) }
     ) { padding ->
         PageColumn(padding) {
             if (busy) {

@@ -61,7 +61,7 @@ fun ImportScreen(
     modifier: Modifier = Modifier
 ) {
     Scaffold(modifier = modifier, topBar = {
-        PaTopBar(stringResource(R.string.import_title), onBack = onClose)
+        PaTopBar(stringResource(R.string.import_title))
     }) { padding ->
         when (val r = state.result) {
             // For a moment, while the presets are read.
