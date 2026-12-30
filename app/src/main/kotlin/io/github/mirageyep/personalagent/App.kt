@@ -5,11 +5,15 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration as AndroidConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import io.github.mirageyep.personalagent.core.common.ApplicationScope
 import io.github.mirageyep.personalagent.core.ui.AppVisibility
 import io.github.mirageyep.personalagent.data.background.BackgroundReplies
+import io.github.mirageyep.personalagent.data.media.MediaThumbnailFetcher
 import io.github.mirageyep.personalagent.data.search.MessageIndex
 import io.github.mirageyep.personalagent.data.startup.StartupTasks
 import io.github.mirageyep.personalagent.data.tile.ModelTile
@@ -23,7 +27,8 @@ import kotlinx.coroutines.launch
 @HiltAndroidApp
 class App :
     Application(),
-    Configuration.Provider {
+    Configuration.Provider,
+    SingletonImageLoader.Factory {
     @Inject lateinit var startupTasks: StartupTasks
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
@@ -31,6 +36,8 @@ class App :
     /** WorkManager starts on first use; its automatic start is removed in the manifest so it can create our workers. */
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader = MediaThumbnailFetcher.loader(context)
 
     @Inject @ApplicationScope
     lateinit var appScope: CoroutineScope

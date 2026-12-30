@@ -462,6 +462,8 @@ constructor(
 
     fun removeImage(path: String) = draft.remove(path)
 
+    fun togglePhoto(uri: String) = draft.toggle(uri)
+
     fun edit(messageId: String, text: String) =
         viewModelScope.launch { coordinator.edit(conversationId, messageId, text) }
 

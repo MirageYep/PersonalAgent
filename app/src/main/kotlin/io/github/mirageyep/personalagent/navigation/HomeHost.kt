@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.rememberLifecycleOwner
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Durations
 import io.github.mirageyep.personalagent.core.designsystem.theme.EmphasizedEasing
+import io.github.mirageyep.personalagent.core.designsystem.theme.slidingEdge
 import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.wideWindow
 import kotlin.math.abs
@@ -295,6 +296,7 @@ private fun SidePage(
             modifier
                 .fillMaxSize()
                 .graphicsLayer { translationX = side * (1f - state.progress) * size.width }
+                .slidingEdge(MaterialTheme.colorScheme.outlineVariant, left = side > 0)
                 .draggable(
                     drag,
                     Orientation.Horizontal,

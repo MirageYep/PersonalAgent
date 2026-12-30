@@ -64,10 +64,10 @@ class ChatScreenTest {
             ChatScreen(
                 state,
                 onDraft = { drafts += it },
+                onModelSheet = { log += "model" },
                 actions = ChatActions(
                     onSend = { sent += it },
                     onStop = { stops++ },
-                    onModelClick = { log += "model" },
                     onError = { _, a -> actions += a },
                     onPickImages = { log += "pick" },
                     onVariant = { log += "variant $it" },
@@ -296,12 +296,14 @@ class ChatScreenTest {
         addImage()
         rule.onNodeWithText("Sonnet is listed as text only.", substring = true).assertIsDisplayed()
         assertThat(log).isEmpty()
-        rule.onNodeWithText("Switch model").performClick()
+        rule.onNodeWithContentDescription("Model: Sonnet").performClick()
         rule.waitForIdle()
         assertThat(log).containsExactly("model")
         log.clear()
         state = state.copy(vision = true, draftImages = DraftImages(listOf(ImageUi("1.jpg", "/none/1.jpg"))))
-        addImage()
+        // The panel is still open.
+        rule.onNodeWithText("Image").performClick()
+        rule.waitForIdle()
         assertThat(log).containsExactly("pick")
         rule.onNodeWithContentDescription("Image 1").assertExists()
         send.assertIsEnabled() // an image alone is a message
@@ -368,7 +370,7 @@ class ChatScreenTest {
     }
 
     @Test
-    fun `the summary opens from its line and from the menu, and can be corrected`() {
+    fun `the summary opens from its line and can be corrected`() {
         val saved = mutableListOf<String>()
         val state =
             ChatUiState(
@@ -385,12 +387,6 @@ class ChatScreenTest {
         rule.onNodeWithText("Save").performClick()
         rule.waitForIdle()
         assertThat(saved).containsExactly("User bakes bread.")
-        rule.onNodeWithContentDescription("Thread options").performClick()
-        rule.onNodeWithText("Summary of earlier entries").assertExists()
-        // The chat as a whole is managed in the list of the chats.
-        for (item in listOf("Rename", "Pin", "Export as Markdown", "Delete")) {
-            rule.onNodeWithText(item).assertDoesNotExist()
-        }
     }
 
     @Test

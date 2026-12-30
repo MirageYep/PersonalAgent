@@ -90,10 +90,11 @@ fun ListRow(
     selected = selected
 )
 
-/** The row of what is open beside its list, for eyes and for screen readers. */
+/** The row of what is open beside its list, for eyes and for screen readers. The mark has the corners of a card. */
 @Composable
 fun Modifier.marked(selected: Boolean): Modifier = if (selected) {
-    background(MaterialTheme.colorScheme.secondaryContainer).semantics { this.selected = true }
+    background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium)
+        .semantics { this.selected = true }
 } else {
     this
 }

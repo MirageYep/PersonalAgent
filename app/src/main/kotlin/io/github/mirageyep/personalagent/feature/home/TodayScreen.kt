@@ -1,21 +1,17 @@
 package io.github.mirageyep.personalagent.feature.home
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
@@ -28,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -54,35 +49,40 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.component.Composer
+import io.github.mirageyep.personalagent.core.designsystem.component.ComposerPanelState
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
-import io.github.mirageyep.personalagent.core.designsystem.theme.PillShape
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberComposerPanelState
+import io.github.mirageyep.personalagent.core.designsystem.component.tapEndsTyping
+import io.github.mirageyep.personalagent.core.designsystem.component.topBarMakesRoom
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.clockTime
+import io.github.mirageyep.personalagent.core.ui.rememberPhotoPermissionRequest
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.today.DayLine
 import io.github.mirageyep.personalagent.domain.today.DayList
 import io.github.mirageyep.personalagent.domain.today.Moment
-import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.DraftFiles
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
-import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
 import io.github.mirageyep.personalagent.feature.checkins.quoteCheckIn
+import io.github.mirageyep.personalagent.feature.composer.ComposerActions
+import io.github.mirageyep.personalagent.feature.composer.ComposerUiState
+import io.github.mirageyep.personalagent.feature.composer.MessageComposer
+import io.github.mirageyep.personalagent.feature.composer.RecentPhotosUi
+import io.github.mirageyep.personalagent.feature.composer.RecentPhotosViewModel
 import io.github.mirageyep.personalagent.feature.launch.LaunchRequest
 import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
-import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
-import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
+import io.github.mirageyep.personalagent.feature.switcher.ModelSheetActions
+import io.github.mirageyep.personalagent.feature.switcher.ModelSheetState
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.feature.threads.ChatsButton
@@ -115,6 +115,7 @@ data class TodayUiState(
     val vision: Boolean = false,
     val draftImages: DraftImages = DraftImages(),
     val draftFiles: DraftFiles = DraftFiles(),
+    val photos: RecentPhotosUi = RecentPhotosUi(),
     /** Null while loading. */
     val personaName: String? = null,
     val personaGreeting: String? = null,
@@ -146,6 +147,9 @@ class TodayActions(
     val onRemoveImage: (String) -> Unit = {},
     val onPickFiles: () -> Unit = {},
     val onRemoveFile: (Int) -> Unit = {},
+    val onShowPhotos: () -> Unit = {},
+    val onAllowPhotos: () -> Unit = {},
+    val onPhoto: (String) -> Unit = {},
     val onTerminal: (Boolean) -> Unit = {},
     val onPersonaClick: () -> Unit = {},
     val onIncognito: (Boolean) -> Unit = {},
@@ -178,7 +182,8 @@ fun TodayRoute(
     switcher: ModelSwitcherViewModel =
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:today") {
             it.create(null)
-        }
+        },
+    recentPhotos: RecentPhotosViewModel = hiltViewModel()
 ) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val models by switcher.state.collectAsStateWithLifecycle()
@@ -195,6 +200,8 @@ fun TodayRoute(
     val files by viewModel.draftFiles.collectAsStateWithLifecycle()
     val pickImages = rememberImagePicker(viewModel::addImages)
     val pickFiles = rememberFilePicker(viewModel::addFiles)
+    val photos by recentPhotos.state.collectAsStateWithLifecycle()
+    val allowPhotos = rememberPhotoPermissionRequest(recentPhotos::refresh)
     val currentOpenChat by rememberUpdatedState(onOpenChat)
     LaunchedEffect(viewModel) { viewModel.startedFlow.collect { currentOpenChat(it) } }
     var switching by rememberSaveable { mutableStateOf(false) }
@@ -250,6 +257,7 @@ fun TodayRoute(
                 vision = data.vision,
                 draftImages = images,
                 draftFiles = files,
+                photos = photos,
                 personaName = data.persona?.name,
                 personaGreeting = data.persona?.greeting,
                 incognito = data.incognito,
@@ -282,6 +290,9 @@ fun TodayRoute(
                 onRemoveImage = viewModel::removeImage,
                 onPickFiles = pickFiles,
                 onRemoveFile = viewModel::removeFile,
+                onShowPhotos = recentPhotos::refresh,
+                onAllowPhotos = allowPhotos,
+                onPhoto = viewModel::togglePhoto,
                 onTerminal = viewModel::setTerminal,
                 onPersonaClick = { choosingPersona = true },
                 onIncognito = viewModel::setIncognito,
@@ -297,8 +308,8 @@ fun TodayRoute(
                 onOpenTasks = onOpenTasks,
                 onOpenResult = { days.open(it, onOpenRun, onOpenTasks) }
             ),
-        modelMenuOpen = switching,
-        onModelMenu = { switching = it },
+        modelSheet = switching,
+        onModelSheet = { switching = it },
         draft = text,
         focusRequester = focus
     )
@@ -330,25 +341,27 @@ fun TodayScreen(
     state: TodayUiState,
     modifier: Modifier = Modifier,
     actions: TodayActions = TodayActions(),
-    modelMenuOpen: Boolean = false,
-    onModelMenu: (Boolean) -> Unit = {},
+    modelSheet: Boolean = false,
+    onModelSheet: (Boolean) -> Unit = {},
     draft: TextFieldState = rememberTextFieldState(),
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    panel: ComposerPanelState = rememberComposerPanelState()
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { HomeTopBar(state.journal, actions) },
-        // The keyboard is handled below, so the composer rides on it.
+        topBar = { if (!topBarMakesRoom(panel)) HomeTopBar(state.journal, actions) },
+        // The composer keeps clear of what is below it by itself.
         contentWindowInsets =
             WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             Box(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .tapEndsTyping(panel)
+                    .verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -366,8 +379,9 @@ fun TodayScreen(
                             }
                         )
                     }
-                    // While the keyboard is open the greeting and what is typed have the room.
-                    if ((state.day != null || state.moments.isNotEmpty()) && !WindowInsets.isImeVisible) {
+                    // While the keyboard or the panel is open the greeting and what is typed have the room.
+                    val room = !WindowInsets.isImeVisible && !panel.isOpen
+                    if ((state.day != null || state.moments.isNotEmpty()) && room) {
                         DayCard(
                             state.day,
                             state.brief,
@@ -381,23 +395,58 @@ fun TodayScreen(
                     }
                 }
             }
-            TodayComposer(
-                state = state,
-                actions = actions,
+            val focus = LocalFocusManager.current
+            MessageComposer(
                 draft = draft,
+                state = state.composer(),
+                actions =
+                    actions.composer(
+                        onSend = {
+                            actions.onSend(it)
+                            draft.clearText()
+                            focus.clearFocus() // closes the keyboard, so the reply has the whole screen
+                            panel.close()
+                        }
+                    ),
+                placeholder = stringResource(R.string.composer_hint),
                 focusRequester = focusRequester,
-                modelMenuOpen = modelMenuOpen,
-                onModelMenu = onModelMenu,
-                modifier =
-                    Modifier
-                        .widthIn(max = Spacing.contentMaxWidth)
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.m)
-                        .padding(bottom = Spacing.xs)
+                panel = panel,
+                modelSheet = modelSheet,
+                onModelSheet = onModelSheet
             )
         }
     }
 }
+
+private fun TodayUiState.composer() = ComposerUiState(
+    modelName = modelName,
+    target = ModelSheetState(models, modelRef, efforts, effort, defaultEffort, modes),
+    vision = vision,
+    enterToSend = enterToSend,
+    images = draftImages,
+    files = draftFiles,
+    photos = photos,
+    terminal = terminal,
+    incognito = incognito,
+    personaName = personaName
+)
+
+private fun TodayActions.composer(onSend: (String) -> Unit) = ComposerActions(
+    onSend = onSend,
+    target = ModelSheetActions(onSelectModel, onEffort, onMode, onAddProvider, onManageModes),
+    onPickImages = onPickImages,
+    onRemoveImage = onRemoveImage,
+    onPickFiles = onPickFiles,
+    onRemoveFile = onRemoveFile,
+    onShowPhotos = onShowPhotos,
+    onAllowPhotos = onAllowPhotos,
+    onPhoto = onPhoto,
+    onTerminal = onTerminal,
+    onPersona = onPersonaClick,
+    onIncognito = onIncognito,
+    onOpenNotes = onOpenNotes,
+    onOpenMemory = onOpenMemory
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -443,142 +492,6 @@ private fun Welcome(state: TodayUiState, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.displaySmall,
         textAlign = TextAlign.Center,
         modifier = modifier.semantics { heading() }
-    )
-}
-
-@Composable
-private fun TodayComposer(
-    state: TodayUiState,
-    actions: TodayActions,
-    draft: TextFieldState,
-    focusRequester: FocusRequester?,
-    modelMenuOpen: Boolean,
-    onModelMenu: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val focus = LocalFocusManager.current
-    val pictures = state.draftImages
-    val files = state.draftFiles
-    // Choosing pictures for a model that cannot see them explains why nothing opens.
-    var explainVision by remember(state.modelName) { mutableStateOf(false) }
-    var effortOpen by rememberSaveable { mutableStateOf(false) }
-    Composer(
-        state = draft,
-        onSend = {
-            actions.onSend(draft.text.toString())
-            draft.clearText()
-            focus.clearFocus() // closes the keyboard, so the reply has the whole screen
-        },
-        canSend =
-            state.modelName != null && pictures.loading == 0 && files.loading == 0 &&
-                (state.vision || pictures.images.isEmpty()),
-        hasAttachments = pictures.images.isNotEmpty() || files.files.isNotEmpty(),
-        header = {
-            val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
-            val blocked = !state.vision && (pictures.images.isNotEmpty() || explainVision)
-            Column {
-                ModeChips(state.terminal, state.incognito, actions.onTerminal, actions.onIncognito)
-                AttachmentStrip(
-                    pictures,
-                    actions.onRemoveImage,
-                    warning = noVision.takeIf { blocked },
-                    files = files,
-                    onRemoveFile = actions.onRemoveFile
-                )
-            }
-        },
-        enterToSend = state.enterToSend,
-        focusRequester = focusRequester,
-        minLines = 2,
-        controls = {
-            ModelPicker(
-                models = state.models,
-                selectedRef = state.modelRef,
-                modelName = state.modelName,
-                expanded = modelMenuOpen,
-                onExpandedChange = onModelMenu,
-                onSelect = actions.onSelectModel,
-                onManage = actions.onAddProvider,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (state.efforts.isNotEmpty()) {
-                EffortPicker(
-                    efforts = state.efforts,
-                    selected = state.effort,
-                    default = state.defaultEffort,
-                    expanded = effortOpen,
-                    onExpandedChange = { effortOpen = it },
-                    onSelect = actions.onEffort
-                )
-            }
-        },
-        more = {
-            PlusMenu(
-                onImage = {
-                    if (state.vision ||
-                        state.modelName == null
-                    ) {
-                        actions.onPickImages()
-                    } else {
-                        explainVision = true
-                    }
-                },
-                onFile = actions.onPickFiles,
-                terminal = state.terminal,
-                onTerminal = actions.onTerminal,
-                personaName = state.personaName,
-                onPersona = actions.onPersonaClick,
-                incognito = state.incognito,
-                onIncognito = actions.onIncognito,
-                modes = state.modes,
-                onMode = actions.onMode,
-                onManageModes = actions.onManageModes
-            )
-        },
-        modifier = modifier
-    )
-}
-
-/** What is on for the next chat, in words, each with a way to turn it off again. */
-@Composable
-private fun ModeChips(
-    terminal: Boolean,
-    incognito: Boolean,
-    onTerminal: (Boolean) -> Unit,
-    onIncognito: (Boolean) -> Unit
-) {
-    if (!terminal && !incognito) return
-    Row(
-        Modifier.padding(start = Spacing.m, end = Spacing.m, top = Spacing.s),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s)
-    ) {
-        if (terminal) {
-            ModeChip(
-                stringResource(R.string.plus_terminal),
-                R.drawable.ic_terminal,
-                stringResource(R.string.terminal_on_turn_off)
-            ) { onTerminal(false) }
-        }
-        if (incognito) {
-            ModeChip(
-                stringResource(R.string.incognito),
-                R.drawable.ic_visibility_off,
-                stringResource(R.string.incognito_turn_off)
-            ) { onIncognito(false) }
-        }
-    }
-}
-
-@Composable
-private fun ModeChip(label: String, icon: Int, offLabel: String, onOff: () -> Unit) {
-    InputChip(
-        selected = true,
-        onClick = onOff,
-        label = { Text(label) },
-        leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp)) },
-        trailingIcon = { Icon(painterResource(R.drawable.ic_close), null, Modifier.size(16.dp)) },
-        shape = PillShape,
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = offLabel }
     )
 }
 

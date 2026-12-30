@@ -209,6 +209,8 @@ constructor(
 
     fun removeImage(path: String) = images.remove(path)
 
+    fun togglePhoto(uri: String) = images.toggle(uri)
+
     fun addFiles(uris: List<String>) = files.add(uris)
 
     fun removeFile(index: Int) = files.remove(index)

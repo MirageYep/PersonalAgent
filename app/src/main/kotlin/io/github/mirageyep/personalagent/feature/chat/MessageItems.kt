@@ -75,7 +75,6 @@ import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.RememberedItems
 import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import java.time.LocalDate
-import java.util.Locale
 import kotlin.math.max
 
 @Composable
@@ -394,6 +393,7 @@ internal fun AssistantMessage(
 private fun UsedMemoriesLink(count: Int, onClick: () -> Unit) {
     Row(
         Modifier
+            .clip(MaterialTheme.shapes.small)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 32.dp)
             .padding(end = Spacing.s),
@@ -426,6 +426,7 @@ private fun ThinkingBlock(message: ChatMessageUi, thinkingNow: Boolean, textScal
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             modifier =
                 Modifier
+                    .clip(MaterialTheme.shapes.small)
                     .semantics { stateDescription = openState }
                     .clickable(role = Role.Button) { open = !open }
                     .heightIn(min = Spacing.minTouchTarget)

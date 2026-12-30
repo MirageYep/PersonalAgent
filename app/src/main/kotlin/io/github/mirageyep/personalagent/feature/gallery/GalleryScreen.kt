@@ -35,16 +35,15 @@ import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIn
 import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.Composer
-import io.github.mirageyep.personalagent.core.designsystem.component.ComposerPlusButton
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
-import io.github.mirageyep.personalagent.core.designsystem.component.EffortChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
-import io.github.mirageyep.personalagent.core.designsystem.component.ModelChip
+import io.github.mirageyep.personalagent.core.designsystem.component.ModelPill
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
+import io.github.mirageyep.personalagent.core.designsystem.component.StateChip
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
@@ -93,9 +92,9 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
 
             SectionHeader("Chips and status")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                ModelChip(modelName = null, onClick = {})
-                ModelChip(modelName = "Claude Sonnet 5.5", onClick = {})
-                EffortChip(label = "High", onClick = {})
+                ModelPill(model = null, level = null, onClick = {})
+                ModelPill(model = "Claude Sonnet 5.5", level = "high", onClick = {})
+                StateChip("Terminal", R.drawable.ic_terminal, "Turn off", onOff = {})
                 ChoiceChip("High", selected = true, onClick = {})
                 ChoiceChip("Low", selected = false, onClick = {})
             }
@@ -149,8 +148,8 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
             Composer(
                 state = draft,
                 onSend = { draft.clearText() },
-                more = { ComposerPlusButton(onClick = {}) },
-                modifier = Modifier.fillMaxWidth()
+                choice = { ModelPill(model = "Claude Haiku 5.5", level = "max", onClick = {}) },
+                panel = { Text("The panel", Modifier.fillMaxWidth().padding(Spacing.xl)) }
             )
             SearchField(query, { query = it }, "Find something", Modifier.padding(top = Spacing.s))
 

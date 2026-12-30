@@ -22,12 +22,14 @@ import io.github.mirageyep.personalagent.di.DataStoreModule
 import io.github.mirageyep.personalagent.di.DatabaseModule
 import io.github.mirageyep.personalagent.di.LlmModule
 import io.github.mirageyep.personalagent.di.LockModule
+import io.github.mirageyep.personalagent.di.MediaModule
 import io.github.mirageyep.personalagent.di.NotifyModule
 import io.github.mirageyep.personalagent.di.PricesModule
 import io.github.mirageyep.personalagent.di.SpeechModule
 import io.github.mirageyep.personalagent.di.ToolsModule
 import io.github.mirageyep.personalagent.di.WorkModule
 import io.github.mirageyep.personalagent.domain.llm.LlmGateway
+import io.github.mirageyep.personalagent.domain.media.RecentPhotos
 import io.github.mirageyep.personalagent.domain.memory.MemoryScheduler
 import io.github.mirageyep.personalagent.domain.notify.Notifier
 import io.github.mirageyep.personalagent.domain.pricing.PriceListSource
@@ -204,6 +206,17 @@ object TestLockModule {
     @Provides
     @Singleton
     fun check(fake: FakeLockCheck): LockCheck = fake
+}
+
+@Module
+@TestInstallIn(components = [SingletonComponent::class], replaces = [MediaModule::class])
+object TestMediaModule {
+    @Provides
+    @Singleton
+    fun fakePhotos(): FakeRecentPhotos = FakeRecentPhotos()
+
+    @Provides
+    fun photos(fake: FakeRecentPhotos): RecentPhotos = fake
 }
 
 @Module

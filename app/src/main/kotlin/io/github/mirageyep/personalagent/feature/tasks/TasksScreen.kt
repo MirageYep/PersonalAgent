@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -46,6 +45,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
@@ -145,11 +145,10 @@ fun TasksScreen(state: TasksUiState, actions: TasksActions, modifier: Modifier =
 
             else -> {
                 val row = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
-                LazyColumn(
-                    Modifier.fillMaxSize().padding(padding),
+                PageList(
+                    padding,
                     contentPadding = PaddingValues(horizontal = Spacing.screenCompact, vertical = Spacing.s),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.m),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    verticalArrangement = Arrangement.spacedBy(Spacing.m)
                 ) {
                     val timed = state.scheduled.isNotEmpty() || state.reminders.isNotEmpty()
                     if (timed && !state.notificationsOn) {

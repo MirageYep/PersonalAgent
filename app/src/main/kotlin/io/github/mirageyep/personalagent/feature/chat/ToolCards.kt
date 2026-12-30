@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.BreathingIndicator
+import io.github.mirageyep.personalagent.core.designsystem.component.ComposerNote
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
@@ -284,6 +286,7 @@ private fun Expander(label: String, open: Boolean, onToggle: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         modifier =
             Modifier
+                .clip(MaterialTheme.shapes.small)
                 .semantics { stateDescription = openState }
                 .clickable(role = Role.Button, onClick = onToggle)
                 .heightIn(min = Spacing.minTouchTarget)
@@ -682,6 +685,7 @@ private fun ApprovalCard(tool: ToolUi, preview: ToolPreview, onDecide: (String, 
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
                             .toggleable(value = always, role = Role.Checkbox, onValueChange = { always = it })
                             .heightIn(min = Spacing.minTouchTarget)
                 ) {
@@ -883,24 +887,7 @@ internal fun ToolsBanner(block: ToolBlock, onAction: (ToolBlock) -> Unit, modifi
                 else -> R.string.tools_action_setup
             }
         )
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = Spacing.l, end = Spacing.xs).heightIn(min = Spacing.minTouchTarget)
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_terminal),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).padding(horizontal = Spacing.s)
-            )
-            TextButton(onClick = { onAction(block) }) { Text(action) }
-        }
+    ComposerNote(R.drawable.ic_terminal, text, modifier) {
+        TextButton(onClick = { onAction(block) }) { Text(action) }
     }
 }

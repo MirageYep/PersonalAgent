@@ -324,6 +324,22 @@ class ScreenshotTest {
     @Config(qualifiers = PHONE_NIGHT)
     fun today_ready_dark() = snap("today_ready_dark", darkTheme = true) { Today(ready) }
 
+    /** A page on its way has an edge, although it has the color of the one below. */
+    @Composable
+    private fun Halfway() = Surface {
+        HomeHost(
+            chatsState = remember { SidePageState(open = false).apply { dragBy(0.45f) } },
+            chats = { ThreadsScreen(threadList, ThreadsActions()) }
+        ) { TodayScreen(ready) }
+    }
+
+    @Test
+    fun chats_halfway() = snap("chats_halfway") { Halfway() }
+
+    @Test
+    @Config(qualifiers = PHONE_NIGHT)
+    fun chats_halfway_dark() = snap("chats_halfway_dark", darkTheme = true) { Halfway() }
+
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
     fun today_ready_zh() = snap("today_ready_zh") { Today(ready.copy(userName = "小林")) }

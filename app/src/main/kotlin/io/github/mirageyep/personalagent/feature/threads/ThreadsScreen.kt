@@ -11,10 +11,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -31,7 +37,6 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -46,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
@@ -64,13 +70,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.marked
@@ -305,7 +311,9 @@ fun ThreadsScreen(
     BackHandler(enabled = handlesBack && (state.query.isNotEmpty() || state.archived)) {
         if (state.query.isNotEmpty()) actions.onSearch("") else actions.onShowArchived(false)
     }
-    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    // The lists scroll behind the navigation bar, as on every page.
+    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+    Box(modifier.fillMaxSize().windowInsetsPadding(sides).imePadding()) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             ChatsHeader(state.archived, actions.onShowArchived, onOpenSettings, onNewChat)
             val width = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()
@@ -315,7 +323,8 @@ fun ThreadsScreen(
                     state.query,
                     actions.onSearch,
                     stringResource(R.string.threads_search),
-                    width.padding(horizontal = Spacing.m, vertical = Spacing.xs)
+                    // As wide as the mark of an open chat below it.
+                    width.padding(horizontal = Spacing.s, vertical = Spacing.xs)
                 )
             }
             val journal = state.journal?.takeIf { !state.archived && state.query.isBlank() && !state.loading }
@@ -335,7 +344,7 @@ fun ThreadsScreen(
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        PaSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     state.details?.let { details ->
         CupcakeSheet(onDismiss = { actions.onManage(null) }) { close ->
@@ -396,7 +405,12 @@ private fun ChatsHeader(
 fun ChatsButton(onClick: () -> Unit) {
     if (wideWindow()) return
     IconButton(onClick = onClick) {
-        Icon(painterResource(R.drawable.ic_menu), contentDescription = stringResource(R.string.sessions_open))
+        Icon(
+            painterResource(R.drawable.ic_menu),
+            contentDescription = stringResource(R.string.sessions_open),
+            // As quiet as the buttons at the other end of the bar.
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -438,7 +452,7 @@ private fun GroupedList(
     LazyColumn(
         Modifier.fillMaxSize(),
         listState,
-        contentPadding = PaddingValues(bottom = Spacing.l),
+        contentPadding = roomBelow(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         groups.forEach { (group, rows) ->
@@ -451,6 +465,10 @@ private fun GroupedList(
         }
     }
 }
+
+@Composable
+private fun roomBelow() =
+    PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + Spacing.xxl)
 
 private fun ThreadGroup.labelRes() = when (this) {
     ThreadGroup.PINNED -> R.string.threads_pinned
@@ -475,7 +493,6 @@ private fun JournalItem(
             ?: ThreadRowUi("", journal.title, ""),
         onClick = actions.onOpenJournal,
         modifier = if (chat == null) modifier else modifier.shortcuts(deleteAction(chat.id, actions)),
-        inset = Spacing.l,
         onManage = chat?.let { { actions.onManage(it.id) } },
         selected = chat != null && chat.id == selected,
         icon = R.drawable.ic_menu_book
@@ -496,7 +513,6 @@ private fun ThreadItem(row: ThreadRowUi, actions: ThreadsActions, selected: Bool
         row,
         { actions.onOpen(row.id, null) },
         modifier.shortcuts(archive, deleteAction(row.id, actions)),
-        inset = Spacing.l,
         onManage = { actions.onManage(row.id) },
         selected = selected
     )
@@ -531,7 +547,7 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Spacing.xxl),
+        contentPadding = roomBelow(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (threads.isNotEmpty()) {
@@ -546,7 +562,6 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
                     row,
                     { actions.onOpen(row.id, null) },
                     rowWidth,
-                    inset = Spacing.l,
                     onManage = { actions.onManage(row.id) },
                     selected = row.id == selected
                 )
@@ -569,8 +584,7 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
                     subtitle = { Excerpt(note.excerpt) },
                     timeText = note.timeText,
                     onClick = { actions.onOpenNote(note.id) },
-                    modifier = rowWidth,
-                    inset = Spacing.l
+                    modifier = rowWidth
                 )
             }
         }
@@ -588,7 +602,6 @@ private fun SearchList(state: ThreadsUiState, actions: ThreadsActions, selected:
                     timeText = hit.timeText,
                     onClick = { actions.onOpen(hit.conversationId, hit.messageId) },
                     modifier = rowWidth,
-                    inset = Spacing.l,
                     onManage = { actions.onManage(hit.conversationId) }
                 )
             }
@@ -643,13 +656,11 @@ private fun ResultsAnnouncer(found: FoundUi) {
     )
 }
 
-/** [inset] is the horizontal padding inside the row; use zero where the parent already pads its content. */
 @Composable
 fun ThreadRow(
     row: ThreadRowUi,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    inset: Dp = Spacing.screenCompact,
     /** A long press. */
     onManage: (() -> Unit)? = null,
     @DrawableRes icon: Int? = null,
@@ -681,7 +692,6 @@ fun ThreadRow(
         timeText = row.timeText,
         onClick = onClick,
         onManage = onManage,
-        inset = inset,
         icon = icon,
         selected = selected,
         modifier = modifier
@@ -695,7 +705,6 @@ private fun ListTextRow(
     timeText: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    inset: Dp = Spacing.screenCompact,
     /** A long press. */
     onManage: (() -> Unit)? = null,
     @DrawableRes icon: Int? = null,
@@ -708,6 +717,8 @@ private fun ListTextRow(
         modifier =
             modifier
                 .fillMaxWidth()
+                .padding(horizontal = Spacing.s)
+                .clip(MaterialTheme.shapes.medium)
                 .marked(selected)
                 .combinedClickable(
                     onClick = onClick,
@@ -715,7 +726,7 @@ private fun ListTextRow(
                     onLongClickLabel = if (onManage != null) stringResource(R.string.thread_manage) else null
                 )
                 .heightIn(min = 56.dp)
-                .padding(horizontal = inset, vertical = Spacing.s)
+                .padding(horizontal = Spacing.s, vertical = Spacing.s)
     ) {
         icon?.let {
             Icon(

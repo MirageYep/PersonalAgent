@@ -1,29 +1,17 @@
 package io.github.mirageyep.personalagent.feature.reading
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.designsystem.component.ComposerNote
 import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import java.util.Locale
 
@@ -51,42 +39,19 @@ fun ReadingBar(state: SpeakerState, onStop: () -> Unit, onVoices: () -> Unit, mo
             SpeakerState.Failed -> stringResource(R.string.read_failed)
         }
     val reading = state is SpeakerState.Reading
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
-        // Buttons that do not fit next to the text go below it.
-        FlowRow(
-            Modifier.padding(start = Spacing.l, end = Spacing.xs),
-            horizontalArrangement = Arrangement.End,
-            itemVerticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                Modifier.weight(1f).widthIn(min = if (reading) 0.dp else 200.dp).padding(vertical = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_volume_up),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = Spacing.s)
-                            // Nobody talks over the voice.
-                            .then(if (reading) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                )
-            }
-            Row {
-                if (state is SpeakerState.NoVoice) {
-                    TextButton(onClick = onVoices) { Text(stringResource(R.string.read_voices)) }
-                }
-                TextButton(onClick = onStop) {
-                    Text(stringResource(if (reading) R.string.composer_stop else R.string.action_close))
-                }
-            }
+    ComposerNote(
+        R.drawable.ic_volume_up,
+        text,
+        modifier,
+        // Nobody talks over the voice.
+        textModifier = if (reading) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        textMinWidth = if (reading) 0.dp else 200.dp
+    ) {
+        if (state is SpeakerState.NoVoice) {
+            TextButton(onClick = onVoices) { Text(stringResource(R.string.read_voices)) }
+        }
+        TextButton(onClick = onStop) {
+            Text(stringResource(if (reading) R.string.composer_stop else R.string.action_close))
         }
     }
 }

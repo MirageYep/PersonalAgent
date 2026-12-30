@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +66,9 @@ import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDial
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.InlineButton
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
@@ -235,7 +235,7 @@ fun ProvidersScreen(
     var deleting by remember { mutableStateOf<ProviderCardUi?>(null) }
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { PaSnackbarHost(snackbar) },
         topBar = {
             PaTopBar(title = stringResource(R.string.providers_title), actions = {
                 IconButton(onClick = { adding = true }) {
@@ -260,15 +260,10 @@ fun ProvidersScreen(
                 TextButton(onClick = onImportFile) { Text(stringResource(R.string.providers_import)) }
             }
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = Spacing.screenCompact,
-                    end = Spacing.screenCompact,
-                    bottom = Spacing.xxl
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.m),
-                modifier = Modifier.padding(padding).fillMaxSize()
+            PageList(
+                padding,
+                contentPadding = PaddingValues(horizontal = Spacing.screenCompact),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m)
             ) {
                 item {
                     Row(

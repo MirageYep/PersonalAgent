@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -73,10 +74,12 @@ import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
 import io.github.mirageyep.personalagent.core.designsystem.component.SecureTextField
 import io.github.mirageyep.personalagent.core.designsystem.component.cutAt
+import io.github.mirageyep.personalagent.core.designsystem.component.hairline
 import io.github.mirageyep.personalagent.core.designsystem.component.keepOnly
 import io.github.mirageyep.personalagent.core.designsystem.component.lineLimits
 import io.github.mirageyep.personalagent.core.designsystem.component.rememberLinkedTextFieldState
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.designsystem.theme.paper
 import io.github.mirageyep.personalagent.core.ui.SecureWindow
 import io.github.mirageyep.personalagent.domain.llm.ConnectionStatus
 import io.github.mirageyep.personalagent.domain.llm.ConnectionTestResult
@@ -750,7 +753,15 @@ private fun <T> ChoiceField(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.paper,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = hairline()
+        ) {
             options.forEach { o ->
                 DropdownMenuItem(text = { Text(optionLabel(o)) }, onClick = {
                     expanded = false
@@ -765,11 +776,12 @@ private fun <T> ChoiceField(
 private fun SwitchRow(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().toggleable(
-            value = checked,
-            role = Role.Switch,
-            onValueChange = onChange
-        ).padding(vertical = Spacing.xs)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+                .padding(vertical = Spacing.xs)
     ) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)

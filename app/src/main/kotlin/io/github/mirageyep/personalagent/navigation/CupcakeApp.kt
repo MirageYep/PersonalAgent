@@ -16,9 +16,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
@@ -29,6 +32,7 @@ import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideBack
 import io.github.mirageyep.personalagent.core.designsystem.theme.slideOver
+import io.github.mirageyep.personalagent.core.designsystem.theme.slidingEdge
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.wideWindow
@@ -213,7 +217,8 @@ fun CupcakeApp(
             entryDecorators =
                 listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator()
+                    rememberViewModelStoreNavEntryDecorator(),
+                    remember { NavEntryDecorator { entry -> PageWithEdge { entry.Content() } } }
                 ),
             entryProvider =
                 entryProvider<NavKey> {
@@ -293,6 +298,7 @@ fun CupcakeApp(
                             onOpenMemory = { navigator.navigate(MemoryKey) },
                             onOpenToolSettings = { navigator.navigate(ToolsSettingsKey) },
                             onSetUpTermux = { navigator.navigate(TermuxSetupKey) },
+                            onOpenNotes = { navigator.navigate(NotesKey()) },
                             onOpenNote = { navigator.navigate(NotesKey(it)) }
                         )
                     }
@@ -431,6 +437,17 @@ fun CupcakeApp(
         }
     }
 }
+
+/** Every page has an edge, which shows while it slides over the one below. */
+@Composable
+private fun PageWithEdge(page: @Composable () -> Unit) = Box(
+    Modifier
+        .fillMaxSize()
+        .slidingEdge(
+            MaterialTheme.colorScheme.outlineVariant,
+            left = LocalLayoutDirection.current == LayoutDirection.Ltr
+        )
+) { page() }
 
 /** Beside Settings, before anything was chosen. */
 @Composable

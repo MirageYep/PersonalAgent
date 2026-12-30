@@ -54,21 +54,21 @@ class ComponentsTest {
         rule.setContent {
             CupcakeTheme {
                 Column(Modifier.width(380.dp)) {
-                    Composer(rememberTextFieldState(), {}, Modifier.testTag("composer"), minLines = 1)
+                    Composer(rememberTextFieldState(), {}, Modifier.testTag("rest"))
+                    Composer(rememberTextFieldState("Hello"), {}, Modifier.testTag("latin"))
                     // Chinese text is taller than Latin text in the same style.
-                    Composer(rememberTextFieldState("今天天气怎么样？"), {}, Modifier.testTag("chinese"), minLines = 1)
-                    Composer(rememberTextFieldState("a\nb\nc"), {}, Modifier.testTag("lines"), minLines = 1)
-                    Composer(rememberTextFieldState(), {}, Modifier.testTag("two"), minLines = 2)
+                    Composer(rememberTextFieldState("今天天气怎么样？"), {}, Modifier.testTag("chinese"))
+                    Composer(rememberTextFieldState("a\nb\nc"), {}, Modifier.testTag("lines"))
                     SearchField("", {}, "Search", Modifier.testTag("search"))
                 }
             }
         }
         fun height(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height
-        // A line of text above a row of controls as high as a touch target.
-        assertThat(height("composer")).isGreaterThan(48.dp + 20.dp)
-        assertThat(height("chinese").value).isWithin(1f).of(height("composer").value)
-        assertThat(height("lines")).isGreaterThan(height("composer") + 32.dp)
-        assertThat(height("two")).isGreaterThan(height("composer") + 16.dp)
+        // A capsule of 56 dp with 12 dp around it; with something in it the text stands above the controls.
+        assertThat(height("rest").value).isWithin(1f).of(68f)
+        assertThat(height("latin")).isGreaterThan(height("rest") + 40.dp)
+        assertThat(height("chinese").value).isWithin(1f).of(height("latin").value)
+        assertThat(height("lines")).isGreaterThan(height("latin") + 32.dp)
         rule.onNodeWithTag("search").assertHeightIsEqualTo(48.dp)
     }
 

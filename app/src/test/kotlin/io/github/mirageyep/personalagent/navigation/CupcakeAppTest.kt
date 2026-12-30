@@ -109,10 +109,13 @@ class CupcakeAppTest {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
     }
 
-    /** Home, by its New chat button: the greeting changes with the time of day. */
-    private fun awaitHome(newChat: String = "New chat") = composeRule.waitUntil(10_000) {
-        composeRule.onAllNodesWithContentDescription(newChat).fetchSemanticsNodes().isNotEmpty()
+    /** By its description, such as an icon. */
+    private fun awaitHint(description: String) = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodesWithContentDescription(description, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
+
+    /** Home, by its New chat button: the greeting changes with the time of day. */
+    private fun awaitHome(newChat: String = "New chat") = awaitHint(newChat)
 
     /** What the app was told about being set up, each time it was drawn. */
     private val seenFresh = mutableListOf<Boolean?>()
@@ -219,7 +222,8 @@ class CupcakeAppTest {
         await("Nothing remembered yet")
         request = LaunchRequest.SwitchModel
         composeRule.waitForIdle()
-        await("No models to switch to")
+        // The sheet of the models, which has none to choose from yet.
+        await("Model")
     }
 
     @Test
@@ -435,18 +439,17 @@ class CupcakeAppTest {
             settings.update { it.copy(activeModelRef = "m1") }
         }
         composeRule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithContentDescription("Model: Claude Sonnet 5.5").fetchSemanticsNodes().isNotEmpty()
-        }
+        // The capsule names its model once it is used.
+        composeRule.onNode(hasSetTextAction()).performClick()
+        awaitHint("Model: Claude Sonnet 5.5")
         composeRule.onNode(hasSetTextAction()).performTextInput("Hello there")
         composeRule.onNodeWithContentDescription("Send").performClick()
+        // Only Home has Memory at its top.
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithContentDescription("Thread options").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithContentDescription("Memory").fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithContentDescription("New chat").performClick()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithContentDescription("Thread options").fetchSemanticsNodes().isEmpty()
-        }
+        awaitHint("Memory")
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
         assertThat(runBlocking { chats.observeConversations().first() }).hasSize(1)
     }
@@ -473,7 +476,6 @@ class CupcakeAppTest {
         back()
         awaitGone(searchHint)
         composeRule.onNodeWithContentDescription("Memory").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Thread options").assertDoesNotExist()
     }
 
     @Test
@@ -585,9 +587,11 @@ class CupcakeAppTest {
     }
 
     @Test
-    fun `opens on Home with the composer and model chip, and no navigation bar`() {
+    fun `opens on Home with the composer, which names its model once it is used, and no navigation bar`() {
         launch()
         awaitHome()
+        composeRule.onNodeWithContentDescription("Model: Choose a model").assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).performClick()
         composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
         composeRule.onNodeWithText("Today").assertDoesNotExist()
         composeRule.onNodeWithText("Tasks").assertDoesNotExist()
@@ -607,7 +611,7 @@ class CupcakeAppTest {
         await("Nothing here yet")
         back()
         awaitGone("Nothing here yet")
-        composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Add to message").assertIsDisplayed()
     }
 
     @Test
@@ -648,7 +652,7 @@ class CupcakeAppTest {
         back()
         awaitGone("No conversations yet")
         awaitHome()
-        composeRule.onNodeWithContentDescription("Model: Choose a model").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Add to message").assertIsDisplayed()
     }
 
     @Test
@@ -683,7 +687,12 @@ class CupcakeAppTest {
     @Test
     fun `a mode made in Settings can be chosen on Home`() {
         launch()
-        runBlocking { personas.ensureBuiltins() }
+        runBlocking {
+            personas.ensureBuiltins()
+            providers.saveProvider(testProvider())
+            models.saveModels(listOf(testModel()))
+            settings.update { it.copy(activeModelRef = "m1") }
+        }
         awaitHome()
         composeRule.onNodeWithContentDescription("Chats").performClick()
         await("No conversations yet")
@@ -692,14 +701,14 @@ class CupcakeAppTest {
         composeRule.onNodeWithText("Modes").performScrollTo().performClick()
         await("No modes yet")
         composeRule.onNodeWithText("New mode").performClick()
-        await("Effort")
+        await("Thinking level")
         composeRule.onNode(hasSetTextAction()).performTextInput("Tutor time")
         composeRule.onNodeWithText("Persona").performClick()
         await("Coach")
         composeRule.onNodeWithText("Coach").performClick()
         composeRule.onNodeWithText("Save").performClick()
         // The name is in the editor too, so first wait for that to close.
-        awaitGone("Effort")
+        awaitGone("Thinking level")
         await("Tutor time")
         back()
         await("Settings")
@@ -709,16 +718,18 @@ class CupcakeAppTest {
         awaitGone("No conversations yet")
         awaitHome()
 
-        fun openPlus() = composeRule.onNodeWithContentDescription("Add to message").performClick()
-        openPlus()
+        // At the top of the sheet that chooses the model.
+        composeRule.onNode(hasSetTextAction()).performClick()
+        awaitHint("Model: Claude Sonnet 5.5")
+        composeRule.onNodeWithContentDescription("Model: Claude Sonnet 5.5", substring = true).performClick()
+        await("Tutor time")
         composeRule.onNode(hasText("Tutor time") and isSelected()).assertDoesNotExist()
-        composeRule.onNodeWithText("Tutor time").performScrollTo().performClick()
-        // Its persona answers next, so it has the check mark.
-        openPlus()
+        composeRule.onNodeWithText("Tutor time").performClick()
+        // Its persona answers next, so it is the chosen one, and the sheet is still there.
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodes(hasText("Tutor time") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Manage modes").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Manage modes").performClick()
         await("Coach")
     }
 

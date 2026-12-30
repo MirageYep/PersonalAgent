@@ -35,7 +35,7 @@ fun PaTopBar(
     val text = @Composable {
         Text(
             text = title,
-            style = if (centered) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+            style = if (centered) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
