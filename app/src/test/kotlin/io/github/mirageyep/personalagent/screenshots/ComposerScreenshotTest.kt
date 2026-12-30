@@ -5,10 +5,12 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +18,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -39,6 +46,7 @@ import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.navigation.HomeHost
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
+import kotlin.math.roundToInt
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,8 +61,11 @@ class ComposerScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private lateinit var view: View
+
     private fun show(state: TodayUiState, darkTheme: Boolean = false, fontScale: Float = 1f, sheet: Boolean = false) {
         composeRule.setContent {
+            view = LocalView.current
             CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
                 Pictures(fontScale) { HomeHost { TodayScreen(state, modelSheet = sheet) } }
             }
@@ -242,11 +253,22 @@ class ComposerScreenshotTest {
         capture("plus_panel_some_font2x")
     }
 
-    /** On its side a phone has room for the panel because the bar at the top goes. */
+    /** Android's own bars, as high as on a phone on its side with a camera in the screen. */
+    private fun bars() = composeRule.runOnUiThread {
+        fun Dp.px() = (value * view.resources.displayMetrics.density).roundToInt()
+        val insets =
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 52.dp.px(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 24.dp.px()))
+        ViewCompat.dispatchApplyWindowInsets(view, insets.build())
+    }
+
+    /** On its side a phone has room for the panel because the bar at the top goes, and the greeting with it. */
     @Test
     @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
     fun plus_panel_landscape() {
         show(withPhotos())
+        bars()
         plus().performClick()
         capture("plus_panel_landscape")
     }

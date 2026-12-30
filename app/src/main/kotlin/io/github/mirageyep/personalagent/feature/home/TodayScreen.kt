@@ -1,5 +1,6 @@
 package io.github.mirageyep.personalagent.feature.home
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -356,16 +358,20 @@ fun TodayScreen(
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            val scroll = rememberScrollState()
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .tapEndsTyping(panel)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(scroll),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Welcome(state, Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.l))
+                    Welcome(
+                        state,
+                        Modifier.goesWithoutRoom(scroll).padding(horizontal = Spacing.xl, vertical = Spacing.l)
+                    )
                     if (state.needsProvider) {
                         EmptyState(
                             icon = R.drawable.ic_key,
@@ -477,6 +483,13 @@ private fun HomeTopBar(journal: Boolean, actions: TodayActions) {
         expandedHeight = Spacing.topBarHeight,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
     )
+}
+
+/** Fades the greeting away before a high composer, as on a phone on its side, would cut through its first line. */
+@Composable
+private fun Modifier.goesWithoutRoom(scroll: ScrollState): Modifier {
+    val line = MaterialTheme.typography.displaySmall.lineHeight
+    return graphicsLayer { alpha = ((scroll.viewportSize - line.toPx()) / Spacing.l.toPx() - 1f).coerceIn(0f, 1f) }
 }
 
 /** Only a short greeting, with the user's name when "About you" has one; a persona's own greeting takes its place. */
