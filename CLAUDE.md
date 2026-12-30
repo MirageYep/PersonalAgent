@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Cupcake (PersonalAgent): agent notes
 
 Android personal AI agent app. The source of truth for scope, architecture and roadmap is `docs/PLAN.md`; confirmed
-user decisions are in its Section 0.1 (D1–D9) and override the rest. Record any deviation in `docs/DECISIONS.md`.
+user decisions are in its Section 0.1 (D1–D13) and override the rest. Record any deviation in `docs/DECISIONS.md`.
 Release notes go in `CHANGELOG.md`; the PR template asks for it, for goldens of UI changes and for the full check.
 
 ## Architecture at a glance

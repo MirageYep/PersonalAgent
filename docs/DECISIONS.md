@@ -1914,3 +1914,12 @@ the dependencies are those of 2.1.0. The permission for the microphone is gone; 
 - The catalog's prices are those of models.dev (live test).
 
 **Not tried:** a real phone, a real tablet or foldable, TalkBack, and the permission for pictures on Android 12 and 13.
+
+## DEC-046: No sync, and the plan is complete (2026-12-30)
+
+Phase 13 (sync between devices) was the last open phase and waited for the owner. The owner does not need it, so it is
+dropped (D13), and so are the automatic backups to one's own storage that were proposed as its first step. A backup stays a
+file that is made by hand (Settings → Your data).
+
+All other phases are built and released with 2.2.0. The faster start of Phase 12g was measured and left out (DEC-038).
+What was never tried stays as recorded: real providers with a real key, a real phone or tablet, and TalkBack.

@@ -24,7 +24,7 @@ Audience: an AI coding agent working from the CLI, phase by phase. Anything mark
 | Adapters post-MVP | OpenAI Responses API, Gemini native Interactions API |
 | Testing | JUnit4 + Robolectric 4.18.1 (unit tests pinned to SDK 36, plus one SDK 37 smoke test), Turbine, Ktor MockEngine, Compose UI tests on Robolectric, Roborazzi screenshots |
 
-### 0.1 Confirmed decisions (2026-12-13; D6–D9 added 2026-12-14, D10–D12 on 2026-12-29)
+### 0.1 Confirmed decisions (2026-12-13; D6–D9 added 2026-12-14, D10–D12 on 2026-12-29, D13 on 2026-12-30)
 
 These override anything else in this document that conflicts with them.
 
@@ -42,6 +42,7 @@ These override anything else in this document that conflicts with them.
 | D10 | **The chats are a full-screen page left of Home, and a chat opens in Home's place.** A swipe to the right on Home opens the page. A tap on a chat shows it in the main view, not on a page of its own. Chats are managed on that page: a long press opens a chat's details. Settings is right of Archive. | Replaces the drawer of three quarters everywhere in this document (§2.2, §6, §9.6.3, §9.6.6). `HomeHost` has two neighbors of the same kind, chats and tasks; see DEC-041. |
 | D11 | **A provider's form takes its models with their own thinking levels, in fields or as code.** The level shown on Home is exactly the value in that field. | The form writes the same `ModelCapabilities.reasoningEfforts` as the model's page (DEC-018). The composer's chip names the level that is sent, also when a persona, Settings or the model's default decides; see DEC-042. |
 | D12 | **Pages close with Android's back gesture, and the message field is a capsule.** No page has an arrow. A chat's bar has the chats at the left, its title in the middle and a new chat at the right. At rest the field is a capsule with **+** and Send; a tap stretches it to the full width, and a pill with model and level ("Haiku 5.5 Max") comes into its lower left corner. The pill opens a sheet for model and level. The plus turns by 45° while a panel rises out of the lower edge: a row with the newest pictures, then Image, File, Terminal, Persona, Incognito, Notes and Memory. Cupcake has no voice input. Nothing casts a shadow. | Replaces the arrows, the chat's own menu, the chips and the bubbles everywhere in this document, and the half of §9.6.4 about speaking (reading aloud stays). Modes are at the top of the model's sheet. Pictures need Android's permission for photos, asked for in the panel only; without it the photo picker still works. See DEC-044. |
+| D13 | **No sync between devices.** Phase 13 is not built, and with 2.2.0 the plan is complete. | Phase 13 is dropped (§9). Everything stays on one phone. What moves it to another one is the backup file, made by hand and with a passphrase if wanted (§9.6.2); see DEC-046. |
 
 ---
 
@@ -1328,7 +1329,7 @@ PersonalAgent/
 - **Phase 9, provider power features**, in six releases (§9.4): 9a Anthropic prompt caching and cache costs, plus no tools for GPT-6 Astra/Sol over Chat Completions until 9b (1.5.0, schema 6); 9b OpenAI Responses adapter, the OpenAI preset default, OpenAI web search, OpenAI cache prices (1.6.0, schema 7); 9c Gemini Interactions adapter, native Gemini preset, limits and prices for saved Gemini models (1.7.0, schema 8); 9d usage page, CSV export, long-prompt prices and prices from models.dev (1.8.0, schema 9); 9e Modes, Quick Settings tile, test all providers (1.9.0, schema 10); 9f QR codes (ZXing, CameraX) and CC Switch links with their key (1.10.0). Anthropic dynamic filtering and server-side web fetch are deferred (§9.4.1).
 - **Phase 11, companion and proactivity**, in three releases (§9.5): 11a scheduled tasks, weekly reflection, daily check-in, quiet hours, repeating reminders and snooze (1.11.0, schema 11); 11b My day and On this day on Home, journal with rolling summaries (1.12.0, schema 12); 11c tidying up memories, finding them by meaning, Life map (1.13.0, schema 13).
 - **Phase 12, platform polish**, in six releases (§9.6): 12a app lock, notifications without details, backups with a passphrase (1.14.0, schema 13); 12b search with FTS4, in Chinese too (1.15.0); 12c speaking and reading aloud (1.16.0); 12d widgets (1.17.0); 12e two panes on large screens (1.18.0); 12f level and persona changes that keep the prompt cache (1.19.0); 12g a startup and a baseline profile (measured, not merged: DEC-038). Room 3 and more languages are postponed (§9.6.1).
-- **Phase 13 (needs a decision):** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.
+- ~~**Phase 13:** sync, via user-provided WebDAV/S3 (as CC Switch does) or a self-hosted backend.~~ **Dropped** (D13).
 
 ### 9.1 CI workflow (`.github/workflows/ci.yml`)
 ```yaml
@@ -7964,7 +7965,7 @@ Three things are fixed: 12a before 12d, 12c before 12e, 12g last. The rest can c
 - Widgets on the lock screen: out. Lock screens show no content (§2.9).
 - Speech recognition or voices of a provider: out. The phone does both.
 - Adding or removing tools in the middle of a chat without a cache miss: out. Anthropic's way is another beta. Turning tools on or off stays a cache miss.
-- Sync: Phase 13.
+- Sync: out (D13).
 
 **Questions for the whole phase (defaults in brackets)**
 1. Room 3 in this phase? [No]
@@ -10367,7 +10368,6 @@ The release commit follows separately.
 6. **A long file in the repository.** Mitigation: it changes only when it is recorded again, and it is never merged by hand. For the review the script prints the number of rules by package.
 
 ##### What 12g leaves for later
-- **Phase 13:** record again if it changes the start.
 - **Doing less at the start,** if the measurements show that something stands out.
 - **Google's plugin,** if CI ever gets an emulator.
 - **Android's sources** (main branch) read a second place in the APK, `assets/art-profile/`, while installing. Nothing documents it, and AGP does not write there. Look again once it is documented: it could make the wait for the night unnecessary.
@@ -10449,7 +10449,7 @@ The release commit follows separately.
 - ~~Distribution~~ **Decided:** sideload via GitHub Releases, no Play services (D2).
 - ~~Public or private repo, and which license?~~ **Decided:** public, Apache-2.0, sideload (D2).
 - ~~Proactive or tools first?~~ **Decided:** tools first (D3).
-- Will you need sync across devices (user-provided WebDAV/S3) at some point?
+- ~~Will you need sync across devices (user-provided WebDAV/S3) at some point?~~ **Decided:** no (D13).
 - Do you use self-signed HTTPS for local servers, which would require trusting user CAs?
 - ~~Journal thread vs Today + threads?~~ **Decided:** Today + threads (D3).
 - Phase 10a questions, with defaults: see §9.2.14.
