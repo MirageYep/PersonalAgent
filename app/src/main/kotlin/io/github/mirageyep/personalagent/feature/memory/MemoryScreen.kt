@@ -6,28 +6,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -59,7 +54,9 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SectionHeader
@@ -81,7 +78,6 @@ data class MemoryUiState(
 )
 
 class MemoryActions(
-    val onBack: () -> Unit = {},
     val onOpenSource: (conversationId: String, messageId: String?) -> Unit = { _, _ -> },
     val onFilter: (MemoryFilter) -> Unit = {},
     val onAdd: (String, MemoryType) -> Unit = { _, _ -> },
@@ -97,7 +93,6 @@ class MemoryActions(
 
 @Composable
 fun MemoryRoute(
-    onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
     onOpenLifeMap: () -> Unit,
     viewModel: MemoryViewModel = hiltViewModel()
@@ -129,7 +124,7 @@ fun MemoryRoute(
     MemoryScreen(
         state = state,
         snackbar = snackbar,
-        actions = memoryActions(viewModel, snackbar, onBack, onOpenSource, onOpenLifeMap)
+        actions = memoryActions(viewModel, snackbar, onOpenSource, onOpenLifeMap)
     )
 }
 
@@ -138,7 +133,6 @@ fun MemoryRoute(
 internal fun memoryActions(
     viewModel: MemoryViewModel,
     snackbar: SnackbarHostState,
-    onBack: () -> Unit,
     onOpenSource: (conversationId: String, messageId: String?) -> Unit,
     onOpenLifeMap: () -> Unit = {}
 ): MemoryActions {
@@ -158,7 +152,6 @@ internal fun memoryActions(
     }
     return MemoryActions(
         onOpenLifeMap = onOpenLifeMap,
-        onBack = onBack,
         onOpenSource = onOpenSource,
         onFilter = viewModel::setFilter,
         onAdd = { text, type -> viewModel.add(text, type) },
@@ -201,8 +194,7 @@ fun MemoryScreen(
     var editing by remember { mutableStateOf<MemoryUi?>(null) }
     var tidied by rememberSaveable { mutableStateOf(false) }
     val filter = state.filter
-    val leaveArchive = { actions.onFilter(filter.copy(archived = false)) }
-    BackHandler(enabled = filter.archived, onBack = leaveArchive)
+    BackHandler(enabled = filter.archived) { actions.onFilter(filter.copy(archived = false)) }
     // A sheet opens over a focused search field: without this, closing it brings the keyboard back over Undo.
     val focus = LocalFocusManager.current
     val open = { memory: MemoryUi ->
@@ -212,12 +204,14 @@ fun MemoryScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = {
-            SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)))
+            PaSnackbarHost(
+                snackbar,
+                Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+            )
         },
         topBar = {
             PaTopBar(
                 title = stringResource(if (filter.archived) R.string.threads_archived else R.string.nav_memory),
-                onBack = if (filter.archived) leaveArchive else actions.onBack,
                 actions = {
                     if (!filter.archived) {
                         IconButton(onClick = {
@@ -234,12 +228,7 @@ fun MemoryScreen(
         if (state.loading) return@Scaffold
         val row =
             Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth().padding(horizontal = Spacing.screenCompact)
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        PageList(padding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             val nothing = state.total == 0 && state.archivedCount == 0
             if (!nothing) {
                 item(key = "search") {
@@ -295,7 +284,7 @@ fun MemoryScreen(
                         )
                     }
                 }
-                return@LazyColumn
+                return@PageList
             }
             if (state.shown.isEmpty()) {
                 item(key = "none") {

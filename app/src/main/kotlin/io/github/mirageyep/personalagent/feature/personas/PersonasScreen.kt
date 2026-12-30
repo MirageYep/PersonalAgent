@@ -59,7 +59,6 @@ import io.github.mirageyep.personalagent.feature.providers.Tag
 import io.github.mirageyep.personalagent.feature.switcher.effortChoices
 
 class PersonasActions(
-    val onBack: () -> Unit = {},
     /** Null creates a new persona. */
     val onEdit: (String?) -> Unit = {},
     val onSetDefault: (String) -> Unit = {},
@@ -69,14 +68,13 @@ class PersonasActions(
 )
 
 @Composable
-fun PersonasRoute(onBack: () -> Unit, onEdit: (String?) -> Unit, viewModel: PersonasViewModel = hiltViewModel()) {
+fun PersonasRoute(onEdit: (String?) -> Unit, viewModel: PersonasViewModel = hiltViewModel()) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     PersonasScreen(
         data = data,
         actions =
             PersonasActions(
-                onBack = onBack,
                 onEdit = onEdit,
                 onSetDefault = { viewModel.setDefault(it) },
                 onDuplicate = { id ->
@@ -97,7 +95,6 @@ fun PersonasScreen(data: PersonasData, actions: PersonasActions, modifier: Modif
         topBar = {
             PaTopBar(
                 title = stringResource(R.string.personas_title),
-                onBack = actions.onBack,
                 actions = {
                     IconButton(onClick = { actions.onEdit(null) }) {
                         Icon(painterResource(R.drawable.ic_add), stringResource(R.string.persona_new))
@@ -282,14 +279,12 @@ fun PersonaEditorScreen(
     modifier: Modifier = Modifier
 ) {
     var leaving by rememberSaveable { mutableStateOf(false) }
-    val close = { if (state.changed) leaving = true else onClose() }
     BackHandler(enabled = state.changed) { leaving = true }
     Scaffold(
         modifier = modifier,
         topBar = {
             PaTopBar(
                 title = stringResource(if (state.isNew) R.string.persona_new else R.string.persona_edit),
-                onBack = close,
                 actions = {
                     TextButton(onClick = onSave, enabled = state.canSave) { Text(stringResource(R.string.action_save)) }
                 }

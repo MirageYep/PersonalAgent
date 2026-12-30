@@ -113,8 +113,6 @@ class WideAppTest {
     /** Its button is above the chats, right of the archive. */
     private fun settings() = await { rule.onNode(hasContentDescription("Settings") and inLeft) }
 
-    private fun rightArrow() = rule.onNode(hasContentDescription("Back") and inRight)
-
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -133,7 +131,6 @@ class WideAppTest {
         right("Garden").assertIsDisplayed()
         left("Garden").assertIsDisplayed()
         rule.onNode(hasText("Garden") and hasClickAction() and inLeft).assertIsSelected()
-        rightArrow().assertDoesNotExist()
         // Ten chats are not ten steps.
         left("Oslo").performClick()
         right("Oslo")
@@ -151,18 +148,19 @@ class WideAppTest {
         left("Usage").performScrollTo().performClick()
         right("Usage")
         rule.onNode(hasText("Usage") and inLeft).assertIsSelected()
-        rightArrow().assertDoesNotExist()
         left("Appearance").performScrollTo().performClick()
         right("Wallpaper colors")
         back()
         atHome()
 
-        // The arrow at the left closes Settings, however deep the right side is.
+        // A step inside a page comes first, then Settings closes, whatever stands at its right.
         settings().performClick()
         left("Open-source licenses").performScrollTo().performClick()
-        right("Open-source licenses")
-        rightArrow().assertDoesNotExist()
-        rule.onNode(hasContentDescription("Back") and inLeft).performClick()
+        right("AndroidX and Jetpack Compose").performClick()
+        await { rule.onNode(hasText("Apache License", substring = true) and inRight) }
+        back()
+        right("AndroidX and Jetpack Compose")
+        back()
         atHome()
     }
 
@@ -235,7 +233,6 @@ class WideAppTest {
         await { rule.onNodeWithText("Half a thought") }
         rule.onNodeWithTag("left pane").assertDoesNotExist()
         // It stands in Home's place, with the chats at its side.
-        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
         rule.onNodeWithContentDescription("Chats").assertIsDisplayed()
         resize(WIDE)
         right("Half a thought")

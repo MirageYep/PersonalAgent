@@ -7,44 +7,38 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,12 +54,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -78,20 +74,23 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
-import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
-import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
-import io.github.mirageyep.personalagent.core.designsystem.component.Composer
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.hairline
+import io.github.mirageyep.personalagent.core.designsystem.component.rememberComposerPanelState
+import io.github.mirageyep.personalagent.core.designsystem.component.tapEndsTyping
+import io.github.mirageyep.personalagent.core.designsystem.component.topBarMakesRoom
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.designsystem.theme.paper
 import io.github.mirageyep.personalagent.core.ui.KeyShortcut
-import io.github.mirageyep.personalagent.core.ui.LocalPageCovered
 import io.github.mirageyep.personalagent.core.ui.OnKeyShortcut
 import io.github.mirageyep.personalagent.core.ui.openVoiceSettings
 import io.github.mirageyep.personalagent.core.ui.rememberLanPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.rememberNotificationPermissionRequest
+import io.github.mirageyep.personalagent.core.ui.rememberPhotoPermissionRequest
 import io.github.mirageyep.personalagent.core.ui.shareText
 import io.github.mirageyep.personalagent.core.ui.wideWindow
 import io.github.mirageyep.personalagent.domain.chat.ApprovalDecision
@@ -101,33 +100,34 @@ import io.github.mirageyep.personalagent.domain.model.MemoryType
 import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
 import io.github.mirageyep.personalagent.domain.threads.MarkdownText
 import io.github.mirageyep.personalagent.domain.tools.ToolBlock
-import io.github.mirageyep.personalagent.feature.attachments.AttachmentStrip
 import io.github.mirageyep.personalagent.feature.attachments.FileSheet
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.attachments.ImageViewer
-import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
 import io.github.mirageyep.personalagent.feature.attachments.rememberFilePicker
 import io.github.mirageyep.personalagent.feature.attachments.rememberImagePicker
 import io.github.mirageyep.personalagent.feature.checkins.quoteCheckIn
+import io.github.mirageyep.personalagent.feature.composer.ComposerActions
+import io.github.mirageyep.personalagent.feature.composer.ComposerUiState
+import io.github.mirageyep.personalagent.feature.composer.Editing
+import io.github.mirageyep.personalagent.feature.composer.MessageComposer
+import io.github.mirageyep.personalagent.feature.composer.RecentPhotosUi
+import io.github.mirageyep.personalagent.feature.composer.RecentPhotosViewModel
 import io.github.mirageyep.personalagent.feature.memory.MemoryEditorSheet
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedActions
 import io.github.mirageyep.personalagent.feature.memory.UsedMemoriesContent
 import io.github.mirageyep.personalagent.feature.personas.PersonaPickerContent
-import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
-import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
+import io.github.mirageyep.personalagent.feature.reading.ReadingBar
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingViewModel
+import io.github.mirageyep.personalagent.feature.reading.rememberReading
+import io.github.mirageyep.personalagent.feature.switcher.ModelSheetActions
+import io.github.mirageyep.personalagent.feature.switcher.ModelSheetState
 import io.github.mirageyep.personalagent.feature.switcher.ModelSwitcherViewModel
+import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
 import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.feature.threads.ChatsButton
 import io.github.mirageyep.personalagent.feature.threads.NewChatButton
-import io.github.mirageyep.personalagent.feature.tools.termuxStatusText
-import io.github.mirageyep.personalagent.feature.voice.ReadingBar
-import io.github.mirageyep.personalagent.feature.voice.ReadingUi
-import io.github.mirageyep.personalagent.feature.voice.VoiceButton
-import io.github.mirageyep.personalagent.feature.voice.VoiceHeader
-import io.github.mirageyep.personalagent.feature.voice.VoiceUi
-import io.github.mirageyep.personalagent.feature.voice.VoiceViewModel
-import io.github.mirageyep.personalagent.feature.voice.rememberVoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -135,7 +135,6 @@ import kotlinx.coroutines.launch
 
 /** Everything the chat screen can ask for. Defaults do nothing, which keeps previews and tests short. */
 class ChatActions(
-    val onBack: () -> Unit = {},
     /** In Home's place the chats are at the side and a new chat is one tap away; null on a page over another one. */
     val onOpenChats: (() -> Unit)? = null,
     val onNewChat: (() -> Unit)? = null,
@@ -143,12 +142,14 @@ class ChatActions(
     val onUnsentTaken: () -> Unit = {},
     val onSummary: (String) -> Unit = {},
     val onStop: () -> Unit = {},
-    val onModelClick: () -> Unit = {},
     val onError: (ChatMessageUi, ErrorAction) -> Unit = { _, _ -> },
     val onPickImages: () -> Unit = {},
     val onRemoveImage: (String) -> Unit = {},
     val onPickFiles: () -> Unit = {},
     val onRemoveFile: (Int) -> Unit = {},
+    val onShowPhotos: () -> Unit = {},
+    val onAllowPhotos: () -> Unit = {},
+    val onPhoto: (String) -> Unit = {},
     val onSelectModel: (String) -> Unit = {},
     val onEffort: (ReasoningEffort?) -> Unit = {},
     val onManageModels: () -> Unit = {},
@@ -164,6 +165,7 @@ class ChatActions(
     val onRemember: (messageId: String, text: String, type: MemoryType) -> Unit = { _, _, _ -> },
     val remembered: RememberedActions = RememberedActions(),
     val onOpenMemory: () -> Unit = {},
+    val onOpenNotes: () -> Unit = {},
     val onDecide: (callId: String, ApprovalDecision) -> Unit = { _, _ -> },
     val onContinue: (messageId: String) -> Unit = {},
     val onToolBanner: (ToolBlock) -> Unit = {},
@@ -183,7 +185,8 @@ class ChatActions(
 @Composable
 fun ChatRoute(
     conversationId: String,
-    onBack: () -> Unit,
+    /** The chat was deleted. */
+    onGone: () -> Unit,
     onOpenProviders: () -> Unit,
     onEditProvider: (String) -> Unit,
     onOpenPersonas: () -> Unit,
@@ -195,6 +198,7 @@ fun ChatRoute(
     onCheckInConsumed: () -> Unit = {},
     onOpenToolSettings: () -> Unit = {},
     onSetUpTermux: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
     onOpenNote: ((String) -> Unit)? = null,
     /** Both are set for a chat in Home's place. */
     onOpenChats: (() -> Unit)? = null,
@@ -207,12 +211,12 @@ fun ChatRoute(
         hiltViewModel<ModelSwitcherViewModel, ModelSwitcherViewModel.Factory>(key = "switcher:$conversationId") {
             it.create(conversationId)
         },
-    voice: VoiceViewModel = hiltViewModel(key = "voice:$conversationId")
+    reader: ReadingViewModel = hiltViewModel(key = "reader:$conversationId"),
+    recentPhotos: RecentPhotosViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val reading by voice.reading.collectAsStateWithLifecycle()
     val codeWord = stringResource(R.string.read_code)
-    LaunchedEffect(state.messages) { if (!state.loading) voice.onShown(state.messages.mapTo(HashSet()) { it.id }) }
+    LaunchedEffect(state.messages) { if (!state.loading) reader.onShown(state.messages.mapTo(HashSet()) { it.id }) }
     val models by switcher.state.collectAsStateWithLifecycle()
     var switching by rememberSaveable { mutableStateOf(false) }
     var choosingPersona by rememberSaveable { mutableStateOf(false) }
@@ -225,8 +229,7 @@ fun ChatRoute(
             }
             retryAfterPermission = null
         }
-    LaunchedEffect(state.missing) { if (state.missing) onBack() }
-    SideEffect { voice.onLeft = viewModel::addToDraft }
+    LaunchedEffect(state.missing) { if (state.missing) onGone() }
     // Termux may have been installed or allowed while Cupcake was in the background.
     LifecycleResumeEffect(Unit) {
         viewModel.refreshTools()
@@ -234,14 +237,14 @@ fun ChatRoute(
     }
     OnKeyShortcut(KeyShortcut.SwitchModel) { switching = true }
     OnKeyShortcut(KeyShortcut.Stop, enabled = state.generating) { viewModel.stop() }
-    val covered = LocalPageCovered.current
-    LaunchedEffect(covered) { if (covered) voice.stop() }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val pickImages = rememberImagePicker(viewModel::addImages)
     val pickFiles = rememberFilePicker(viewModel::addFiles)
+    val photos by recentPhotos.state.collectAsStateWithLifecycle()
+    val allowPhotos = rememberPhotoPermissionRequest(recentPhotos::refresh)
     val asksAgain = stringResource(R.string.thread_asks_again)
     val reminderCancelled = stringResource(R.string.reminder_cancelled)
     val requestNotifications = rememberNotificationPermissionRequest { viewModel.refreshNotifications() }
@@ -260,20 +263,18 @@ fun ChatRoute(
         checkIn = checkIn,
         onCheckInConsumed = onCheckInConsumed,
         models = models,
-        modelMenuOpen = switching,
-        onModelMenu = { switching = it },
-        voice = rememberVoice(voice),
-        aloud = reading,
+        photos = photos,
+        modelSheet = switching,
+        onModelSheet = { switching = it },
+        aloud = rememberReading(reader),
         actions =
             ChatActions(
-                onBack = onBack,
                 onOpenChats = onOpenChats,
                 onNewChat = onNewChat,
                 onSend = { viewModel.send(it) },
                 onUnsentTaken = viewModel::takeUnsent,
                 onSummary = { viewModel.correctSummary(it) },
                 onStop = { viewModel.stop() },
-                onModelClick = { switching = true },
                 onError = { message, action ->
                     when (action) {
                         ErrorAction.CONTINUE -> viewModel.continueReply(message.id)
@@ -296,6 +297,9 @@ fun ChatRoute(
                 onRemoveImage = viewModel::removeImage,
                 onPickFiles = pickFiles,
                 onRemoveFile = viewModel::removeFile,
+                onShowPhotos = recentPhotos::refresh,
+                onAllowPhotos = allowPhotos,
+                onPhoto = viewModel::togglePhoto,
                 onSelectModel = { switcher.select(it, forThread = true) },
                 onEffort = { switcher.setEffort(it, forThread = true) },
                 onManageModels = onOpenProviders,
@@ -312,9 +316,9 @@ fun ChatRoute(
 
                         MessageAction.REGENERATE -> viewModel.retry(message.id)
 
-                        MessageAction.READ_ALOUD -> voice.read(message.id, message.text, codeWord)
+                        MessageAction.READ_ALOUD -> reader.read(message.id, message.text, codeWord)
 
-                        MessageAction.STOP_READING -> voice.stopReading()
+                        MessageAction.STOP_READING -> reader.stop()
 
                         else -> Unit
                     }
@@ -333,6 +337,7 @@ fun ChatRoute(
                         onDiscard = { viewModel.discardMemory(it) }
                     ),
                 onOpenMemory = onOpenMemory,
+                onOpenNotes = onOpenNotes,
                 onDecide = { callId, decision -> viewModel.decide(callId, decision) },
                 onContinue = { viewModel.continueReply(it) },
                 onToolsEnabled = { viewModel.setTools(it) },
@@ -349,7 +354,7 @@ fun ChatRoute(
                 },
                 onAllowNotifications = requestNotifications,
                 onOpenNote = onOpenNote,
-                onStopReading = voice::stopReading,
+                onStopReading = reader::stop,
                 onOpenVoices = context::openVoiceSettings,
                 onToolBanner = { block ->
                     when (block) {
@@ -379,6 +384,7 @@ fun ChatRoute(
 }
 
 /** One conversation: messages as a page of text, with the composer below. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     state: ChatUiState,
@@ -393,14 +399,12 @@ fun ChatScreen(
     onCheckInConsumed: () -> Unit = {},
     /** Every model there is to choose from, and this thread's choice. */
     models: SwitcherUiState = SwitcherUiState(),
-    modelMenuOpen: Boolean = false,
-    onModelMenu: (Boolean) -> Unit = {},
-    voice: VoiceUi = VoiceUi(),
+    photos: RecentPhotosUi = RecentPhotosUi(),
+    modelSheet: Boolean = false,
+    onModelSheet: (Boolean) -> Unit = {},
     /** Reading answers aloud. */
     aloud: ReadingUi = ReadingUi()
 ) {
-    val scope = rememberCoroutineScope()
-    var effortOpen by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<ChatMessageUi?>(null) }
@@ -411,14 +415,7 @@ fun ChatScreen(
     var regenerating by remember { mutableStateOf<ChatMessageUi?>(null) }
     var toolsSheet by rememberSaveable { mutableStateOf(false) }
     var summarySheet by rememberSaveable { mutableStateOf(false) }
-
-    // Turning terminal mode on shows its sheet: whether Termux is ready, and the project folder.
-    fun setTools(on: Boolean) {
-        actions.onToolsEnabled(on)
-        if (on) toolsSheet = true
-    }
-    val noVision = stringResource(R.string.image_no_vision, state.modelName.orEmpty())
-    val switchModel = stringResource(R.string.model_chip_action)
+    val panel = rememberComposerPanelState()
 
     // What was being written before "Edit" took over the field.
     var parked by rememberSaveable { mutableStateOf("") }
@@ -459,157 +456,58 @@ fun ChatScreen(
 
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { PaSnackbarHost(snackbar) },
         topBar = {
-            PaTopBar(
-                title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
-                onBack = actions.onBack,
-                start = actions.onOpenChats?.let { open -> { ChatsButton(open) } },
-                actions = {
-                    if (state.toolsOn) {
-                        IconButton(onClick = { toolsSheet = true }) {
-                            Icon(
-                                painterResource(R.drawable.ic_terminal),
-                                contentDescription = stringResource(R.string.chat_tools_indicator),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    if (state.incognito) {
-                        Icon(
-                            painterResource(R.drawable.ic_visibility_off),
-                            contentDescription = stringResource(R.string.incognito_on),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = Spacing.xs).size(20.dp)
-                        )
-                    }
+            if (!topBarMakesRoom(panel)) {
+                PaTopBar(
+                    title = state.title.ifBlank { stringResource(R.string.thread_untitled) },
+                    start = { actions.onOpenChats?.let { ChatsButton(it) } },
+                    centered = true,
                     // In a wide window it is at the top of the chats, which stand beside it.
-                    actions.onNewChat?.takeIf { !wideWindow() }?.let { NewChatButton(it) }
-                    ThreadMenu(
-                        state,
-                        actions,
-                        onTools = { setTools(!state.toolsOn) },
-                        onSummary = { summarySheet = true }
-                    )
-                }
-            )
+                    actions = { actions.onNewChat?.takeIf { !wideWindow() }?.let { NewChatButton(it) } }
+                )
+            }
         },
         bottomBar = {
-            Column(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 state.toolBlock?.let { ToolsBanner(it, actions.onToolBanner) }
                 ReadingBar(aloud.state, actions.onStopReading, actions.onOpenVoices)
-                val pictures = state.draftImages
-                val files = state.draftFiles
-                Composer(
-                    state = draft,
-                    onSend = {
-                        val text = draft.text.toString()
-                        val edited = editing
-                        if (edited != null) {
-                            actions.onEdit(edited, text)
-                            stopEditing()
-                        } else {
-                            actions.onSend(text)
-                            draft.clearText()
-                        }
-                    },
-                    canSend =
-                        state.modelName != null && pictures.loading == 0 && files.loading == 0 &&
-                            (state.vision || pictures.images.isEmpty()) && !voice.state.active,
-                    generating = state.generating,
-                    onStop = actions.onStop,
-                    enterToSend = state.enterToSend,
+                val focus = LocalFocusManager.current
+                val typing = WindowInsets.isImeVisible
+                MessageComposer(
+                    draft = draft,
+                    state = state.composer(models, photos),
+                    actions =
+                        actions.composer(
+                            onSend = { text ->
+                                val edited = editing
+                                if (edited != null) {
+                                    actions.onEdit(edited, text)
+                                    stopEditing()
+                                } else {
+                                    actions.onSend(text)
+                                    draft.clearText()
+                                }
+                                panel.close()
+                                // The keyboard on the screen makes room for the reply; on a real one the typing goes on.
+                                if (typing) focus.clearFocus()
+                            },
+                            onTerminalDetails = { toolsSheet = true }
+                        ),
                     placeholder = stringResource(R.string.chat_composer_hint),
                     focusRequester = composerFocus,
-                    hasAttachments = editing == null && (pictures.images.isNotEmpty() || files.files.isNotEmpty()),
-                    minLines = 1,
-                    header = {
-                        Column {
-                            if (editing != null) {
-                                EditingHeader(onCancel = ::stopEditing)
-                            } else {
-                                AttachmentStrip(
-                                    pictures,
-                                    actions.onRemoveImage,
-                                    warning = noVision.takeIf { !state.vision && pictures.images.isNotEmpty() },
-                                    files = files,
-                                    onRemoveFile = actions.onRemoveFile
-                                )
-                            }
-                            VoiceHeader(voice, draft)
-                        }
-                    },
-                    controls = {
-                        ModelPicker(
-                            models = models,
-                            selectedRef = models.thread?.ref,
-                            modelName = state.modelName,
-                            expanded = modelMenuOpen,
-                            onExpandedChange = onModelMenu,
-                            onSelect = actions.onSelectModel,
-                            onManage = actions.onManageModels,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        val efforts = models.thread?.efforts.orEmpty()
-                        if (efforts.isNotEmpty()) {
-                            EffortPicker(
-                                efforts = efforts,
-                                selected = models.thread?.effort,
-                                default = models.thread?.defaultEffort,
-                                expanded = effortOpen,
-                                onExpandedChange = { effortOpen = it },
-                                onSelect = actions.onEffort
-                            )
-                        }
-                    },
-                    more =
-                        if (editing != null) {
-                            null
-                        } else {
-                            {
-                                PlusMenu(
-                                    onImage = {
-                                        if (state.vision || state.modelName == null) {
-                                            actions.onPickImages()
-                                        } else {
-                                            scope.launch {
-                                                val result = snackbar.showSnackbar(
-                                                    noVision,
-                                                    switchModel,
-                                                    duration = SnackbarDuration.Long
-                                                )
-                                                if (result == SnackbarResult.ActionPerformed) actions.onModelClick()
-                                            }
-                                        }
-                                    },
-                                    onFile = actions.onPickFiles,
-                                    terminal = state.toolsOn,
-                                    onTerminal = ::setTools,
-                                    terminalStatus = termuxStatusText(state.termux).takeIf { state.toolsOn },
-                                    personaName = state.persona?.name,
-                                    onPersona = actions.onPersonaClick,
-                                    modes = state.modes,
-                                    onMode = actions.onMode,
-                                    onManageModes = actions.onManageModes,
-                                    onSpeak = voice.onSpeak.takeIf { voice.state.offered }
-                                )
-                            }
-                        },
-                    voice = if (voice.state.button) ({ VoiceButton(voice) }) else null,
-                    modifier =
-                        Modifier
-                            .widthIn(max = Spacing.contentMaxWidth)
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.m)
-                            .padding(top = Spacing.xs, bottom = Spacing.xs)
+                    panel = panel,
+                    modelSheet = modelSheet,
+                    onModelSheet = onModelSheet,
+                    editing = if (editing == null) null else Editing(::stopEditing)
                 )
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).tapEndsTyping(panel),
+            contentAlignment = Alignment.TopCenter
+        ) {
             MessageList(
                 state = state,
                 actions = actions,
@@ -727,63 +625,61 @@ fun ChatScreen(
     }
 }
 
-@Composable
-private fun EditingHeader(onCancel: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = Spacing.m),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            stringResource(R.string.message_editing),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
-        IconButton(onClick = onCancel) {
-            Icon(
-                painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.message_editing_cancel),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
+private fun ChatUiState.composer(models: SwitcherUiState, photos: RecentPhotosUi): ComposerUiState {
+    val choice = models.thread ?: SwitcherChoice()
+    return ComposerUiState(
+        modelName = modelName,
+        target = ModelSheetState(models, choice.ref, choice.efforts, choice.effort, choice.defaultEffort, modes),
+        vision = vision,
+        enterToSend = enterToSend,
+        generating = generating,
+        images = draftImages,
+        files = draftFiles,
+        photos = photos,
+        terminal = toolsOn,
+        incognito = incognito,
+        personaName = persona?.name
+    )
 }
 
-/** How this chat goes on. Its name, its place and its end are managed in the list of the chats. */
-@Composable
-private fun ThreadMenu(state: ChatUiState, actions: ChatActions, onTools: () -> Unit, onSummary: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
+private fun ChatActions.composer(onSend: (String) -> Unit, onTerminalDetails: () -> Unit) = ComposerActions(
+    onSend = onSend,
+    onStop = onStop,
+    target = ModelSheetActions(onSelectModel, onEffort, onMode, onManageModels, onManageModes),
+    onPickImages = onPickImages,
+    onRemoveImage = onRemoveImage,
+    onPickFiles = onPickFiles,
+    onRemoveFile = onRemoveFile,
+    onShowPhotos = onShowPhotos,
+    onAllowPhotos = onAllowPhotos,
+    onPhoto = onPhoto,
+    onTerminal = onToolsEnabled,
+    onTerminalDetails = onTerminalDetails,
+    onPersona = onPersonaClick,
+    onIncognito = onIncognito,
+    onOpenNotes = onOpenNotes,
+    onOpenMemory = onOpenMemory
+)
 
-    @Composable
-    fun item(label: Int, icon: Int, onClick: () -> Unit) = ActionItem(
-        label = stringResource(label),
-        onClick = {
-            open = false
-            onClick()
-        },
-        icon = icon
-    )
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(
-                painterResource(R.drawable.ic_more_vert),
-                contentDescription = stringResource(R.string.thread_options)
-            )
-        }
-        ActionMenu(open, { open = false }) {
-            item(
-                if (state.incognito) R.string.incognito_turn_off else R.string.incognito_turn_on,
-                R.drawable.ic_visibility_off
-            ) { actions.onIncognito(!state.incognito) }
-            item(
-                if (state.toolsOn) R.string.thread_menu_tools_off else R.string.thread_menu_tools_on,
-                R.drawable.ic_terminal,
-                onTools
-            )
-            if (state.toolGrants.isNotEmpty()) {
-                item(R.string.thread_menu_ask_again, R.drawable.ic_lock) { actions.onClearToolGrants() }
-            }
-            if (state.summary != null) item(R.string.summary_title, R.drawable.ic_description, onSummary)
+/**
+ * Keeps the list at its last item, [end], while it grows.
+ *
+ * Driven by layout rather than state: Markdown is parsed off the main thread, so the text grows a little later. It looks at
+ * what decides whether there is more below and not at `layoutInfo` itself, which is a new object after every pass. Above
+ * the keyboard of a phone on its side a list can be too low to ever reach its end: it would scroll without a pause, and
+ * the app would hang.
+ */
+internal suspend fun LazyListState.stayAtEnd(end: () -> Int) {
+    snapshotFlow {
+        val last = layoutInfo.visibleItemsInfo.lastOrNull()
+        listOf(layoutInfo.viewportSize.height, layoutInfo.totalItemsCount, last?.index, last?.offset, last?.size)
+    }.collect {
+        if (!canScrollForward || isScrollInProgress) return@collect
+        try {
+            scrollToItem(end())
+        } catch (e: CancellationException) {
+            // A drag that starts now takes over the list; only stop if the caller itself was cancelled.
+            currentCoroutineContext().ensureActive()
         }
     }
 }
@@ -839,19 +735,7 @@ private fun MessageList(
         }
     }
     val currentEnd by rememberUpdatedState(end)
-    // Driven by layout rather than state: Markdown is parsed off the main thread, so the text grows a little later.
-    LaunchedEffect(follow) {
-        if (!follow) return@LaunchedEffect
-        snapshotFlow { list.layoutInfo }.collect {
-            if (!list.canScrollForward || list.isScrollInProgress) return@collect
-            try {
-                list.scrollToItem(currentEnd)
-            } catch (e: CancellationException) {
-                // A drag that starts now takes over the list; only stop if this effect itself was cancelled.
-                currentCoroutineContext().ensureActive()
-            }
-        }
-    }
+    LaunchedEffect(follow) { if (follow) list.stayAtEnd { currentEnd } }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         if (state.journal && !state.loading && state.messages.isEmpty()) {
@@ -865,7 +749,13 @@ private fun MessageList(
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().nestedScroll(detachOnScrollUp),
-            contentPadding = PaddingValues(horizontal = Spacing.screenCompact, vertical = Spacing.m),
+            contentPadding =
+                PaddingValues(
+                    start = Spacing.screenCompact,
+                    top = Spacing.m,
+                    end = Spacing.screenCompact,
+                    bottom = LowerEdge
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.l)
         ) {
@@ -916,27 +806,47 @@ private fun MessageList(
             }
             item(key = "end") { Spacer(Modifier.height(1.dp)) }
         }
+        // The composer does not reach the sides of the screen, so the text ends softly above it and not in the middle of a
+        // line.
+        val page = MaterialTheme.colorScheme.surface
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(LowerEdge)
+                .background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page)))
+        )
         AnimatedVisibility(
             visible = !follow && list.canScrollForward,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.s)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.xs)
         ) {
-            SmallFloatingActionButton(
-                onClick = {
-                    follow = true
-                    scope.launch { list.animateScrollToItem(end) }
-                },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_arrow_downward),
-                    contentDescription = stringResource(R.string.chat_jump_to_latest)
-                )
+            JumpButton {
+                follow = true
+                scope.launch { list.animateScrollToItem(end) }
             }
         }
     }
+}
+
+/** At the end of a chat this much stays free, and further up the text fades out over it. */
+private val LowerEdge = 20.dp
+
+/** Back to the newest message. It lies on the text, so it is paper with a hairline, like the composer below it. */
+@Composable
+private fun JumpButton(onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    shape = CircleShape,
+    color = MaterialTheme.colorScheme.paper,
+    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    border = hairline()
+) {
+    Icon(
+        painterResource(R.drawable.ic_arrow_downward),
+        contentDescription = stringResource(R.string.chat_jump_to_latest),
+        modifier = Modifier.padding(10.dp).size(20.dp)
+    )
 }
 
 /** Tells screen readers once when a reply is done, instead of reading every token. */

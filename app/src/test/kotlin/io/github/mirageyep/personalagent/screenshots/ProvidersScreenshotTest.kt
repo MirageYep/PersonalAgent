@@ -2,30 +2,20 @@ package io.github.mirageyep.personalagent.screenshots
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.core.qr.QrCodes
 import io.github.mirageyep.personalagent.data.catalog.CatalogParser
@@ -59,8 +49,6 @@ import io.github.mirageyep.personalagent.domain.provider.ProviderValidator
 import io.github.mirageyep.personalagent.domain.provider.TransferCodec
 import io.github.mirageyep.personalagent.domain.provider.withCode
 import io.github.mirageyep.personalagent.domain.provider.withFormat
-import io.github.mirageyep.personalagent.feature.attachments.PlusMenu
-import io.github.mirageyep.personalagent.feature.modes.ModeUi
 import io.github.mirageyep.personalagent.feature.providers.AddProviderContent
 import io.github.mirageyep.personalagent.feature.providers.ExportQrContent
 import io.github.mirageyep.personalagent.feature.providers.ImportScreen
@@ -82,12 +70,6 @@ import io.github.mirageyep.personalagent.feature.providers.ScanCamera
 import io.github.mirageyep.personalagent.feature.providers.ScanHint
 import io.github.mirageyep.personalagent.feature.providers.ScanScreen
 import io.github.mirageyep.personalagent.feature.providers.ScanUiState
-import io.github.mirageyep.personalagent.feature.switcher.EffortPicker
-import io.github.mirageyep.personalagent.feature.switcher.ModelPicker
-import io.github.mirageyep.personalagent.feature.switcher.SwitcherChoice
-import io.github.mirageyep.personalagent.feature.switcher.SwitcherGroup
-import io.github.mirageyep.personalagent.feature.switcher.SwitcherModel
-import io.github.mirageyep.personalagent.feature.switcher.SwitcherUiState
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
 import org.junit.Rule
@@ -96,7 +78,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Goldens for the Phase 4 screens (models & providers, editor, switcher, import). */
+/** Goldens for the Phase 4 screens (models & providers, editor, import). */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = PHONE)
@@ -171,7 +153,7 @@ class ProvidersScreenshotTest {
 
     @Composable
     private fun Providers(state: ProvidersUiState = providers) = ProvidersScreen(
-        state, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}, {}
+        state, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, { _, _ -> }, {}, {}, {}, {}
     )
 
     @Test
@@ -238,7 +220,7 @@ class ProvidersScreenshotTest {
 
     @Composable
     private fun Editor(state: ProviderEditorUiState = editor, advanced: Boolean = false) =
-        ProviderEditorScreen(state, {}, { _, _ -> }, {}, {}, {}, {}, {}, initiallyAdvanced = advanced)
+        ProviderEditorScreen(state, { _, _ -> }, {}, {}, {}, {}, {}, initiallyAdvanced = advanced)
 
     @Test
     @Config(qualifiers = "w411dp-h1200dp-xhdpi")
@@ -414,7 +396,7 @@ class ProvidersScreenshotTest {
                     )
                 }
             ),
-            {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { _, _ -> }, {}, {}
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { _, _ -> }, {}, {}
         )
     }
 
@@ -442,79 +424,7 @@ class ProvidersScreenshotTest {
         )
     }
 
-    private val switcher =
-        run {
-            fun sm(
-                ref: String,
-                name: String,
-                provider: String,
-                caps: ModelCapabilities,
-                ctx: Int?,
-                price: ModelPricing?
-            ) = SwitcherModel(ref, name, ref, provider, caps, ctx, price)
-            val sonnet = sm("s", "Claude Sonnet 5.5", "Anthropic", vrt, 1_000_000, ModelPricing(2.0, 10.0))
-            val opus = sm("o", "Claude Opus 5.5", "Anthropic", vrt, 1_000_000, ModelPricing(4.0, 20.0))
-            val haiku = sm("h", "Claude Haiku 5.5", "Anthropic", vrt, 1_000_000, ModelPricing(0.1, 0.5))
-            val qwen = sm("q", "qwen3-30b", "Home Ollama", ModelCapabilities(tools = true), 32_768, null)
-            SwitcherUiState(
-                loading = false,
-                favorites = listOf(sonnet, opus),
-                recents = listOf(qwen),
-                groups = listOf(
-                    SwitcherGroup("a", "Anthropic", listOf(opus, sonnet, haiku)),
-                    SwitcherGroup("b", "Home Ollama", listOf(qwen))
-                ),
-                default = SwitcherChoice("s", vrt.reasoningEfforts, ReasoningEffort.HIGH)
-            )
-        }
-
-    /** A bubble opens in its own window, so the whole screen is captured. */
-    @OptIn(ExperimentalRoborazziApi::class)
-    private fun snapBubble(name: String, darkTheme: Boolean = false, content: @Composable () -> Unit) {
-        composeRule.setContent {
-            CupcakeTheme(darkTheme = darkTheme, reduceMotion = true) {
-                Surface(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomStart) { content() }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.assertEverythingIsLabelled(name)
-        captureScreenRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
-    }
-
-    @Composable
-    private fun Models(state: SwitcherUiState, selected: String? = "s", name: String? = "Claude Sonnet 5.5") =
-        ModelPicker(state, selected, name, expanded = true, onExpandedChange = {}, onSelect = {}, onManage = {})
-
-    @Test
-    fun model_bubble_light() = snapBubble("model_bubble_light") { Models(switcher) }
-
-    @Test
-    fun model_bubble_dark() = snapBubble("model_bubble_dark", darkTheme = true) { Models(switcher) }
-
-    @Test
-    fun model_bubble_empty() =
-        snapBubble("model_bubble_empty") { Models(SwitcherUiState(loading = false), selected = null, name = null) }
-
-    @Test
-    fun effort_bubble() = snapBubble("effort_bubble") {
-        EffortPicker(vrt.reasoningEfforts, ReasoningEffort.HIGH, null, expanded = true, {}, onSelect = {})
-    }
-
     private val turbo = ReasoningEffort.of("turbo")!!
-
-    /** Nothing is chosen, so the chip names the model's own default, exactly as it is sent. */
-    @Test
-    fun effort_bubble_default() = snapBubble("effort_bubble_default") {
-        EffortPicker(listOf(ReasoningEffort.LOW, turbo), null, turbo, expanded = true, {}, onSelect = {})
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN-$PHONE_NIGHT")
-    fun effort_bubble_default_zh() = snapBubble("effort_bubble_default_zh", darkTheme = true) {
-        EffortPicker(listOf(ReasoningEffort.LOW, turbo), null, turbo, expanded = true, {}, onSelect = {})
-    }
 
     /** A new endpoint of one's own, with levels that only its API knows. */
     private val withModels =
@@ -588,7 +498,7 @@ class ProvidersScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h1100dp-xhdpi")
-    fun model_page() = snap("model_page") { ModelEditorScreen(modelPage(reasoning = true), {}, {}, {}) }
+    fun model_page() = snap("model_page") { ModelEditorScreen(modelPage(reasoning = true), {}, {}) }
 
     @Test
     @Config(qualifiers = "w411dp-h1100dp-xhdpi")
@@ -602,76 +512,18 @@ class ProvidersScreenshotTest {
         ModelEditorScreen(
             ModelEditorUiState(false, false, model.modelId, draft, draft, model.pricingUpdatedAt),
             {},
-            {},
             {}
         )
     }
 
     @Test
     fun model_page_reasoning_off() = snap("model_page_reasoning_off") {
-        ModelEditorScreen(modelPage(reasoning = false), {}, {}, {})
+        ModelEditorScreen(modelPage(reasoning = false), {}, {})
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-$PHONE")
-    fun model_page_zh() = snap("model_page_zh") { ModelEditorScreen(modelPage(reasoning = false), {}, {}, {}) }
-
-    @Test
-    fun plus_bubble() {
-        snapBubble("plus_bubble_closed") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
-                PlusMenu(
-                    onImage = {},
-                    onFile = {},
-                    terminal = true,
-                    onTerminal = {},
-                    personaName = "Coder",
-                    incognito = false
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("Add to message").performClick()
-        composeRule.waitForIdle()
-        composeRule.assertEverythingIsLabelled("plus_bubble")
-        @OptIn(ExperimentalRoborazziApi::class)
-        captureScreenRoboImage("src/test/screenshots/plus_bubble.png", roborazziOptions = Options)
-    }
-
-    /** Scrolled to its end, where the modes are. */
-    @Test
-    fun plus_bubble_modes() {
-        snapBubble("plus_bubble_closed") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
-                PlusMenu(
-                    onImage = {},
-                    onFile = {},
-                    terminal = false,
-                    onTerminal = {},
-                    personaName = "Coder",
-                    incognito = false,
-                    modes =
-                        listOf(
-                            ModeUi(
-                                "1",
-                                "Deep work",
-                                "Coder",
-                                "Claude Opus 5.5",
-                                effort = ReasoningEffort.HIGH,
-                                current = true
-                            ),
-                            ModeUi("2", "Quick answers", model = "Claude Haiku 5.5", modelOff = true),
-                            ModeUi("3", "Everyday")
-                        )
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("Add to message").performClick()
-        composeRule.onNodeWithText("Manage modes").performScrollTo()
-        composeRule.waitForIdle()
-        composeRule.assertEverythingIsLabelled("plus_bubble_modes")
-        @OptIn(ExperimentalRoborazziApi::class)
-        captureScreenRoboImage("src/test/screenshots/plus_bubble_modes.png", roborazziOptions = Options)
-    }
+    fun model_page_zh() = snap("model_page_zh") { ModelEditorScreen(modelPage(reasoning = false), {}, {}) }
 
     private val openRouter =
         ProviderValidator.toProvider(
@@ -737,7 +589,7 @@ class ProvidersScreenshotTest {
     )
 
     @Composable
-    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
+    private fun Scan(state: ScanUiState) = ScanScreen(state, {}, {}, {}, {}, {}) { Box(it.background(Color.Gray)) }
 
     @Test
     fun scan_light() = snap("scan_light") { Scan(ScanUiState(ScanCamera.ON, light = false)) }

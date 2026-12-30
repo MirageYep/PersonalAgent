@@ -10,7 +10,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
@@ -52,7 +52,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 class MemorySettingsActions(
-    val onBack: () -> Unit = {},
     val onLearning: (Boolean) -> Unit = {},
     val onAsk: (Boolean) -> Unit = {},
     val onIncognitoDefault: (Boolean) -> Unit = {},
@@ -66,11 +65,7 @@ class MemorySettingsActions(
 )
 
 @Composable
-fun MemorySettingsRoute(
-    onBack: () -> Unit,
-    onOpenMeaning: () -> Unit,
-    viewModel: MemorySettingsViewModel = hiltViewModel()
-) {
+fun MemorySettingsRoute(onOpenMeaning: () -> Unit, viewModel: MemorySettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tidying by viewModel.tidying.collectAsStateWithLifecycle()
     val helper by viewModel.helper.collectAsStateWithLifecycle()
@@ -92,7 +87,6 @@ fun MemorySettingsRoute(
         snackbar = snackbar,
         actions =
             MemorySettingsActions(
-                onBack = onBack,
                 onLearning = { viewModel.setLearning(it) },
                 onAsk = { viewModel.setAsk(it) },
                 onIncognitoDefault = { viewModel.setIncognitoDefault(it) },
@@ -120,8 +114,8 @@ fun MemorySettingsScreen(
     var forgetting by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.memory_settings_title), onBack = actions.onBack) }
+        snackbarHost = { PaSnackbarHost(snackbar) },
+        topBar = { PaTopBar(title = stringResource(R.string.memory_settings_title)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             RowGroup {
@@ -260,9 +254,9 @@ private fun BudgetRow(tokens: Int, onChange: (Int) -> Unit) {
 private const val BUDGET_STEP = 100f
 
 @Composable
-fun ProfileRoute(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileRoute(viewModel: ProfileViewModel = hiltViewModel()) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
-    ProfileScreen(profile ?: return, viewModel::change, onBack)
+    ProfileScreen(profile ?: return, viewModel::change)
 }
 
 /** "About you": sent with every chat that is not incognito. Saved while typing. */
@@ -270,13 +264,12 @@ fun ProfileRoute(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel
 fun ProfileScreen(
     profile: UserProfile,
     onChange: ((UserProfile) -> UserProfile) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     deviceZone: ZoneId = ZoneId.systemDefault()
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.profile_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.profile_title)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Text(

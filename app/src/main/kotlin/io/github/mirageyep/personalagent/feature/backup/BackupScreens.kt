@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +38,7 @@ import io.github.mirageyep.personalagent.BuildConfig
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
@@ -53,7 +53,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
+fun DataRoute(viewModel: BackupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
     val resolver = context.contentResolver
@@ -105,7 +105,6 @@ fun DataRoute(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel()) 
         },
         onImport = pick,
         onDelete = { viewModel.deleteEverything() },
-        onBack = onBack,
         snackbar = snackbar
     )
 }
@@ -188,15 +187,14 @@ fun DataScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onDelete: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.data_title), onBack = onBack) }
+        snackbarHost = { PaSnackbarHost(snackbar) },
+        topBar = { PaTopBar(title = stringResource(R.string.data_title)) }
     ) { padding ->
         PageColumn(padding) {
             if (busy) {

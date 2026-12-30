@@ -74,7 +74,6 @@ class ScanScreenTest {
             CupcakeTheme(reduceMotion = true) {
                 ScanScreen(
                     state = state,
-                    onClose = { taps += "close" },
                     onAllow = { taps += "allow" },
                     onOpenSettings = { taps += "settings" },
                     onRetry = { taps += "retry" },
@@ -118,8 +117,7 @@ class ScanScreenTest {
         rule.onNodeWithContentDescription("Turn off the light").performClick()
         state = ScanUiState(ScanCamera.ON)
         rule.onNodeWithContentDescription("Turn on the light").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Back").performClick()
-        assertThat(taps).containsExactly("allow", "settings", "retry", "light", "close").inOrder()
+        assertThat(taps).containsExactly("allow", "settings", "retry", "light").inOrder()
 
         state = ScanUiState(ScanCamera.ON, hint = ScanHint.NOT_IMPORT, reading = true)
         text("Point the camera").assertDoesNotExist()
@@ -155,7 +153,7 @@ class ScanScreenTest {
             it.setContent {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides answers) {
                     CupcakeTheme(reduceMotion = true) {
-                        ScanRoute(onClose = {}, onFound = { found += it }, viewModel = model)
+                        ScanRoute(onFound = { found += it }, viewModel = model)
                     }
                 }
             }

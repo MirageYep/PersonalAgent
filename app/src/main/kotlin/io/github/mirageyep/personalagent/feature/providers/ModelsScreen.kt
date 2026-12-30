@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,16 +12,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,9 +42,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -58,11 +49,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionMenu
-import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.ConfirmDialog
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
@@ -70,16 +61,13 @@ import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.model.ModelConfig
 import io.github.mirageyep.personalagent.domain.model.ModelPricing
-import io.github.mirageyep.personalagent.domain.model.ReasoningEffort
-import io.github.mirageyep.personalagent.feature.switcher.labelRes
 
 @Composable
-fun ModelsRoute(providerId: String, onBack: () -> Unit, onEditModel: (String) -> Unit) {
+fun ModelsRoute(providerId: String, onEditModel: (String) -> Unit) {
     val viewModel = hiltViewModel<ModelsViewModel, ModelsViewModel.Factory> { it.create(providerId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     ModelsScreen(
         state = state,
-        onBack = onBack,
         onFetch = viewModel::fetch,
         onAddManual = viewModel::addManual,
         onEnabled = viewModel::setEnabled,
@@ -98,7 +86,6 @@ fun ModelsRoute(providerId: String, onBack: () -> Unit, onEditModel: (String) ->
 @Composable
 fun ModelsScreen(
     state: ModelsUiState,
-    onBack: () -> Unit,
     onFetch: () -> Unit,
     onAddManual: (String) -> Unit,
     onEnabled: (ModelConfig, Boolean) -> Unit,
@@ -121,7 +108,6 @@ fun ModelsScreen(
         topBar = {
             PaTopBar(
                 title = state.providerName.ifEmpty { stringResource(R.string.models_title) },
-                onBack = onBack,
                 actions = {
                     TextButton(onClick = onFetch) { Text(stringResource(R.string.models_fetch)) }
                     IconButton(onClick = { adding = true }) {
@@ -145,7 +131,7 @@ fun ModelsScreen(
                 TextButton(onClick = { adding = true }) { Text(stringResource(R.string.models_add_manual)) }
             }
         } else {
-            LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
+            PageList(padding) {
                 items(state.rows, key = { it.model.id }) { row ->
                     val index = state.rows.indexOf(row)
                     ModelRow(

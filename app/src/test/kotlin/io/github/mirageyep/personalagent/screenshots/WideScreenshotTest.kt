@@ -113,7 +113,6 @@ class WideScreenshotTest {
         SettingsKey ->
             SettingsScreen(
                 SettingsUiState(appLanguage = null, canChangeLanguage = true, versionName = "0.1.0"),
-                onBack = {},
                 onOpen = {},
                 selected = SettingsPage.MEMORY.takeIf { open }
             )

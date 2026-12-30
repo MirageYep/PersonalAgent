@@ -131,7 +131,6 @@ private val CutPrompt = cutAt(ScheduledTask.MAX_PROMPT_CHARS)
 @Composable
 fun TaskEditorScreen(state: TaskEditorState, actions: TaskEditorActions, modifier: Modifier = Modifier) {
     var leaving by rememberSaveable { mutableStateOf(false) }
-    val close = { if (state.changed) leaving = true else actions.onClose() }
     BackHandler(enabled = state.changed) { leaving = true }
     Scaffold(
         modifier = modifier,
@@ -143,7 +142,6 @@ fun TaskEditorScreen(state: TaskEditorState, actions: TaskEditorActions, modifie
                         state.isNew -> stringResource(R.string.task_new)
                         else -> stringResource(R.string.task_edit)
                     },
-                onBack = close,
                 actions = {
                     TextButton(onClick = actions.onSave, enabled = state.result != null) {
                         Text(stringResource(R.string.action_save))

@@ -4,6 +4,34 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **Your newest pictures, one tap away:** the **+** in the message field opens a panel with a row of them, and a tap adds
+  one. Cupcake asks for Android's permission there, all pictures or only some. Without it, **Image** opens Android's own
+  picker as before.
+- **Notes and Memory** open from the same panel, also in the middle of a chat.
+
+### Changed
+- **A new message field.** It is a small capsule with **+** and Send. Tap it and it stretches to the full width, and a pill
+  with the model and its thinking level, such as "Haiku 5.5 Max", comes into its lower left corner.
+- **Model and thinking level are chosen in one sheet,** which opens when you tap that pill. Your modes are at its top.
+- **The plus turns into a cross** while its panel rises, in place of the keyboard. Below the pictures are Image, File,
+  Terminal, Persona, Incognito, Notes and Memory; both rows scroll sideways.
+- **No more arrows.** Android's back gesture (or its Back button) closes every page.
+- **A chat has a bar like Home:** ☰ for your chats at the left, the title in the middle and a new chat at the right. The
+  menu that was there is gone. Incognito and Terminal are in the panel of the plus, and the summary opens from its line in
+  the chat.
+- **No shadows.** Messages at the lower edge, menus and the button to the newest message are flat, and what is marked or
+  pressed in a list has round corners. A page that slides over another one shows where it begins.
+- Long lists, such as your chats, notes and memories, scroll behind the gesture bar and are no longer cut off above it.
+
+### Removed
+- **Speaking instead of typing,** with its settings and the permission for the microphone. The microphone key of your
+  keyboard works as in any other app. Reading answers aloud stays.
+
+### Fixed
+- **Cupcake no longer hangs** when you write in a chat with the phone on its side. The message field also has enough room
+  there now, because the bar at the top makes way for it.
+
 ## [2.1.0] - 2026-12-29
 
 ### Added

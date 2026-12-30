@@ -140,7 +140,7 @@ class ModelTileServiceTest {
     }
 
     @Test
-    fun `without a model it says so, and a tap opens the model bubble`() {
+    fun `without a model it says so, and a tap opens the sheet with the models`() {
         runBlocking { providers.deleteProvider("p1") }
         service.onStartListening()
         waitForLabel("Cupcake model")

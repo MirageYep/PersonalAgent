@@ -4,26 +4,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -35,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -48,7 +42,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.component.SearchField
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.core.ui.dateTime
@@ -56,7 +52,6 @@ import io.github.mirageyep.personalagent.domain.model.Note
 import kotlinx.coroutines.launch
 
 class NotesActions(
-    val onBack: () -> Unit = {},
     val onSearch: (String) -> Unit = {},
     val onSave: (id: String?, title: String, body: String) -> Unit = { _, _, _ -> },
     val onDelete: (String) -> Unit = {},
@@ -65,7 +60,6 @@ class NotesActions(
 
 @Composable
 fun NotesRoute(
-    onBack: () -> Unit,
     onOpenChat: (String) -> Unit,
     /** A note to open at once, from a chat's card. */
     noteId: String? = null,
@@ -90,7 +84,6 @@ fun NotesRoute(
         initiallyOpen = opened,
         actions =
             NotesActions(
-                onBack = onBack,
                 onSearch = viewModel::search,
                 onSave = { id, title, body -> viewModel.save(id, title, body) },
                 onDelete = { id ->
@@ -123,12 +116,14 @@ fun NotesScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = {
-            SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)))
+            PaSnackbarHost(
+                snackbar,
+                Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+            )
         },
         topBar = {
             PaTopBar(
                 title = stringResource(R.string.notes_title),
-                onBack = actions.onBack,
                 actions = {
                     IconButton(onClick = {
                         focus.clearFocus()
@@ -143,12 +138,7 @@ fun NotesScreen(
         if (data.loading) return@Scaffold
         val row =
             Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth().padding(horizontal = Spacing.screenCompact)
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        PageList(padding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             if (!data.any) {
                 item(key = "empty") {
                     EmptyState(
@@ -158,7 +148,7 @@ fun NotesScreen(
                         modifier = row.padding(top = Spacing.xxl)
                     )
                 }
-                return@LazyColumn
+                return@PageList
             }
             item(key = "search") {
                 SearchField(

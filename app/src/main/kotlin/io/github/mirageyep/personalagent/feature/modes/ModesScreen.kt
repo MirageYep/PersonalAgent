@@ -52,7 +52,6 @@ fun modeSummary(mode: ModeUi): String = listOfNotNull(
 ).joinToString(" · ").ifEmpty { stringResource(R.string.mode_follows_defaults) }
 
 class ModesActions(
-    val onBack: () -> Unit = {},
     /** Null creates a new mode. */
     val onEdit: (String?) -> Unit = {},
     val onMove: (id: String, up: Boolean) -> Unit = { _, _ -> },
@@ -60,13 +59,12 @@ class ModesActions(
 )
 
 @Composable
-fun ModesRoute(onBack: () -> Unit, onEdit: (String?) -> Unit, viewModel: ModesViewModel = hiltViewModel()) {
+fun ModesRoute(onEdit: (String?) -> Unit, viewModel: ModesViewModel = hiltViewModel()) {
     val data by viewModel.data.collectAsStateWithLifecycle()
     ModesScreen(
         data = data,
         actions =
             ModesActions(
-                onBack = onBack,
                 onEdit = onEdit,
                 onMove = { id, up -> viewModel.move(id, up) },
                 onDelete = { viewModel.delete(it) }
@@ -82,7 +80,6 @@ fun ModesScreen(data: ModesData, actions: ModesActions, modifier: Modifier = Mod
         topBar = {
             PaTopBar(
                 title = stringResource(R.string.modes_title),
-                onBack = actions.onBack,
                 actions = {
                     IconButton(onClick = { actions.onEdit(null) }) {
                         Icon(painterResource(R.drawable.ic_add), stringResource(R.string.mode_new))
@@ -216,14 +213,12 @@ fun ModeEditorRoute(
 @Composable
 fun ModeEditorScreen(state: ModeEditorState, actions: ModeEditorActions, modifier: Modifier = Modifier) {
     var leaving by rememberSaveable { mutableStateOf(false) }
-    val close = { if (state.changed) leaving = true else actions.onClose() }
     BackHandler(enabled = state.changed) { leaving = true }
     Scaffold(
         modifier = modifier,
         topBar = {
             PaTopBar(
                 title = stringResource(if (state.isNew) R.string.mode_new else R.string.mode_edit),
-                onBack = close,
                 actions = {
                     TextButton(onClick = actions.onSave, enabled = state.canSave) {
                         Text(stringResource(R.string.action_save))

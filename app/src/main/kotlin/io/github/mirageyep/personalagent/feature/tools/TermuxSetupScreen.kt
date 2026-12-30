@@ -56,7 +56,6 @@ import kotlinx.coroutines.launch
 
 /** Everything the setup screen can do; the route turns these into intents. */
 class TermuxSetupActions(
-    val onBack: () -> Unit = {},
     val onOpenLink: (String) -> Unit = {},
     val onOpenTermux: () -> Unit = {},
     val onAllow: () -> Unit = {},
@@ -69,7 +68,7 @@ const val FDROID_URL = "https://f-droid.org/packages/com.termux/"
 const val GITHUB_URL = "https://github.com/termux/termux-app/releases"
 
 @Composable
-fun TermuxSetupRoute(onBack: () -> Unit, viewModel: TermuxSetupViewModel = hiltViewModel()) {
+fun TermuxSetupRoute(viewModel: TermuxSetupViewModel = hiltViewModel()) {
     val termux by viewModel.termux.collectAsStateWithLifecycle()
     val probe by viewModel.probe.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -89,7 +88,6 @@ fun TermuxSetupRoute(onBack: () -> Unit, viewModel: TermuxSetupViewModel = hiltV
         packageName = context.packageName,
         actions =
             TermuxSetupActions(
-                onBack = onBack,
                 onOpenLink = { runCatching { uri.openUri(it) } },
                 onOpenTermux = { context.openTermux() },
                 onAllow = allow,
@@ -120,7 +118,7 @@ fun TermuxSetupScreen(
     val failure = (result as? ProbeResult.Failed)?.failure
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.tools_action_setup), onBack = actions.onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.tools_action_setup)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Text(

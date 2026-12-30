@@ -55,11 +55,7 @@ import io.github.mirageyep.personalagent.feature.chat.toolIcon
 import io.github.mirageyep.personalagent.feature.chat.toolLabel
 
 @Composable
-fun ToolsSettingsRoute(
-    onBack: () -> Unit,
-    onOpenSetup: () -> Unit,
-    viewModel: ToolsSettingsViewModel = hiltViewModel()
-) {
+fun ToolsSettingsRoute(onOpenSetup: () -> Unit, viewModel: ToolsSettingsViewModel = hiltViewModel()) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val termux by viewModel.termux.collectAsStateWithLifecycle()
     val notificationsOn by viewModel.notificationsOn.collectAsStateWithLifecycle()
@@ -75,7 +71,6 @@ fun ToolsSettingsRoute(
         settings ?: return,
         termux,
         { viewModel.edit(it) },
-        onBack,
         onOpenSetup,
         notificationsOn = notificationsOn,
         exactAlarms = exactAlarms,
@@ -93,7 +88,6 @@ fun ToolsSettingsScreen(
     settings: AppSettings,
     termux: ShellStatus?,
     onEdit: ((AppSettings) -> AppSettings) -> Unit,
-    onBack: () -> Unit,
     onOpenSetup: () -> Unit,
     modifier: Modifier = Modifier,
     notificationsOn: Boolean = true,
@@ -104,7 +98,7 @@ fun ToolsSettingsScreen(
     var editingRoot by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.settings_tools), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.settings_tools)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             EverydaySettings(settings, onEdit)

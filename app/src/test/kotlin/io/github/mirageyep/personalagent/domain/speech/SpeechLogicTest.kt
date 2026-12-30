@@ -1,20 +1,9 @@
 package io.github.mirageyep.personalagent.domain.speech
 
 import com.google.common.truth.Truth.assertThat
-import io.github.mirageyep.personalagent.domain.speech.SpeechLanguage.State
-import io.github.mirageyep.personalagent.domain.speech.VoiceChoice.Offer
 import org.junit.Test
 
 class SpeechLogicTest {
-    private val app = Recognizer.SpeechApp("app", "Speech")
-    private val phone = listOf("de-DE", "en-GB")
-
-    private fun onPhone(vararg languages: Pair<String, State>) =
-        Offer(Recognizer.OnPhone, languages.map { SpeechLanguage(it.first, it.second) })
-
-    private fun pick(vararg offers: Offer, chosen: String? = null, refused: Set<Recognizer> = emptySet()) =
-        VoiceChoice.pick(offers.toList(), chosen, phone, refused)
-
     @Test
     fun `languages are compared by language, script and region`() {
         fun match(wanted: String, vararg tags: String) = SpeechLanguages.match(wanted, tags.toList())
@@ -26,56 +15,6 @@ class SpeechLogicTest {
         assertThat(match("zh-HK", "zh-CN", "zh-TW")).isEqualTo("zh-TW")
         assertThat(match("zh-CN", "zh-TW", "yue-HK")).isNull()
         assertThat(match("fr", "en")).isNull()
-        assertThat(SpeechLanguages.normal("cmn-Hans-CN")).isEqualTo(SpeechLanguages.normal("zh_CN"))
-    }
-
-    @Test
-    fun `the phone comes first, and an app where the phone cannot do it`() {
-        val anyApp = Offer(app, null)
-        assertThat(pick()).isEqualTo(VoiceChoice.Nobody)
-        // The first of the phone's languages.
-        assertThat(pick(anyApp, onPhone("en-US" to State.READY, "de-DE" to State.READY)))
-            .isEqualTo(VoiceChoice.Listen(Recognizer.OnPhone, "de-DE"))
-        // The phone does not have it: the next language of the phone counts.
-        assertThat(pick(onPhone("en-US" to State.READY))).isEqualTo(VoiceChoice.Listen(Recognizer.OnPhone, "en-US"))
-        // One that does not say is tried.
-        assertThat(pick(Offer(Recognizer.OnPhone, null), chosen = "zh-CN"))
-            .isEqualTo(VoiceChoice.Listen(Recognizer.OnPhone, "zh-CN"))
-        assertThat(pick(onPhone("de-DE" to State.LOADABLE)))
-            .isEqualTo(VoiceChoice.Load(Recognizer.OnPhone, "de-DE", loading = false, other = null))
-        assertThat(pick(onPhone("de-DE" to State.LOADING), anyApp))
-            .isEqualTo(
-                VoiceChoice.Load(Recognizer.OnPhone, "de-DE", loading = true, other = VoiceChoice.Listen(app, "de-DE"))
-            )
-        assertThat(pick(onPhone("en-US" to State.READY), anyApp, chosen = "zh-CN"))
-            .isEqualTo(VoiceChoice.Listen(app, "zh-CN"))
-        assertThat(pick(anyApp)).isEqualTo(VoiceChoice.Listen(app, "de-DE"))
-        assertThat(pick(onPhone("en-US" to State.READY), chosen = "zh-CN")).isEqualTo(VoiceChoice.NoLanguage("zh-CN"))
-        assertThat(pick(Offer(Recognizer.OnPhone, null), anyApp, refused = setOf(Recognizer.OnPhone)))
-            .isEqualTo(VoiceChoice.Listen(app, "de-DE"))
-        // The phone itself has no servers.
-        assertThat(pick(onPhone("de-DE" to State.ONLINE))).isEqualTo(VoiceChoice.NoLanguage("de-DE"))
-        assertThat(pick(Offer(app, listOf(SpeechLanguage("de-DE", State.ONLINE)))))
-            .isEqualTo(VoiceChoice.Listen(app, "de-DE"))
-        val load = SpeechLanguage("de-DE", State.LOADABLE)
-        assertThat(pick(Offer(app, listOf(load, SpeechLanguage("de-DE", State.ONLINE)))))
-            .isEqualTo(VoiceChoice.Listen(app, "de-DE"))
-        assertThat(
-            pick(Offer(app, listOf(load)))
-        ).isEqualTo(VoiceChoice.Load(app, "de-DE", loading = false, other = null))
-    }
-
-    @Test
-    fun `heard text gets the spaces it needs`() {
-        assertThat(Dictation.join("", " hello ", "")).isEqualTo("hello")
-        assertThat(Dictation.join("Buy", "some milk", "today")).isEqualTo(" some milk ")
-        assertThat(Dictation.join("Buy ", "some milk", " today")).isEqualTo("some milk")
-        assertThat(Dictation.join("Buy.", "Then go", ", please")).isEqualTo(" Then go")
-        assertThat(Dictation.join("今天", "天气很好", "吗")).isEqualTo("天气很好")
-        assertThat(Dictation.join("你好，", "world", "再见")).isEqualTo("world")
-        assertThat(Dictation.join("one\n", "two", "\nthree")).isEqualTo("two")
-        assertThat(Dictation.join("one (", "two", ")")).isEqualTo("two")
-        assertThat(Dictation.join("one", "  ", "two")).isEmpty()
     }
 
     @Test

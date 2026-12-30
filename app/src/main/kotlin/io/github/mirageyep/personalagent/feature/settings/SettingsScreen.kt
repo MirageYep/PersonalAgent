@@ -63,7 +63,6 @@ enum class SettingsPage {
 
 @Composable
 fun SettingsRoute(
-    onBack: () -> Unit,
     onOpen: (SettingsPage) -> Unit,
     /** The page that is open beside Settings. */
     selected: SettingsPage? = null,
@@ -87,7 +86,6 @@ fun SettingsRoute(
                 secureScreen = settings?.secureScreen == true,
                 appLock = settings?.appLock == true
             ),
-        onBack = onBack,
         onOpen = onOpen,
         selected = selected,
         onHelperModel = { viewModel.setHelper(it) },
@@ -101,7 +99,6 @@ fun SettingsRoute(
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
-    onBack: () -> Unit,
     onOpen: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
     selected: SettingsPage? = null,
@@ -114,7 +111,7 @@ fun SettingsScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.settings_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.settings_title)) }
     ) { padding ->
         PageColumn(padding) {
             RowGroup(title = stringResource(R.string.settings_section_models)) {

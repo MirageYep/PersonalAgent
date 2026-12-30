@@ -127,7 +127,7 @@ class ModelEditorTest {
         )
         rule.setContent {
             CupcakeTheme {
-                ModelEditorScreen(state, { change -> state = state.copy(draft = state.draft?.let(change)) }, {}, {})
+                ModelEditorScreen(state, { change -> state = state.copy(draft = state.draft?.let(change)) }, {})
             }
         }
         rule.onNodeWithText("Above 272K input tokens: input and cache 2×, output 1.5×").assertExists()
@@ -167,8 +167,7 @@ class ModelEditorTest {
                 ModelEditorScreen(
                     state,
                     onEdit = { change -> state = state.copy(draft = state.draft?.let(change)) },
-                    onSave = {},
-                    onClose = {}
+                    onSave = {}
                 )
             }
         }

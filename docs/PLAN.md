@@ -24,7 +24,7 @@ Audience: an AI coding agent working from the CLI, phase by phase. Anything mark
 | Adapters post-MVP | OpenAI Responses API, Gemini native Interactions API |
 | Testing | JUnit4 + Robolectric 4.18.1 (unit tests pinned to SDK 36, plus one SDK 37 smoke test), Turbine, Ktor MockEngine, Compose UI tests on Robolectric, Roborazzi screenshots |
 
-### 0.1 Confirmed decisions (2026-12-13; D6–D9 added 2026-12-14, D10–D11 on 2026-12-29)
+### 0.1 Confirmed decisions (2026-12-13; D6–D9 added 2026-12-14, D10–D12 on 2026-12-29)
 
 These override anything else in this document that conflicts with them.
 
@@ -41,6 +41,7 @@ These override anything else in this document that conflicts with them.
 | D9 | **Markdown:** the renderer already works. The system prompt now invites Markdown (PR #3, commit `a76bdaa`, DEC-013). | Nothing to build. Phase 10a keeps that prompt line. Tool output is always shown as plain monospace text, never as Markdown. |
 | D10 | **The chats are a full-screen page left of Home, and a chat opens in Home's place.** A swipe to the right on Home opens the page. A tap on a chat shows it in the main view, not on a page of its own. Chats are managed on that page: a long press opens a chat's details. Settings is right of Archive. | Replaces the drawer of three quarters everywhere in this document (§2.2, §6, §9.6.3, §9.6.6). `HomeHost` has two neighbors of the same kind, chats and tasks; see DEC-041. |
 | D11 | **A provider's form takes its models with their own thinking levels, in fields or as code.** The level shown on Home is exactly the value in that field. | The form writes the same `ModelCapabilities.reasoningEfforts` as the model's page (DEC-018). The composer's chip names the level that is sent, also when a persona, Settings or the model's default decides; see DEC-042. |
+| D12 | **Pages close with Android's back gesture, and the message field is a capsule.** No page has an arrow. A chat's bar has the chats at the left, its title in the middle and a new chat at the right. At rest the field is a capsule with **+** and Send; a tap stretches it to the full width, and a pill with model and level ("Haiku 5.5 Max") comes into its lower left corner. The pill opens a sheet for model and level. The plus turns by 45° while a panel rises out of the lower edge: a row with the newest pictures, then Image, File, Terminal, Persona, Incognito, Notes and Memory. Cupcake has no voice input. Nothing casts a shadow. | Replaces the arrows, the chat's own menu, the chips and the bubbles everywhere in this document, and the half of §9.6.4 about speaking (reading aloud stays). Modes are at the top of the model's sheet. Pictures need Android's permission for photos, asked for in the panel only; without it the photo picker still works. See DEC-044. |
 
 ---
 
@@ -77,7 +78,7 @@ These override anything else in this document that conflicts with them.
 
 - **J1 First run (target under 2 minutes):** onboarding → pick a preset → paste key → Test → choose default model → optional "About you" → first chat.
 - **J2 Daily chat:** open the app on Today → type → streamed reply → a subtle "Remembered: …" chip with Undo.
-- **J3 Switch model:** tap the model chip → sheet → tap a model, applied to "This thread" or "Default".
+- **J3 Switch model:** tap the message field → tap the pill with the model → sheet → tap a model or a level (D12). In a chat it applies to the chat, on Home it becomes the default.
 - **J4 LAN model:** Add → "Ollama (LAN)" → enter IP → grant Local network permission (Android 17) → Test → Fetch models → enable → use.
 - **J5 Memory review:** Memory tab → "New for review (3)" → approve, edit or delete; search; pin; forget all.
 - **J6 Error recovery:** a 429/529 error shows an inline card with **Retry** and **Switch to <favorite>**.
@@ -112,11 +113,10 @@ These override anything else in this document that conflicts with them.
   - If a streaming message is longer than 8k characters, render plain text until it completes, then switch to Markdown.
 - **Layout:** assistant messages are full-width "page" text with no bubble. A small glyph and model label sit above. User messages are soft bubbles aligned to the end.
 - **Thinking:** a collapsible "Thinking · 6s" block. Show summarized reasoning text when the provider returns it. Default is collapsed. Settings has a toggle to hide it entirely.
-- **Composer:** multiline input, image button, and a send button that turns into stop while streaming.
+- **Composer** (D12): a capsule with **+** and a send button that turns into stop while streaming. A tap stretches it, and the pill with model and level appears.
   - Touch keyboard: Enter inserts a newline (setting "Enter to send" is off by default).
   - Hardware keyboard: Enter sends, Shift+Enter inserts a newline.
-  - The attach button is disabled with an explanation when the model lacks vision.
-  - Microphone (Phase 12c), off until turned on: the phone writes down what is said. The text goes into the field and is never sent by itself (§9.6.4).
+  - The panel of the plus says so when the model lacks vision, and does not take a picture.
 - **Message actions** (long-press or overflow):
   - Copy; Copy as Markdown; Share.
   - Read aloud (Phase 12c): the phone's own voice, without the internet.
@@ -128,7 +128,7 @@ These override anything else in this document that conflicts with them.
 - **Variants:** a "‹ 2/3 ›" switcher under messages that have siblings.
 - **Errors:** an inline card with a friendly message and actions: Retry, Switch model, Edit provider. Partial text is kept.
 - **Usage footer** (toggle, default on): `Sonnet 5.5 · 1.2k→340 tok · $0.0061`.
-- **Per-thread overrides:** model chip and persona chip in the top bar.
+- **Per-thread overrides:** the model and its level in the composer's pill, the persona in the panel of the plus (D12).
 - **Context limit:** a sliding window that keeps as many recent messages as fit. A subtle divider marks "Earlier messages not sent to the model".
 - **Interrupted streams:** if the process dies mid-stream, the message is marked "Interrupted" on next launch and a Retry is offered.
 
@@ -189,7 +189,7 @@ The user can also add models by hand.
 - favorite and enabled toggles.
 
 **One-tap switching:**
-- The model chip opens the **Model switcher sheet**: Favorites row, Recent (5), grouped providers, search, and capability tags `[V]` vision / `[R]` reasoning / `[T]` tools, plus context size and price.
+- The composer's pill opens the **model sheet**: the levels of the model, then modes, favorites, Recent, grouped providers, search, and capability tags `[V]` vision / `[R]` reasoning / `[T]` tools, plus context size and price.
 - An "Apply to" toggle chooses This thread or Default.
 - Effort selector (Default/Low/Medium/High/XHigh/Max, filtered by the model).
 - Precedence of the model used for a turn: thread override, then persona preferred model, then global default.
@@ -308,7 +308,7 @@ All opt-in:
 
 ### 2.8 Settings
 - **Appearance:** theme System/Light/Dark, wallpaper colors toggle, chat text size 85–130%, density.
-- **Chat:** Enter to send, speaking instead of typing and its language (12c), show thinking, show usage footer, default persona, default effort.
+- **Chat:** Enter to send, show thinking, show usage footer, default persona, default effort.
 - **Models:** link to Providers, utility model, usage and prices (9d), modes (9e).
 - **Memory:** Learning on/off, review mode, tidying up (now or weekly, 11c), find by meaning (11c), budget, profile, forget all.
 - **Check-ins and quiet hours** (11a): daily check-in, weekly reflection, quiet hours.
@@ -327,7 +327,8 @@ All opt-in:
 - With everyday tools (Phase 10b), the text of web pages and notes a chat reads goes to the chat's provider. Claude's web search runs at Anthropic, so searches and their results go through Anthropic. Notes and reminders stay on the device and in backups; lock screens show only "Reminder". From Phase 11a, a task with "Add my week" also sends the week's reminders and note titles to its provider. A task that writes in the journal does not send the journal. Lock screens show nothing of a task or a check-in.
 - With prompt caching (Phase 9a), Anthropic keeps a processed copy of the start of a chat in memory for up to an hour.
 - The camera is used only while the page for scanning a QR code is open (Phase 9f). Its picture is read on the device and neither stored nor sent.
-- The microphone is open only after a tap, for one utterance, and never while Cupcake is not on the screen (Phase 12c). The phone writes down what is said. Where it cannot, its speech app does, after a sheet has named it; that app may send the audio to its own servers. Cupcake gets only the text and stores no recording. Answers are read aloud only with voices that need no internet (§9.6.4).
+- Cupcake never uses the microphone (D12). Answers are read aloud only with voices that need no internet (§9.6.4).
+- The panel of the plus shows the newest pictures of the phone once the user has allowed it there (D12). Android offers "all" or "only some", and Cupcake lists what it gets. A picture is read, made smaller and stored only when it is tapped; nothing is sent before Send.
 - A key that comes with a CC Switch link stays in memory until the user imports it, then goes to the SecretStore only.
 - With the app lock (Phase 12a), Cupcake opens only after Android has checked a fingerprint, a face or the phone's screen lock. Cupcake learns only the result. While it is on, reminders, task results and approvals name no content, also on an unlocked phone. The lock is a door: it does not encrypt the database (§9.6.2).
 - A backup can be encrypted with a passphrase (Phase 12a), on the phone, with PBKDF2 and Tink's streaming AES-GCM. The passphrase is stored nowhere and cannot be reset. API keys are in no backup, encrypted or not.
@@ -794,7 +795,7 @@ Later tables: `briefs(day, text, made_from, model, created_at)` (version 12, not
 
 **The search index (Phase 12b)** is a database of its own, `search.db`, version 1: `message_terms(id PK, message_id UNIQUE, at, seq, size, terms)` and the FTS4 table `message_search(terms)` over it. It is made from the messages, is in no backup and can be deleted at any time; see §9.6.3.
 
-Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNotifications`, `encryptBackups` (§9.6.2); `voiceInput`, `voiceService`, `voiceLanguage` (§9.6.4).
+Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNotifications`, `encryptBackups` (§9.6.2); `voiceInput`, `voiceService`, `voiceLanguage` (§9.6.4; removed with D12).
 
 **Active path:** `ThreadPath.compute(allMessages, activeLeafId)` is a pure Kotlin function that walks parent pointers from the leaf. Siblings are messages with the same parent.
 - To switch variant to sibling S: descend from S by picking the most recently created child at each level until reaching a leaf, then set `active_leaf_id`.
@@ -821,7 +822,7 @@ Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNoti
 - Warm paper neutrals with one calm accent (sea-glass teal) and an ember highlight reserved for memory moments.
 - Reading-first chat (assistant text as a page, not a bubble) and generous whitespace.
 - A serif voice for greetings and titles; a crisp sans for UI.
-- Tonal surfaces, no heavy shadows, little chrome. The app should be efficient: the composer is always one tap away and the model chip is always visible.
+- Tonal surfaces, no shadows, little chrome. The app should be efficient: the composer is always one tap away, and the model one more.
 - Brand mark: a small arc/feather glyph. No dot motifs.
 
 ### 6.2 Color (Material 3 roles)
@@ -860,7 +861,7 @@ Phases 12a and 12c add only DataStore keys: `appLock`, `appLockAfter`, `lockNoti
 ### 6.4 Shape, spacing, elevation, motion, icons
 - **Shapes:** extraSmall 6, small 10, medium 16 (cards), large 24, extraLarge 32 (sheet tops). User bubble: 20dp radius with the bottom-end corner at 6dp. Chips and the model chip are pills.
 - **Spacing tokens:** 2, 4, 8, 12, 16, 20, 24, 32, 48. Screen padding: 16 (compact) / 24 (medium+). Content max width 720dp, also inside a pane.
-- **Elevation:** tonal only. Dividers use outlineVariant.
+- **Elevation:** tonal only, and no shadows at all (D12). What lies over a page (the composer, menus, the button to the newest message) is `paper` with a hairline in outlineVariant; short messages are inverse. Dividers use outlineVariant.
 - **Motion:** `MotionScheme.standard()`, durations 150/250/400 ms, decelerate easing on enter.
   - Streaming indicator: a "breathing ring" (8dp, primary, 1.2 s cycle).
   - New-message fade/slide is 8dp.
@@ -947,7 +948,7 @@ Other screens are standard lists or forms using the same components:
 - **Import confirmation:** host list, warnings, and a "Import N providers" button.
 
 ### 6.6 Accessibility
-- Every icon button has a `contentDescription`. The model chip says "Model: Claude Sonnet 5.5. Double-tap to switch".
+- Every icon button has a `contentDescription`. The model's pill says "Model: Claude Sonnet 5.5, thinking level: high".
 - Touch targets are at least 48dp.
 - Font scaling up to 200% (non-linear) has no clipping; Roborazzi screenshots at fontScale 2.0 check this.
 - Contrast ≥ 4.5:1 (tested). Color is never the only signal (status also has text or an icon).
@@ -8692,6 +8693,10 @@ The release commit follows separately.
 8. Release as 1.15.0 (versionCode 20)? [Yes]
 
 #### 9.6.4 Phase 12c: speaking and reading aloud
+
+> **Speaking was taken out again after 2.1.0** (D12, DEC-044): Cupcake has no microphone, no permission for one and no
+> settings for it. Reading aloud stays as described here. What this section says about speaking tells how 1.16.0 to
+> 2.1.0 worked.
 
 **Goal.** Cupcake can be used when typing or reading is hard, in the kitchen or on the way:
 - **speak instead of typing:** the phone writes down what you say, and you send it yourself;

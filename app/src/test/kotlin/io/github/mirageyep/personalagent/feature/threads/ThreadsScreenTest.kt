@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -64,11 +66,8 @@ class ThreadsScreenTest {
     @Test
     fun `a tap opens a chat, a long press asks for its details, and Settings is right of Archive`() {
         var settings = 0
-        var closed = 0
         rule.setContent {
-            CupcakeTheme(reduceMotion = true) {
-                ThreadsScreen(state, actions, onOpenSettings = { settings++ }, onBack = { closed++ })
-            }
+            CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions, onOpenSettings = { settings++ }) }
         }
         rule.onNodeWithText("Sunday it is").performClick()
         rule.onNodeWithText("Gifts").performTouchInput { longClick() }
@@ -79,17 +78,25 @@ class ThreadsScreenTest {
         assertThat(gear.top).isEqualTo(archive.top)
         // Two neighbors: only what widens their touch targets is between them.
         assertThat((gear.left - archive.right).value).isWithin(1f).of(8f)
-        rule.onNodeWithContentDescription("Back").performClick()
-        assertThat(closed).isEqualTo(1)
+    }
+
+    /** The only way out of the archive beside other pages, where Android's gesture is for those. */
+    @Test
+    fun `the button of the archive leads there and back`() {
+        launch()
+        val button = rule.onNodeWithContentDescription("Show archived threads")
+        button.assertIsOff().performClick()
+        state = state.copy(archived = true)
+        button.assertIsOn().performClick()
+        assertThat(log).containsExactly("archived true", "archived false").inOrder()
     }
 
     @Test
-    fun `beside other pages the list has no way back, and a button for a new chat`() {
+    fun `beside other pages the list has a button for a new chat`() {
         var started = 0
         rule.setContent {
             CupcakeTheme(reduceMotion = true) { ThreadsScreen(state, actions, onNewChat = { started++ }) }
         }
-        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
         rule.onNodeWithContentDescription("New chat").performClick()
         assertThat(started).isEqualTo(1)
     }

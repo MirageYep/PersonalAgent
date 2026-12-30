@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -30,8 +32,10 @@ import io.github.mirageyep.personalagent.core.ui.compactTokens
 import io.github.mirageyep.personalagent.core.ui.markdown.SafeUriHandler
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,10 +64,10 @@ class ChatScreenTest {
             ChatScreen(
                 state,
                 onDraft = { drafts += it },
+                onModelSheet = { log += "model" },
                 actions = ChatActions(
                     onSend = { sent += it },
                     onStop = { stops++ },
-                    onModelClick = { log += "model" },
                     onError = { _, a -> actions += a },
                     onPickImages = { log += "pick" },
                     onVariant = { log += "variant $it" },
@@ -292,12 +296,14 @@ class ChatScreenTest {
         addImage()
         rule.onNodeWithText("Sonnet is listed as text only.", substring = true).assertIsDisplayed()
         assertThat(log).isEmpty()
-        rule.onNodeWithText("Switch model").performClick()
+        rule.onNodeWithContentDescription("Model: Sonnet").performClick()
         rule.waitForIdle()
         assertThat(log).containsExactly("model")
         log.clear()
         state = state.copy(vision = true, draftImages = DraftImages(listOf(ImageUi("1.jpg", "/none/1.jpg"))))
-        addImage()
+        // The panel is still open.
+        rule.onNodeWithText("Image").performClick()
+        rule.waitForIdle()
         assertThat(log).containsExactly("pick")
         rule.onNodeWithContentDescription("Image 1").assertExists()
         send.assertIsEnabled() // an image alone is a message
@@ -305,6 +311,48 @@ class ChatScreenTest {
         send.assertIsNotEnabled()
         state = state.copy(vision = false, draftImages = state.draftImages.copy(loading = 0))
         send.assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an answer can be read aloud and stopped, a question cannot`() {
+        val answer = ChatMessageUi("a", fromUser = false, text = "Water them daily.")
+        var reading by mutableStateOf(ReadingUi(possible = true))
+        rule.setContent {
+            CupcakeTheme(reduceMotion = true) {
+                ChatScreen(
+                    state.copy(messages = listOf(question, answer)),
+                    ChatActions(
+                        onMessage = { m, a -> log += "$a ${m.id}" },
+                        onStopReading = { log += "stop" },
+                        onOpenVoices = { log += "voices" }
+                    ),
+                    aloud = reading
+                )
+            }
+        }
+        rule.onNodeWithText("Hi").performTouchInput { longClick() }
+        rule.onNodeWithText("Read aloud").assertDoesNotExist()
+        rule.onNodeWithText("Copy").performClick()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Read aloud").performClick()
+
+        reading = ReadingUi(true, SpeakerState.Reading("a"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Reading aloud").assertIsDisplayed()
+        // Nobody talks over the voice.
+        assertThat(
+            rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes()
+        ).isEmpty()
+        rule.onNodeWithText("Stop").performClick()
+        rule.onNodeWithContentDescription("More actions").performClick()
+        rule.onNodeWithText("Stop reading").performClick()
+
+        reading = ReadingUi(true, SpeakerState.NoVoice("zh"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Your phone has no voice for Chinese that works without the internet.").assertIsDisplayed()
+        rule.onNodeWithText("Voices").performClick()
+        rule.onNodeWithText("Close").performClick()
+        assertThat(log).containsExactly("COPY q", "READ_ALOUD a", "stop", "STOP_READING a", "voices", "stop").inOrder()
     }
 
     @Test
@@ -322,7 +370,7 @@ class ChatScreenTest {
     }
 
     @Test
-    fun `the summary opens from its line and from the menu, and can be corrected`() {
+    fun `the summary opens from its line and can be corrected`() {
         val saved = mutableListOf<String>()
         val state =
             ChatUiState(
@@ -339,16 +387,10 @@ class ChatScreenTest {
         rule.onNodeWithText("Save").performClick()
         rule.waitForIdle()
         assertThat(saved).containsExactly("User bakes bread.")
-        rule.onNodeWithContentDescription("Thread options").performClick()
-        rule.onNodeWithText("Summary of earlier entries").assertExists()
-        // The chat as a whole is managed in the list of the chats.
-        for (item in listOf("Rename", "Pin", "Export as Markdown", "Delete")) {
-            rule.onNodeWithText(item).assertDoesNotExist()
-        }
     }
 
     @Test
-    fun `in Home's place the chats are at the side, and over another page there is a way back`() {
+    fun `in Home's place the chats are at the left and a new one is at the right, and over another page neither is`() {
         val log = mutableListOf<String>()
         var inHome by mutableStateOf(true)
         rule.setContent {
@@ -356,20 +398,17 @@ class ChatScreenTest {
                 ChatScreen(
                     ChatUiState(loading = false, title = "Garden"),
                     ChatActions(
-                        onBack = { log += "back" },
                         onOpenChats = if (inHome) ({ log += "chats" }) else null,
                         onNewChat = if (inHome) ({ log += "new" }) else null
                     )
                 )
             }
         }
-        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
         rule.onNodeWithContentDescription("Chats").performClick()
         rule.onNodeWithContentDescription("New chat").performClick()
         inHome = false
         rule.onNodeWithContentDescription("Chats").assertDoesNotExist()
         rule.onNodeWithContentDescription("New chat").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Back").performClick()
-        assertThat(log).containsExactly("chats", "new", "back").inOrder()
+        assertThat(log).containsExactly("chats", "new").inOrder()
     }
 }

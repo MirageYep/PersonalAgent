@@ -78,7 +78,9 @@ class ChatFlowTest {
         }
         rule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
 
-        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        // The capsule names its model once it is used.
+        rule.onNode(hasSetTextAction()).performClick()
+        await(hasContentDescription("Model: Claude Sonnet 5.5", substring = true))
         type("Plan my week")
         click("Send")
         awaitText("Hello there.")

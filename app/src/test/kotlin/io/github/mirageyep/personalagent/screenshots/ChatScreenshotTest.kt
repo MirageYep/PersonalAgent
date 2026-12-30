@@ -19,6 +19,7 @@ import io.github.mirageyep.personalagent.core.designsystem.theme.CupcakeTheme
 import io.github.mirageyep.personalagent.domain.llm.StopReason
 import io.github.mirageyep.personalagent.domain.model.BuiltinPersonas
 import io.github.mirageyep.personalagent.domain.model.MessageStatus
+import io.github.mirageyep.personalagent.domain.speech.SpeakerState
 import io.github.mirageyep.personalagent.feature.attachments.DraftImages
 import io.github.mirageyep.personalagent.feature.attachments.ImageUi
 import io.github.mirageyep.personalagent.feature.chat.ChatActions
@@ -32,6 +33,7 @@ import io.github.mirageyep.personalagent.feature.chat.Variants
 import io.github.mirageyep.personalagent.feature.memory.MemoryUi
 import io.github.mirageyep.personalagent.feature.memory.RememberedKind
 import io.github.mirageyep.personalagent.feature.memory.RememberedUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import io.github.mirageyep.personalagent.testing.assertEverythingIsLabelled
 import java.io.File
 import java.time.LocalDate
@@ -73,7 +75,8 @@ class ChatScreenshotTest {
 
     /** In Home's place, as most chats are shown. */
     @Composable
-    private fun Chat(state: ChatUiState) = ChatScreen(state, ChatActions(onOpenChats = {}, onNewChat = {}))
+    private fun Chat(state: ChatUiState, aloud: ReadingUi = ReadingUi()) =
+        ChatScreen(state, ChatActions(onOpenChats = {}, onNewChat = {}), aloud = aloud)
 
     private val answer =
         """
@@ -412,6 +415,31 @@ class ChatScreenshotTest {
             )
         }
         capture("chat_memory")
+    }
+
+    private val packing =
+        conversation.copy(
+            title = "Packing list",
+            messages =
+                listOf(
+                    ChatMessageUi("1", fromUser = true, text = "What do I pack for four days in Oslo?"),
+                    ChatMessageUi("2", fromUser = false, text = "A warm coat, boots and an umbrella.")
+                )
+        )
+    private val aloud = ReadingUi(possible = true, state = SpeakerState.Reading("2"))
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chat_reading() {
+        show { Chat(packing, aloud) }
+        capture("chat_reading")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chat_reading_no_voice_font2x() {
+        show(fontScale = 2f) { Chat(packing, aloud.copy(state = SpeakerState.NoVoice("zh"))) }
+        capture("chat_reading_no_voice_font2x")
     }
 
     private val journal = conversation.copy(title = "Journal", journal = true, messages = emptyList())

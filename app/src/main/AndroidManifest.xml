@@ -23,13 +23,14 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Scanning QR codes (PLAN §9.4.24). Requested at runtime; without a camera, pictures can be read. -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Speaking instead of typing (PLAN §9.6.4). Requested at runtime, after the user turned it on. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The newest pictures under the plus (DEC-044), asked for only there. Without them Android's picker does the same. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <!-- The app lock. Android grants it without asking. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
@@ -43,10 +44,7 @@
     <queries>
         <!-- Package visibility: Termux's version and install source, and starting its RUN_COMMAND service. -->
         <package android:name="com.termux" />
-        <!-- The phone's speech recognition and its voices. -->
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
+        <!-- The phone's voices, for reading aloud. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

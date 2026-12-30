@@ -56,12 +56,12 @@ class ToolsScreensScreenshotTest {
     private val ready = ShellStatus(ShellReadiness.READY, "0.118.3")
 
     @Test
-    fun tools_settings() = snap("tools_settings") { ToolsSettingsScreen(settings, ready, {}, {}, {}) }
+    fun tools_settings() = snap("tools_settings") { ToolsSettingsScreen(settings, ready, {}, {}) }
 
     @Test
     @Config(qualifiers = "w411dp-h1400dp-night-xhdpi")
     fun tools_settings_dark() = snap("tools_settings_dark", darkTheme = true) {
-        ToolsSettingsScreen(settings, ShellStatus(ShellReadiness.NEEDS_PERMISSION, "0.118.3"), {}, {}, {})
+        ToolsSettingsScreen(settings, ShellStatus(ShellReadiness.NEEDS_PERMISSION, "0.118.3"), {}, {})
     }
 
     @Test
@@ -71,7 +71,6 @@ class ToolsScreensScreenshotTest {
             ready,
             {},
             {},
-            {},
             notificationsOn = false,
             exactAlarms = false
         )
@@ -79,7 +78,7 @@ class ToolsScreensScreenshotTest {
 
     @Test
     @Config(qualifiers = "zh-rCN-w411dp-h1400dp-xhdpi")
-    fun tools_settings_zh() = snap("tools_settings_zh") { ToolsSettingsScreen(settings, ready, {}, {}, {}) }
+    fun tools_settings_zh() = snap("tools_settings_zh") { ToolsSettingsScreen(settings, ready, {}, {}) }
 
     @Test
     fun termux_setup_missing() = snap("termux_setup_missing") {

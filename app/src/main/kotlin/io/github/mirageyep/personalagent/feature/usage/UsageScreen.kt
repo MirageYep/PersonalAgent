@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.ChoiceChip
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
@@ -57,14 +57,13 @@ import io.github.mirageyep.personalagent.domain.usage.UsageRange
 import io.github.mirageyep.personalagent.domain.usage.UsageRow
 import io.github.mirageyep.personalagent.domain.usage.UsageSubject
 import io.github.mirageyep.personalagent.domain.usage.UsageSummary
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 private val MaxCostWidth = 132.dp
 
 @Composable
-fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
+fun UsageRoute(onOpenPrices: () -> Unit, viewModel: UsageViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
     val resources by rememberUpdatedState(LocalResources.current)
@@ -81,7 +80,6 @@ fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageVie
     }
     UsageScreen(
         state,
-        onBack = onBack,
         onRange = viewModel::select,
         onOpenPrices = onOpenPrices,
         onExport = { state.report?.let { export.launch(UsageCsv.fileName(it.days)) } },
@@ -93,7 +91,6 @@ fun UsageRoute(onBack: () -> Unit, onOpenPrices: () -> Unit, viewModel: UsageVie
 @Composable
 fun UsageScreen(
     state: UsageUiState,
-    onBack: () -> Unit,
     onRange: (UsageRange) -> Unit,
     onOpenPrices: () -> Unit,
     onExport: () -> Unit,
@@ -102,8 +99,8 @@ fun UsageScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.usage_title), onBack = onBack) }
+        snackbarHost = { PaSnackbarHost(snackbar) },
+        topBar = { PaTopBar(title = stringResource(R.string.usage_title)) }
     ) { padding ->
         PageColumn(padding) {
             val report = state.report

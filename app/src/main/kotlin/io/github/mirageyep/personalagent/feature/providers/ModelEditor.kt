@@ -222,9 +222,8 @@ fun ModelEditorRoute(modelRef: String, onClose: () -> Unit) {
     val viewModel = hiltViewModel<ModelEditorViewModel, ModelEditorViewModel.Factory> { it.create(modelRef) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmDiscard by remember { mutableStateOf(false) }
-    val close = { if (state.dirty) confirmDiscard = true else onClose() }
     BackHandler(enabled = state.dirty) { confirmDiscard = true }
-    ModelEditorScreen(state, onEdit = viewModel::edit, onSave = { viewModel.save(onClose) }, onClose = close)
+    ModelEditorScreen(state, onEdit = viewModel::edit, onSave = { viewModel.save(onClose) })
     if (confirmDiscard) {
         ConfirmDialog(
             title = stringResource(R.string.editor_discard_title),
@@ -249,7 +248,6 @@ fun ModelEditorScreen(
     state: ModelEditorUiState,
     onEdit: ((ModelDraft) -> ModelDraft) -> Unit,
     onSave: () -> Unit,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val draft = state.draft
@@ -258,7 +256,6 @@ fun ModelEditorScreen(
         topBar = {
             PaTopBar(
                 title = draft?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.model_editor_title),
-                onBack = onClose,
                 actions = {
                     TextButton(onClick = onSave, enabled = state.canSave) { Text(stringResource(R.string.action_save)) }
                 }

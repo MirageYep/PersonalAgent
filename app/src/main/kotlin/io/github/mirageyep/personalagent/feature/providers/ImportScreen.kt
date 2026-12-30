@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
 import io.github.mirageyep.personalagent.core.designsystem.component.Status
 import io.github.mirageyep.personalagent.core.designsystem.component.StatusPill
@@ -61,7 +61,7 @@ fun ImportScreen(
     modifier: Modifier = Modifier
 ) {
     Scaffold(modifier = modifier, topBar = {
-        PaTopBar(stringResource(R.string.import_title), onBack = onClose)
+        PaTopBar(stringResource(R.string.import_title))
     }) { padding ->
         when (val r = state.result) {
             // For a moment, while the presets are read.
@@ -78,16 +78,17 @@ fun ImportScreen(
                 }
 
             is ImportResult.Ok ->
-                LazyColumn(
+                PageList(
+                    padding,
                     contentPadding = PaddingValues(horizontal = Spacing.screenCompact, vertical = Spacing.s),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.m),
-                    modifier = Modifier.padding(padding).fillMaxSize()
+                    verticalArrangement = Arrangement.spacedBy(Spacing.m)
                 ) {
                     item {
                         Text(
                             stringResource(if (r.key == null) R.string.import_body else R.string.import_body_key),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     items(r.previews) { p ->

@@ -64,6 +64,12 @@ class MemoryFlowUiTest {
     /** A chat in Home's place has no arrow. */
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
+    /** The capsule names its model once it is used. */
+    private fun awaitModel() {
+        rule.onNode(hasSetTextAction()).performClick()
+        await(hasContentDescription("Model: Claude Sonnet 5.5", substring = true))
+    }
+
     private fun send(text: String) {
         rule.onNode(hasSetTextAction()).performTextInput(text)
         rule.onNodeWithContentDescription("Send").performClick()
@@ -80,7 +86,7 @@ class MemoryFlowUiTest {
             settings.update { it.copy(activeModelRef = "m1") }
         }
         rule.setContent { CupcakeTheme(reduceMotion = true) { CupcakeApp() } }
-        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        awaitModel()
         send("I am training for a half marathon")
         await(hasText("A short title"))
         rule.waitUntil(10_000) { scheduler.scheduled.isNotEmpty() }
@@ -90,19 +96,21 @@ class MemoryFlowUiTest {
         await(hasText("Remembered: User trains for a half marathon"))
 
         back()
-        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        awaitModel()
         // Incognito first, from the plus: nothing is sent along.
         rule.onNodeWithContentDescription("Add to message").performClick()
         rule.onNodeWithText("Incognito").performClick()
         await(hasContentDescription("Turn off incognito"))
         send("Half marathon tips?")
+        // The chat goes on with it, and its capsule rests.
+        await(hasText("Half marathon tips?"))
         await(hasContentDescription("Incognito on"))
         rule.waitUntil(10_000) { gateway.streamed.size == 2 }
         assertThat(gateway.streamed.last().second.system).doesNotContain("half marathon")
 
         // The next chat starts from the settings again.
         back()
-        await(hasContentDescription("Model: Claude Sonnet 5.5"))
+        awaitModel()
         assertThat(rule.onAllNodes(hasContentDescription("Turn off incognito")).fetchSemanticsNodes()).isEmpty()
         send("What should I eat?")
         await(hasText("Used 1 memory"))

@@ -23,7 +23,9 @@
     <string name="composer_send">发送</string>
     <string name="model_chip_none">选择模型</string>
     <string name="model_chip_cd">模型：%1$s</string>
+    <string name="model_level_cd">模型：%1$s，思考强度：%2$s</string>
     <string name="model_chip_action">切换模型</string>
+    <string name="model_sheet_title">模型</string>
 
     <!-- Threads and memory -->
     <string name="threads_empty_title">还没有对话</string>
@@ -272,10 +274,11 @@
 
     <!-- Model switcher -->
     <string name="switcher_title">切换模型</string>
-    <string name="switcher_effort">推理强度</string>
+    <string name="switcher_effort">思考强度</string>
     <string name="switcher_favorites">收藏</string>
     <string name="switcher_manage">管理模型</string>
-    <string name="switcher_empty_title">没有可切换的模型</string>
+    <string name="switcher_level_now">目前为 %1$s</string>
+    <string name="switcher_no_levels">此模型没有可选的思考强度。</string>
     <string name="effort_default">默认</string>
     <string name="effort_none">关闭</string>
     <string name="effort_minimal">极低</string>
@@ -408,7 +411,6 @@
     <string name="threads_show_archived">查看已归档的对话</string>
     <string name="threads_archived_empty">没有已归档的对话</string>
     <string name="threads_archived_empty_body">长按对话并选择“归档”。</string>
-    <string name="thread_options">对话选项</string>
     <string name="thread_title_label">标题</string>
     <string name="thread_rename">重命名</string>
     <string name="thread_pin">置顶</string>
@@ -604,7 +606,6 @@
     <!-- Incognito -->
     <string name="incognito">无痕</string>
     <string name="incognito_on">无痕已开启</string>
-    <string name="incognito_turn_on">开启无痕</string>
     <string name="incognito_turn_off">关闭无痕</string>
 
     <!-- Personas -->
@@ -642,7 +643,7 @@
     <!-- Modes -->
     <string name="modes_title">模式</string>
     <string name="settings_modes_summary">一次选好角色、模型和思考强度</string>
-    <string name="modes_body">模式会同时设置角色、模型和思考强度。点按输入框旁的“+”即可选择。在首页用于下一个对话，在对话中从下一条消息起生效。</string>
+    <string name="modes_body">模式会同时设置角色、模型和思考强度。点按输入框里的模型名称，顶部就是你的模式。在首页用于下一个对话，在对话中从下一条消息起生效。</string>
     <string name="modes_empty_title">还没有模式</string>
     <string name="modes_empty_body">把经常一起使用的角色、模型和思考强度存为一个模式。</string>
     <string name="modes_manage">管理模式</string>
@@ -674,7 +675,7 @@
     <!-- Settings -->
     <string name="settings_section_privacy">隐私与数据</string>
     <string name="settings_appearance_summary">主题、颜色、对话文字大小</string>
-    <string name="settings_chat_summary">回车键、语音输入、思考过程与强度、用量、缓存</string>
+    <string name="settings_chat_summary">回车键、思考过程与强度、用量、缓存</string>
     <string name="settings_secure">隐藏屏幕内容</string>
     <string name="settings_secure_summary">禁止截屏，并在最近使用的应用列表中隐藏 Cupcake 的内容</string>
     <string name="lock_title">应用锁</string>
@@ -792,7 +793,7 @@
     <string name="privacy_memory_title">记忆</string>
     <string name="privacy_memory_body">你可以查看、修改和删除 Cupcake 记住的所有内容，也可以关闭学习。无痕对话既不使用记忆，也不产生记忆；但它们仍会发送给服务商，并保存在此设备上，直到你删除。整理记忆和人生地图会把敏感记忆以外的记忆发送给辅助模型；除非你另行选择，它来自默认模型的服务商。“按含义查找”会把这些记忆以及每个对话的第一个问题（在日记中还包括长时间停顿后的第一个问题）发送给你在那里选择的服务商。</string>
     <string name="privacy_images_title">图片</string>
-    <string name="privacy_images_body">你附加的图片在保存或发送之前会被缩小，并去除位置和相机信息。</string>
+    <string name="privacy_images_body">你附加的图片在保存或发送之前会被缩小，并去除位置和相机信息。如果你允许，输入框会显示最近的图片，点一下即可添加；其余图片只显示给你看，不会保存或发送。</string>
     <string name="privacy_camera_title">相机</string>
     <string name="privacy_camera_body">只有在扫描二维码的页面打开时，Cupcake 才会使用相机。画面只在本设备上识别，不会保存或发送。</string>
     <string name="privacy_control_title">由你掌控</string>
@@ -970,7 +971,6 @@
     </plurals>
     <string name="details_web_searches">联网搜索</string>
     <string name="chat_note_paused">服务商暂停了这次回复。发送一条消息即可继续。</string>
-    <string name="thread_menu_ask_again">使用工具前重新询问</string>
     <string name="thread_asks_again">此对话中的工具会重新询问</string>
     <string name="tool_approve_where">在 %1$s · %2$d 秒后停止</string>
     <plurals name="tool_new_file">
@@ -1097,9 +1097,6 @@
     <string name="thread_tools_folder_invalid">请使用不含 .. 的文件夹名，如 demo 或 apps/todo</string>
     <string name="thread_tools_granted">此处无需询问即可使用：%1$s</string>
     <string name="thread_tools_ask_again">重新询问</string>
-    <string name="thread_menu_tools_on">开启编程工具</string>
-    <string name="thread_menu_tools_off">关闭编程工具</string>
-    <string name="chat_tools_indicator">编程工具已开启。打开此对话的工具设置</string>
     <string name="persona_tools">编程工具</string>
     <string name="persona_tools_summary">使用此角色的新对话可以处理文件并在 Termux 中运行命令</string>
     <string name="privacy_tools_title">编程工具</string>
@@ -1120,10 +1117,6 @@
     <string name="sessions_title">对话</string>
     <string name="new_chat">新对话</string>
     <string name="composer_more">添加到消息</string>
-    <string name="effort_chip_cd">思考强度：%1$s</string>
-    <string name="effort_chip_action">更改思考强度</string>
-    <string name="effort_default_summary">使用模型或角色自己的设置</string>
-    <string name="effort_default_level">目前为 %1$s，来自角色、设置或模型</string>
     <string name="model_levels">思考强度档位</string>
     <string name="model_levels_hint">请求中发送给服务商的值，须与其 API 的写法一致。输入框只提供这里选中的档位。</string>
     <string name="model_level_other">其他值</string>
@@ -1135,8 +1128,8 @@
     <string name="model_thinking_reasoning_off">思考强度：未设置 · 推理已关闭</string>
     <string name="model_section_thinking">思考</string>
     <string name="model_reasoning_summary">模型可以先思考再回答</string>
-    <string name="model_reasoning_off">推理已关闭：不会向此模型发送思考强度，输入框也不显示思考按钮。如果模型支持思考，请打开它。</string>
-    <string name="model_levels_empty">还没有选择档位：选好之前，输入框不会为此模型显示思考按钮。</string>
+    <string name="model_reasoning_off">推理已关闭：不会向此模型发送思考强度，输入框旁也没有可选的档位。如果模型支持思考，请打开它。</string>
+    <string name="model_levels_empty">还没有选择档位：选好之前，输入框旁没有可供此模型选择的思考强度。</string>
     <string name="model_section_details">详细信息</string>
     <string name="model_section_capabilities">能力</string>
     <string name="model_editor_missing">此模型已不存在。</string>
@@ -1146,12 +1139,17 @@
     <string name="memory_archive_count">已归档（%1$d）</string>
     <string name="plus_image">图片</string>
     <string name="plus_file">文件</string>
-    <string name="plus_file_summary">文本文件，例如代码、笔记或数据</string>
-    <string name="plus_terminal">终端模式</string>
-    <string name="plus_terminal_summary">经你批准后，在 Termux 中读写文件并运行命令</string>
+    <string name="plus_terminal">终端</string>
     <string name="plus_persona">角色</string>
+    <string name="plus_persona_current">角色：%1$s</string>
+    <string name="photos_allow_body">点一下即可添加最近的图片。</string>
+    <string name="photos_allow">显示图片</string>
+    <string name="photos_more">选择更多</string>
+    <string name="photos_empty">此手机上还没有图片</string>
+    <string name="photo_from">%1$s 的图片</string>
     <string name="plus_incognito_summary">不使用也不添加记忆</string>
     <string name="terminal_on_turn_off">终端模式已开启。点按关闭</string>
+    <string name="terminal_on">终端模式已开启</string>
     <string name="file_too_large">%1$s 超过 %2$d KB。</string>
     <string name="file_not_text">%1$s 不是文本文件。</string>
     <string name="file_unreadable">无法读取该文件。</string>
@@ -1390,35 +1388,8 @@
     <string name="reflection_title">每周回顾</string>
     <string name="reflection_about">一个和你一起回顾这一周的定时任务，每周调用一次模型。</string>
     <string name="reflection_prompt">和我一起回顾这一周。用几句话说说这周的重点、哪些顺利、哪些不容易，以及与我的目标有什么关系。最后问我一个值得想一想的问题。只依据文件中的内容；如果内容很少，请直说。</string>
-    <string name="voice_speak">语音输入</string>
-    <string name="voice_speak_about">手机会把你说的话转成文字</string>
-    <string name="voice_title">用语音代替打字</string>
-    <string name="voice_turn_on">开启</string>
-    <string name="voice_about_phone">手机会在本地把你说的话转成文字，无需联网。Cupcake 只会得到文字，不会保存录音。文字会出现在输入框中，由你自己发送。</string>
-    <string name="voice_about_app">手机的语音识别应用“%1$s”会聆听并把你说的话转成文字。它可能会把录音发送到自己的服务器。Cupcake 只会得到文字，不会保存录音。文字会出现在输入框中，由你自己发送。</string>
-    <string name="voice_starting">请稍候…</string>
-    <string name="voice_listening">正在聆听…</string>
-    <string name="voice_finish">结束说话</string>
-    <string name="voice_added">已添加到消息：%1$s</string>
-    <string name="voice_nothing">没有听到声音。快捷设置中的麦克风是否已关闭？</string>
-    <string name="voice_permission">Cupcake 需要使用麦克风才能听到你说话。</string>
-    <string name="voice_allow">允许使用麦克风</string>
-    <string name="voice_no_language">手机目前还不能识别%1$s。</string>
-    <string name="voice_load">下载</string>
-    <string name="voice_loading">手机正在下载%1$s语音包，请稍后再试。</string>
-    <string name="voice_use_app">使用“%1$s”</string>
-    <string name="voice_unreachable">语音识别应用无法连接到它的服务器。</string>
-    <string name="voice_busy">麦克风或语音识别正在使用中，请稍后再试。</string>
-    <string name="voice_stopped">语音识别已停止。</string>
-    <string name="voice_on_phone">在手机上识别，无需联网</string>
-    <string name="voice_with_app">使用手机的语音识别应用“%1$s”</string>
-    <string name="voice_none">此手机没有语音识别功能</string>
-    <string name="voice_language">你说的语言</string>
-    <string name="voice_language_phone">跟随手机（%1$s）</string>
-    <string name="voice_language_loadable">可下载</string>
-    <string name="voice_language_online">需要联网</string>
-    <string name="privacy_voice_title">麦克风与语音</string>
-    <string name="privacy_voice_body">只有在你点按麦克风后，Cupcake 才会聆听；停顿、说完或离开时就会停止。手机会把你说的话转成文字。如果手机无法自行完成，则在你同意后由它的语音识别应用处理，该应用可能会把录音发送到自己的服务器。Cupcake 只会得到文字，不会保存录音。朗读回答时，手机的语音应用会得到回答的文字。Cupcake 只使用无需联网的语音。</string>
+    <string name="privacy_reading_title">朗读</string>
+    <string name="privacy_reading_body">朗读回答时，手机的语音应用会得到回答的文字。Cupcake 只使用无需联网的语音，也从不使用麦克风。</string>
     <string name="message_read">朗读</string>
     <string name="message_read_stop">停止朗读</string>
     <string name="read_now">正在朗读</string>

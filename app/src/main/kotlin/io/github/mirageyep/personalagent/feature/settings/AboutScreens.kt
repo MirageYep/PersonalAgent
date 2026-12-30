@@ -4,8 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -29,6 +29,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.Chevron
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
+import io.github.mirageyep.personalagent.core.designsystem.component.PageList
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +47,7 @@ private val PrivacySections =
         R.string.privacy_memory_title to R.string.privacy_memory_body,
         R.string.privacy_images_title to R.string.privacy_images_body,
         R.string.privacy_camera_title to R.string.privacy_camera_body,
-        R.string.privacy_voice_title to R.string.privacy_voice_body,
+        R.string.privacy_reading_title to R.string.privacy_reading_body,
         R.string.privacy_tools_title to R.string.privacy_tools_body,
         R.string.privacy_web_title to R.string.privacy_web_body,
         R.string.privacy_prices_title to R.string.privacy_prices_body,
@@ -59,10 +60,10 @@ private val PrivacySections =
     )
 
 @Composable
-fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PrivacyScreen(modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.privacy_title), onBack = onBack) }
+        topBar = { PaTopBar(title = stringResource(R.string.privacy_title)) }
     ) { padding ->
         PageColumn(padding, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             PrivacySections.forEach { (title, body) ->
@@ -86,7 +87,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 data class ThirdParty(val name: String, val license: String, val file: String, val components: List<String>)
 
 @Composable
-fun LicensesRoute(onBack: () -> Unit) {
+fun LicensesRoute() {
     val assets = LocalContext.current.applicationContext.assets
     var openFile by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -98,8 +99,7 @@ fun LicensesRoute(onBack: () -> Unit) {
     LicensesScreen(
         entries = entries,
         text = text.takeIf { openFile != null },
-        onOpen = { openFile = it.file },
-        onBack = { if (openFile != null) openFile = null else onBack() }
+        onOpen = { openFile = it.file }
     )
 }
 
@@ -109,12 +109,11 @@ fun LicensesScreen(
     entries: List<ThirdParty>,
     text: String?,
     onOpen: (ThirdParty) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { PaTopBar(title = stringResource(R.string.licenses_title), onBack = onBack, inside = text != null) }
+        topBar = { PaTopBar(title = stringResource(R.string.licenses_title)) }
     ) { padding ->
         if (text != null) {
             SelectionContainer(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -128,13 +127,13 @@ fun LicensesScreen(
                 )
             }
         } else {
-            LazyColumn(Modifier.padding(padding).fillMaxSize()) {
+            PageList(padding) {
                 item {
                     Text(
                         stringResource(R.string.licenses_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
                     )
                 }
                 items(entries) { e ->

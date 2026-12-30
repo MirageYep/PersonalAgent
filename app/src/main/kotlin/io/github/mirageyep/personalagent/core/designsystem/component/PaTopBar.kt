@@ -1,10 +1,8 @@
 package io.github.mirageyep.personalagent.core.designsystem.component
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -12,67 +10,46 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 
-/** A page beside a list, in a wide window. Without an [arrow] its way back is the list. */
-data class Pane(val arrow: Boolean)
-
-/** Null over the whole window. */
-val LocalPane = compositionLocalOf<Pane?> { null }
+/** The page stands beside a list, in a wide window. */
+val LocalInPane = compositionLocalOf { false }
 
 /**
- * Quiet top bar: serif title on the page color, no elevation. Shows a back arrow when [onBack] is set, or [start] in its
- * place. A [quiet] title is small, for a screen whose headline is in its content. A step [inside] a page always keeps
- * its arrow.
+ * Quiet top bar: serif title on the page color, no elevation. No page has an arrow: Android's back gesture closes it, and
+ * whatever has to happen first, such as the question about unsaved changes, is a `BackHandler` of the page (DEC-044).
+ * [start] is for a button of another kind. With [centered] the title stands in the middle between [start] and [actions].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PaTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
-    quiet: Boolean = false,
-    inside: Boolean = false,
-    start: (@Composable () -> Unit)? = null,
+    start: @Composable () -> Unit = {},
+    centered: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val pane = LocalPane.current
-    TopAppBar(
-        title = {
-            Text(
-                text = title,
-                style = if (quiet) MaterialTheme.typography.labelLarge else MaterialTheme.typography.headlineSmall,
-                color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        // Beside a list a new page takes only a part of the window, so its title is told.
-        modifier = if (pane == null) modifier else modifier.semantics { paneTitle = title },
-        navigationIcon = {
-            if (start != null) {
-                start()
-            } else if (onBack != null && (inside || pane?.arrow != false)) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = stringResource(R.string.action_back)
-                    )
-                }
-            }
-        },
-        actions = actions,
-        expandedHeight = Spacing.topBarHeight,
-        colors =
-            TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-            )
-    )
+    val text = @Composable {
+        Text(
+            text = title,
+            style = if (centered) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    // Beside a list a new page takes only a part of the window, so its title is told.
+    val bar = if (LocalInPane.current) modifier.semantics { paneTitle = title } else modifier
+    val colors =
+        TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
+    if (centered) {
+        CenterAlignedTopAppBar(text, bar, start, actions, Spacing.topBarHeight, colors = colors)
+    } else {
+        TopAppBar(text, bar, start, actions, Spacing.topBarHeight, colors = colors)
+    }
 }

@@ -4,11 +4,20 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /*
  * "Quiet paper" palette (docs/PLAN.md §6.2): warm paper neutrals, one calm sea-glass teal accent (primary),
  * a warm brown secondary, and an ember tertiary reserved for memory moments.
  */
+
+/** What is written on, such as the composer: white paper on the page, and in the dark a little lighter than the page. */
+val ColorScheme.paper: Color
+    get() = if (surface.luminance() > 0.5f) surfaceContainerLowest else surfaceContainerLow
+
+/** Buttons and fields that lie on [paper]. */
+val ColorScheme.onPaperContainer: Color
+    get() = if (surface.luminance() > 0.5f) surfaceContainer else surfaceContainerHigh
 
 val CupcakeLightColors: ColorScheme =
     lightColorScheme(

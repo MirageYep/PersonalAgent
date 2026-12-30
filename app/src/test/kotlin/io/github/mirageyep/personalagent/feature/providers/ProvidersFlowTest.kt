@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -86,7 +87,10 @@ class ProvidersFlowTest {
     private fun awaitGone(t: String) =
         rule.waitUntil(10_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isEmpty() }
 
-    private fun back() = rule.onNodeWithContentDescription("Back").performClick()
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
 
     /** The photo picker returns a picture of an import code. */
     @Test
@@ -167,15 +171,17 @@ class ProvidersFlowTest {
         text("Scan to import").performTouchInput { swipeDown(endY = bottom + 3_000f) }
         awaitGone("Scan to import")
 
-        // Today shows the preset default; switch to Opus from the bubble.
+        // Home's capsule names the preset's default; its sheet switches to Opus and stays open for the level.
         back()
-        await(hasContentDescription("Model: Claude Sonnet 5.5"))
-        rule.onNodeWithContentDescription("Model: Claude Sonnet 5.5").performClick()
-        awaitText("Manage models")
+        awaitGone("Active")
+        rule.onNode(hasSetTextAction()).performClick()
+        await(hasContentDescription("Model: Claude Sonnet 5.5", substring = true))
+        rule.onNodeWithContentDescription("Model: Claude Sonnet 5.5", substring = true).performClick()
+        await(hasContentDescription("Manage models"))
         awaitText("Claude Opus 5.5")
         text("Claude Opus 5.5").performScrollTo().performClick()
-        awaitGone("Manage models")
-        await(hasContentDescription("Model: Claude Opus 5.5"))
-        rule.onNodeWithContentDescription("Model: Claude Opus 5.5").assertIsDisplayed()
+        await(hasText("Claude Opus 5.5") and isSelected())
+        await(hasContentDescription("Model: Claude Opus 5.5", substring = true))
+        rule.onNodeWithContentDescription("Manage models").assertIsDisplayed()
     }
 }

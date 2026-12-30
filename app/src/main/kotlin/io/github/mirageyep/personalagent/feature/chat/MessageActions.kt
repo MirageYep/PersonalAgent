@@ -28,6 +28,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.ActionItem
@@ -37,7 +39,7 @@ import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
 import io.github.mirageyep.personalagent.domain.llm.CostCalculator
 import io.github.mirageyep.personalagent.domain.llm.StopReason
-import io.github.mirageyep.personalagent.feature.voice.ReadingUi
+import io.github.mirageyep.personalagent.feature.reading.ReadingUi
 import java.util.Locale
 
 /** What can be done with one message. */
@@ -102,9 +104,10 @@ internal fun MessageMenu(
     expanded: Boolean,
     actions: List<MessageAction>,
     onDismiss: () -> Unit,
-    onAction: (MessageAction) -> Unit
+    onAction: (MessageAction) -> Unit,
+    shift: Dp = 0.dp
 ) {
-    ActionMenu(expanded, onDismiss) {
+    ActionMenu(expanded, onDismiss, DpOffset(x = shift, y = 0.dp)) {
         actions.forEach { action ->
             ActionItem(
                 label = stringResource(action.labelRes()),
@@ -131,7 +134,8 @@ internal fun ReplyActions(
 ) {
     var menu by remember { mutableStateOf(false) }
     // Lines the first icon up with the text; its touch target reaches into the margin.
-    Row(Modifier.offset(x = (-15).dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+    val reach = 15.dp
+    Row(Modifier.offset(x = -reach).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         VariantSwitcher(message.variants, enabled = !generating, onVariant = onVariant)
         if (quickActions) {
             listOf(MessageAction.COPY, MessageAction.REGENERATE).filter { it in actions }.forEach {
@@ -140,7 +144,8 @@ internal fun ReplyActions(
         }
         Box {
             SmallAction(R.drawable.ic_more_vert, stringResource(R.string.message_more)) { menu = true }
-            MessageMenu(menu, actions, { menu = false }, onAction)
+            // Under the icon and not under its touch target, which would put it at the edge of the screen.
+            MessageMenu(menu, actions, { menu = false }, onAction, shift = reach)
         }
     }
 }

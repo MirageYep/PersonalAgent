@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -53,12 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.CupcakeSheet
+import io.github.mirageyep.personalagent.core.designsystem.component.Picture
+import io.github.mirageyep.personalagent.core.designsystem.component.PillInset
 import io.github.mirageyep.personalagent.core.designsystem.component.SheetTitle
 import io.github.mirageyep.personalagent.core.designsystem.theme.CodeTextStyle
 import io.github.mirageyep.personalagent.core.designsystem.theme.Spacing
+import io.github.mirageyep.personalagent.core.designsystem.theme.onPaperContainer
 import io.github.mirageyep.personalagent.core.ui.sidewaysScroll
 import io.github.mirageyep.personalagent.domain.media.TextFile
 import io.github.mirageyep.personalagent.domain.media.TextFiles
@@ -104,7 +107,7 @@ fun AttachmentStrip(
     Column(modifier.fillMaxWidth()) {
         if (!draft.isEmpty || !files.isEmpty) {
             Row(
-                Modifier.sidewaysScroll().padding(Spacing.s),
+                Modifier.sidewaysScroll().padding(start = PillInset, end = PillInset, top = PillInset),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s)
             ) {
                 draft.images.forEachIndexed { i, image ->
@@ -112,7 +115,7 @@ fun AttachmentStrip(
                         Thumbnail(
                             image,
                             stringResource(R.string.image_number, i + 1),
-                            Modifier.fillMaxSize().clip(MaterialTheme.shapes.small)
+                            Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
                         )
                         FilledTonalIconButton(
                             onClick = { onRemove(image.path) },
@@ -131,8 +134,8 @@ fun AttachmentStrip(
                     Box(
                         Modifier
                             .size(THUMBNAIL)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.onPaperContainer),
                         contentAlignment = Alignment.Center
                     ) { CircularProgressIndicator(Modifier.size(24.dp)) }
                 }
@@ -151,7 +154,7 @@ fun AttachmentStrip(
                 color = MaterialTheme.colorScheme.error,
                 modifier =
                     Modifier
-                        .padding(start = Spacing.l, end = Spacing.l, top = Spacing.m)
+                        .padding(start = Spacing.xl, end = Spacing.l, top = Spacing.m)
                         .semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
@@ -170,12 +173,10 @@ fun Thumbnail(image: ImageUi, description: String, modifier: Modifier = Modifier
                 onClick = onClick
             )
         }
-    AsyncImage(
-        model = File(image.file),
-        contentDescription = description,
-        contentScale = ContentScale.Crop,
-        error = painterResource(R.drawable.ic_broken_image),
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer).then(tap)
+    Picture(
+        File(image.file),
+        description,
+        modifier.background(MaterialTheme.colorScheme.surfaceContainer).then(tap)
     )
 }
 
@@ -202,10 +203,11 @@ fun ImageViewer(image: ImageUi, onClose: () -> Unit) {
                     }
                 }
         ) {
-            AsyncImage(
-                model = File(image.file),
-                contentDescription = stringResource(R.string.image_attached),
-                error = painterResource(R.drawable.ic_broken_image),
+            Picture(
+                File(image.file),
+                stringResource(R.string.image_attached),
+                contentScale = ContentScale.Fit,
+                sign = Color.White,
                 modifier =
                     Modifier.fillMaxSize().graphicsLayer {
                         scaleX = scale
@@ -238,8 +240,8 @@ private fun FileChip(name: String, chars: Int, onRemove: () -> Unit) {
         Modifier
             .height(THUMBNAIL)
             .widthIn(max = 220.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.onPaperContainer)
             .padding(start = Spacing.m),
         verticalAlignment = Alignment.CenterVertically
     ) {

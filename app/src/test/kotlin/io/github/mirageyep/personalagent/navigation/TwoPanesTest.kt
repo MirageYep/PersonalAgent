@@ -18,30 +18,30 @@ class TwoPanesTest {
 
     private fun scene(vararg above: NavKey) = TwoPanes(slots, wide = true).scene(entries(*above))
 
-    /** Left, right, how many pages one Back closes, and whether the right side has an arrow. */
+    /** Left, right and how many pages one Back closes. */
     private fun row(vararg above: NavKey) = scene(*above)?.let {
         val left = it.list?.contentKey ?: it.key
-        listOf(left, it.page?.contentKey, above.size + 1 - it.previousEntries.size, it.arrow)
+        listOf(left, it.page?.contentKey, above.size + 1 - it.previousEntries.size)
     }
 
     @Test
-    fun `what stands where, where Back leads, and where the arrow shows`() {
+    fun `what stands where, and where Back leads`() {
         val rows =
             listOf(
-                arrayOf<NavKey>() to listOf("chats", "HomeKey", 1, false),
+                arrayOf<NavKey>() to listOf("chats", "HomeKey", 1),
                 // The chat is part of Home, which closes it by itself.
-                arrayOf<NavKey>(inHome) to listOf("chats", "HomeKey", 2, false),
-                arrayOf(inHome, MemoryKey) to listOf("chats", "MemoryKey", 1, true),
-                arrayOf(inHome, ProvidersKey) to listOf("chats", "ProvidersKey", 1, true),
-                arrayOf<NavKey>(MemoryKey) to listOf("chats", "MemoryKey", 1, true),
-                arrayOf<NavKey>(SettingsKey) to listOf("SettingsKey", null, 1, false),
+                arrayOf<NavKey>(inHome) to listOf("chats", "HomeKey", 2),
+                arrayOf(inHome, MemoryKey) to listOf("chats", "MemoryKey", 1),
+                arrayOf(inHome, ProvidersKey) to listOf("chats", "ProvidersKey", 1),
+                arrayOf<NavKey>(MemoryKey) to listOf("chats", "MemoryKey", 1),
+                arrayOf<NavKey>(SettingsKey) to listOf("SettingsKey", null, 1),
                 // The list beside it is no step: Settings closes too.
-                arrayOf<NavKey>(SettingsKey, UsageKey) to listOf("SettingsKey", "UsageKey", 2, false),
-                arrayOf<NavKey>(SettingsKey, UsageKey, PricesKey) to listOf("SettingsKey", "PricesKey", 1, true),
+                arrayOf<NavKey>(SettingsKey, UsageKey) to listOf("SettingsKey", "UsageKey", 2),
+                arrayOf<NavKey>(SettingsKey, UsageKey, PricesKey) to listOf("SettingsKey", "PricesKey", 1),
                 arrayOf<NavKey>(SettingsKey, ProvidersKey, ModelsKey("p")) to
-                    listOf("SettingsKey", "${ModelsKey("p")}", 1, true),
-                arrayOf(inHome, SettingsKey) to listOf("SettingsKey", null, 1, false),
-                arrayOf(MemoryKey, LifeMapKey, chat) to listOf("chats", "$chat", 1, true)
+                    listOf("SettingsKey", "${ModelsKey("p")}", 1),
+                arrayOf(inHome, SettingsKey) to listOf("SettingsKey", null, 1),
+                arrayOf(MemoryKey, LifeMapKey, chat) to listOf("chats", "$chat", 1)
             )
         for ((above, expected) in rows) {
             assertWithMessage(above.joinToString()).that(row(*above)).isEqualTo(expected)

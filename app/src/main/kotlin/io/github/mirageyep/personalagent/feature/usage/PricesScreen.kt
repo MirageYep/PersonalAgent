@@ -12,7 +12,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirageyep.personalagent.R
 import io.github.mirageyep.personalagent.core.designsystem.component.EmptyState
 import io.github.mirageyep.personalagent.core.designsystem.component.ListRow
+import io.github.mirageyep.personalagent.core.designsystem.component.PaSnackbarHost
 import io.github.mirageyep.personalagent.core.designsystem.component.PaTopBar
 import io.github.mirageyep.personalagent.core.designsystem.component.PageColumn
 import io.github.mirageyep.personalagent.core.designsystem.component.RowGroup
@@ -49,7 +49,7 @@ import io.github.mirageyep.personalagent.feature.providers.ModelFormat
 import io.github.mirageyep.personalagent.feature.providers.longPromptText
 
 @Composable
-fun PricesRoute(onBack: () -> Unit, viewModel: PricesViewModel = hiltViewModel()) {
+fun PricesRoute(viewModel: PricesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resources by rememberUpdatedState(LocalResources.current)
     val snackbar = remember { SnackbarHostState() }
@@ -58,7 +58,6 @@ fun PricesRoute(onBack: () -> Unit, viewModel: PricesViewModel = hiltViewModel()
     }
     PricesScreen(
         state,
-        onBack = onBack,
         onLoad = viewModel::load,
         onChoose = viewModel::choose,
         onWithLimits = viewModel::setWithLimits,
@@ -71,7 +70,6 @@ fun PricesRoute(onBack: () -> Unit, viewModel: PricesViewModel = hiltViewModel()
 @Composable
 fun PricesScreen(
     state: PricesUiState,
-    onBack: () -> Unit,
     onLoad: () -> Unit,
     onChoose: (PriceChange, Boolean) -> Unit,
     onWithLimits: (Boolean) -> Unit,
@@ -81,8 +79,8 @@ fun PricesScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { PaTopBar(title = stringResource(R.string.prices_title), onBack = onBack) }
+        snackbarHost = { PaSnackbarHost(snackbar) },
+        topBar = { PaTopBar(title = stringResource(R.string.prices_title)) }
     ) { padding ->
         PageColumn(padding) {
             val targets = state.targets ?: return@PageColumn

@@ -68,7 +68,7 @@ class UsageScreenshotTest {
 
     @Composable
     private fun Usage(events: List<UsageEvent>, range: UsageRange = UsageRange.MONTH) =
-        UsageScreen(UsageUiState(range, UsageSamples.report(events, range)), {}, {}, {}, {})
+        UsageScreen(UsageUiState(range, UsageSamples.report(events, range)), {}, {}, {})
 
     @Test
     fun usage() = snap("usage") { Usage(UsageSamples.month) }
@@ -109,7 +109,7 @@ class UsageScreenshotTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun usage_empty() = snap("usage_empty") { UsageScreen(UsageUiState(empty = true), {}, {}, {}, {}) }
+    fun usage_empty() = snap("usage_empty") { UsageScreen(UsageUiState(empty = true), {}, {}, {}) }
 
     private val flash = UsageSamples.models.last()
     private val preview =
@@ -149,7 +149,7 @@ class UsageScreenshotTest {
     private fun Prices(step: PricesStep, withLimits: Boolean = false) {
         val others = listOf(testProvider(name = "OpenRouter"), testProvider(name = "Ollama"))
         val state = PricesUiState(PriceTargets(UsageSamples.providers, others), step, withLimits)
-        PricesScreen(state, {}, {}, { _, _ -> }, {}, {})
+        PricesScreen(state, {}, { _, _ -> }, {}, {})
     }
 
     @Test
