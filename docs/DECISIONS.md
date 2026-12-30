@@ -1785,3 +1785,31 @@ the cache anew.
   code from the end of a long form, and to a timeout under a closed Advanced.
 
 **Not tried:** a real API with a level of one's own, and TalkBack in the form.
+
+## DEC-043: Release 2.1.0 (2026-12-29)
+
+The owner releases what was merged since 2.0.0 (DEC-040 to DEC-042) as 2.1.0 (versionCode 26), signed with the DEC-015 key.
+The database schema (13), the permissions and the dependencies are those of 2.0.0.
+
+**Release check** (`api36`, the signed, minified 2.1.0, fake server that writes down each request)
+- Updated from the published 2.0.0 and straight from 1.6.1. Every row was kept, and the files with the settings and the keys
+  were unchanged.
+- Quick and slow swipes and a drag in steps opened the chats, quick ones the tasks (11 of 11), and so did the first quick one
+  after a cold start. Android's back gesture closed only the page it was made on, from both edges.
+- Settings stands right of Archive. Touch and hold showed the details with Rename, Pin, Archive, Export and Delete. A tap showed
+  the chat in Home's place, and Back brought Home with its draft.
+- `high`, `turbo` and `HIGH`, written as code, stood the same in the form, the model list and the chip. The requests had
+  `turbo`, and then `HIGH`, also after the app had been closed. A wrong field was named, and Save without a key went to the
+  field for the key.
+- A tool loop (time, reminder, note, search in notes) ran, and its reminder rang. Without a network the chat said that it could
+  not reach the provider, and Retry brought the answer later.
+- Search, Notes, Memory and nine pages of Settings opened. No crash.
+- The catalog's prices are those of models.dev (live test).
+
+**A test that failed once.** With the same content that had passed on its branch, CI failed on `main` after PR #44:
+`ProviderViewModelsTest` runs on real threads and read the count of refused saves one step before the view model had published
+it. Now it waits until the save is done. With a pause between the two steps the old test failed every time. The app was not
+affected.
+
+**Not tried:** a real phone, a real tablet or foldable, a real provider with a level of one's own, and TalkBack on the new
+pages.
