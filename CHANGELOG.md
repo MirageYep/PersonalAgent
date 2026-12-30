@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
 ### Added
 - **Your own thinking levels when you add a provider** (Settings → Models & providers → Add a provider): the form has a
   section for the provider's models, each with its levels and its default level. Tap them together, or switch to **Code**
